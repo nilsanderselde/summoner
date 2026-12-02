@@ -6,6 +6,8 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 
+mod catalog_aliases_a;
+mod catalog_aliases_b;
 mod factory;
 mod pdc;
 mod runner;
@@ -13,7 +15,9 @@ mod schedule;
 #[cfg(test)]
 mod tests;
 
-pub use factory::{graph_from_project, NodeFactory};
+pub use factory::{
+    graph_from_project, NodeConstructor, NodeFactory, NodeRegistration, NODE_REGISTRY,
+};
 pub use pdc::{
     compute_topological_pdc, ChannelMeter, MasterMeterTelemetry, PdcDelayBuffer, SoakTestReport,
     WorkStealingGraphScheduler, MAX_PDC_DELAY_SAMPLES,

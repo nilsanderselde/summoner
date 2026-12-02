@@ -1424,3 +1424,55 @@ fn test_per_track_dynamic_scale_and_root_automation() {
         .count();
     assert_eq!(spurious_set_params, 0);
 }
+
+#[test]
+fn test_catalog_alias_tables_are_sorted_and_non_passthrough() {
+    use super::catalog_aliases_a::CATALOG_ALIASES_A;
+    use super::catalog_aliases_b::CATALOG_ALIASES_B;
+
+    let canonicals: std::collections::HashSet<&'static str> =
+        NodeFactory::registered_kinds().into_iter().collect();
+
+    for (table_name, table) in [
+        ("CATALOG_ALIASES_A", CATALOG_ALIASES_A),
+        ("CATALOG_ALIASES_B", CATALOG_ALIASES_B),
+    ] {
+        assert!(!table.is_empty(), "{table_name} must not be empty");
+        for pair in table.windows(2) {
+            assert!(
+                pair[0].0 < pair[1].0,
+                "{table_name} not strictly sorted: {:?} >= {:?}",
+                pair[0].0,
+                pair[1].0
+            );
+        }
+        for &(alias, target) in table {
+            assert_ne!(
+                target, "PassthroughNode",
+                "Catalog alias {alias} must not target PassthroughNode"
+            );
+            assert!(
+                canonicals.contains(target),
+                "Catalog alias {alias} targets unknown canonical {target}"
+            );
+            assert_eq!(
+                NodeFactory::resolve_canonical(alias),
+                Some(target),
+                "resolve_canonical mismatch for {alias}"
+            );
+        }
+    }
+
+    // Verify local aliases in NODE_REGISTRY also resolve properly
+    for reg in NODE_REGISTRY {
+        assert_eq!(
+            NodeFactory::resolve_canonical(reg.canonical),
+            Some(reg.canonical)
+        );
+        for &alias in reg.aliases {
+            assert_eq!(NodeFactory::resolve_canonical(alias), Some(reg.canonical));
+        }
+    }
+
+    assert!(NodeFactory::resolve_canonical("CompletelyUnknownNodeKind123").is_none());
+}

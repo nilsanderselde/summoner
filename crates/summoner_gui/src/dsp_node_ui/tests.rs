@@ -4865,3 +4865,23 @@ fn test_dsp_node_ui_rendering_headless_context() {
         });
     });
 }
+
+#[test]
+fn test_every_inventory_entry_resolves_to_non_passthrough_engine_node() {
+    for (name, _cat, _desc) in DspNodeRegistry::inventory() {
+        let cfg = summoner_project::schema::NodeConfig {
+            kind: name.to_string(),
+            params: HashMap::new(),
+            plugin_state: None,
+        };
+        let node = summoner_engine::graph::NodeFactory::create_node_with_rate(&cfg, 44100)
+            .unwrap_or_else(|| panic!("Inventory entry '{name}' returned None from NodeFactory"));
+        if !matches!(name, "PassthroughNode" | "Oscilloscope") {
+            assert_ne!(
+                node.name(),
+                "PassthroughNode",
+                "Inventory entry '{name}' resolved to PassthroughNode"
+            );
+        }
+    }
+}

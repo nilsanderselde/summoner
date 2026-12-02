@@ -17,26 +17,10 @@ const BLOCK: usize = 256;
 const KNOWN_ALLOCATING: &[&str] = &[];
 
 fn factory_kinds() -> Vec<String> {
-    let src = include_str!("../src/graph/factory.rs");
-    let start = src
-        .find("pub fn create_node_with_rate")
-        .expect("factory fn");
-    let mut kinds = Vec::new();
-    for line in src[start..].lines() {
-        let t = line.trim();
-        if t.starts_with("pub fn ") && !t.contains("create_node_with_rate") {
-            break;
-        }
-        if t.starts_with('"') && t.ends_with("=> {") || t.starts_with('"') && t.contains(" =>") {
-            let head = t.split("=>").next().unwrap_or("");
-            for part in head.split('|') {
-                let name = part.trim().trim_matches('"');
-                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-                    kinds.push(name.to_string());
-                }
-            }
-        }
-    }
+    let mut kinds: Vec<String> = summoner_engine::graph::NodeFactory::registered_kinds()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     kinds.sort();
     kinds.dedup();
     kinds
