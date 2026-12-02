@@ -331,10 +331,14 @@ impl TrompetteBridgeView {
         let num_modes = 8;
         let mode_w = (c_right - c_left) / num_modes;
 
-        for mode_idx in 0..num_modes {
+        for (mode_idx, &energy) in self
+            .soundbox_modal_energy
+            .iter()
+            .enumerate()
+            .take(num_modes)
+        {
             let mode_left = c_left + mode_idx * mode_w;
             let mode_right = mode_left + mode_w - 4;
-            let energy = self.soundbox_modal_energy[mode_idx];
             let fill_h = ((bar_y_end - bar_y_start) as f32 * energy) as usize;
 
             for y in bar_y_start..bar_y_end {

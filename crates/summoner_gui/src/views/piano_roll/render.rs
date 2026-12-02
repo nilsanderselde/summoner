@@ -146,11 +146,9 @@ pub fn show_piano_roll(
         }
         if ui.button("🎲 Mutate").clicked() {
             push_history(state, &sequence.steps);
-            let len = sequence.steps.len();
-            for i in 0..len {
+            for (i, step) in sequence.steps.iter_mut().enumerate() {
                 let seed = (i as f32 * 37.0 + state.mutate_amount * 100.0) % 1.0;
                 if seed < state.mutate_amount {
-                    let step = &mut sequence.steps[i];
                     let shift = (((i as i32 * 7) % 7) - 3) as f64;
                     step.note = (step.note + shift).clamp(36.0, 96.0);
                     if state.lock_scale {
@@ -1194,21 +1192,17 @@ pub fn show_piano_roll(
                 let is_alt = ui.input(|inp| inp.modifiers.alt);
                 let (min_i, max_i) = (start_i.min(end_i), start_i.max(end_i));
                 let count = (max_i - min_i).max(1);
-                for step_idx in min_i..=max_i {
-                    let t = (step_idx - min_i) as f32 / count as f32;
+                for (offset, step) in sequence.steps[min_i..=max_i].iter_mut().enumerate() {
+                    let t = offset as f32 / count as f32;
                     let initial = if is_alt { start_p } else { start_v };
                     let ramp_val = initial + t * (end_val - initial);
                     if is_alt {
-                        sequence.steps[step_idx].probability = ramp_val.clamp(0.0, 1.0);
+                        step.probability = ramp_val.clamp(0.0, 1.0);
                     } else {
                         match state.bottom_lane_mode {
-                            BottomLaneMode::Velocity => {
-                                sequence.steps[step_idx].velocity = ramp_val.clamp(0.0, 1.0)
-                            }
-                            BottomLaneMode::Pan => {
-                                sequence.steps[step_idx].pan = ramp_val.clamp(0.0, 1.0) * 2.0 - 1.0
-                            }
-                            _ => sequence.steps[step_idx].velocity = ramp_val.clamp(0.0, 1.0),
+                            BottomLaneMode::Velocity => step.velocity = ramp_val.clamp(0.0, 1.0),
+                            BottomLaneMode::Pan => step.pan = ramp_val.clamp(0.0, 1.0) * 2.0 - 1.0,
+                            _ => step.velocity = ramp_val.clamp(0.0, 1.0),
                         }
                     }
                 }

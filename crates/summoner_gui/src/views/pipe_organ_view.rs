@@ -164,19 +164,19 @@ impl PipeOrganView {
             }
             PipeType::Bourdon16Stopped => {
                 // Stopped pipe: odd harmonics dominate (1, 3, 5, 7)
-                for i in 0..8 {
+                for (i, weight) in self.harmonic_weights.iter_mut().enumerate().take(8) {
                     let harm_idx = i + 1;
                     if harm_idx % 2 == 1 {
-                        self.harmonic_weights[i] = 1.0 / (harm_idx as f32).powf(1.3);
+                        *weight = 1.0 / (harm_idx as f32).powf(1.3);
                     } else {
-                        self.harmonic_weights[i] = 0.08 / (harm_idx as f32);
+                        *weight = 0.08 / (harm_idx as f32);
                     }
                 }
             }
             PipeType::Trompette8Reed => {
                 // Bright reed with strong upper spectrum
-                for i in 0..8 {
-                    self.harmonic_weights[i] = 1.0 / ((i + 1) as f32).powf(0.65);
+                for (i, weight) in self.harmonic_weights.iter_mut().enumerate().take(8) {
+                    *weight = 1.0 / ((i + 1) as f32).powf(0.65);
                 }
             }
             PipeType::MixtureIVMultiRank => {

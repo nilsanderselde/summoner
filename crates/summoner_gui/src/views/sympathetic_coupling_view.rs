@@ -516,12 +516,17 @@ impl SympatheticCouplingView {
 
         // Draw 6 Energy Bars
         let row_h = (canvas_y1 - canvas_y0 - 30) / NUM_COUPLED_STRINGS as u32;
-        for i in 0..NUM_COUPLED_STRINGS {
+        for (i, &energy_lvl) in self
+            .string_energy_levels
+            .iter()
+            .enumerate()
+            .take(NUM_COUPLED_STRINGS)
+        {
             let ry = canvas_y0 + 20 + i as u32 * row_h;
             let bar_x0 = left_x0 + 80;
             let bar_x1 = left_x1 - 20;
             let bar_max_w = bar_x1 - bar_x0;
-            let bar_w = ((bar_max_w as f32 * self.string_energy_levels[i]) as u32).min(bar_max_w);
+            let bar_w = ((bar_max_w as f32 * energy_lvl) as u32).min(bar_max_w);
 
             for y in ry..(ry + 14).min(canvas_y1) {
                 for x in bar_x0..(bar_x0 + bar_w).min(left_x1) {

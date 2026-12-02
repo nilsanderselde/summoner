@@ -129,8 +129,8 @@ pub mod pure_tests {
         assert!(view.spherical_harmonic_levels[3] > 0.0);
 
         // Check Quadrupoles (Order 2: ACN 4..8)
-        for i in 4..=8 {
-            assert!(view.spherical_harmonic_levels[i] >= 0.0);
+        for &level in &view.spherical_harmonic_levels[4..=8] {
+            assert!(level >= 0.0);
         }
 
         // Check Order energies

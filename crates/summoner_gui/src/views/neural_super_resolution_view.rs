@@ -162,9 +162,9 @@ impl NeuralSuperResolutionView {
 
     pub fn recompute_spectrum_simulation(&mut self) {
         // Baseband 8 bands (diminishing towards cutoff)
-        for i in 0..8 {
+        for (i, slot) in self.spectrum_bands.iter_mut().enumerate().take(8) {
             let freq_rel = (i as f32 + 1.0) / 8.0;
-            self.spectrum_bands[i] = (1.0 - 0.45 * freq_rel).clamp(0.1, 1.0);
+            *slot = (1.0 - 0.45 * freq_rel).clamp(0.1, 1.0);
         }
         // Reconstructed 8 HF bands (synthesized by neural network)
         let boost_factor = 1.0 + (self.hf_boost_db / 12.0) * 0.8;
