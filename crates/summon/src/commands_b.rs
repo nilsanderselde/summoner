@@ -1,0 +1,930 @@
+use crate::{audio_engine, graph, resolve_project_file_path};
+use std::fs;
+use std::path::Path;
+use std::process;
+use summoner_core::node::ProcessContext;
+use summoner_project::{create_default_project, parse_project_toml, serialize_project_toml};
+
+#[allow(unused_imports)]
+pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
+    match cmd {
+        "diff" => {
+            let path_a = args.get(2).map(|s| s.as_str()).unwrap_or("a.toml");
+            let path_b = args.get(3).map(|s| s.as_str()).unwrap_or("b.toml");
+            println!(
+                "Comparing project TOML files: '{}' vs '{}'...",
+                path_a, path_b
+            );
+            let content_a = fs::read_to_string(path_a).unwrap_or_default();
+            let content_b = fs::read_to_string(path_b).unwrap_or_default();
+            let proj_a = parse_project_toml(&content_a).ok();
+            let proj_b = parse_project_toml(&content_b).ok();
+            match (proj_a, proj_b) {
+                (Some(a), Some(b)) => {
+                    println!("--- {}", path_a);
+                    println!("+++ {}", path_b);
+                    if a.version != b.version {
+                        println!("- version = {:?}", a.version);
+                        println!("+ version = {:?}", b.version);
+                    }
+                    if a.name != b.name {
+                        println!("- name = {:?}", a.name);
+                        println!("+ name = {:?}", b.name);
+                    }
+                    if a.transport.bpm != b.transport.bpm {
+                        println!("- bpm = {}", a.transport.bpm);
+                        println!("+ bpm = {}", b.transport.bpm);
+                    }
+                    if a.tracks.len() != b.tracks.len() {
+                        println!("- tracks count = {}", a.tracks.len());
+                        println!("+ tracks count = {}", b.tracks.len());
+                    }
+                    for t_a in &a.tracks {
+                        if let Some(t_b) = b.tracks.iter().find(|t| t.id == t_a.id) {
+                            if t_a.name != t_b.name {
+                                println!("- track {}: name = {:?}", t_a.id, t_a.name);
+                                println!("+ track {}: name = {:?}", t_b.id, t_b.name);
+                            }
+                            if t_a.gain != t_b.gain {
+                                println!("- track {}: gain = {}", t_a.id, t_a.gain);
+                                println!("+ track {}: gain = {}", t_b.id, t_b.gain);
+                            }
+                        } else {
+                            println!("- track {}: {} (removed in B)", t_a.id, t_a.name);
+                        }
+                    }
+                    for t_b in &b.tracks {
+                        if !a.tracks.iter().any(|t| t.id == t_b.id) {
+                            println!("+ track {}: {} (added in B)", t_b.id, t_b.name);
+                        }
+                    }
+                }
+                _ => {
+                    eprintln!("Failed to parse one or both project TOML files.");
+                }
+            }
+        }
+        "validate" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let target_file = resolve_project_file_path(path_str);
+            println!("Validating project file: '{}'...", target_file.display());
+            let mut errors = 0;
+            let mut warnings = 0;
+            if !target_file.exists() {
+                println!("ERROR: File does not exist.");
+                errors += 1;
+            } else {
+                let content = fs::read_to_string(&target_file).unwrap_or_default();
+                match parse_project_toml(&content) {
+                    Ok(proj) => {
+                        println!("Schema version: {}", proj.version);
+                        println!("Project name: {}", proj.name);
+                        println!("Tracks count: {}", proj.tracks.len());
+                        for asset in &proj.assets {
+                            if !Path::new(&asset.path).exists() {
+                                println!("WARNING: Missing asset file: {}", asset.path);
+                                warnings += 1;
+                            }
+                        }
+                        for track in &proj.tracks {
+                            for node in &track.nodes {
+                                if summoner_engine::graph::NodeFactory::create_node_with_rate(
+                                    node,
+                                    proj.transport.sample_rate,
+                                )
+                                .is_none()
+                                {
+                                    println!(
+                                        "WARNING: Track {} contains unknown node kind: {}",
+                                        track.id, node.kind
+                                    );
+                                    warnings += 1;
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        println!("ERROR: Invalid TOML schema: {}", e);
+                        errors += 1;
+                    }
+                }
+            }
+            println!(
+                "Validation complete: {} errors, {} warnings.",
+                errors, warnings
+            );
+        }
+        "profile" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let content = fs::read_to_string(path_str).unwrap_or_default();
+            if let Ok(proj) = parse_project_toml(&content) {
+                let start = std::time::Instant::now();
+                let mut runner = graph::GraphRunner::new(&proj);
+                let mut out_l = vec![0.0f32; 512];
+                let mut out_r = vec![0.0f32; 512];
+                let ctx = ProcessContext::new(proj.transport.sample_rate, proj.transport.bpm, 0);
+                let block_start = std::time::Instant::now();
+                runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+                let block_duration = block_start.elapsed();
+                let total_duration = start.elapsed();
+
+                println!("{{");
+                println!("  \"project\": {:?},", proj.name);
+                println!("  \"total_tracks\": {},", proj.tracks.len());
+                println!(
+                    "  \"single_block_ms\": {:.4},",
+                    block_duration.as_secs_f64() * 1000.0
+                );
+                println!(
+                    "  \"setup_and_render_ms\": {:.4}",
+                    total_duration.as_secs_f64() * 1000.0
+                );
+                println!("}}");
+            } else {
+                eprintln!("Failed to read/parse project for profiling.");
+            }
+        }
+        "bake-presets" => {
+            let preset_dir_str = args.get(2).map(|s| s.as_str()).unwrap_or("local/presets");
+            let dir_path = Path::new(preset_dir_str);
+            println!("Baking presets in directory '{}'...", preset_dir_str);
+            let mut count = 0;
+            if dir_path.is_dir() {
+                if let Ok(entries) = fs::read_dir(dir_path) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.extension().and_then(|e| e.to_str()) == Some("toml") {
+                            let wav_out = path.with_extension("wav");
+                            let content = fs::read_to_string(&path).unwrap_or_default();
+                            let proj = parse_project_toml(&content)
+                                .unwrap_or_else(|_| create_default_project("Baked Preset"));
+                            let sr = proj.transport.sample_rate.max(8000) as usize;
+                            if summoner_engine::audio_engine::render_project_to_wav(
+                                &proj,
+                                &wav_out,
+                                Some(sr),
+                                None,
+                            )
+                            .is_ok()
+                            {
+                                println!(
+                                    "Baked preset: {} -> {}",
+                                    path.display(),
+                                    wav_out.display()
+                                );
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            println!("Finished baking {} preset(s).", count);
+        }
+        "normalize-project" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            println!("Normalizing project TOML: '{}'...", path_str);
+            if let Ok(content) = fs::read_to_string(path_str) {
+                if let Ok(mut proj) = parse_project_toml(&content) {
+                    proj.tracks.sort_by_key(|t| t.id);
+                    proj.automation_lanes
+                        .sort_by(|a, b| a.param_id.cmp(&b.param_id));
+                    if let Ok(serialized) = serialize_project_toml(&proj) {
+                        let _ = fs::write(path_str, serialized);
+                        println!("Canonicalized TOML written back to '{}'.", path_str);
+                    }
+                }
+            }
+        }
+        "migrate" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            println!("Migrating project schema: '{}'...", path_str);
+            if let Ok(content) = fs::read_to_string(path_str) {
+                if let Ok(mut proj) = parse_project_toml(&content) {
+                    let old_ver = proj.version.clone();
+                    proj.version = "1.0".to_string();
+                    if let Ok(serialized) = serialize_project_toml(&proj) {
+                        let _ = fs::write(path_str, serialized);
+                        println!(
+                            "Migrated schema from '{:?}' to '1.0' in '{}'.",
+                            old_ver, path_str
+                        );
+                    }
+                }
+            }
+        }
+        "export-stems" => {
+            let manager = summoner_project::ExportPresetManager::new();
+
+            // Check for --list-presets
+            if args.iter().any(|arg| arg == "--list-presets") {
+                println!("Available Multi-Track Stem Export Presets:");
+                for preset in manager.list_presets() {
+                    println!(
+                        "  - {:<24} [{}] {}",
+                        preset.name,
+                        preset.format.extension().to_uppercase(),
+                        preset.description
+                    );
+                    println!("    Template: {}", preset.naming_pattern);
+                }
+                return true;
+            }
+
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let out_dir = args.get(3).map(|s| s.as_str()).unwrap_or("stems");
+
+            let mut chosen_preset_name = "CD Quality WAV Stems".to_string();
+            let mut custom_pattern: Option<String> = None;
+            let mut custom_format: Option<String> = None;
+
+            let mut idx = 4;
+            while idx < args.len() {
+                if args[idx].starts_with("--preset=") {
+                    chosen_preset_name = args[idx].trim_start_matches("--preset=").to_string();
+                } else if args[idx] == "--preset" {
+                    if let Some(val) = args.get(idx + 1) {
+                        chosen_preset_name = val.clone();
+                        idx += 1;
+                    }
+                } else if args[idx].starts_with("--pattern=") {
+                    custom_pattern = Some(args[idx].trim_start_matches("--pattern=").to_string());
+                } else if args[idx] == "--pattern" {
+                    if let Some(val) = args.get(idx + 1) {
+                        custom_pattern = Some(val.clone());
+                        idx += 1;
+                    }
+                } else if args[idx].starts_with("--format=") {
+                    custom_format = Some(args[idx].trim_start_matches("--format=").to_string());
+                } else if args[idx] == "--format" {
+                    if let Some(val) = args.get(idx + 1) {
+                        custom_format = Some(val.clone());
+                        idx += 1;
+                    }
+                }
+                idx += 1;
+            }
+
+            println!(
+                "Exporting stems from '{}' to '{}' using preset '{}'...",
+                path_str, out_dir, chosen_preset_name
+            );
+            if !Path::new(path_str).exists() {
+                eprintln!("Error: Project file '{}' not found.", path_str);
+                process::exit(1);
+            }
+
+            let content = match fs::read_to_string(path_str) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Failed to read project file: {}", e);
+                    process::exit(1);
+                }
+            };
+
+            let project = match parse_project_toml(&content) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Failed to parse project TOML: {}", e);
+                    process::exit(1);
+                }
+            };
+
+            let mut preset = manager
+                .get_preset(&chosen_preset_name)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(pat) = custom_pattern {
+                preset.naming_pattern = pat;
+            }
+            if let Some(fmt_str) = custom_format {
+                if let Ok(fmt) = summoner_project::StemExportFormat::from_ext(&fmt_str) {
+                    preset.format = fmt;
+                }
+            }
+
+            let rendered_stems = summoner_engine::render_project_track_stems(
+                &project,
+                preset.settings.sample_rate,
+                None,
+            );
+            match manager.export_stems(&preset, &project, Path::new(out_dir), Some(&rendered_stems))
+            {
+                Ok(report) => {
+                    println!("Stem export finished successfully!");
+                    println!("  Preset used: {}", report.preset_used);
+                    println!("  Format: {}", report.format.to_uppercase());
+                    println!("  Total stems exported: {}", report.total_stems);
+                    println!("  Total size: {} bytes", report.total_bytes);
+                    for file in &report.exported_files {
+                        println!("  - {}", file.display());
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Stem export failed: {}", e);
+                    process::exit(1);
+                }
+            }
+        }
+        "humanize" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let track_filter = args.get(3).map(|s| s.as_str());
+            println!("Humanizing sequence timing & velocity in '{}'...", path_str);
+            if let Ok(content) = fs::read_to_string(path_str) {
+                if let Ok(mut proj) = parse_project_toml(&content) {
+                    let mut rng_state = 12345u64;
+                    for track in &mut proj.tracks {
+                        if track_filter.is_none_or(|f| f == "all" || f == track.id.to_string()) {
+                            if let Some(ref mut seq) = track.sequence {
+                                for step in &mut seq.steps {
+                                    rng_state =
+                                        rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                                    let shift = ((rng_state % 9) as i32) - 4;
+                                    step.micro_shift = shift;
+                                    let vel_delta = (((rng_state >> 16) % 11) as f32) - 5.0;
+                                    step.velocity = (step.velocity + vel_delta).clamp(0.0, 127.0);
+                                }
+                            }
+                        }
+                    }
+                    if let Ok(serialized) = serialize_project_toml(&proj) {
+                        let _ = fs::write(path_str, serialized);
+                        println!("Humanized track sequence saved back to '{}'.", path_str);
+                    }
+                }
+            }
+        }
+        "thin-automation" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            println!("Thinning redundant automation points in '{}'...", path_str);
+            if let Ok(content) = fs::read_to_string(path_str) {
+                if let Ok(mut proj) = parse_project_toml(&content) {
+                    let mut removed_total = 0;
+                    for lane in &mut proj.automation_lanes {
+                        let orig_len = lane.events.len();
+                        if orig_len > 2 {
+                            let mut thinned = Vec::with_capacity(orig_len);
+                            thinned.push(lane.events[0].clone());
+                            for i in 1..orig_len {
+                                let prev_val = thinned.last().unwrap().value;
+                                let curr_val = lane.events[i].value;
+                                let next_val = if i + 1 < orig_len {
+                                    Some(lane.events[i + 1].value)
+                                } else {
+                                    None
+                                };
+                                if let Some(next) = next_val {
+                                    if (curr_val - prev_val).abs() < 1e-4
+                                        && (next - curr_val).abs() < 1e-4
+                                    {
+                                        continue;
+                                    }
+                                }
+                                thinned.push(lane.events[i].clone());
+                            }
+                            removed_total += orig_len - thinned.len();
+                            lane.events = thinned;
+                        }
+                    }
+                    if let Ok(serialized) = serialize_project_toml(&proj) {
+                        let _ = fs::write(path_str, serialized);
+                        println!(
+                            "Thinned {} redundant automation points in '{}'.",
+                            removed_total, path_str
+                        );
+                    }
+                }
+            }
+        }
+        "list-devices" => {
+            println!("Available Audio Devices (via CPAL):");
+            #[cfg(feature = "gui")]
+            {
+                use cpal::traits::{DeviceTrait, HostTrait};
+                let host = cpal::default_host();
+                println!("Audio Host: {}", host.id().name());
+                if let Ok(devices) = host.devices() {
+                    for device in devices {
+                        if let Ok(name) = device.name() {
+                            println!(" - Device: {}", name);
+                        }
+                    }
+                }
+            }
+            #[cfg(not(feature = "gui"))]
+            {
+                println!(" - Headless Fallback Audio Device (CPAL interface available with --features gui)");
+            }
+        }
+        "tempo-map" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            println!("Auto-detecting tempo map for '{}'...", path_str);
+            if let Ok(content) = fs::read_to_string(path_str) {
+                if let Ok(proj) = parse_project_toml(&content) {
+                    let bpm = proj.transport.bpm;
+                    println!("Detected Project Transport BPM: {:.2}", bpm);
+                    println!("Estimated Tempo Map: Constant {:.2} BPM", bpm);
+                }
+            } else if Path::new(path_str).exists() {
+                if let Ok(buf) = summoner_dsp::sampler::load_sample_file(Path::new(path_str)) {
+                    let slicer = summoner_dsp::slicer::AutoSlicer::new(
+                        0.15,
+                        summoner_dsp::slicer::SliceAlgorithm::SpectralFlux,
+                    );
+                    let slices = slicer.detect_slices(&buf);
+                    let estimated_bpm: f64 = if slices.len() > 1 {
+                        let avg_samples = (slices.last().unwrap().start_sample
+                            - slices.first().unwrap().start_sample)
+                            as f64
+                            / (slices.len() - 1) as f64;
+                        let avg_sec = avg_samples / buf.sample_rate as f64;
+                        if avg_sec > 0.0 {
+                            (60.0 / avg_sec).clamp(60.0, 200.0)
+                        } else {
+                            120.0
+                        }
+                    } else {
+                        120.0
+                    };
+                    println!("Audio Onset Analysis Estimated BPM: {:.2}", estimated_bpm);
+                }
+            }
+        }
+        "play" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let mut midi_clock_out: Option<String> = None;
+            let mut idx = 3;
+            while idx < args.len() {
+                if args[idx] == "--midi-clock-out" && idx + 1 < args.len() {
+                    midi_clock_out = Some(args[idx + 1].clone());
+                    idx += 2;
+                } else {
+                    idx += 1;
+                }
+            }
+
+            let project = if Path::new(path_str).exists() {
+                let content = fs::read_to_string(path_str).expect("Failed to read project file");
+                parse_project_toml(&content).expect("Failed to parse project TOML")
+            } else {
+                println!(
+                    "Project file '{}' not found. Creating default session...",
+                    path_str
+                );
+                let default_proj = summoner_project::create_default_project("Default Session");
+                if let Ok(serialized) = serialize_project_toml(&default_proj) {
+                    let _ = fs::write(path_str, serialized);
+                }
+                default_proj
+            };
+
+            println!("Initializing native hardware audio via CPAL...");
+            if let Some(ref device) = midi_clock_out {
+                println!("MIDI Clock Out enabled on device: {}", device);
+            }
+            println!("Playing project: {}", path_str);
+
+            audio_engine::run_live(&project);
+        }
+        "asset-add" => {
+            let proj_path = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let wav_path = args.get(3).map(|s| s.as_str()).unwrap_or("sample.wav");
+
+            if !Path::new(proj_path).exists() {
+                eprintln!("Error: Project file '{}' not found.", proj_path);
+                process::exit(1);
+            }
+            if !Path::new(wav_path).exists() {
+                eprintln!("Error: Audio asset file '{}' not found.", wav_path);
+                process::exit(1);
+            }
+
+            let file_bytes = fs::read(wav_path).expect("Failed to read audio asset file");
+            let hash_hex = blake3::hash(&file_bytes).to_hex().to_string();
+
+            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
+            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+
+            let asset_id = Path::new(wav_path)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "asset".to_string());
+
+            project.assets.push(summoner_project::schema::AssetConfig {
+                id: asset_id.clone(),
+                hash: hash_hex.clone(),
+                path: wav_path.to_string(),
+                auto_slice: true,
+                slice_threshold: 0.15,
+            });
+
+            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
+            fs::write(proj_path, serialized).expect("Failed to write updated project TOML");
+
+            println!(
+                "Added asset '{}' (BLAKE3: {}) to project '{}'",
+                asset_id,
+                &hash_hex[..12],
+                proj_path
+            );
+        }
+        "asset-verify" => {
+            let proj_path = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            if !Path::new(proj_path).exists() {
+                eprintln!("Error: Project file '{}' not found.", proj_path);
+                process::exit(1);
+            }
+
+            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
+            let project = parse_project_toml(&content).expect("Failed to parse project TOML");
+
+            println!(
+                "Verifying BLAKE3 integrity for {} assets in '{}':",
+                project.assets.len(),
+                proj_path
+            );
+            let mut all_valid = true;
+            for asset in &project.assets {
+                if !Path::new(&asset.path).exists() {
+                    eprintln!(" [MISSING] Asset file '{}' not found", asset.path);
+                    all_valid = false;
+                    continue;
+                }
+                let bytes = fs::read(&asset.path).expect("Failed to read asset file");
+                let computed_hash = blake3::hash(&bytes).to_hex().to_string();
+                if computed_hash == asset.hash {
+                    println!(
+                        " [OK] {} -> BLAKE3 matched ({})",
+                        asset.id,
+                        &computed_hash[..12]
+                    );
+                } else {
+                    eprintln!(
+                        " [HASH MISMATCH] {} expected {} got {}",
+                        asset.id,
+                        &asset.hash[..12],
+                        &computed_hash[..12]
+                    );
+                    all_valid = false;
+                }
+            }
+
+            if all_valid {
+                println!("All project assets verified successfully!");
+            } else {
+                eprintln!("Asset verification failed with errors.");
+                process::exit(1);
+            }
+        }
+        "tune" => {
+            let proj_path = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let scl_path = args.get(3).map(|s| s.as_str()).unwrap_or("19-edo.scl");
+
+            if !Path::new(proj_path).exists() {
+                eprintln!("Error: Project file '{}' not found.", proj_path);
+                process::exit(1);
+            }
+
+            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
+            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+
+            project.tuning_file = Some(scl_path.to_string());
+            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
+            fs::write(proj_path, serialized).expect("Failed to update project TOML");
+
+            println!(
+                "Updated project '{}' microtonal tuning file to: '{}'",
+                proj_path, scl_path
+            );
+        }
+        "harmony-suggest" => {
+            let proj_path = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            if !Path::new(proj_path).exists() {
+                eprintln!("Error: Project file '{}' not found.", proj_path);
+                process::exit(1);
+            }
+
+            let mut context = summoner_harmony::bus::HarmonicContext::default();
+            context.push_note_on(60);
+            context.push_note_on(64);
+            context.push_note_on(67);
+
+            let current_chord = context.analyze_active_chord();
+            let suggestions = context.suggest_next_chord_notes();
+
+            println!("Global Harmonic Bus Cadence Report for: {}", proj_path);
+            println!("Current Active Chord: {}", current_chord);
+            println!(
+                "Suggested Next Diatonic Chord MIDI Notes: {:?}",
+                suggestions
+            );
+        }
+        "capabilities" => {
+            print!("{}", summoner_core::capability::render_table());
+            if args.iter().any(|a| a == "--deny-simulated") {
+                let sim: Vec<_> = summoner_core::capability::simulated().collect();
+                if !sim.is_empty() {
+                    for c in &sim {
+                        eprintln!("simulated capability: {} ({})", c.id, c.audit_item);
+                    }
+                    process::exit(2);
+                }
+            }
+        }
+        "sfz-convert" => {
+            let sfz_dir = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("local/FreePatsGM-SFZ+FLAC-20221026");
+            let out_dir = args
+                .get(3)
+                .map(|s| s.as_str())
+                .unwrap_or("local/presets/freepats");
+
+            if !Path::new(sfz_dir).exists() {
+                eprintln!("Error: SFZ directory '{}' not found.", sfz_dir);
+                process::exit(1);
+            }
+
+            fs::create_dir_all(out_dir).expect("Failed to create output preset directory");
+
+            let entries = fs::read_dir(sfz_dir).expect("Failed to read SFZ directory");
+            let mut converted_count = 0;
+
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) == Some("sfz") {
+                    let stem = path.file_stem().unwrap().to_string_lossy().to_string();
+                    let sfz_text = fs::read_to_string(&path).expect("Failed to read SFZ file");
+                    let patch = summoner_project::sfz::SfzPresetPatch::parse_sfz(&stem, &sfz_text);
+
+                    let out_path = Path::new(out_dir).join(format!("{}.preset.toml", stem));
+                    fs::write(&out_path, patch.to_toml_preset())
+                        .expect("Failed to write preset TOML");
+
+                    println!(
+                        "  [CONVERTED] {} -> {} ({} regions)",
+                        stem,
+                        out_path.display(),
+                        patch.regions.len()
+                    );
+                    converted_count += 1;
+                }
+            }
+
+            println!(
+                "Successfully converted {} SFZ instruments into Summoner presets at: {}",
+                converted_count, out_dir
+            );
+        }
+        "gui" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            #[allow(unused_variables)]
+            let project = if Path::new(path_str).exists() {
+                let content = fs::read_to_string(path_str).expect("Failed to read project file");
+                parse_project_toml(&content).expect("Failed to parse project TOML")
+            } else {
+                println!(
+                    "Project file '{}' not found. Creating default session...",
+                    path_str
+                );
+                let default_proj = summoner_project::create_default_project("Default Session");
+                if let Ok(serialized) = serialize_project_toml(&default_proj) {
+                    let _ = fs::write(path_str, serialized);
+                }
+                default_proj
+            };
+
+            // Build param bus
+            let param_bus = summoner_core::param_bus::ParamBus::new();
+            // In a real app we'd iterate over tracks/nodes and register them, but for now we just give it an empty one
+            #[allow(unused_variables)]
+            let param_bus_arc = std::sync::Arc::new(param_bus);
+
+            println!("Launching Summoner GUI with project '{}'...", path_str);
+
+            #[cfg(feature = "gui")]
+            summoner_gui::launch(project, param_bus_arc);
+
+            #[cfg(not(feature = "gui"))]
+            eprintln!("Error: Summoner was not compiled with the 'gui' feature. Recompile with `cargo build --features gui`.");
+        }
+        "generate-pattern" => {
+            let proj_path = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let track_id_str = args.get(3).map(|s| s.as_str()).unwrap_or("0");
+            let track_id: u64 = track_id_str.parse().unwrap_or(0);
+
+            let mut algo = "markov2";
+            let mut rule: u8 = 30;
+            let mut generations: usize = 4;
+
+            let mut i = 4;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--algo" => {
+                        if let Some(val) = args.get(i + 1) {
+                            algo = val.as_str();
+                            i += 1;
+                        }
+                    }
+                    "--rule" => {
+                        if let Some(val) = args.get(i + 1) {
+                            rule = val.parse().unwrap_or(30);
+                            i += 1;
+                        }
+                    }
+                    "--generations" => {
+                        if let Some(val) = args.get(i + 1) {
+                            generations = val.parse().unwrap_or(4);
+                            i += 1;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+
+            if !Path::new(proj_path).exists() {
+                eprintln!("Error: Project file '{}' not found.", proj_path);
+                process::exit(1);
+            }
+
+            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
+            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+
+            if let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) {
+                use summoner_sequencer::generative::GenerativeEngine;
+                if let Some(ref mut seq) = track.sequence {
+                    match algo {
+                        "markov2" => {
+                            let notes: Vec<u8> = seq.steps.iter().map(|s| s.note as u8).collect();
+                            let gen_notes = GenerativeEngine::mutate_sequence_markov2(
+                                &notes,
+                                seq.steps.len(),
+                                42,
+                            );
+                            for (idx, &n) in gen_notes.iter().enumerate() {
+                                if idx < seq.steps.len() {
+                                    seq.steps[idx].note = n as f64;
+                                }
+                            }
+                            println!(
+                                "Generated pattern on track {} using markov2 algorithm",
+                                track_id
+                            );
+                        }
+                        "cellular_automata" => {
+                            let init: Vec<bool> = seq.steps.iter().map(|s| s.gate > 0.0).collect();
+                            let ca_rhythm = GenerativeEngine::cellular_automata_multi_gen(
+                                &init,
+                                rule,
+                                generations,
+                            );
+                            GenerativeEngine::apply_rhythm_to_sequence(&ca_rhythm, &mut seq.steps);
+                            println!("Generated pattern on track {} using cellular_automata rule {} ({} generations)", track_id, rule, generations);
+                        }
+                        _ => {
+                            println!("Unknown algorithm '{}', defaulting to markov2", algo);
+                        }
+                    }
+                }
+            }
+
+            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
+            fs::write(proj_path, serialized).expect("Failed to save project TOML");
+        }
+        "package-wasm" => {
+            let src_path_str = args.get(2).map(|s| s.as_str()).unwrap_or("plugin_src");
+            println!(
+                "Packaging Wasm DSP plugin from source '{}'...",
+                src_path_str
+            );
+            let src_path = Path::new(src_path_str);
+            let bundle_path = src_path.with_extension("wasm.bundle");
+            let manifest = format!(
+                "{{\n  \"name\": \"{}\",\n  \"version\": \"1.0.0\",\n  \"format\": \"WasmDsp\",\n  \"memory_pages\": 4\n}}",
+                src_path.file_stem().and_then(|s| s.to_str()).unwrap_or("WasmPlugin")
+            );
+            if let Err(e) = fs::write(&bundle_path, manifest) {
+                eprintln!("Failed to package Wasm plugin: {}", e);
+                process::exit(1);
+            }
+            println!(
+                "Successfully packaged Wasm DSP plugin at '{}'",
+                bundle_path.display()
+            );
+        }
+        "export-adm" => {
+            let path_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("summoner_session.toml");
+            let out_str = args
+                .get(3)
+                .map(|s| s.as_str())
+                .unwrap_or("spatial_session.adm.wav");
+            let project = if Path::new(path_str).exists() {
+                let content = fs::read_to_string(path_str).expect("Failed to read project file");
+                parse_project_toml(&content).expect("Failed to parse project TOML")
+            } else {
+                create_default_project("Default Spatial Session")
+            };
+            let adm_bytes =
+                summoner_project::export_adm_bwf(&project).expect("Failed to export ADM BWF");
+            fs::write(out_str, adm_bytes).expect("Failed to write ADM BWF output file");
+            println!("Successfully exported Dolby Atmos ADM BWF to '{}'", out_str);
+        }
+        "summon-build-pi-img" | "build-pi-img" => {
+            let out_dir = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("pi_firmware_build");
+            let target = args.get(3).map(|s| s.as_str()).unwrap_or("pi5");
+            println!("Generating headless lightweight Raspberry Pi Linux image configuration ({}) at '{}'...", target, out_dir);
+            let _ = fs::create_dir_all(out_dir);
+            let config_txt = format!(
+                "# Summoner Embedded Standalone Synth config.txt\n\
+                dtparam=audio=on\n\
+                dtoverlay=hifiberry-dacplus\n\
+                dtoverlay=spi-gpio35-39\n\
+                enable_uart=1\n\
+                arm_64bit=1\n\
+                gpu_mem=16\n\
+                # Target: {}\n",
+                target
+            );
+            let service_unit = "[Unit]\n\
+                Description=Summoner DAW Headless Audio Engine Watchdog\n\
+                After=sound.target network.target\n\
+                \n\
+                [Service]\n\
+                ExecStart=/usr/local/bin/summon play /var/summoner/session.toml\n\
+                Restart=always\n\
+                RestartSec=1\n\
+                LimitRTPRIO=99\n\
+                LimitMEMLOCK=infinity\n\
+                MemoryMax=128M\n\
+                \n\
+                [Install]\n\
+                WantedBy=multi-user.target\n"
+                .to_string();
+
+            let _ = fs::write(Path::new(out_dir).join("config.txt"), config_txt);
+            let _ = fs::write(
+                Path::new(out_dir).join("summoner-synth.service"),
+                service_unit,
+            );
+            println!(
+                "Successfully generated Raspberry Pi firmware image build configuration at '{}'",
+                out_dir
+            );
+        }
+
+        _ => return false,
+    }
+    true
+}
