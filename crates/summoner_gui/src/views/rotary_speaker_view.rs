@@ -472,7 +472,7 @@ impl RotarySpeakerView {
         let green = [0, 255, 180, 255];
         let slate = [45, 60, 85, 255];
 
-        for chunk in pixels.chunks_exact_mut(4) {
+        for chunk in pixels.as_chunks_mut::<4>().0 {
             chunk.copy_from_slice(&bg);
         }
 

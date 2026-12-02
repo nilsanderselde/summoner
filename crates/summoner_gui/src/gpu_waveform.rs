@@ -280,7 +280,7 @@ impl WaveformVertexBufferStreamer {
     /// Renders a headless bitmap snapshot to PNG format.
     pub fn render_snapshot_png(&self, path: &str, width: u32, height: u32) -> Result<(), String> {
         let mut img_buf = vec![0u8; (width * height * 4) as usize];
-        for chunk in img_buf.chunks_exact_mut(4) {
+        for chunk in img_buf.as_chunks_mut::<4>().0 {
             chunk[0] = 10;
             chunk[1] = 14;
             chunk[2] = 24;

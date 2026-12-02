@@ -294,7 +294,7 @@ impl OpusAudioRelay {
         }
         let key_bytes = self.encryption_key.as_bytes();
         let mut pcm = Vec::with_capacity(payload.len() / 4);
-        for (i, chunk) in payload.chunks_exact(4).enumerate() {
+        for (i, chunk) in payload.as_chunks::<4>().0.iter().enumerate() {
             let k = key_bytes[i % key_bytes.len()];
             let decrypted = [chunk[0] ^ k, chunk[1] ^ k, chunk[2] ^ k, chunk[3] ^ k];
             pcm.push(f32::from_le_bytes(decrypted));

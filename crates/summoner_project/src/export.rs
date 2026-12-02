@@ -1572,7 +1572,7 @@ fn decode_summ_mp3_file(path: &Path) -> Option<(Vec<f32>, u32, u16)> {
         if pos + payload_bytes > bytes.len() {
             break;
         }
-        for chunk in bytes[pos..pos + payload_bytes].chunks_exact(2) {
+        for chunk in bytes[pos..pos + payload_bytes].as_chunks::<2>().0 {
             let pcm = i16::from_le_bytes([chunk[0], chunk[1]]);
             out_samples.push(pcm as f32 / i16::MAX as f32);
         }
@@ -1961,7 +1961,7 @@ pub fn read_audio_file(path: &Path) -> Result<(Vec<f32>, u32, u16), String> {
                 }
                 if let Some((start, end)) = ssnd_pcm {
                     let mut samples = Vec::new();
-                    for chunk in bytes[start..end].chunks_exact(2) {
+                    for chunk in bytes[start..end].as_chunks::<2>().0 {
                         let pcm = i16::from_be_bytes([chunk[0], chunk[1]]);
                         samples.push(pcm as f32 / i16::MAX as f32);
                     }
@@ -1988,7 +1988,7 @@ pub fn read_audio_file(path: &Path) -> Result<(Vec<f32>, u32, u16), String> {
                         16
                     };
                     let mut samples = Vec::new();
-                    for chunk in packet[pcm_start..].chunks_exact(2) {
+                    for chunk in packet[pcm_start..].as_chunks::<2>().0 {
                         let pcm = i16::from_le_bytes([chunk[0], chunk[1]]);
                         samples.push(pcm as f32 / i16::MAX as f32);
                     }
@@ -2579,7 +2579,7 @@ pub fn analyze_mastering_qc(
     let mut first_active = None;
     let mut last_active = 0usize;
 
-    for (frame_idx, ch) in samples.chunks_exact(2).enumerate() {
+    for (frame_idx, ch) in samples.as_chunks::<2>().0.iter().enumerate() {
         let l = ch[0];
         let r = ch[1];
         if l.abs() >= 1.0 {

@@ -176,7 +176,7 @@ fn hex_decode(hex: &str) -> Option<Vec<u8>> {
     }
     let bytes = hex.as_bytes();
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let hi = (pair[0] as char).to_digit(16)? as u8;
         let lo = (pair[1] as char).to_digit(16)? as u8;
         out.push((hi << 4) | lo);
@@ -239,7 +239,11 @@ fn wots_verify_hex(msg: &[u8], sig_hex: &str, trusted_pub_key_hex: &str) -> bool
     }
     let nibbles = wots_nibbles(msg);
     let mut pk_hasher = blake3::Hasher::new();
-    for (i, (&n, chunk)) in nibbles.iter().zip(sig_bytes.chunks_exact(32)).enumerate() {
+    for (i, (&n, chunk)) in nibbles
+        .iter()
+        .zip(sig_bytes.as_chunks::<32>().0.iter())
+        .enumerate()
+    {
         let _ = i;
         let mut arr = [0u8; 32];
         arr.copy_from_slice(chunk);
