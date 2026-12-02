@@ -17,7 +17,7 @@ const BLOCK: usize = 256;
 const KNOWN_ALLOCATING: &[&str] = &[];
 
 fn factory_kinds() -> Vec<String> {
-    let src = include_str!("../src/graph.rs");
+    let src = include_str!("../src/graph/factory.rs");
     let start = src
         .find("pub fn create_node_with_rate")
         .expect("factory fn");
