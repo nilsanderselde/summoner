@@ -3016,6 +3016,7 @@ pub(super) fn normalize_type_name(name: &str) -> Option<&'static str> {
         "mpeevent" => Some("ClapMpeEvent"),
         "nativeaudiodriver" => Some("NativeAudioDriverTuner"),
         "velocitycurve" => Some("MidiVelocityCurveShaper"),
+        "chiptune" | "chiptunesynth" | "chiptunetracker" | "chiptunetrackernode" => Some("ChiptuneTrackerNode"),
         _ => None,
     }
 }

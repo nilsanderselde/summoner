@@ -14,6 +14,25 @@ pub const VOCODER_BAND_HANDLE_HIT_RADIUS: f32 = 22.0; // 44x44pt touch bounding 
 pub const VOCODER_MIN_FREQ_HZ: f32 = 50.0;
 pub const VOCODER_MAX_FREQ_HZ: f32 = 12000.0;
 
+/// Carrier routing mode for the 16-band vocoder engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VocoderCarrierRoute {
+    #[default]
+    InternalSawChord,
+    ExternalSidechain,
+    HybridMix,
+}
+
+impl VocoderCarrierRoute {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::InternalSawChord => "Internal Saw/Chord",
+            Self::ExternalSidechain => "External Sidechain (Ch 2)",
+            Self::HybridMix => "Hybrid (Internal + Ext)",
+        }
+    }
+}
+
 /// Solo / Mute state for an individual vocoder filter band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VocoderBandState {
@@ -68,6 +87,8 @@ pub struct VocoderMatrixView {
     pub envelope_attack_ms: f32,        // 0.5 ..= 50.0 ms
     pub envelope_release_ms: f32,       // 5.0 ..= 500.0 ms
     pub high_pass_unvoiced_thresh: f32, // 0.0 ..= 1.0 (sibilance noise generator)
+    pub carrier_route: VocoderCarrierRoute,
+    pub live_16_band_envelopes: [f32; 16],
     pub color_palette: ContrastColorPalette,
 }
 
@@ -108,6 +129,8 @@ impl VocoderMatrixView {
             envelope_attack_ms: 5.0,
             envelope_release_ms: 45.0,
             high_pass_unvoiced_thresh: 0.25,
+            carrier_route: VocoderCarrierRoute::default(),
+            live_16_band_envelopes: [0.0; 16],
             color_palette: ContrastColorPalette::default(),
         }
     }
@@ -204,11 +227,77 @@ impl VocoderMatrixView {
         }
         out
     }
+
+    /// Build `VocoderNode` `ParamId(0..=4)` `NodeEvent::SetParam` events from the current view state.
+    pub fn vocoder_param_events(&self) -> [summoner_core::node::NodeEvent; 5] {
+        use summoner_core::node::NodeEvent;
+        [
+            NodeEvent::SetParam {
+                id: 0,
+                value: (self.formant_shift_semitones / 3.0).clamp(-4.0, 4.0),
+            },
+            NodeEvent::SetParam {
+                id: 1,
+                value: self.envelope_release_ms.clamp(5.0, 500.0),
+            },
+            NodeEvent::SetParam {
+                id: 2,
+                value: self.high_pass_unvoiced_thresh.clamp(0.0, 1.0),
+            },
+            NodeEvent::SetParam {
+                id: 3,
+                value: if self.freeze_buffer_enabled { 1.0 } else { 0.0 },
+            },
+            NodeEvent::SetParam {
+                id: 4,
+                value: (self.dry_wet_pct / 100.0).clamp(0.0, 1.0),
+            },
+        ]
+    }
+
+    /// Push all `ParamId(0..=4)` parameter values into a live `VocoderNode`.
+    pub fn sync_to_vocoder_node(
+        &self,
+        node: &mut summoner_dsp::VocoderNode,
+        ctx: &summoner_core::node::ProcessContext,
+    ) {
+        use summoner_core::node::AudioNode;
+        for ev in &self.vocoder_param_events() {
+            node.handle_event(ev, ctx);
+        }
+    }
+
+    /// Pull the live 16-band envelope activity from `VocoderNode` into the view's 16-band
+    /// telemetry array and 64-band display matrix.
+    pub fn pull_live_envelopes_from_node(&mut self, node: &summoner_dsp::VocoderNode) {
+        let envs = node.band_envelopes();
+        self.live_16_band_envelopes = *envs;
+        for (band_16, &lvl) in envs.iter().enumerate() {
+            let clamped = (lvl * 4.0).clamp(0.0, 1.0);
+            for sub in 0..4 {
+                let idx64 = band_16 * 4 + sub;
+                if idx64 < self.bands.len() {
+                    self.bands[idx64].modulator_level = clamped;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(feature = "gui")]
 impl VocoderMatrixView {
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.show_with_node(ui, None);
+    }
+
+    pub fn show_with_node(
+        &mut self,
+        ui: &mut egui::Ui,
+        mut node: Option<&mut summoner_dsp::VocoderNode>,
+    ) {
+        if let Some(ref mut v) = node {
+            self.pull_live_envelopes_from_node(v);
+        }
         ui.vertical(|ui| {
             // 1. Header Toolbar
             ui.horizontal(|ui| {
@@ -485,7 +574,109 @@ impl VocoderMatrixView {
                 ui.separator();
                 ui.label(egui::RichText::new("Dry/Wet").strong());
                 ui.add(egui::Slider::new(&mut self.dry_wet_pct, 0.0..=100.0).text("%"));
+
+                ui.separator();
+                ui.label(egui::RichText::new("Carrier").strong());
+                egui::ComboBox::from_id_source("vocoder_carrier_route")
+                    .selected_text(self.carrier_route.label())
+                    .show_ui(ui, |ui| {
+                        for route in [
+                            VocoderCarrierRoute::InternalSawChord,
+                            VocoderCarrierRoute::ExternalSidechain,
+                            VocoderCarrierRoute::HybridMix,
+                        ] {
+                            ui.selectable_value(&mut self.carrier_route, route, route.label());
+                        }
+                    });
             });
+
+            ui.add_space(6.0);
+
+            // 5. Live 16-Band Vocoder DSP Envelope Telemetry Strip
+            let strip_w = ui.available_width().max(320.0);
+            let strip_h = 36.0;
+            let (strip_resp, strip_painter) =
+                ui.allocate_painter(Vec2::new(strip_w, strip_h), egui::Sense::hover());
+            strip_painter.rect_filled(strip_resp.rect, 4.0_f32, Color32::from_rgb(12, 18, 28));
+            let cell_w = strip_resp.rect.width() / 16.0;
+            for (b, &env) in self.live_16_band_envelopes.iter().enumerate() {
+                let norm = (env * 4.0).clamp(0.05, 1.0);
+                let x0 = strip_resp.rect.left() + b as f32 * cell_w + 2.0;
+                let x1 = strip_resp.rect.left() + (b + 1) as f32 * cell_w - 2.0;
+                let y1 = strip_resp.rect.bottom() - 3.0;
+                let y0 = y1 - norm * (strip_resp.rect.height() - 6.0);
+                strip_painter.rect_filled(
+                    egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)),
+                    2.0_f32,
+                    Color32::from_rgb(0, 229, 255),
+                );
+            }
         });
+
+        if let Some(v) = node {
+            let ctx = summoner_core::node::ProcessContext::new(44100, 120.0, 0);
+            self.sync_to_vocoder_node(v, &ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
+
+    #[test]
+    fn test_vocoder_matrix_view_param_sync_and_16_band_telemetry() {
+        let mut view = VocoderMatrixView::new();
+        view.formant_shift_semitones = 6.0; // -> id 0 = 2.0
+        view.envelope_release_ms = 120.0; // -> id 1 = 120.0
+        view.high_pass_unvoiced_thresh = 0.65; // -> id 2 = 0.65
+        view.freeze_buffer_enabled = false; // -> id 3 = 0.0
+        view.dry_wet_pct = 85.0; // -> id 4 = 0.85
+
+        let events = view.vocoder_param_events();
+        assert_eq!(events[0], NodeEvent::SetParam { id: 0, value: 2.0 });
+        assert_eq!(
+            events[1],
+            NodeEvent::SetParam {
+                id: 1,
+                value: 120.0
+            }
+        );
+        assert_eq!(events[2], NodeEvent::SetParam { id: 2, value: 0.65 });
+        assert_eq!(events[3], NodeEvent::SetParam { id: 3, value: 0.0 });
+        assert_eq!(events[4], NodeEvent::SetParam { id: 4, value: 0.85 });
+
+        let mut node = summoner_dsp::VocoderNode::new(44100);
+        let ctx = ProcessContext::new(44100, 120.0, 0);
+        view.sync_to_vocoder_node(&mut node, &ctx);
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 48,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+
+        let mut mod_in = [0.0f32; 512];
+        for (i, s) in mod_in.iter_mut().enumerate() {
+            *s = (i as f32 * 0.11).sin() * 0.7;
+        }
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        node.process(&[&mod_in], &mut [&mut out_l, &mut out_r], &ctx);
+
+        view.pull_live_envelopes_from_node(&node);
+        assert!(
+            view.live_16_band_envelopes.iter().any(|&v| v > 1e-4),
+            "expected live 16-band envelope activity"
+        );
+        assert!(view.bands.iter().any(|b| b.modulator_level > 1e-4));
+
+        // Freeze toggle propagates to ParamId(3)
+        view.toggle_freeze_buffer();
+        let frozen_events = view.vocoder_param_events();
+        assert_eq!(frozen_events[3], NodeEvent::SetParam { id: 3, value: 1.0 });
+        view.sync_to_vocoder_node(&mut node, &ctx);
     }
 }

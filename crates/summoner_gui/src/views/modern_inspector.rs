@@ -2619,6 +2619,40 @@ pub fn show_modern_inspector_with_context(
                     state.requested_open_modal_synthesis_hud = true;
                 }
                 ui.add_space(4.0);
+            } else if active_kind.contains("Chiptune") {
+                ui.group(|ui| {
+                    let wf_labels = [
+                        (0.0_f32, "12.5%"),
+                        (1.0, "25%"),
+                        (2.0, "50%"),
+                        (3.0, "75%"),
+                        (4.0, "Tri4"),
+                        (5.0, "WavRAM"),
+                        (6.0, "LFSR"),
+                    ];
+                    let wf = state.node_param_values.entry("waveform".to_string()).or_insert(1.0);
+                    ui.label(RichText::new("👾 Chiptune Tracker Waveform & 0xy Arp").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(239, 68, 68)));
+                    ui.horizontal_wrapped(|ui| {
+                        for (idx, lbl) in wf_labels {
+                            let selected = (*wf - idx).abs() < 0.5;
+                            if ui.selectable_label(selected, RichText::new(lbl).font(FontId::proportional(9.5))).clicked() {
+                                *wf = idx;
+                            }
+                        }
+                    });
+                    let a1 = *state.node_param_values.get("arp_offset_1").unwrap_or(&4.0);
+                    let a2 = *state.node_param_values.get("arp_offset_2").unwrap_or(&7.0);
+                    ui.label(RichText::new(format!("Effect: 0{:X}{:X} (Arp +{} / +{} st)", (a1.round() as u8).min(15), (a2.round() as u8).min(15), a1.round() as u8, a2.round() as u8)).font(FontId::proportional(9.5)).color(Color32::from_rgb(56, 189, 248)));
+                    let arp1 = state.node_param_values.entry("arp_offset_1".to_string()).or_insert(4.0);
+                    ui.add(egui::Slider::new(arp1, 0.0..=24.0).step_by(1.0).text("Arp 1 (st)"));
+                    let arp2 = state.node_param_values.entry("arp_offset_2".to_string()).or_insert(7.0);
+                    ui.add(egui::Slider::new(arp2, 0.0..=24.0).step_by(1.0).text("Arp 2 (st)"));
+                    let porta = state.node_param_values.entry("portamento_rate".to_string()).or_insert(0.0);
+                    ui.add(egui::Slider::new(porta, 0.0..=1.0).text("Portamento"));
+                    let vib = state.node_param_values.entry("vibrato_depth".to_string()).or_insert(0.0);
+                    ui.add(egui::Slider::new(vib, 0.0..=1.0).text("Vibrato"));
+                });
+                ui.add_space(4.0);
             }
 
             // Track Multi-Node Device Chain Strip

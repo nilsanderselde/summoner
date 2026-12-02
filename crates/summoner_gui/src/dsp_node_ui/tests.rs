@@ -4885,3 +4885,51 @@ fn test_every_inventory_entry_resolves_to_non_passthrough_engine_node() {
         }
     }
 }
+
+#[test]
+fn test_chiptune_tracker_node_ui_and_param_events() {
+    use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
+
+    let registry = DspNodeRegistry::new();
+    let desc = registry
+        .get("ChiptuneTrackerNode")
+        .expect("ChiptuneTrackerNode must be registered in DspNodeRegistry");
+    assert_eq!(desc.params.len(), 5);
+    assert!(matches!(
+        &desc.params[0].widget,
+        DspWidgetKind::EnumChoice { choices, .. } if choices.len() == 7
+    ));
+    let ui_node = DspNodeRegistry::create_node_ui("ChiptuneTrackerNode")
+        .expect("create_node_ui must build ChiptuneTrackerNode");
+    assert_eq!(ui_node.parameters().len(), 5);
+    assert_eq!(ui_node.parameters()[0].id, "waveform");
+    assert_eq!(
+        DspNodeRegistry::normalize_type_name("chiptune"),
+        Some("ChiptuneTrackerNode")
+    );
+
+    let mut param_map = HashMap::new();
+    param_map.insert("waveform".to_string(), 4.0); // Triangle4Bit
+    param_map.insert("arp_offset_1".to_string(), 3.0);
+    param_map.insert("arp_offset_2".to_string(), 7.0);
+    param_map.insert("portamento_rate".to_string(), 0.25);
+    param_map.insert("vibrato_depth".to_string(), 0.4);
+
+    let events = chiptune_tracker_param_events(&param_map);
+    let mut node = summoner_dsp::ChiptuneTrackerNode::new(44100);
+    let ctx = ProcessContext::new(44100, 120.0, 0);
+    for ev in &events {
+        node.handle_event(ev, &ctx);
+    }
+    node.handle_event(
+        &NodeEvent::NoteOn {
+            note: 60,
+            velocity: 0.9,
+        },
+        &ctx,
+    );
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    node.process(&[], &mut [&mut out_l, &mut out_r], &ctx);
+    assert!(out_l.iter().any(|&s| s.abs() > 0.05));
+}

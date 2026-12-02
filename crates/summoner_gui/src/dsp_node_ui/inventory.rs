@@ -2020,5 +2020,6 @@ pub(super) fn inventory_list() -> Vec<(&'static str, DspNodeCategory, &'static s
         ("ChaoticDoubleWellDuffingLfoModulator", DspNodeCategory::Modulation, "Chaotic Double-Well Duffing LFO Modulator"),
         ("MultichannelGoniometerPhaseVectorscope", DspNodeCategory::Utility, "Multichannel Goniometer Phase Vectorscope"),
         ("MasteringDynamicStereoWidthImager", DspNodeCategory::Utility, "Mastering Dynamic Stereo Width Imager"),
+        ("ChiptuneTrackerNode", DspNodeCategory::CompositeSynth, "8-Bit Console Chiptune Tracker Voice (Duty Pulse, 4-Bit Triangle, Wave RAM, LFSR Noise, 0xy Arp)"),
     ]
 }
