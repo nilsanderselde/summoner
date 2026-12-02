@@ -551,8 +551,8 @@ impl SpeakerCalibrationMatrix {
 
     pub fn apply(&self, buffer: &mut MultichannelAudioBuffer) {
         let chs = buffer.num_channels().min(self.channel_gains_db.len());
-        for ch in 0..chs {
-            let gain_linear = 10.0f32.powf(self.channel_gains_db[ch] / 20.0);
+        for (ch, &gain_db) in self.channel_gains_db.iter().enumerate().take(chs) {
+            let gain_linear = 10.0f32.powf(gain_db / 20.0);
             let data = buffer.channel_mut(ch);
             for s in data.iter_mut() {
                 *s *= gain_linear;

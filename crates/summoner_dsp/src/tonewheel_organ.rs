@@ -244,8 +244,13 @@ impl TonewheelOrgan {
         };
 
         // Initialize pseudo-random initial phases across wheels to prevent phase alignment spikes
-        for i in 0..NUM_TONEWHEELS {
-            organ.tonewheel_phases[i] = ((i * 7919) % 1000) as f32 / 1000.0 * TAU;
+        for (i, phase) in organ
+            .tonewheel_phases
+            .iter_mut()
+            .enumerate()
+            .take(NUM_TONEWHEELS)
+        {
+            *phase = ((i * 7919) % 1000) as f32 / 1000.0 * TAU;
         }
 
         organ
