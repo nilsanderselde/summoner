@@ -35,6 +35,12 @@ jobs:
       - name: Check Formatting
         run: cargo fmt --all -- --check
 
+      - name: Verify DSP Catalog Sync & File Size Limit (<= 1500 lines)
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/sync_dsp_catalog.py --check
+          python3 scripts/check_file_sizes.py
+
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --features summon/gui -- -D warnings
 
