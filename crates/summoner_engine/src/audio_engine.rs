@@ -1109,7 +1109,12 @@ mod tests {
     fn test_live_engine_input_ring_buffer_and_monitoring() {
         let project = create_default_project("Live Input Test");
         let param_bus = Arc::new(ParamBus::new());
-        let handle = spawn_live_engine(&project, param_bus, false);
+        let settings = AudioEngineSettings {
+            enable_input: false,
+            enable_midi: false,
+            ..AudioEngineSettings::default()
+        };
+        let handle = spawn_live_engine_with_settings(&project, param_bus, false, &settings);
 
         assert!(!handle.is_playing());
         assert_eq!(handle.xruns(), 0);
@@ -1156,7 +1161,12 @@ mod tests {
     fn test_live_engine_metronome_commands() {
         let project = create_default_project("Metronome Engine Test");
         let param_bus = Arc::new(ParamBus::new());
-        let handle = spawn_live_engine(&project, param_bus, false);
+        let settings = AudioEngineSettings {
+            enable_input: false,
+            enable_midi: false,
+            ..AudioEngineSettings::default()
+        };
+        let handle = spawn_live_engine_with_settings(&project, param_bus, false, &settings);
 
         // Verify sending metronome commands without panic
         handle.set_metronome_enabled(true);
