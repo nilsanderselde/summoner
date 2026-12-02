@@ -1,0 +1,24 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde - AGPLv3 License
+
+use std::collections::HashMap;
+use super::super::types::*;
+use super::super::DspNodeUi;
+
+mod reg_1;
+mod ui_1;
+
+pub(in crate::dsp_node_ui) fn register_descriptors(
+    descriptors: &mut HashMap<String, DspNodeDescriptor>,
+) {
+    reg_1::register_descriptors(descriptors);
+}
+
+pub(in crate::dsp_node_ui) fn create_node_ui(
+    target_name: &str,
+) -> Option<Box<dyn DspNodeUi>> {
+    if let Some(node) = ui_1::create_node_ui(target_name) {
+        return Some(node);
+    }
+    None
+}

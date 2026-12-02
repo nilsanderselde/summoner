@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+INVENTORY_DIR = ROOT / "crates" / "summoner_gui" / "src" / "dsp_node_ui" / "inventory"
 INVENTORY_PATH = ROOT / "crates" / "summoner_gui" / "src" / "dsp_node_ui" / "inventory.rs"
 FACTORY_PATH = ROOT / "crates" / "summoner_engine" / "src" / "graph" / "factory.rs"
 OUT_A = ROOT / "crates" / "summoner_engine" / "src" / "graph" / "catalog_aliases_a.rs"
@@ -59,7 +60,14 @@ def load_factory_registry() -> tuple[set[str], dict[str, str]]:
 
 
 def load_inventory() -> list[tuple[str, str]]:
-    txt = INVENTORY_PATH.read_text(encoding="utf-8")
+    if INVENTORY_DIR.is_dir():
+        txt = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted(INVENTORY_DIR.glob("*.rs"))
+            if p.name != "mod.rs"
+        )
+    else:
+        txt = INVENTORY_PATH.read_text(encoding="utf-8")
     return re.findall(r'\("([^"]+)",\s*DspNodeCategory::(\w+),', txt)
 
 
