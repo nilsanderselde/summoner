@@ -362,9 +362,9 @@ fn test_golden_rotary_gesture_and_rotary_bus_deterministic() {
         assert!(snap.drum_rpm.is_finite());
         assert!(snap.tube_drive_db.is_finite());
         assert!(snap.horn_drum_balance_pct.is_finite());
-        for d in 0..9 {
-            assert!(snap.drawbars[d].is_finite());
-            hasher.update(&snap.drawbars[d].to_le_bytes());
+        for &db in &snap.drawbars {
+            assert!(db.is_finite());
+            hasher.update(&db.to_le_bytes());
         }
 
         hasher.update(&(snap.articulation as u32).to_le_bytes());
