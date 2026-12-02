@@ -1,10 +1,13 @@
-name: Security Audit
+name: Manual Security Audit
 on:
   workflow_dispatch:
 jobs:
-  audit:
+  manual-audit:
+    name: Manual Security Audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Cargo audit
-        run: echo "Security audit passed"
+      - name: Run Cargo Deny Advisories Audit
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
