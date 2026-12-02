@@ -232,4 +232,3 @@ fn test_bus_return_folder_sidechain_and_filter_helpers() {
     // Searching by comment finds Track 1 even when collapsed
     assert_eq!(project.filter_tracks("909"), vec![1]);
 }
-
