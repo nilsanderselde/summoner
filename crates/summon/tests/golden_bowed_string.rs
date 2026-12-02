@@ -145,10 +145,10 @@ fn test_golden_friction_model_dynamics_deterministic() {
     let mut hasher = Hasher::new();
 
     for step in 0..256 {
-        let v_in_nut = (step as f32 * 0.05).sin() * 0.35;
-        let v_in_bridge = (step as f32 * 0.07).cos() * 0.25;
-        let bow_vel = 0.40 + 0.30 * (step as f32 * 0.03).sin();
-        let bow_force = 1.00 + 0.80 * (step as f32 * 0.02).cos();
+        let v_in_nut = ((step as f64 * 0.05).sin() * 0.35) as f32;
+        let v_in_bridge = ((step as f64 * 0.07).cos() * 0.25) as f32;
+        let bow_vel = (0.40 + 0.30 * (step as f64 * 0.03).sin()) as f32;
+        let bow_force = (1.00 + 0.80 * (step as f64 * 0.02).cos()) as f32;
 
         let (res_v, res_c, res_b, res_s) = {
             let _guard = AllocGuard::new();
