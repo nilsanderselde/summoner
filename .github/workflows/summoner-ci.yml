@@ -49,7 +49,7 @@ jobs:
         run: cargo build --workspace --features summon/gui --release
 
       - name: Run Tests
-        run: cargo test --workspace --all-targets --features summon/gui -- --no-fail-fast
+        run: cargo test --workspace --all-targets --features summon/gui --no-fail-fast
 
       - name: Verify Capabilities Gate (No Simulated Paths)
         run: cargo run -p summon -- capabilities --deny-simulated
