@@ -24,7 +24,7 @@ pub enum BottomLaneMode {
 }
 
 /// Musical scale types for background grid highlighting (Task D2).
-#[derive(PartialEq, Clone, Copy, Debug)]
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum MusicalScaleType {
     Major,
     NaturalMinor,
@@ -36,6 +36,7 @@ pub enum MusicalScaleType {
     Mixolydian,
     PentatonicMajor,
     PentatonicMinor,
+    WholeTone,
     Blues,
     Chromatic,
 }
@@ -53,6 +54,7 @@ impl MusicalScaleType {
             MusicalScaleType::Mixolydian => &[0, 2, 4, 5, 7, 9, 10],
             MusicalScaleType::PentatonicMajor => &[0, 2, 4, 7, 9],
             MusicalScaleType::PentatonicMinor => &[0, 3, 5, 7, 10],
+            MusicalScaleType::WholeTone => &[0, 2, 4, 6, 8, 10],
             MusicalScaleType::Blues => &[0, 3, 5, 6, 7, 10],
             MusicalScaleType::Chromatic => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         }
@@ -75,11 +77,21 @@ impl MusicalScaleType {
             "mixolydian" => Self::Mixolydian,
             "pentatonic" | "pentatonicmajor" | "pentatonic major" => Self::PentatonicMajor,
             "pentatonicminor" | "pentatonic minor" => Self::PentatonicMinor,
+            "wholetone" | "whole tone" => Self::WholeTone,
             "blues" => Self::Blues,
             "chromatic" => Self::Chromatic,
             _ => Self::Major,
         }
     }
+}
+
+/// Per-beat scale & root guide resolved from `"track.scale"` / `"track.root_note"` automation (`U3.2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeatScaleGuide {
+    pub beat: usize,
+    pub root_note: u8,
+    pub scale: MusicalScaleType,
+    pub scale_name: String,
 }
 
 /// One-click chord stamp presets (Task D2).
@@ -171,6 +183,8 @@ pub struct PianoRollState {
     pub quantize_strength: f32,
     pub humanize_gate_jitter: f32,
     pub humanize_velocity_jitter: f32,
+    pub per_beat_scale_guides: Vec<BeatScaleGuide>,
+    pub show_out_of_scale_shading: bool,
 }
 
 impl Default for PianoRollState {
@@ -220,6 +234,8 @@ impl Default for PianoRollState {
             quantize_strength: 1.0,
             humanize_gate_jitter: 0.05,
             humanize_velocity_jitter: 0.1,
+            per_beat_scale_guides: Vec::new(),
+            show_out_of_scale_shading: true,
         }
     }
 }
@@ -235,6 +251,66 @@ impl PianoRollState {
         self.root_note = root;
         self.scale_type = scale_name.to_string();
         self.musical_scale = MusicalScaleType::from_scale_name(scale_name);
+    }
+
+    /// Synchronize per-beat scale/root guides from `"track.scale"` / `"track.root_note"` lanes (`U3.2`).
+    pub fn sync_per_beat_scale_automation(
+        &mut self,
+        lanes: &[summoner_project::schema::AutomationLaneConfig],
+        track: &summoner_project::schema::TrackConfig,
+        transport: &summoner_project::schema::TransportConfig,
+        total_beats: usize,
+    ) {
+        self.per_beat_scale_guides.clear();
+        let beats = total_beats.max(1);
+        let mut any_active = false;
+        let mut guides = Vec::with_capacity(beats);
+        for b in 0..beats {
+            let (root, scale_name, active) =
+                crate::views::automation_lanes::evaluate_track_scale_at_beat(
+                    lanes, track, transport, b as f64,
+                );
+            any_active |= active;
+            guides.push(BeatScaleGuide {
+                beat: b,
+                root_note: root,
+                scale: MusicalScaleType::from_scale_name(&scale_name),
+                scale_name,
+            });
+        }
+        if any_active {
+            if let Some(first) = guides.first() {
+                self.root_note = first.root_note;
+                self.scale_type = first.scale_name.clone();
+                self.musical_scale = first.scale;
+            }
+            self.per_beat_scale_guides = guides;
+        }
+    }
+
+    /// Snap `pitch` to the nearest in-scale MIDI note at `beat` (using automated guides if active).
+    pub fn snap_pitch_at_beat(&self, beat: usize, pitch: u8) -> u8 {
+        let (root, scale) = self
+            .per_beat_scale_guides
+            .get(beat)
+            .or_else(|| self.per_beat_scale_guides.last())
+            .map(|g| (g.root_note, g.scale))
+            .unwrap_or((self.root_note, self.musical_scale));
+
+        if scale.contains_pitch(root, pitch as usize) {
+            return pitch;
+        }
+        for delta in 1..=12i16 {
+            let down = pitch as i16 - delta;
+            if down >= 0 && scale.contains_pitch(root, down as usize) {
+                return down as u8;
+            }
+            let up = pitch as i16 + delta;
+            if up <= 127 && scale.contains_pitch(root, up as usize) {
+                return up as u8;
+            }
+        }
+        pitch
     }
 }
 
@@ -1339,36 +1415,98 @@ pub fn show_piano_roll(
                 let roll_left = canvas_rect.left() + strip_width;
                 let roll_width = canvas_rect.width() - strip_width;
 
-                // Horizontal key lines and scale highlight (Task D2)
-                for k in 0..total_keys {
-                    let y_bottom = canvas_rect.bottom() - (k as f32) * key_height;
-                    let y_top = y_bottom - key_height;
-                    let row_rect = egui::Rect::from_min_max(
-                        egui::pos2(roll_left, y_top),
-                        egui::pos2(canvas_rect.right(), y_bottom),
-                    );
-
-                    if state.highlight_scale
-                        && state.musical_scale.contains_pitch(state.root_note, k)
-                    {
-                        painter.rect_filled(
-                            row_rect,
-                            0.0,
-                            egui::Color32::from_rgba_unmultiplied(35, 75, 120, 30),
+                // Horizontal key lines and scale highlight (Task D2 + U3.2 per-beat automation)
+                let total_beat_count = (roll_width / beat_width) as usize;
+                if state.highlight_scale && !state.per_beat_scale_guides.is_empty() {
+                    for b in 0..total_beat_count.max(1) {
+                        let guide = state
+                            .per_beat_scale_guides
+                            .get(b)
+                            .unwrap_or_else(|| state.per_beat_scale_guides.last().unwrap());
+                        let col_left = roll_left + b as f32 * beat_width;
+                        let col_right = (col_left + beat_width).min(canvas_rect.right());
+                        if col_left >= canvas_rect.right() {
+                            break;
+                        }
+                        for k in 0..total_keys {
+                            let y_bottom = canvas_rect.bottom() - (k as f32) * key_height;
+                            let y_top = y_bottom - key_height;
+                            let cell_rect = egui::Rect::from_min_max(
+                                egui::pos2(col_left, y_top),
+                                egui::pos2(col_right, y_bottom),
+                            );
+                            if guide.scale.contains_pitch(guide.root_note, k) {
+                                painter.rect_filled(
+                                    cell_rect,
+                                    0.0,
+                                    egui::Color32::from_rgba_unmultiplied(35, 75, 120, 32),
+                                );
+                            } else if state.show_out_of_scale_shading {
+                                painter.rect_filled(
+                                    cell_rect,
+                                    0.0,
+                                    egui::Color32::from_rgba_unmultiplied(14, 10, 22, 85),
+                                );
+                            }
+                        }
+                        let changed = b == 0
+                            || state.per_beat_scale_guides.get(b - 1).is_some_and(|prev| {
+                                prev.root_note != guide.root_note
+                                    || prev.scale_name != guide.scale_name
+                            });
+                        if changed {
+                            let root_lbl =
+                                crate::views::automation_lanes::AUTOMATION_ROOT_NOTE_LABELS
+                                    [(guide.root_note as usize) % 12];
+                            painter.text(
+                                egui::pos2(col_left + 3.0, canvas_rect.top() + 14.0),
+                                egui::Align2::LEFT_TOP,
+                                format!("{root_lbl} {}", guide.scale_name),
+                                egui::FontId::proportional(9.5),
+                                egui::Color32::from_rgb(125, 211, 252),
+                            );
+                        }
+                    }
+                    for k in 0..total_keys {
+                        let y_bottom = canvas_rect.bottom() - (k as f32) * key_height;
+                        painter.line_segment(
+                            [
+                                egui::pos2(roll_left, y_bottom),
+                                egui::pos2(canvas_rect.right(), y_bottom),
+                            ],
+                            egui::Stroke::new(0.5_f32, egui::Color32::from_gray(25)),
                         );
                     }
-
-                    painter.line_segment(
-                        [
-                            egui::pos2(roll_left, y_bottom),
+                } else {
+                    for k in 0..total_keys {
+                        let y_bottom = canvas_rect.bottom() - (k as f32) * key_height;
+                        let y_top = y_bottom - key_height;
+                        let row_rect = egui::Rect::from_min_max(
+                            egui::pos2(roll_left, y_top),
                             egui::pos2(canvas_rect.right(), y_bottom),
-                        ],
-                        egui::Stroke::new(0.5_f32, egui::Color32::from_gray(25)),
-                    );
+                        );
+
+                        if state.highlight_scale
+                            && state.musical_scale.contains_pitch(state.root_note, k)
+                        {
+                            painter.rect_filled(
+                                row_rect,
+                                0.0,
+                                egui::Color32::from_rgba_unmultiplied(35, 75, 120, 30),
+                            );
+                        }
+
+                        painter.line_segment(
+                            [
+                                egui::pos2(roll_left, y_bottom),
+                                egui::pos2(canvas_rect.right(), y_bottom),
+                            ],
+                            egui::Stroke::new(0.5_f32, egui::Color32::from_gray(25)),
+                        );
+                    }
                 }
 
                 // Vertical beat grid lines
-                let total_beat_count = (roll_width / beat_width) as usize;
                 for b in 0..=total_beat_count {
                     let x = roll_left + b as f32 * beat_width;
                     let is_bar = b % 4 == 0;
@@ -1476,6 +1614,30 @@ pub fn show_piano_roll(
                         3.0,
                         egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
                     );
+
+                    // Snapped note guide for out-of-scale pitches under per-beat scale automation (U3.2)
+                    if !state.per_beat_scale_guides.is_empty() {
+                        let note_beat = start_beat.floor().max(0.0) as usize;
+                        let pitch_u8 = k as u8;
+                        let snapped = state.snap_pitch_at_beat(note_beat, pitch_u8);
+                        if snapped != pitch_u8 {
+                            let sk = (snapped as usize).min(total_keys - 1);
+                            let s_bottom = canvas_rect.bottom() - (sk as f32) * key_height;
+                            let s_top = s_bottom - key_height;
+                            let snap_rect = egui::Rect::from_min_max(
+                                egui::pos2(note_left, s_top + 2.0),
+                                egui::pos2(note_right, s_bottom - 2.0),
+                            );
+                            painter.rect_stroke(
+                                snap_rect,
+                                2.0,
+                                egui::Stroke::new(
+                                    1.2_f32,
+                                    egui::Color32::from_rgba_unmultiplied(56, 189, 248, 190),
+                                ),
+                            );
+                        }
+                    }
 
                     // Note drag handle for right edge resizing
                     let handle_rect = egui::Rect::from_min_max(
@@ -2087,5 +2249,87 @@ mod tests {
         assert_eq!(state.root_note, 2);
         assert_eq!(state.scale_type, "Dorian");
         assert_eq!(state.musical_scale, MusicalScaleType::Dorian);
+    }
+
+    #[test]
+    fn test_piano_roll_per_beat_scale_automation_guides_and_snap() {
+        use summoner_project::schema::{AutomationEventConfig, AutomationLaneConfig};
+
+        let transport = summoner_project::schema::TransportConfig {
+            sample_rate: 44100,
+            bpm: 120.0,
+            ..Default::default()
+        };
+        let fpb = 22050u64;
+
+        let track = summoner_project::schema::TrackConfig::default();
+        let lanes = vec![
+            AutomationLaneConfig {
+                param_id: "track.root_note".to_string(),
+                track_id: track.id,
+                events: vec![
+                    AutomationEventConfig {
+                        frame: 0,
+                        value: 0.0,
+                    }, // C
+                    AutomationEventConfig {
+                        frame: 4 * fpb,
+                        value: 2.0,
+                    }, // D
+                    AutomationEventConfig {
+                        frame: 8 * fpb,
+                        value: 6.0,
+                    }, // F#
+                ],
+            },
+            AutomationLaneConfig {
+                param_id: "track.scale".to_string(),
+                track_id: track.id,
+                events: vec![
+                    AutomationEventConfig {
+                        frame: 0,
+                        value: 0.0,
+                    }, // Major
+                    AutomationEventConfig {
+                        frame: 4 * fpb,
+                        value: 2.0,
+                    }, // Dorian
+                    AutomationEventConfig {
+                        frame: 8 * fpb,
+                        value: 10.0,
+                    }, // WholeTone
+                ],
+            },
+        ];
+
+        let mut state = PianoRollState::default();
+        state.sync_per_beat_scale_automation(&lanes, &track, &transport, 10);
+        assert_eq!(state.per_beat_scale_guides.len(), 10);
+
+        // Beat 0: C Major -> C#4 (61) snaps to C4 (60)
+        assert_eq!(state.per_beat_scale_guides[0].root_note, 0);
+        assert_eq!(
+            state.per_beat_scale_guides[0].scale,
+            MusicalScaleType::Major
+        );
+        assert_eq!(state.snap_pitch_at_beat(0, 61), 60);
+
+        // Beat 4: D Dorian -> F4 (65) is in D Dorian, F#4 (66) snaps to F4 (65)
+        assert_eq!(state.per_beat_scale_guides[4].root_note, 2);
+        assert_eq!(
+            state.per_beat_scale_guides[4].scale,
+            MusicalScaleType::Dorian
+        );
+        assert_eq!(state.snap_pitch_at_beat(4, 65), 65);
+        assert_eq!(state.snap_pitch_at_beat(4, 66), 65);
+
+        // Beat 8: F# WholeTone -> G#4 (68) is in F# WholeTone, A4 (69) snaps to G#4 (68)
+        assert_eq!(state.per_beat_scale_guides[8].root_note, 6);
+        assert_eq!(
+            state.per_beat_scale_guides[8].scale,
+            MusicalScaleType::WholeTone
+        );
+        assert_eq!(state.snap_pitch_at_beat(8, 68), 68);
+        assert_eq!(state.snap_pitch_at_beat(8, 69), 68);
     }
 }

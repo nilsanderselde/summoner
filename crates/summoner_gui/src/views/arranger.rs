@@ -600,6 +600,7 @@ pub fn show_arranger(
         let mut split_clip_target: Option<(u64, SequenceConfig)> = None;
         let mut reorder_swap: Option<(usize, usize)> = None;
         let mut clips_to_delete: Vec<(u64, usize)> = Vec::new();
+        let mut add_automation_lane: Option<(u64, &'static str)> = None;
 
         if delete_key_pressed && !state.selected_clips.is_empty() {
             for &(t_id, seq_i) in &state.selected_clips {
@@ -775,6 +776,18 @@ pub fn show_arranger(
                                         vu_painter.rect_filled(fill_rect, 1.0, vu_col);
                                     }
                                 });
+                                egui::ComboBox::from_id_source(("track_auto_preset", track.id))
+                                    .selected_text("+ Auto Lane")
+                                    .width(96.0)
+                                    .show_ui(ui, |ui| {
+                                        for &(param_id, label) in
+                                            crate::views::automation_lanes::track_automation_lane_presets()
+                                        {
+                                            if ui.selectable_label(false, label).clicked() {
+                                                add_automation_lane = Some((track.id, param_id));
+                                            }
+                                        }
+                                    });
                             }
                         });
                     });
@@ -1408,7 +1421,56 @@ pub fn show_arranger(
                 }
             }
 
+            // Render Project Scale/Root Automation Step Lanes for this track (U3.1)
+            for auto_lane in project.automation_lanes.iter().filter(|l| {
+                l.track_id == track.id
+                    && (l.param_id.eq_ignore_ascii_case("track.scale")
+                        || l.param_id.eq_ignore_ascii_case("track.root_note"))
+            }) {
+                ui.horizontal(|ui| {
+                    ui.allocate_ui(egui::vec2(180.0, 20.0), |ui| {
+                        ui.label(
+                            egui::RichText::new(format!("🎼 {}", auto_lane.param_id))
+                                .font(egui::FontId::proportional(10.5))
+                                .color(egui::Color32::from_rgb(56, 189, 248)),
+                        );
+                    });
+                    ui.separator();
+                    let (resp, p) = ui.allocate_painter(
+                        egui::vec2(total_beats * ppb, 20.0),
+                        egui::Sense::hover(),
+                    );
+                    p.rect_filled(resp.rect, 1.0, egui::Color32::from_rgb(14, 18, 26));
+                    let fpb = project.transport.sample_rate as f32 * 60.0
+                        / project.transport.bpm.max(1.0) as f32;
+                    for ev in &auto_lane.events {
+                        let beat = ev.frame as f32 / fpb.max(1.0);
+                        let x = resp.rect.left() + beat * ppb;
+                        let lbl = crate::views::automation_lanes::format_automation_value_label(
+                            &auto_lane.param_id,
+                            ev.value,
+                        );
+                        p.circle_filled(
+                            egui::pos2(x, resp.rect.center().y),
+                            3.0,
+                            egui::Color32::from_rgb(56, 189, 248),
+                        );
+                        p.text(
+                            egui::pos2(x + 4.0, resp.rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            lbl,
+                            egui::FontId::proportional(9.5),
+                            egui::Color32::from_rgb(186, 230, 253),
+                        );
+                    }
+                });
+            }
+
             ui.add_space(3.0);
+        }
+
+        if let Some((tid, param_id)) = add_automation_lane {
+            crate::views::automation_lanes::ensure_track_automation_lane(project, tid, param_id);
         }
 
         // Apply track reordering swap if requested
@@ -1645,10 +1707,25 @@ pub fn show_automation_lane(
                     summoner_sequencer::automation_timeline::Interpolation::Smooth => "🌊",
                     summoner_sequencer::automation_timeline::Interpolation::Bezier(_, _) => "➰",
                 };
+                let label_text = if lane.param_id.eq_ignore_ascii_case("track.scale")
+                    || lane.param_id.eq_ignore_ascii_case("track.root_note")
+                    || lane.param_id.ends_with(".scale")
+                    || lane.param_id.ends_with(".root_note")
+                {
+                    format!(
+                        "{icon} {}",
+                        crate::views::automation_lanes::format_automation_value_label(
+                            &lane.param_id,
+                            pt.value,
+                        )
+                    )
+                } else {
+                    icon.to_string()
+                };
                 painter.text(
                     egui::pos2(curr_pos.x + 3.0, curr_pos.y - 10.0),
                     egui::Align2::LEFT_BOTTOM,
-                    icon,
+                    label_text,
                     egui::FontId::proportional(9.0),
                     egui::Color32::from_rgb(241, 196, 15),
                 );

@@ -483,12 +483,26 @@ impl BezierAutomationEditorView {
                     let node_val = node.value;
                     ui.group(|ui| {
                         ui.horizontal(|ui| {
+                            let val_label = if self
+                                .parameter_name
+                                .to_ascii_lowercase()
+                                .contains("track.scale")
+                                || self
+                                    .parameter_name
+                                    .to_ascii_lowercase()
+                                    .contains("track.root_note")
+                            {
+                                crate::views::automation_lanes::format_automation_value_label(
+                                    &self.parameter_name,
+                                    node_val,
+                                )
+                            } else {
+                                format!("{:.1}%", node_val * 100.0_f32)
+                            };
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "NODE #{}: Beat {:.2} | Value: {:.1}%",
-                                    idx,
-                                    node_time,
-                                    node_val * 100.0_f32
+                                    "NODE #{}: Beat {:.2} | Value: {}",
+                                    idx, node_time, val_label
                                 ))
                                 .color(Color32::from_rgb(255, 215, 0))
                                 .strong(),
