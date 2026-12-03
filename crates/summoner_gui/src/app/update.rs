@@ -719,6 +719,14 @@ impl SummonerApp {
                     self.current_view = ViewMode::ModernStudio;
                     self.award_winning_view.open_sfz_sampler_hud();
                 }
+                "open_loop_slicer_hud" => {
+                    self.current_view = ViewMode::ModernStudio;
+                    self.award_winning_view.open_loop_slicer_hud();
+                }
+                "open_vocoder_matrix_hud" => {
+                    self.current_view = ViewMode::ModernStudio;
+                    self.award_winning_view.open_vocoder_matrix_hud();
+                }
                 "open_aether_synth_hud" => {
                     self.current_view = ViewMode::ModernStudio;
                     self.award_winning_view.open_aether_synth_hud();

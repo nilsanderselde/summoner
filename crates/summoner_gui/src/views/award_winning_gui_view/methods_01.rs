@@ -656,6 +656,12 @@ impl AwardWinningGuiView {
             show_multiband_compressor_modal: false,
             multiband_compressor_view:
                 crate::views::multiband_compressor_view::MultibandCompressorView::new(),
+            show_loop_slicer_modal: false,
+            loop_slicer_view: crate::views::loop_slicer_view::LoopSlicerView::default(),
+            loop_slicer_node: summoner_dsp::SliceSamplerNode::new(44100),
+            show_vocoder_matrix_modal: false,
+            vocoder_matrix_view: crate::views::vocoder_matrix_view::VocoderMatrixView::new(),
+            vocoder_matrix_node: summoner_dsp::VocoderNode::new(44100),
         };
         view.reset_modular_nodes();
         view.device_rack_state.device_name = "Synth 1".to_string();

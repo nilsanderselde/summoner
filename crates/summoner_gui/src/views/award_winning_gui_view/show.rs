@@ -3,6 +3,24 @@ use super::*;
 impl AwardWinningGuiView {
     #[cfg(feature = "gui")]
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.show_with_optional_project(ui, None);
+    }
+
+    #[cfg(feature = "gui")]
+    pub fn show_with_project(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &mut summoner_project::schema::ProjectConfig,
+    ) {
+        self.show_with_optional_project(ui, Some(project));
+    }
+
+    #[cfg(feature = "gui")]
+    fn show_with_optional_project(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: Option<&mut summoner_project::schema::ProjectConfig>,
+    ) {
         // 0. Handle Pending Factory Demo Template load request
         if let Some(ref tmpl_id) = self.top_bar_state.pending_demo_template.take() {
             self.load_factory_demo_template(tmpl_id);
@@ -928,7 +946,19 @@ impl AwardWinningGuiView {
         self.show_ai_autonomous_mastering_modal_window(ui);
         self.show_hardware_control_surface_modal_window(ui);
         self.show_parametric_eq_modal_window(ui);
-        self.show_sfz_sampler_modal_window(ui);
+        let cur_track_id = if self.inspecting_master {
+            9
+        } else {
+            self.tracks
+                .get(self.selected_track_idx)
+                .map(|t| t.id)
+                .unwrap_or(1)
+        };
+        let active_track =
+            project.and_then(|proj| proj.tracks.iter_mut().find(|t| t.id == cur_track_id));
+        self.show_sfz_sampler_modal_window_with_track(ui, active_track);
+        self.show_loop_slicer_modal_window(ui);
+        self.show_vocoder_matrix_modal_window(ui);
         self.show_aether_synth_modal_window(ui);
         self.show_polyphase_oversampler_modal_window(ui);
         self.show_simd_poly_wavetable_modal_window(ui);

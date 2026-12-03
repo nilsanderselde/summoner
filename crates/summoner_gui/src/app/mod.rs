@@ -194,6 +194,13 @@ impl eframe::App for SummonerApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.render_ui_frame(ctx);
+    }
+}
+
+impl SummonerApp {
+    /// Render one full application frame into an `egui::Context` (used by `eframe::App::update` and tests).
+    pub fn render_ui_frame(&mut self, ctx: &egui::Context) {
         self.handle_frame_prelude_and_shortcuts(ctx);
         self.handle_command_palette_and_transport(ctx);
         self.render_top_menu_and_modals(ctx);
@@ -369,32 +376,58 @@ impl eframe::App for SummonerApp {
                     }
                 }
                 ViewMode::PianoRoll(track_id) => {
+                    let lanes = &self.project.automation_lanes;
+                    let transport = &self.project.transport;
                     if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) {
-                        let sequence = track.sequence.get_or_insert_with(|| summoner_project::schema::SequenceConfig {
-                            start_beat: 0.0,
-                            step_division: 16.0,
-                            clip_color: None,
-                            clip_name: None,
-                            name: "Pattern Clip".to_string(),
-                            is_unique: true,
-                            steps: vec![summoner_project::schema::TrackerStepConfig {
-                                note: 60.0,
-                                velocity: 0.8,
-                                gate: 0.5,
-                                probability: 1.0,
-                                ratchet: 1,
-                                micro_shift: 0,
-                                swing: 0.0,
-                                pan: 0.0,
-                                pitch_offset: 0.0,
-                                active: true,
-                                muted: false,
-                            }; 16],
-                            ..Default::default()
-                        });
-                        let tuning = EdoTuning::new(track.tuning_edo.unwrap_or(12) as u16, track.tuning_root_hz.unwrap_or(440.0) as f64, 69.0);
+                        let (steps_len, step_div) = {
+                            let sequence = track.sequence.get_or_insert_with(|| {
+                                summoner_project::schema::SequenceConfig {
+                                    start_beat: 0.0,
+                                    step_division: 16.0,
+                                    clip_color: None,
+                                    clip_name: None,
+                                    name: "Pattern Clip".to_string(),
+                                    is_unique: true,
+                                    steps: vec![
+                                        summoner_project::schema::TrackerStepConfig {
+                                            note: 60.0,
+                                            velocity: 0.8,
+                                            gate: 0.5,
+                                            probability: 1.0,
+                                            ratchet: 1,
+                                            micro_shift: 0,
+                                            swing: 0.0,
+                                            pan: 0.0,
+                                            pitch_offset: 0.0,
+                                            active: true,
+                                            muted: false,
+                                        };
+                                        16
+                                    ],
+                                    ..Default::default()
+                                }
+                            });
+                            (sequence.steps.len(), sequence.step_division)
+                        };
+                        let total_beats = ((steps_len as f64)
+                            / (step_div / 4.0).max(0.25))
+                        .ceil()
+                        .max(4.0) as usize;
+                        self.piano_roll_state.sync_per_beat_scale_automation(
+                            lanes,
+                            track,
+                            transport,
+                            total_beats,
+                        );
+                        let tuning = EdoTuning::new(
+                            track.tuning_edo.unwrap_or(12) as u16,
+                            track.tuning_root_hz.unwrap_or(440.0) as f64,
+                            69.0,
+                        );
                         let viewport = Viewport { width: ui.available_width(), height: ui.available_height() };
-                        show_piano_roll(ui, sequence, &tuning, &mut self.piano_roll_state, &viewport, Some(&self.harmonic_context));
+                        if let Some(sequence) = track.sequence.as_mut() {
+                            show_piano_roll(ui, sequence, &tuning, &mut self.piano_roll_state, &viewport, Some(&self.harmonic_context));
+                        }
                     } else {
                         ui.heading("Track not found");
                     }
@@ -478,7 +511,18 @@ impl eframe::App for SummonerApp {
                         self.playhead_beat,
                         self.recording_all,
                     );
-                    self.award_winning_view.show(ui);
+                    if matches!(
+                        self.award_winning_view
+                            .device_rack_state
+                            .selected_node_kind
+                            .as_deref(),
+                        Some("ChiptuneTrackerNode") | Some("ChiptuneTracker")
+                    ) {
+                        self.award_winning_view
+                            .sync_chiptune_tracker_params(&self.param_bus);
+                    }
+                    self.award_winning_view
+                        .show_with_project(ui, &mut self.project);
                 }
             }
 

@@ -1010,6 +1010,12 @@ pub struct AwardWinningGuiView {
     pub simd_poly_wavetable_view: crate::views::simd_poly_wavetable_view::SimdPolyWavetableView,
     pub show_multiband_compressor_modal: bool,
     pub multiband_compressor_view: crate::views::multiband_compressor_view::MultibandCompressorView,
+    pub show_loop_slicer_modal: bool,
+    pub loop_slicer_view: crate::views::loop_slicer_view::LoopSlicerView,
+    pub loop_slicer_node: summoner_dsp::SliceSamplerNode,
+    pub show_vocoder_matrix_modal: bool,
+    pub vocoder_matrix_view: crate::views::vocoder_matrix_view::VocoderMatrixView,
+    pub vocoder_matrix_node: summoner_dsp::VocoderNode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1064,6 +1070,7 @@ mod methods_31;
 mod methods_32;
 mod methods_33;
 mod methods_34;
+mod methods_35;
 mod render_snapshot;
 mod show;
 mod show_hud_a;

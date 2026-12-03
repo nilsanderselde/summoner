@@ -491,6 +491,15 @@ impl AwardWinningGuiView {
 
     #[cfg(feature = "gui")]
     pub fn show_sfz_sampler_modal_window(&mut self, ui: &mut egui::Ui) {
+        self.show_sfz_sampler_modal_window_with_track(ui, None);
+    }
+
+    #[cfg(feature = "gui")]
+    pub(super) fn show_sfz_sampler_modal_window_with_track(
+        &mut self,
+        ui: &mut egui::Ui,
+        track: Option<&mut summoner_project::schema::TrackConfig>,
+    ) {
         if !self.show_sfz_sampler_modal {
             return;
         }
@@ -518,7 +527,7 @@ impl AwardWinningGuiView {
                     });
                 });
                 ui.separator();
-                self.sfz_sampler_view.show(ui);
+                self.sfz_sampler_view.show_with_track(ui, track);
             });
 
         if close_modal {
