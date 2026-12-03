@@ -163,9 +163,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "plugin.lv2_host",
         "LV2 plugin hosting (Linux)",
-        Modelled,
-        "PLG-4",
+        Real,
         "",
+        "Dynamic .lv2 manifest.ttl + libloading lv2_descriptor C-ABI host",
     ),
     cap(
         "plugin.vst3_host",

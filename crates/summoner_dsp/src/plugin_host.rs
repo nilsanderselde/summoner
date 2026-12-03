@@ -27,6 +27,8 @@ pub enum PluginFormat {
     Vst3,
     Clap,
     Vst2,
+    Lv2,
+    AudioUnit,
 }
 
 /// Metadata descriptor for a scanned or loaded plugin (Step 505).
@@ -81,6 +83,26 @@ pub fn scan_plugin_directory(dir: &Path) -> Vec<PluginDescriptor> {
             } else if extension.eq_ignore_ascii_case("clap") {
                 if let Ok(mut real_plugins) = crate::clap_host::scan_clap_bundle(&path) {
                     plugins.append(&mut real_plugins);
+                }
+            } else if extension.eq_ignore_ascii_case("lv2") {
+                if let Ok(mut real_plugins) = crate::lv2_host::scan_lv2_bundle(&path) {
+                    plugins.append(&mut real_plugins);
+                } else {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Unknown LV2")
+                        .to_string();
+                    plugins.push(PluginDescriptor {
+                        name,
+                        vendor: "ThirdParty".into(),
+                        format: PluginFormat::Lv2,
+                        path: path.clone(),
+                        version: "1.0.0".into(),
+                        category: "LV2 Plugin".into(),
+                        num_inputs: 2,
+                        num_outputs: 2,
+                    });
                 }
             } else {
                 // Recursively scan subdirectories
