@@ -19,6 +19,12 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Fail on simulated capabilities
         run: cargo run -p summon -- capabilities --deny-simulated
+      - name: Deterministic multi-track zero-alloc soak gate
+        run: cargo run -p summon -- soak --tracks 64 --blocks 16 --block-size 256
+      - name: Verify DSP catalog sync and <= 1500 line file-size cap
+        run: |
+          python3 scripts/sync_dsp_catalog.py --check
+          python3 scripts/check_file_sizes.py
 
   build-release:
     name: Build Release Asset (${{ matrix.target }})
@@ -57,11 +63,13 @@ jobs:
       - name: Build and Package Linux Assets
         if: matrix.platform == 'linux'
         run: |
-          cargo build --release --target ${{ matrix.target }} --features gui
+          cargo build --release -p summon --target ${{ matrix.target }} --features gui
+          mkdir -p target/release
           cp target/${{ matrix.target }}/release/summon target/release/summon
           chmod +x target/release/summon
           # Test smoke run
-          ./target/release/summon --help || true
+          ./target/release/summon --help
+          ./target/release/summon capabilities --deny-simulated
           # Create tar.gz
           tar -czf summoner-linux-x86_64.tar.gz -C target/release summon
           # Build AppImage & Debian package
@@ -75,11 +83,12 @@ jobs:
         if: matrix.platform == 'windows'
         shell: powershell
         run: |
-          cargo build --release --target ${{ matrix.target }} --features gui
+          cargo build --release -p summon --target ${{ matrix.target }} --features gui
           if (-not (Test-Path "target\release")) { New-Item -ItemType Directory -Path "target\release" }
           Copy-Item "target\${{ matrix.target }}\release\summon.exe" "target\release\summon.exe"
           # Smoke test
           & "target\release\summon.exe" --help
+          & "target\release\summon.exe" capabilities --deny-simulated
           # Create zip
           Compress-Archive -Path "target\release\summon.exe" -DestinationPath "summoner-windows-x64.zip"
           # Compile NSIS installer and invoke Authenticode signing script
@@ -100,8 +109,8 @@ jobs:
       - name: Build and Package macOS Assets
         if: matrix.platform == 'macos'
         run: |
-          cargo build --release --target aarch64-apple-darwin --features gui
-          cargo build --release --target x86_64-apple-darwin --features gui
+          cargo build --release -p summon --target aarch64-apple-darwin --features gui
+          cargo build --release -p summon --target x86_64-apple-darwin --features gui
           chmod +x packaging/macos/create_dmg.sh packaging/macos/notarize_dmg.sh
           ./packaging/macos/create_dmg.sh
           ./packaging/macos/notarize_dmg.sh || true

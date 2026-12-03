@@ -247,3 +247,30 @@ fn test_step_1251_convert_cli_end_to_end() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_v1_4_soak_args_and_execution() {
+    assert_eq!(
+        crate::parse_soak_args(&["summon".to_string(), "soak".to_string()]),
+        (64, 16, 256, false)
+    );
+    let parsed = crate::parse_soak_args(&[
+        "summon".to_string(),
+        "soak".to_string(),
+        "--tracks=32".to_string(),
+        "--blocks".to_string(),
+        "8".to_string(),
+        "--block-size".to_string(),
+        "128".to_string(),
+        "--json".to_string(),
+    ]);
+    assert_eq!(parsed, (32, 8, 128, true));
+
+    let report = summoner_engine::graph::GraphRunner::run_zero_alloc_soak_and_fuzz(32, 8, 128)
+        .expect("32-track soak should succeed");
+    assert_eq!(report.num_tracks, 32);
+    assert_eq!(report.blocks_rendered, 8);
+    assert!(report.deterministic_parity);
+    assert!(!report.nan_or_inf_detected);
+    assert!(report.peak_abs_sample > 0.0);
+}

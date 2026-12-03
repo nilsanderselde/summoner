@@ -72,6 +72,7 @@ pub(crate) fn print_usage() {
     println!("  summon scan-plugin [PLUGIN_PATH]");
     println!("  summon analyze-crash-dump [FILE_OR_DIR]");
     println!("  summon benchmark [PROJECT_PATH] [--frames N] [--runs R] [--block-size B] [--json]");
+    println!("  summon soak [--tracks N] [--blocks B] [--block-size S] [--json]");
     println!("  summon-build-pi-img [OUTPUT_DIR] [--target pi5|pizero2w]");
 }
 
@@ -144,6 +145,63 @@ pub fn parse_convert_args(args: &[String]) -> Result<(PathBuf, PathBuf, String),
         PathBuf::from(output_path_str),
         format,
     ))
+}
+
+/// Helper to parse CLI arguments for `summon soak`.
+pub fn parse_soak_args(args: &[String]) -> (usize, usize, usize, bool) {
+    let mut tracks = 64usize;
+    let mut blocks = 16usize;
+    let mut block_size = 256usize;
+    let mut json_output = false;
+
+    let mut idx = 2usize;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if let Some(val) = arg.strip_prefix("--tracks=") {
+            if let Ok(parsed) = val.parse::<usize>() {
+                tracks = parsed;
+            }
+        } else if arg == "--tracks" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<usize>() {
+                    tracks = parsed;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--blocks=") {
+            if let Ok(parsed) = val.parse::<usize>() {
+                blocks = parsed;
+            }
+        } else if arg == "--blocks" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<usize>() {
+                    blocks = parsed;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--block-size=") {
+            if let Ok(parsed) = val.parse::<usize>() {
+                block_size = parsed;
+            }
+        } else if arg == "--block-size" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<usize>() {
+                    block_size = parsed;
+                }
+                idx += 1;
+            }
+        } else if arg == "--json" {
+            json_output = true;
+        }
+        idx += 1;
+    }
+
+    (
+        tracks.max(1),
+        blocks.max(1),
+        block_size.clamp(16, 8192),
+        json_output,
+    )
 }
 
 #[cfg(test)]

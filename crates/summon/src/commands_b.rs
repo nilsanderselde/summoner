@@ -923,6 +923,49 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 out_dir
             );
         }
+        "soak" => {
+            let (tracks, blocks, block_size, json_output) = crate::parse_soak_args(args);
+            match graph::GraphRunner::run_zero_alloc_soak_and_fuzz(tracks, blocks, block_size) {
+                Ok(report) => {
+                    let ok = !report.nan_or_inf_detected && report.deterministic_parity;
+                    if json_output {
+                        let payload = serde_json::json!({
+                            "num_tracks": report.num_tracks,
+                            "blocks_rendered": report.blocks_rendered,
+                            "frames_rendered": report.frames_rendered,
+                            "nan_or_inf_detected": report.nan_or_inf_detected,
+                            "peak_abs_sample": report.peak_abs_sample,
+                            "tasks_dispatched": report.tasks_dispatched,
+                            "deterministic_parity": report.deterministic_parity,
+                            "ok": ok
+                        });
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&payload).unwrap_or_default()
+                        );
+                    } else {
+                        println!(
+                            "Soak check: tracks={}, blocks={}, frames={}, peak={:.6}, tasks={}, parity={}, nan_inf={}",
+                            report.num_tracks,
+                            report.blocks_rendered,
+                            report.frames_rendered,
+                            report.peak_abs_sample,
+                            report.tasks_dispatched,
+                            report.deterministic_parity,
+                            report.nan_or_inf_detected
+                        );
+                    }
+                    if !ok {
+                        eprintln!("Soak verification failed (parity or NaN/Inf check failed).");
+                        process::exit(1);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("Soak execution error: {}", err);
+                    process::exit(1);
+                }
+            }
+        }
 
         _ => return false,
     }
