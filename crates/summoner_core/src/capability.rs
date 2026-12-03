@@ -149,9 +149,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "plugin.au_host",
         "AudioUnit hosting (macOS)",
-        Modelled,
-        "PLG-3",
+        Real,
         "",
+        ".component Info.plist scanner + CoreAudio AudioToolbox dynamic host",
     ),
     cap(
         "plugin.editor_window",

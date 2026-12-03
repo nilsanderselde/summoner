@@ -697,8 +697,8 @@ impl Lv2PluginInstance {
                 let chunk_len = (num_samples - start).min(chunk_cap);
                 for ch in 0..2 {
                     if let Some(src) = input.get(ch) {
-                        for j in 0..chunk_len {
-                            rt.audio_in_bufs[ch][j] = src.get(start + j).copied().unwrap_or(0.0);
+                        for (j, dst) in rt.audio_in_bufs[ch][..chunk_len].iter_mut().enumerate() {
+                            *dst = src.get(start + j).copied().unwrap_or(0.0);
                         }
                     } else {
                         rt.audio_in_bufs[ch][..chunk_len].fill(0.0);

@@ -146,6 +146,22 @@ pub fn default_lv2_search_paths() -> Vec<PathBuf> {
     paths
 }
 
+/// Returns default AudioUnit `.component` search directories on macOS.
+pub fn default_audiounit_search_paths() -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![PathBuf::from("/Library/Audio/Plug-Ins/Components")];
+        if let Ok(home) = std::env::var("HOME") {
+            paths.push(PathBuf::from(home).join("Library/Audio/Plug-Ins/Components"));
+        }
+        paths
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Vec::new()
+    }
+}
+
 // ============================================================================
 // Blacklist Management
 // ============================================================================

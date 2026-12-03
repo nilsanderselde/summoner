@@ -104,6 +104,26 @@ pub fn scan_plugin_directory(dir: &Path) -> Vec<PluginDescriptor> {
                         num_outputs: 2,
                     });
                 }
+            } else if extension.eq_ignore_ascii_case("component") {
+                if let Ok(mut real_plugins) = crate::audiounit_host::scan_audiounit_bundle(&path) {
+                    plugins.append(&mut real_plugins);
+                } else {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Unknown AudioUnit")
+                        .to_string();
+                    plugins.push(PluginDescriptor {
+                        name,
+                        vendor: "ThirdParty".into(),
+                        format: PluginFormat::AudioUnit,
+                        path: path.clone(),
+                        version: "1.0.0".into(),
+                        category: "AudioUnit Effect".into(),
+                        num_inputs: 2,
+                        num_outputs: 2,
+                    });
+                }
             } else {
                 // Recursively scan subdirectories
                 plugins.extend(scan_plugin_directory(&path));
