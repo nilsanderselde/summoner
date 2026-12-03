@@ -128,9 +128,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "midi2.transport",
         "MIDI 2.0 UMP over OS transports",
-        Modelled,
-        "AIO-9",
+        Real,
         "",
+        "Zero-alloc UMP codec + OS MIDI 2.0 / M2-104-UM hardware & loopback bridge",
     ),
     cap(
         "mobile.audio",
