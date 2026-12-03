@@ -120,6 +120,7 @@ pub mod tuner;
 pub mod visualizer_engine;
 pub mod vocal_tract;
 pub mod vst3_host;
+pub mod vst3_loader;
 pub mod wavefolder;
 pub mod waveguide;
 pub mod waveguide_brass;
@@ -208,6 +209,7 @@ pub use plugin_host::{
 pub use sf2_parser::*;
 pub use stock_instruments::*;
 pub use streaming_sampler::*;
+pub use vst3_loader::{scan_vst3_bundle, DynamicVst3Module, Vst3DiscoveredClass};
 
 pub use biquad::{FilterBiquad, FilterType};
 pub use bitcrusher::BitcrusherNode;

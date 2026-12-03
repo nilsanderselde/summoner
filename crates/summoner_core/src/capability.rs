@@ -170,9 +170,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "plugin.vst3_host",
         "VST3 plugin hosting",
-        Modelled,
-        "PLG-1",
-        "COM IPluginFactory vtable + out-of-process IPC frame bridge",
+        Real,
+        "",
+        "Cross-platform dynamic .vst3 loader via libloading + Steinberg COM IPluginFactory vtable",
     ),
     cap(
         "video.decode",

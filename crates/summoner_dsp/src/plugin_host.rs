@@ -59,21 +59,25 @@ pub fn scan_plugin_directory(dir: &Path) -> Vec<PluginDescriptor> {
         if path.is_dir() {
             let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
             if extension.eq_ignore_ascii_case("vst3") {
-                let name = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Unknown VST3")
-                    .to_string();
-                plugins.push(PluginDescriptor {
-                    name,
-                    vendor: "ThirdParty".into(),
-                    format: PluginFormat::Vst3,
-                    path: path.clone(),
-                    version: "1.0.0".into(),
-                    category: "Audio Effect".into(),
-                    num_inputs: 2,
-                    num_outputs: 2,
-                });
+                if let Ok(mut real_plugins) = crate::vst3_loader::scan_vst3_bundle(&path) {
+                    plugins.append(&mut real_plugins);
+                } else {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Unknown VST3")
+                        .to_string();
+                    plugins.push(PluginDescriptor {
+                        name,
+                        vendor: "ThirdParty".into(),
+                        format: PluginFormat::Vst3,
+                        path: path.clone(),
+                        version: "1.0.0".into(),
+                        category: "Audio Effect".into(),
+                        num_inputs: 2,
+                        num_outputs: 2,
+                    });
+                }
             } else if extension.eq_ignore_ascii_case("clap") {
                 if let Ok(mut real_plugins) = crate::clap_host::scan_clap_bundle(&path) {
                     plugins.append(&mut real_plugins);
@@ -105,21 +109,25 @@ pub fn scan_plugin_directory(dir: &Path) -> Vec<PluginDescriptor> {
                     });
                 }
             } else if extension.eq_ignore_ascii_case("vst3") {
-                let name = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Unknown VST3")
-                    .to_string();
-                plugins.push(PluginDescriptor {
-                    name,
-                    vendor: "ThirdParty".into(),
-                    format: PluginFormat::Vst3,
-                    path: path.clone(),
-                    version: "1.0.0".into(),
-                    category: "Audio Effect".into(),
-                    num_inputs: 2,
-                    num_outputs: 2,
-                });
+                if let Ok(mut real_plugins) = crate::vst3_loader::scan_vst3_bundle(&path) {
+                    plugins.append(&mut real_plugins);
+                } else {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Unknown VST3")
+                        .to_string();
+                    plugins.push(PluginDescriptor {
+                        name,
+                        vendor: "ThirdParty".into(),
+                        format: PluginFormat::Vst3,
+                        path: path.clone(),
+                        version: "1.0.0".into(),
+                        category: "Audio Effect".into(),
+                        num_inputs: 2,
+                        num_outputs: 2,
+                    });
+                }
             }
         }
     }
