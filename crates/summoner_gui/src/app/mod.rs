@@ -195,7 +195,18 @@ impl eframe::App for SummonerApp {
         self.save_gui_state();
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.award_winning_view.is_plugin_host_hud_open()
+            || self
+                .award_winning_view
+                .plugin_host_view
+                .cached_os_parent_handle
+                == 0
+        {
+            self.award_winning_view
+                .plugin_host_view
+                .sync_parent_window(frame);
+        }
         self.render_ui_frame(ctx);
     }
 }

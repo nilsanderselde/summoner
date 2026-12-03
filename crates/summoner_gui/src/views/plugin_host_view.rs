@@ -129,6 +129,10 @@ pub struct PluginHostView {
     pub is_dragging_puck: bool,
     #[serde(skip)]
     pub color_palette: ContrastColorPalette,
+    #[serde(skip)]
+    pub editor_window: summoner_dsp::plugin_editor::NativePluginWindowHost,
+    #[serde(skip)]
+    pub cached_os_parent_handle: usize,
 }
 
 impl Default for PluginHostView {
@@ -157,6 +161,25 @@ impl PluginHostView {
             puck_pos: (norm_x, norm_y),
             is_dragging_puck: false,
             color_palette: ContrastColorPalette::default(),
+            editor_window: summoner_dsp::plugin_editor::NativePluginWindowHost::new(
+                "plugin.host",
+                "Plugin Editor",
+            ),
+            cached_os_parent_handle: 0,
+        }
+    }
+
+    /// Capture the OS parent window handle from `eframe::Frame` or any `HasWindowHandle` owner.
+    pub fn sync_parent_window<W: raw_window_handle::HasWindowHandle>(&mut self, owner: &W) {
+        if let Ok(wh) = owner.window_handle() {
+            if let Ok((platform, handle)) =
+                summoner_dsp::plugin_editor::NativePlatformWindowType::from_raw_window_handle(
+                    wh.as_raw(),
+                )
+            {
+                self.editor_window.platform = platform;
+                self.cached_os_parent_handle = handle;
+            }
         }
     }
 
@@ -449,6 +472,36 @@ impl PluginHostView {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("CLAP MPE Timbre CC74:").size(11.0));
                 ui.add(egui::Slider::new(&mut self.mpe_timbre, 0.0..=1.0));
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "Native Editor ({:?} / {:?} {}x{}):",
+                        self.editor_window.platform,
+                        self.editor_window.state,
+                        self.editor_window.width(),
+                        self.editor_window.height()
+                    ))
+                    .size(11.0)
+                    .color(Color32::from_rgb(148, 163, 184)),
+                );
+                let can_attach = self.cached_os_parent_handle != 0;
+                if self.editor_window.state
+                    == summoner_dsp::plugin_editor::PluginWindowState::Attached
+                {
+                    if ui.button("Detach Editor").clicked() {
+                        self.editor_window.detach();
+                    }
+                } else if ui
+                    .add_enabled(can_attach, egui::Button::new("Attach Native Editor"))
+                    .clicked()
+                {
+                    let _ = self
+                        .editor_window
+                        .attach_to_parent(self.cached_os_parent_handle);
+                }
             });
         });
     }

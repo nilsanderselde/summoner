@@ -59,10 +59,46 @@ pub static CLAP_HOST_TEMPLATE: clap_host = clap_host {
     request_callback: Some(clap_host_request_callback),
 };
 
+unsafe extern "C" fn clap_host_gui_resize_hints_changed(_host: *const clap_host) {}
+
+unsafe extern "C" fn clap_host_gui_request_resize(
+    _host: *const clap_host,
+    _width: u32,
+    _height: u32,
+) -> bool {
+    true
+}
+
+unsafe extern "C" fn clap_host_gui_request_show(_host: *const clap_host) -> bool {
+    true
+}
+
+unsafe extern "C" fn clap_host_gui_request_hide(_host: *const clap_host) -> bool {
+    true
+}
+
+unsafe extern "C" fn clap_host_gui_closed(_host: *const clap_host, _was_destroyed: bool) {}
+
+pub static CLAP_HOST_GUI_EXT: clap_sys::ext::gui::clap_host_gui =
+    clap_sys::ext::gui::clap_host_gui {
+        resize_hints_changed: Some(clap_host_gui_resize_hints_changed),
+        request_resize: Some(clap_host_gui_request_resize),
+        request_show: Some(clap_host_gui_request_show),
+        request_hide: Some(clap_host_gui_request_hide),
+        closed: Some(clap_host_gui_closed),
+    };
+
 unsafe extern "C" fn clap_host_get_extension(
     _host: *const clap_host,
-    _extension_id: *const c_char,
+    extension_id: *const c_char,
 ) -> *const c_void {
+    if extension_id.is_null() {
+        return std::ptr::null();
+    }
+    let ext = CStr::from_ptr(extension_id);
+    if ext == clap_sys::ext::gui::CLAP_EXT_GUI {
+        return &CLAP_HOST_GUI_EXT as *const _ as *const c_void;
+    }
     std::ptr::null()
 }
 

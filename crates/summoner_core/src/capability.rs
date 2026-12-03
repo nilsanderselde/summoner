@@ -156,9 +156,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "plugin.editor_window",
         "Native plugin editor embedding",
-        Modelled,
-        "PLG-5",
-        "Window-type enum only",
+        Real,
+        "",
+        "RawWindowHandle + CLAP clap.gui + VST3 IPlugView",
     ),
     cap(
         "plugin.lv2_host",
