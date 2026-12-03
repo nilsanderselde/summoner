@@ -74,6 +74,10 @@ pub fn scan_plugin_directory(dir: &Path) -> Vec<PluginDescriptor> {
                     num_inputs: 2,
                     num_outputs: 2,
                 });
+            } else if extension.eq_ignore_ascii_case("clap") {
+                if let Ok(mut real_plugins) = crate::clap_host::scan_clap_bundle(&path) {
+                    plugins.append(&mut real_plugins);
+                }
             } else {
                 // Recursively scan subdirectories
                 plugins.extend(scan_plugin_directory(&path));
@@ -81,21 +85,25 @@ pub fn scan_plugin_directory(dir: &Path) -> Vec<PluginDescriptor> {
         } else if path.is_file() {
             let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
             if extension.eq_ignore_ascii_case("clap") {
-                let name = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Unknown CLAP")
-                    .to_string();
-                plugins.push(PluginDescriptor {
-                    name,
-                    vendor: "ThirdParty".into(),
-                    format: PluginFormat::Clap,
-                    path: path.clone(),
-                    version: "1.0.0".into(),
-                    category: "CLAP Plugin".into(),
-                    num_inputs: 2,
-                    num_outputs: 2,
-                });
+                if let Ok(mut real_plugins) = crate::clap_host::scan_clap_bundle(&path) {
+                    plugins.append(&mut real_plugins);
+                } else {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Unknown CLAP")
+                        .to_string();
+                    plugins.push(PluginDescriptor {
+                        name,
+                        vendor: "ThirdParty".into(),
+                        format: PluginFormat::Clap,
+                        path: path.clone(),
+                        version: "1.0.0".into(),
+                        category: "CLAP Plugin".into(),
+                        num_inputs: 2,
+                        num_outputs: 2,
+                    });
+                }
             } else if extension.eq_ignore_ascii_case("vst3") {
                 let name = path
                     .file_stem()

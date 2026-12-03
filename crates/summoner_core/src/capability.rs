@@ -100,9 +100,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "clap.host",
         "CLAP plugin hosting",
-        Modelled,
-        "PLG-2",
-        "No library entry call",
+        Real,
+        "",
+        "Cross-platform dynamic .clap loader via libloading + clap-sys (clap_entry / CLAP_PLUGIN_FACTORY_ID)",
     ),
     cap(
         "cloud.render",
