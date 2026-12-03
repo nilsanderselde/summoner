@@ -1,9 +1,9 @@
 // Summoner - Deterministic Golden WAV Render Tests
 // Copyright (C) 2026 nilsanderselde
 
+mod golden_common;
+
 use blake3::Hasher;
-use std::fs;
-use std::path::Path;
 use summoner_core::audio::FixedAudioBuffer;
 use summoner_core::node::{AudioNode, GainNode, SineOscillatorNode};
 use summoner_core::transport::Transport;
@@ -52,21 +52,7 @@ fn test_deterministic_golden_sine_render() {
     let digest = hasher.finalize().to_hex().to_string();
     assert!(!digest.is_empty());
 
-    let golden_dir = Path::new("tests/golden");
-    if !golden_dir.exists() {
-        fs::create_dir_all(golden_dir).expect("Failed to create tests/golden directory");
-    }
-
-    let hash_file = golden_dir.join("sine_osc.blake3");
-    if hash_file.exists() {
-        let expected = fs::read_to_string(&hash_file)
-            .expect("Failed to read golden hash")
-            .trim()
-            .to_string();
-        assert_eq!(digest, expected, "Golden sine render BLAKE3 mismatch!");
-    } else {
-        fs::write(&hash_file, &digest).expect("Failed to write golden hash");
-    }
+    golden_common::verify_golden_hash("sine_osc.blake3", &digest, "Golden sine render BLAKE3");
 }
 
 #[test]
@@ -112,22 +98,9 @@ fn test_golden_default_project_render() {
     }
 
     let digest = hasher.finalize().to_hex().to_string();
-    let golden_dir = Path::new("tests/golden");
-    if !golden_dir.exists() {
-        fs::create_dir_all(golden_dir).expect("Failed to create tests/golden directory");
-    }
-
-    let hash_file = golden_dir.join("default_project.blake3");
-    if hash_file.exists() {
-        let expected = fs::read_to_string(&hash_file)
-            .expect("Failed to read golden hash")
-            .trim()
-            .to_string();
-        assert_eq!(
-            digest, expected,
-            "Golden default project render BLAKE3 mismatch!"
-        );
-    } else {
-        fs::write(&hash_file, &digest).expect("Failed to write golden hash");
-    }
+    golden_common::verify_golden_hash(
+        "default_project.blake3",
+        &digest,
+        "Golden default project render BLAKE3",
+    );
 }

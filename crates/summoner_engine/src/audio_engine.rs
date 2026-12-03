@@ -71,6 +71,35 @@ pub fn set_realtime_audio_thread_priority() {
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 pub fn set_realtime_audio_thread_priority() {}
 
+/// Serializes non-RT CPAL host/device/stream lifecycle calls across parallel threads
+/// so shared platform audio singletons are never initialized or mutated concurrently.
+static CPAL_API_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Ensures CPAL's WASAPI `IMMDeviceEnumerator` singleton is created inside a
+/// long-lived COM apartment thread that never tears down while the process runs.
+fn ensure_cpal_com_initialized() {
+    #[cfg(target_os = "windows")]
+    {
+        static INIT: std::sync::Once = std::sync::Once::new();
+        INIT.call_once(|| {
+            let (ready_tx, ready_rx) = crossbeam_channel::bounded::<()>(1);
+            if thread::Builder::new()
+                .name("summoner-wasapi-com".to_string())
+                .spawn(move || {
+                    let _ = cpal::default_host().default_output_device();
+                    let _ = ready_tx.send(());
+                    loop {
+                        thread::park();
+                    }
+                })
+                .is_ok()
+            {
+                let _ = ready_rx.recv();
+            }
+        });
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AudioDeviceInfo {
     pub name: String,
@@ -123,6 +152,8 @@ pub struct AudioDeviceManager;
 impl AudioDeviceManager {
     /// Return all active or available audio driver backends on the current host.
     pub fn available_backends() -> Vec<AudioDriverBackendType> {
+        ensure_cpal_com_initialized();
+        let _cpal_guard = CPAL_API_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut backends = Vec::new();
         for host_id in cpal::available_hosts() {
             let b = host_id_to_backend(host_id);
@@ -144,6 +175,8 @@ impl AudioDeviceManager {
         backend: AudioDriverBackendType,
         direction: DeviceDirection,
     ) -> Vec<AudioDeviceInfo> {
+        ensure_cpal_com_initialized();
+        let _cpal_guard = CPAL_API_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let host = if let Some(id) = backend_to_host_id(backend) {
             match cpal::host_from_id(id) {
                 Ok(h) => h,
@@ -171,11 +204,15 @@ impl AudioDeviceManager {
 
     /// List all audio output devices available on the default audio host.
     pub fn list_output_devices() -> Vec<AudioDeviceInfo> {
+        ensure_cpal_com_initialized();
+        let _cpal_guard = CPAL_API_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         Self::list_devices_from_host(&cpal::default_host(), true)
     }
 
     /// List all audio input devices available on the default audio host.
     pub fn list_input_devices() -> Vec<AudioDeviceInfo> {
+        ensure_cpal_com_initialized();
+        let _cpal_guard = CPAL_API_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         Self::list_devices_from_host(&cpal::default_host(), false)
     }
 
@@ -690,6 +727,9 @@ pub fn spawn_live_engine_with_settings(
             let _ = runner_tx.try_send(new_runner);
         }
     });
+
+    ensure_cpal_com_initialized();
+    let _cpal_guard = CPAL_API_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
     let host = if let Some(b) = settings.backend {
         if let Some(host_id) = backend_to_host_id(b) {
