@@ -14,6 +14,7 @@ mod runner;
 mod schedule;
 #[cfg(test)]
 mod tests;
+pub mod worker_pool;
 
 pub use factory::{
     graph_from_project, NodeConstructor, NodeFactory, NodeRegistration, NODE_REGISTRY,
@@ -24,3 +25,4 @@ pub use pdc::{
 };
 pub use runner::{GraphRunner, TrackFilters};
 pub use schedule::{CompiledAudioClip, CompiledSidechainRoute, TrackMeta};
+pub use worker_pool::RtWorkerPool;

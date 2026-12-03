@@ -16,6 +16,7 @@ use super::schedule::{
     is_mixer_automation_param, parse_node_port, CompiledAudioClip, CompiledSidechainRoute,
     TrackMeta,
 };
+use super::worker_pool::{RtWorkerPool, SyncSliceMut};
 use summoner_core::graph::{Edge, NodeGraph};
 use summoner_core::track::Track;
 use summoner_dsp::filters::{DcBlockFilter, HighCutFilter, LowCutFilter};
@@ -36,6 +37,8 @@ pub struct GraphRunner {
     pub pdc_buffers: Vec<PdcDelayBuffer>,
     pub total_pdc_latency_samples: usize,
     pub scheduler: WorkStealingGraphScheduler,
+    pub parallel_execution: bool,
+    worker_pool: Option<RtWorkerPool>,
     pub track_audio_clips: Vec<Vec<CompiledAudioClip>>,
     pub frozen_buffers: Vec<Option<Vec<f32>>>,
     pub track_mixer_lanes: Vec<Vec<summoner_project::schema::AutomationLaneConfig>>,
@@ -172,6 +175,17 @@ impl GraphRunner {
             .map(|n| n.get())
             .unwrap_or(4);
         let scheduler = WorkStealingGraphScheduler::new(&track_meta, worker_count);
+        let max_stage_width = (0..4)
+            .map(|stage| scheduler.stage_slice(stage).len())
+            .max()
+            .unwrap_or(0);
+        let worker_pool = if max_stage_width >= 2 && worker_count > 1 {
+            Some(RtWorkerPool::new(
+                (worker_count - 1).min(max_stage_width - 1).min(7),
+            ))
+        } else {
+            None
+        };
 
         let mut track_buffers = Vec::with_capacity(project.tracks.len());
         let mut track_in_buffers = Vec::with_capacity(project.tracks.len());
@@ -365,6 +379,8 @@ impl GraphRunner {
             pdc_buffers,
             total_pdc_latency_samples,
             scheduler,
+            parallel_execution: true,
+            worker_pool,
             track_audio_clips,
             frozen_buffers,
             track_mixer_lanes,
@@ -390,6 +406,25 @@ impl GraphRunner {
         out_buffers: &mut [&mut [summoner_core::audio::Sample]],
     ) {
         self.process_block_with_input(block_size, ctx, None, out_buffers);
+    }
+
+    /// Enable or disable parallel multi-core stage execution (always zero-alloc).
+    pub fn set_parallel_execution(&mut self, enabled: bool) {
+        self.parallel_execution = enabled;
+    }
+
+    /// Number of background OS worker threads attached to this `GraphRunner`.
+    pub fn active_worker_count(&self) -> usize {
+        self.worker_pool
+            .as_ref()
+            .map_or(0, RtWorkerPool::worker_count)
+    }
+
+    /// Total stage batches executed by background worker threads (diagnostic counter).
+    pub fn parallel_batches_executed(&self) -> u64 {
+        self.worker_pool
+            .as_ref()
+            .map_or(0, RtWorkerPool::worker_batches_executed)
     }
 
     /// Borrow the left channel output buffer rendered for track `track_idx` during the last block.
@@ -687,244 +722,141 @@ impl GraphRunner {
         // Stage 1: Folder stack tracks (receive children)
         // Stage 2: Return tracks (receive aux sends)
         // Stage 3: Subgroup bus tracks (receive subgroup routing / folders)
+        let mix_flags = StageMixFlags {
+            ref_ab_idx,
+            any_soloed,
+            muted_groups: &muted_groups,
+            folder_muted: &folder_muted,
+            vca_muted: &vca_muted,
+            implicit_solo_safe: &implicit_solo_safe,
+        };
+        let out_channels_cap = out_buffers.len().min(2);
+        let parallel_enabled = self.parallel_execution;
+
         for stage in 0..4 {
+            let stage_len = self.scheduler.stage_slice(stage).len();
+            if stage_len == 0 {
+                continue;
+            }
             self.scheduler.reset_stage();
-            while let Some(track_idx) = self.scheduler.claim_next(stage) {
-                self.scheduler.tasks_dispatched += 1;
-                if let Some(r_idx) = ref_ab_idx {
-                    if track_idx != r_idx {
-                        continue;
-                    }
-                }
-                let meta = &self.track_meta[track_idx];
+            self.scheduler.tasks_dispatched += stage_len as u64;
 
-                let track = &mut self.tracks[track_idx];
-                let is_mute_grouped = meta
-                    .mute_group
-                    .is_some_and(|g| muted_groups[(g as usize) % 32]);
-                let is_folder_muted = track_idx < MAX_FAST_MIX_TRACKS && folder_muted[track_idx];
-                let is_muted = track.muted
-                    || is_mute_grouped
-                    || is_folder_muted
-                    || (track_idx < MAX_FAST_MIX_TRACKS && vca_muted[track_idx]);
+            // Phase A: Disjoint per-track DSP synthesis/insert chain & PDC across RT worker pool.
+            {
+                let scheduler = &self.scheduler;
+                let tracks_view = SyncSliceMut::new(&mut self.tracks);
+                let filters_view = SyncSliceMut::new(&mut self.track_filters);
+                let pdc_view = SyncSliceMut::new(&mut self.pdc_buffers);
+                let track_in_view = SyncSliceMut::new(&mut self.track_in_buffers);
+                let track_buf_view = SyncSliceMut::new(&mut self.track_buffers);
+                let track_meta = &self.track_meta;
+                let frozen_buffers = &self.frozen_buffers;
+                let track_audio_clips = &self.track_audio_clips;
+                let worker_pool = &self.worker_pool;
 
-                if ref_ab_idx.is_none() {
-                    let is_solo_safe_propagated =
-                        track_idx < MAX_FAST_MIX_TRACKS && implicit_solo_safe[track_idx];
-                    if any_soloed && !track.soloed && !meta.solo_safe && !is_solo_safe_propagated {
-                        continue;
-                    }
-                    if is_muted {
-                        continue;
-                    }
-                }
-
-                self.scratch_l[..block_size].fill(0.0);
-                self.scratch_r[..block_size].fill(0.0);
-
-                if let Some(frozen) = self
-                    .frozen_buffers
-                    .get(track_idx)
-                    .and_then(|f| f.as_deref())
-                {
-                    if ctx.is_playing {
-                        let total_frozen_frames = frozen.len() / 2;
-                        let start_frame = ctx.frame_position as usize;
-                        for i in 0..block_size {
-                            let f = start_frame + i;
-                            if f < total_frozen_frames {
-                                self.scratch_l[i] = frozen[f * 2];
-                                self.scratch_r[i] = frozen[f * 2 + 1];
-                            }
+                let phase_a_work = || {
+                    while let Some(track_idx) = scheduler.claim_next(stage) {
+                        let meta = &track_meta[track_idx];
+                        // Safety: `WorkStealingGraphScheduler::claim_next` assigns each `track_idx`
+                        // in `stage` exclusively to a single thread; `tracks`, `track_filters`,
+                        // `pdc_buffers`, `track_in_buffers`, and `track_buffers` are indexed solely
+                        // at `track_idx` with no cross-track aliasing.
+                        let track = unsafe { tracks_view.get_mut_disjoint(track_idx) };
+                        if !track_is_audible_in_stage(
+                            track_idx,
+                            track.muted,
+                            track.soloed,
+                            meta,
+                            &mix_flags,
+                        ) {
+                            continue;
                         }
+                        let frozen = frozen_buffers.get(track_idx).and_then(|f| f.as_deref());
+                        if frozen.is_none() && meta.sidechain_audition {
+                            continue;
+                        }
+                        let filters = unsafe { filters_view.get_mut_disjoint(track_idx) };
+                        let pdc = unsafe { pdc_view.get_mut_disjoint(track_idx) };
+                        let track_in = unsafe { track_in_view.get_mut_disjoint(track_idx) };
+                        let track_out = unsafe { track_buf_view.get_mut_disjoint(track_idx) };
+                        let clips = track_audio_clips
+                            .get(track_idx)
+                            .map(Vec::as_slice)
+                            .unwrap_or(&[]);
+
+                        process_single_track_dsp(
+                            block_size,
+                            out_channels_cap,
+                            ctx,
+                            in_buffers,
+                            track,
+                            meta,
+                            clips,
+                            frozen,
+                            filters,
+                            pdc,
+                            track_in,
+                            track_out,
+                        );
+                    }
+                };
+
+                if parallel_enabled && stage_len >= 2 {
+                    if let Some(ref pool) = worker_pool {
+                        pool.execute_stage(&phase_a_work);
+                    } else {
+                        phase_a_work();
                     }
                 } else {
-                    let mut local_ctx = ctx.clone();
-                    if let Some(edo) = track.tuning_edo {
-                        local_ctx.tuning_edo_divisions = edo;
-                    }
-                    if let Some(root_hz) = track.tuning_root_hz {
-                        local_ctx.tuning_root_hz = root_hz;
-                    }
+                    phase_a_work();
+                }
+            }
 
-                    // If track has input monitoring enabled, route selected hardware input channels into track_in_buffers
-                    if track.input_monitoring {
-                        if let Some(ins) = in_buffers {
-                            if !ins.is_empty() {
-                                let (ch_l, ch_r) = meta.hardware_input_channels.unwrap_or((0, 1));
-                                if let Some(in_l) = ins.get(ch_l) {
-                                    let len = block_size.min(in_l.len());
-                                    for i in 0..len {
-                                        self.track_in_buffers[track_idx][0][i] += in_l[i];
-                                    }
-                                }
-                                if let Some(in_r) = ins.get(ch_r).or_else(|| ins.get(ch_l)) {
-                                    let len = block_size.min(in_r.len());
-                                    for i in 0..len {
-                                        self.track_in_buffers[track_idx][1][i] += in_r[i];
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Mix active AudioClipConfig playback into track_in_buffers (feeds both dry audio and insert FX)
-                    if ctx.is_playing && ctx.sample_rate > 0 && ctx.bpm > 0.0 {
-                        let frames_per_beat = (ctx.sample_rate as f64 * 60.0) / ctx.bpm.max(1.0);
-                        for clip in &self.track_audio_clips[track_idx] {
-                            if clip.config.muted || clip.samples_l.is_empty() {
-                                continue;
-                            }
-                            let total_len = clip.samples_l.len().min(clip.samples_r.len());
-                            let offset = if clip.pre_warped {
-                                0
-                            } else {
-                                clip.config.offset_frames as usize
-                            };
-                            let avail = total_len.saturating_sub(offset);
-                            if avail == 0 {
-                                continue;
-                            }
-                            let stretch = if clip.pre_warped {
-                                1.0
-                            } else if clip.config.time_stretch_ratio > 1e-3 {
-                                clip.config.time_stretch_ratio
-                            } else {
-                                1.0
-                            };
-                            let region_len = if clip.pre_warped {
-                                avail.max(1)
-                            } else {
-                                clip.config
-                                    .duration_frames
-                                    .map(|d| (d as usize).min(avail))
-                                    .unwrap_or_else(|| {
-                                        (((clip.config.duration_beats / stretch) * frames_per_beat)
-                                            .round()
-                                            as usize)
-                                            .min(avail)
-                                    })
-                                    .max(1)
-                            };
-                            let pan = clip.config.pan.clamp(-1.0, 1.0);
-                            let pan_l = (1.0 - pan).min(1.0);
-                            let pan_r = (1.0 + pan).min(1.0);
-
-                            for i in 0..block_size {
-                                let frame = ctx.frame_position + i as u64;
-                                let beat = frame as f64 / frames_per_beat;
-                                if !clip.config.contains_beat(beat) {
-                                    continue;
-                                }
-                                let gain = clip.config.gain_at_beat(beat);
-                                if gain <= 0.0 {
-                                    continue;
-                                }
-                                let mut rel_beats = (beat - clip.config.start_beat).max(0.0);
-                                if clip.config.loop_enabled && clip.config.loop_length_beats > 1e-6
-                                {
-                                    rel_beats %= clip.config.loop_length_beats;
-                                }
-                                let rel_frame =
-                                    ((rel_beats / stretch) * frames_per_beat).round() as usize;
-                                let src_frame = if clip.config.is_reversed {
-                                    let rev_local =
-                                        region_len.saturating_sub(1 + (rel_frame % region_len));
-                                    offset + rev_local
-                                } else if clip.config.loop_enabled {
-                                    offset + (rel_frame % region_len)
-                                } else {
-                                    offset + rel_frame
-                                };
-                                if src_frame < total_len {
-                                    self.track_in_buffers[track_idx][0][i] +=
-                                        clip.samples_l[src_frame] * gain * pan_l;
-                                    self.track_in_buffers[track_idx][1][i] +=
-                                        clip.samples_r[src_frame] * gain * pan_r;
-                                }
-                            }
-                        }
-                    }
-
-                    // Mix in any accumulated audio from sends or buses
-                    for i in 0..block_size {
-                        self.scratch_l[i] += self.track_in_buffers[track_idx][0][i];
-                        self.scratch_r[i] += self.track_in_buffers[track_idx][1][i];
-                    }
-
-                    if meta.sidechain_audition {
-                        if let Some(src_id) = meta.sidechain_source_track_id {
-                            if let Some(src_idx) =
-                                self.track_meta.iter().position(|m| m.id == src_id)
-                            {
-                                let src_l = &self.track_buffers[src_idx][0][..block_size];
-                                let src_r = &self.track_buffers[src_idx][1][..block_size];
-                                self.scratch_l[..block_size].copy_from_slice(src_l);
-                                self.scratch_r[..block_size].copy_from_slice(src_r);
-                            }
-                        }
-                    } else {
-                        let (slice_l, slice_r) = (
-                            &mut self.scratch_l[..block_size],
-                            &mut self.scratch_r[..block_size],
-                        );
-                        let mut track_out_slices: [&mut [f32]; 2] = [slice_l, slice_r];
-
-                        let in_l = &self.track_in_buffers[track_idx][0][..block_size];
-                        let in_r = &self.track_in_buffers[track_idx][1][..block_size];
-                        let input_slices: [&[f32]; 2] = [in_l, in_r];
-                        let ins_param =
-                            if in_l.iter().any(|&s| s != 0.0) || in_r.iter().any(|&s| s != 0.0) {
-                                Some(&input_slices[..])
-                            } else {
-                                None
-                            };
-
-                        track.process_with_input(
-                            block_size,
-                            &local_ctx,
-                            ins_param,
-                            &mut track_out_slices[..out_buffers.len().min(2)],
-                        );
-
-                        if let Some(tf) = self.track_filters.get_mut(track_idx) {
-                            if let Some(ref mut dcf) = tf.dc_block {
-                                for i in 0..block_size {
-                                    self.scratch_l[i] = dcf[0].process_sample(self.scratch_l[i]);
-                                    self.scratch_r[i] = dcf[1].process_sample(self.scratch_r[i]);
-                                }
-                            }
-                            if let Some(ref mut lcf) = tf.low_cut {
-                                for i in 0..block_size {
-                                    self.scratch_l[i] =
-                                        lcf[0].process_sample(self.scratch_l[i], ctx.sample_rate);
-                                    self.scratch_r[i] =
-                                        lcf[1].process_sample(self.scratch_r[i], ctx.sample_rate);
-                                }
-                            }
-                            if let Some(ref mut hcf) = tf.high_cut {
-                                for i in 0..block_size {
-                                    self.scratch_l[i] =
-                                        hcf[0].process_sample(self.scratch_l[i], ctx.sample_rate);
-                                    self.scratch_r[i] =
-                                        hcf[1].process_sample(self.scratch_r[i], ctx.sample_rate);
-                                }
-                            }
-                        }
-                    }
+            // Phase B: Fixed-order deterministic sidechain ducking, telemetry, sends & bus/master mix.
+            for stage_pos in 0..stage_len {
+                let track_idx = self.scheduler.stage_slice(stage)[stage_pos];
+                let meta = &self.track_meta[track_idx];
+                if !track_is_audible_in_stage(
+                    track_idx,
+                    self.tracks[track_idx].muted,
+                    self.tracks[track_idx].soloed,
+                    meta,
+                    &mix_flags,
+                ) {
+                    continue;
                 }
 
-                // Apply PDC Delay Alignment
-                self.pdc_buffers[track_idx].process_block(
-                    &mut self.scratch_l[..block_size],
-                    &mut self.scratch_r[..block_size],
-                );
+                let frozen = self
+                    .frozen_buffers
+                    .get(track_idx)
+                    .and_then(|f| f.as_deref());
+                if frozen.is_none() && meta.sidechain_audition {
+                    self.scratch_l[..block_size].fill(0.0);
+                    self.scratch_r[..block_size].fill(0.0);
+                    if let Some(src_id) = meta.sidechain_source_track_id {
+                        if let Some(src_idx) = self.track_meta.iter().position(|m| m.id == src_id) {
+                            let src_l = &self.track_buffers[src_idx][0][..block_size];
+                            let src_r = &self.track_buffers[src_idx][1][..block_size];
+                            self.scratch_l[..block_size].copy_from_slice(src_l);
+                            self.scratch_r[..block_size].copy_from_slice(src_r);
+                        }
+                    }
+                    self.pdc_buffers[track_idx].process_block(
+                        &mut self.scratch_l[..block_size],
+                        &mut self.scratch_r[..block_size],
+                    );
+                    self.track_buffers[track_idx][0][..block_size]
+                        .copy_from_slice(&self.scratch_l[..block_size]);
+                    self.track_buffers[track_idx][1][..block_size]
+                        .copy_from_slice(&self.scratch_r[..block_size]);
+                } else {
+                    self.scratch_l[..block_size]
+                        .copy_from_slice(&self.track_buffers[track_idx][0][..block_size]);
+                    self.scratch_r[..block_size]
+                        .copy_from_slice(&self.track_buffers[track_idx][1][..block_size]);
+                }
 
-                // Cache post-PDC audio for sidechain taps
-                self.track_buffers[track_idx][0][..block_size]
-                    .copy_from_slice(&self.scratch_l[..block_size]);
-                self.track_buffers[track_idx][1][..block_size]
-                    .copy_from_slice(&self.scratch_r[..block_size]);
+                let track = &self.tracks[track_idx];
 
                 // Apply Sidechain Matrix dynamic ducking routes targeting this track (zero-alloc)
                 let sc_sr = ctx.sample_rate.max(1) as f32;
@@ -1305,4 +1237,227 @@ impl GraphRunner {
             };
         }
     }
+}
+
+struct StageMixFlags<'a> {
+    ref_ab_idx: Option<usize>,
+    any_soloed: bool,
+    muted_groups: &'a [bool; 32],
+    folder_muted: &'a [bool],
+    vca_muted: &'a [bool],
+    implicit_solo_safe: &'a [bool],
+}
+
+#[inline]
+fn track_is_audible_in_stage(
+    track_idx: usize,
+    track_muted: bool,
+    track_soloed: bool,
+    meta: &TrackMeta,
+    flags: &StageMixFlags<'_>,
+) -> bool {
+    if let Some(r_idx) = flags.ref_ab_idx {
+        return track_idx == r_idx;
+    }
+    let is_mute_grouped = meta
+        .mute_group
+        .is_some_and(|g| flags.muted_groups[(g as usize) % 32]);
+    let is_folder_muted = flags.folder_muted.get(track_idx).copied().unwrap_or(false);
+    let is_vca_muted = flags.vca_muted.get(track_idx).copied().unwrap_or(false);
+    let is_muted = track_muted || is_mute_grouped || is_folder_muted || is_vca_muted;
+
+    let is_solo_safe_propagated = flags
+        .implicit_solo_safe
+        .get(track_idx)
+        .copied()
+        .unwrap_or(false);
+    if flags.any_soloed && !track_soloed && !meta.solo_safe && !is_solo_safe_propagated {
+        return false;
+    }
+    !is_muted
+}
+
+#[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
+fn process_single_track_dsp(
+    block_size: usize,
+    out_channels_cap: usize,
+    ctx: &summoner_core::node::ProcessContext,
+    in_buffers: Option<&[&[summoner_core::audio::Sample]]>,
+    track: &mut Track,
+    meta: &TrackMeta,
+    clips: &[CompiledAudioClip],
+    frozen: Option<&[f32]>,
+    filters: &mut TrackFilters,
+    pdc_buffer: &mut PdcDelayBuffer,
+    track_in: &mut [Box<[f32; MAX_RUNNER_BLOCK_SIZE]>; 2],
+    track_out: &mut [Box<[f32; MAX_RUNNER_BLOCK_SIZE]>; 2],
+) {
+    track_out[0][..block_size].fill(0.0);
+    track_out[1][..block_size].fill(0.0);
+
+    if let Some(frozen_data) = frozen {
+        if ctx.is_playing {
+            let total_frozen_frames = frozen_data.len() / 2;
+            let start_frame = ctx.frame_position as usize;
+            for i in 0..block_size {
+                let f = start_frame + i;
+                if f < total_frozen_frames {
+                    track_out[0][i] = frozen_data[f * 2];
+                    track_out[1][i] = frozen_data[f * 2 + 1];
+                }
+            }
+        }
+    } else {
+        let mut local_ctx = ctx.clone();
+        if let Some(edo) = track.tuning_edo {
+            local_ctx.tuning_edo_divisions = edo;
+        }
+        if let Some(root_hz) = track.tuning_root_hz {
+            local_ctx.tuning_root_hz = root_hz;
+        }
+
+        if track.input_monitoring {
+            if let Some(ins) = in_buffers {
+                if !ins.is_empty() {
+                    let (ch_l, ch_r) = meta.hardware_input_channels.unwrap_or((0, 1));
+                    if let Some(in_l) = ins.get(ch_l) {
+                        let len = block_size.min(in_l.len());
+                        for i in 0..len {
+                            track_in[0][i] += in_l[i];
+                        }
+                    }
+                    if let Some(in_r) = ins.get(ch_r).or_else(|| ins.get(ch_l)) {
+                        let len = block_size.min(in_r.len());
+                        for i in 0..len {
+                            track_in[1][i] += in_r[i];
+                        }
+                    }
+                }
+            }
+        }
+
+        if ctx.is_playing && ctx.sample_rate > 0 && ctx.bpm > 0.0 {
+            let frames_per_beat = (ctx.sample_rate as f64 * 60.0) / ctx.bpm.max(1.0);
+            for clip in clips {
+                if clip.config.muted || clip.samples_l.is_empty() {
+                    continue;
+                }
+                let total_len = clip.samples_l.len().min(clip.samples_r.len());
+                let offset = if clip.pre_warped {
+                    0
+                } else {
+                    clip.config.offset_frames as usize
+                };
+                let avail = total_len.saturating_sub(offset);
+                if avail == 0 {
+                    continue;
+                }
+                let stretch = if clip.pre_warped {
+                    1.0
+                } else if clip.config.time_stretch_ratio > 1e-3 {
+                    clip.config.time_stretch_ratio
+                } else {
+                    1.0
+                };
+                let region_len = if clip.pre_warped {
+                    avail.max(1)
+                } else {
+                    clip.config
+                        .duration_frames
+                        .map(|d| (d as usize).min(avail))
+                        .unwrap_or_else(|| {
+                            (((clip.config.duration_beats / stretch) * frames_per_beat).round()
+                                as usize)
+                                .min(avail)
+                        })
+                        .max(1)
+                };
+                let pan = clip.config.pan.clamp(-1.0, 1.0);
+                let pan_l = (1.0 - pan).min(1.0);
+                let pan_r = (1.0 + pan).min(1.0);
+
+                for i in 0..block_size {
+                    let frame = ctx.frame_position + i as u64;
+                    let beat = frame as f64 / frames_per_beat;
+                    if !clip.config.contains_beat(beat) {
+                        continue;
+                    }
+                    let gain = clip.config.gain_at_beat(beat);
+                    if gain <= 0.0 {
+                        continue;
+                    }
+                    let mut rel_beats = (beat - clip.config.start_beat).max(0.0);
+                    if clip.config.loop_enabled && clip.config.loop_length_beats > 1e-6 {
+                        rel_beats %= clip.config.loop_length_beats;
+                    }
+                    let rel_frame = ((rel_beats / stretch) * frames_per_beat).round() as usize;
+                    let src_frame = if clip.config.is_reversed {
+                        let rev_local = region_len.saturating_sub(1 + (rel_frame % region_len));
+                        offset + rev_local
+                    } else if clip.config.loop_enabled {
+                        offset + (rel_frame % region_len)
+                    } else {
+                        offset + rel_frame
+                    };
+                    if src_frame < total_len {
+                        track_in[0][i] += clip.samples_l[src_frame] * gain * pan_l;
+                        track_in[1][i] += clip.samples_r[src_frame] * gain * pan_r;
+                    }
+                }
+            }
+        }
+
+        for i in 0..block_size {
+            track_out[0][i] += track_in[0][i];
+            track_out[1][i] += track_in[1][i];
+        }
+
+        {
+            let (out_left_arr, out_right_arr) = track_out.split_at_mut(1);
+            let mut track_out_slices: [&mut [f32]; 2] = [
+                &mut out_left_arr[0][..block_size],
+                &mut out_right_arr[0][..block_size],
+            ];
+            let in_l = &track_in[0][..block_size];
+            let in_r = &track_in[1][..block_size];
+            let input_slices: [&[f32]; 2] = [in_l, in_r];
+            let ins_param = if in_l.iter().any(|&s| s != 0.0) || in_r.iter().any(|&s| s != 0.0) {
+                Some(&input_slices[..])
+            } else {
+                None
+            };
+
+            track.process_with_input(
+                block_size,
+                &local_ctx,
+                ins_param,
+                &mut track_out_slices[..out_channels_cap],
+            );
+        }
+
+        if let Some(ref mut dcf) = filters.dc_block {
+            for i in 0..block_size {
+                track_out[0][i] = dcf[0].process_sample(track_out[0][i]);
+                track_out[1][i] = dcf[1].process_sample(track_out[1][i]);
+            }
+        }
+        if let Some(ref mut lcf) = filters.low_cut {
+            for i in 0..block_size {
+                track_out[0][i] = lcf[0].process_sample(track_out[0][i], ctx.sample_rate);
+                track_out[1][i] = lcf[1].process_sample(track_out[1][i], ctx.sample_rate);
+            }
+        }
+        if let Some(ref mut hcf) = filters.high_cut {
+            for i in 0..block_size {
+                track_out[0][i] = hcf[0].process_sample(track_out[0][i], ctx.sample_rate);
+                track_out[1][i] = hcf[1].process_sample(track_out[1][i], ctx.sample_rate);
+            }
+        }
+    }
+
+    let (pdc_left, pdc_right) = track_out.split_at_mut(1);
+    pdc_buffer.process_block(
+        &mut pdc_left[0][..block_size],
+        &mut pdc_right[0][..block_size],
+    );
 }
