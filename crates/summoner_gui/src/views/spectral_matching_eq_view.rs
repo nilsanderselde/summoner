@@ -138,24 +138,28 @@ impl SpectralMatchingEqView {
     /// Set matching profile and update target spectrum.
     pub fn set_profile(&mut self, profile: MatchingProfile) {
         self.profile = profile;
-        for i in 0..MATCH_EQ_NUM_BANDS {
+        for (i, slot) in self
+            .target_spectrum_db
+            .iter_mut()
+            .enumerate()
+            .take(MATCH_EQ_NUM_BANDS)
+        {
             let norm = i as f32 / (MATCH_EQ_NUM_BANDS - 1) as f32;
             let f = Self::normalized_to_freq(norm);
             match profile {
                 MatchingProfile::ReferenceTrackMatch => {
-                    self.target_spectrum_db[i] = -14.0 - (f / 1000.0).log10() * 6.0;
+                    *slot = -14.0 - (f / 1000.0).log10() * 6.0;
                 }
                 MatchingProfile::PinkNoiseMasterTarget => {
-                    self.target_spectrum_db[i] = -12.0 - (f / 1000.0).log2() * 3.0;
+                    *slot = -12.0 - (f / 1000.0).log2() * 3.0;
                 }
                 MatchingProfile::LoudnessBalancedTarget => {
                     let bass_boost = if f < 120.0 { 3.5 } else { 0.0 };
                     let air_boost = if f > 6000.0 { 2.5 } else { 0.0 };
-                    self.target_spectrum_db[i] =
-                        -15.0 - (f / 1000.0).log10() * 5.0 + bass_boost + air_boost;
+                    *slot = -15.0 - (f / 1000.0).log10() * 5.0 + bass_boost + air_boost;
                 }
                 MatchingProfile::WarmAnalogMasterTilt => {
-                    self.target_spectrum_db[i] = -13.0 - (f / 1000.0).log10() * 7.5;
+                    *slot = -13.0 - (f / 1000.0).log10() * 7.5;
                 }
             }
         }

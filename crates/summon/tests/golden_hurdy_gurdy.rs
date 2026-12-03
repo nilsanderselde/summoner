@@ -1,10 +1,9 @@
 // Summoner - Deterministic Golden Hurdy-Gurdy (Vielle à roue) Physical Modeling Regression Suite
 // Copyright (C) 2026 nilsanderselde - AGPLv3 License
 
+mod golden_common;
 use blake3::Hasher;
 use std::f32::consts::PI;
-use std::fs;
-use std::path::Path;
 use summoner_core::allocator::AllocGuard;
 use summoner_core::hurdy_gurdy_bus::{
     register_hurdy_gurdy_params, HurdyGurdyBus, HURDY_GURDY_BASE_PARAM_ID,
@@ -26,25 +25,7 @@ use summoner_sequencer::hurdy_gurdy_gesture::{HurdyGurdyGestureEngine, HurdyGurd
 const BLOCK_SIZE: usize = 64;
 
 fn check_or_save_golden(hash_filename: &str, digest: &str) {
-    let golden_dir = Path::new("tests/golden");
-    if !golden_dir.exists() {
-        let _ = fs::create_dir_all(golden_dir);
-    }
-
-    let hash_file = golden_dir.join(hash_filename);
-    if hash_file.exists() {
-        let expected = fs::read_to_string(&hash_file)
-            .expect("Failed to read golden hash")
-            .trim()
-            .to_string();
-        assert_eq!(
-            digest, expected,
-            "Golden Hurdy-Gurdy hash mismatch for {}",
-            hash_filename
-        );
-    } else {
-        fs::write(&hash_file, digest).expect("Failed to write golden hash");
-    }
+    golden_common::verify_golden_hash(hash_filename, digest, "Golden Hurdy-Gurdy");
 }
 
 #[test]

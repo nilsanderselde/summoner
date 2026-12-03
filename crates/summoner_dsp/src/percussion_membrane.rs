@@ -414,8 +414,8 @@ impl PercussionMembrane {
         self.tension_pitch_drop = tens;
         self.rimshot_damping = rim;
 
-        for i in 0..NUM_MEMBRANE_MODES {
-            self.modes[i].t60_sec = t60 * (1.0 / (1.0 + 0.18 * i as f32));
+        for (i, mode) in self.modes.iter_mut().enumerate().take(NUM_MEMBRANE_MODES) {
+            mode.t60_sec = t60 * (1.0 / (1.0 + 0.18 * i as f32));
         }
 
         self.snare_rattle.enabled = snare > 0.0;

@@ -113,13 +113,13 @@ impl AudioFramePacket {
         let mut out = Vec::with_capacity(self.samples_count);
         match self.codec {
             AudioCodec::RawFloat32 => {
-                for chunk in self.payload.chunks_exact(4) {
+                for chunk in self.payload.as_chunks::<4>().0 {
                     let bytes = [chunk[0], chunk[1], chunk[2], chunk[3]];
                     out.push(f32::from_le_bytes(bytes));
                 }
             }
             AudioCodec::Pcm16 => {
-                for chunk in self.payload.chunks_exact(2) {
+                for chunk in self.payload.as_chunks::<2>().0 {
                     let bytes = [chunk[0], chunk[1]];
                     let s16 = i16::from_le_bytes(bytes);
                     out.push(s16 as f32 / 32768.0);

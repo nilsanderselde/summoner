@@ -284,8 +284,8 @@ impl SignalProcessor for EffectPhaser {
             let a = (1.0 - w0.tan()) / (1.0 + w0.tan());
 
             let mut stage_input = in_val + self.last_feedback * self.feedback;
-            for st in 0..num_stages {
-                stage_input = self.stages_buf[st].process(stage_input, a);
+            for stage in self.stages_buf.iter_mut().take(num_stages) {
+                stage_input = stage.process(stage_input, a);
             }
             self.last_feedback = stage_input;
 

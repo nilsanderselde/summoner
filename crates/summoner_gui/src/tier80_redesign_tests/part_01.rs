@@ -1,0 +1,1100 @@
+#[allow(unused_imports)]
+use super::*;
+
+#[test]
+fn test_award_winning_gui_hit_targets_and_grid_math() {
+    // 1. Minimum Hit Target Enforcement (Radius >= 22pt -> 44x44pt touch bounding box)
+    const { assert!(MIN_KNOB_HIT_RADIUS >= 22.0) };
+    const { assert!(MIN_KNOB_HIT_RADIUS * 2.0 >= MIN_HIT_TARGET_PT) };
+
+    let view = AwardWinningGuiView::new();
+    assert!(!view.tracks.is_empty());
+    assert_eq!(view.tracks.len(), 8);
+}
+
+#[test]
+fn test_award_winning_gui_top_bar_and_transport_state() {
+    let mut top_bar = ModernTopBarState::default();
+
+    // 1. Initial defaults
+    assert_eq!(top_bar.bpm, 120.00);
+    assert_eq!(top_bar.key_signature, "Am");
+    assert_eq!(top_bar.time_signature, "4/4");
+    assert_eq!(top_bar.active_tab, ModernViewTab::Arranger);
+
+    // 2. State mutations
+    top_bar.bpm = 135.5;
+    top_bar.is_playing = true;
+    top_bar.is_recording = true;
+    top_bar.active_tab = ModernViewTab::Modular;
+
+    assert_eq!(top_bar.bpm, 135.5);
+    assert!(top_bar.is_playing);
+    assert!(top_bar.is_recording);
+    assert_eq!(top_bar.active_tab.name(), "MODULAR");
+}
+
+#[test]
+fn test_award_winning_gui_asset_browser_and_inspector() {
+    let mut browser = ModernAssetBrowserState::default();
+    assert_eq!(browser.selected_category, BrowserCategory::Samples);
+    assert!(browser.expanded_folders.contains(&"Drums".to_string()));
+
+    browser.selected_category = BrowserCategory::Instruments;
+    assert_eq!(browser.selected_category.name(), "Instruments");
+    assert_eq!(browser.selected_category.icon(), "🎹");
+
+    let mut inspector = ModernInspectorState::default();
+    assert_eq!(inspector.target_name, "Synth 1");
+    assert_eq!(inspector.gain_db, 0.0);
+    assert_eq!(inspector.scale_name, "A Minor Pentatonic");
+
+    inspector.gain_db = -3.5;
+    inspector.pan_val = 0.4;
+    inspector.is_armed = true;
+    inspector.scale_name = "19-EDO Equal".to_string();
+
+    assert_eq!(inspector.gain_db, -3.5);
+    assert_eq!(inspector.pan_val, 0.4);
+    assert_eq!(inspector.scale_name, "19-EDO Equal");
+}
+
+#[test]
+fn test_award_winning_gui_device_rack_and_oscilloscope() {
+    let mut rack = ModernDeviceRackState::default();
+    assert_eq!(rack.device_name, "Synth 1");
+    assert!(rack.is_enabled);
+    assert_eq!(rack.cutoff, 0.65);
+    assert_eq!(rack.resonance, 0.45);
+
+    // Parameter adjustments
+    rack.cutoff = 0.82;
+    rack.drive = 0.55;
+    rack.volume = 0.90;
+    assert_eq!(rack.cutoff, 0.82);
+    assert_eq!(rack.drive, 0.55);
+    assert_eq!(rack.volume, 0.90);
+}
+
+#[test]
+fn test_award_winning_gui_headless_snapshot_render() {
+    let view = AwardWinningGuiView::new();
+    // 1. Render primary high-fidelity snapshot at 1280x720 (HD resolution)
+    let snap_res = view.render_snapshot_png(
+        "scratch/renders/award_winning_daw_gui_render.png",
+        1280,
+        720,
+    );
+    assert!(snap_res.is_ok());
+
+    // 2. Also verify compact resolution rendering at 800x520
+    let compact_res = view.render_snapshot_png(
+        "scratch/renders/award_winning_daw_gui_compact.png",
+        800,
+        520,
+    );
+    assert!(compact_res.is_ok());
+
+    // Verify output files were created and are non-empty
+    let path = std::path::Path::new("scratch/renders/award_winning_daw_gui_render.png");
+    assert!(path.exists());
+    let meta = std::fs::metadata(path).expect("Metadata should exist");
+    assert!(meta.len() > 1024, "PNG snapshot file should be non-empty");
+}
+
+#[test]
+fn test_modular_routing_canvas_nodes_and_cords() {
+    let mut view = AwardWinningGuiView::new();
+    assert_eq!(
+        view.modular_mode,
+        crate::views::award_winning_gui_view::ModularCanvasMode::PatchCords
+    );
+    assert_eq!(view.modular_nodes.len(), 4);
+    assert_eq!(view.patch_cords.len(), 3);
+
+    // Verify audio vs CV color coding on ports
+    let osc = &view.modular_nodes[0];
+    assert_eq!(osc.id, "osc_1");
+    assert_eq!(
+        osc.ports[0].kind,
+        crate::views::award_winning_gui_view::ModularPortKind::ModulationIn
+    );
+    assert_eq!(osc.ports[0].kind.color_rgb(), (245, 158, 11)); // Amber for CV
+    assert_eq!(
+        osc.ports[2].kind,
+        crate::views::award_winning_gui_view::ModularPortKind::AudioOut
+    );
+    assert_eq!(osc.ports[2].kind.color_rgb(), (56, 189, 248)); // Cyan for Audio
+
+    // Test adding a dynamic DSP module from DspNodeRegistry
+    let registry = crate::dsp_node_ui::DspNodeRegistry::new();
+    let desc = registry
+        .get("FilterLadder")
+        .expect("FilterLadder must exist");
+    view.add_modular_node_from_descriptor(desc);
+
+    assert_eq!(view.modular_nodes.len(), 5);
+    let last_node = view.modular_nodes.last().unwrap();
+    assert_eq!(last_node.kind_id, "FilterLadder");
+    assert_eq!(
+        view.selected_modular_node_id.as_deref(),
+        Some(last_node.id.as_str())
+    );
+    assert_eq!(
+        view.device_rack_state.selected_node_kind.as_deref(),
+        Some("FilterLadder")
+    );
+    assert_eq!(
+        view.inspector_state.selected_node_kind.as_deref(),
+        Some("FilterLadder")
+    );
+}
+
+#[test]
+fn test_modular_routing_matrix_and_pro_view_integration() {
+    let mut view = AwardWinningGuiView::new();
+    view.modular_mode = crate::views::award_winning_gui_view::ModularCanvasMode::RoutingMatrix;
+    assert_eq!(view.modular_mode.label(), "▦ Routing Matrix");
+
+    // Verify patch matrix integration
+    assert!(view.patch_matrix.sources.len() >= 6);
+    assert!(view.patch_matrix.destinations.len() >= 6);
+    assert!(view.patch_matrix.is_connected("lfo1", "cutoff"));
+
+    // Toggle connection
+    view.patch_matrix.toggle_connection("lfo2", "resonance");
+    assert!(view.patch_matrix.is_connected("lfo2", "resonance"));
+}
+
+#[test]
+fn test_modular_canvas_rack_and_inspector_synchronization() {
+    let mut view = AwardWinningGuiView::new();
+
+    // Mutate parameter in rack
+    view.device_rack_state
+        .node_param_values
+        .insert("cutoff".to_string(), 0.77);
+    view.device_rack_state.selected_node_kind = Some("ReverbPlate".to_string());
+    view.device_rack_state.device_name = "Algorithmic Plate Reverb".to_string();
+
+    let ctx = eframe::egui::Context::default();
+    let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            view.show(ui);
+        });
+    });
+
+    // Inspector must be synchronized with device rack
+    assert_eq!(
+        view.inspector_state.selected_node_kind.as_deref(),
+        Some("ReverbPlate")
+    );
+    assert_eq!(view.inspector_state.target_name, "Algorithmic Plate Reverb");
+    assert_eq!(
+        view.inspector_state.node_param_values.get("cutoff"),
+        Some(&0.77)
+    );
+}
+
+#[test]
+fn test_dsp_node_registry_300_plus_modules_completeness() {
+    let registry = crate::dsp_node_ui::DspNodeRegistry::new();
+    assert!(
+        registry.list_all().len() >= 305,
+        "Registry should contain >= 305 descriptors, found {}",
+        registry.list_all().len()
+    );
+
+    let inventory = crate::dsp_node_ui::DspNodeRegistry::inventory();
+    assert!(
+        inventory.len() >= 305,
+        "Inventory should contain >= 305 entries, found {}",
+        inventory.len()
+    );
+
+    // Verify key newly registered DSP modules
+    let limiter = registry
+        .get("TruePeakLimiter")
+        .expect("TruePeakLimiter must exist");
+    assert_eq!(
+        limiter.category,
+        crate::dsp_node_ui::DspNodeCategory::DynamicsMaster
+    );
+    assert!(limiter.params.len() >= 5);
+
+    let nam = registry.get("NamAmpNode").expect("NamAmpNode must exist");
+    assert_eq!(nam.category, crate::dsp_node_ui::DspNodeCategory::NeuralAi);
+    assert!(nam.params.len() >= 4);
+
+    let koto = registry.get("Koto").expect("Koto must exist");
+    assert_eq!(
+        koto.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+    assert!(koto.params.len() >= 5);
+
+    let free_reed = registry
+        .get("FreeReedNode")
+        .expect("FreeReedNode must exist");
+    assert_eq!(
+        free_reed.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+    assert!(free_reed.params.len() >= 5);
+
+    let cloud = registry
+        .get("GranularCloudNode")
+        .expect("GranularCloudNode must exist");
+    assert_eq!(
+        cloud.category,
+        crate::dsp_node_ui::DspNodeCategory::Oscillator
+    );
+    assert!(cloud.params.len() >= 6);
+
+    let room = registry
+        .get("SpatialRoomNode")
+        .expect("SpatialRoomNode must exist");
+    assert_eq!(
+        room.category,
+        crate::dsp_node_ui::DspNodeCategory::SpatialSurround
+    );
+    assert!(room.params.len() >= 7);
+
+    let panner = registry
+        .get("ContinuousSpatialPannerDoppler3D")
+        .expect("ContinuousSpatialPannerDoppler3D must exist");
+    assert_eq!(
+        panner.category,
+        crate::dsp_node_ui::DspNodeCategory::SpatialSurround
+    );
+    assert!(panner.params.len() >= 5);
+}
+
+#[test]
+fn test_modular_canvas_category_specific_port_creation() {
+    let mut view = AwardWinningGuiView::new();
+    let registry = crate::dsp_node_ui::DspNodeRegistry::new();
+
+    // 1. Add Koto (AcousticPhysicalModel / Synth source)
+    let koto_desc = registry.get("Koto").expect("Koto must exist");
+    view.add_modular_node_from_descriptor(koto_desc);
+    let koto_node = view.modular_nodes.last().unwrap();
+    assert_eq!(koto_node.kind_id, "Koto");
+    let koto_port_ids: Vec<_> = koto_node.ports.iter().map(|p| p.id.as_str()).collect();
+    assert!(koto_port_ids.contains(&"voct"));
+    assert!(koto_port_ids.contains(&"gate"));
+    assert!(koto_port_ids.contains(&"out"));
+    let koto_id = koto_node.id.clone();
+
+    // 2. Add SpatialRoomNode (SpatialSurround)
+    let room_desc = registry
+        .get("SpatialRoomNode")
+        .expect("SpatialRoomNode must exist");
+    view.add_modular_node_from_descriptor(room_desc);
+    let room_node = view.modular_nodes.last().unwrap();
+    assert_eq!(room_node.kind_id, "SpatialRoomNode");
+    let room_port_ids: Vec<_> = room_node.ports.iter().map(|p| p.id.as_str()).collect();
+    assert!(room_port_ids.contains(&"in_l"));
+    assert!(room_port_ids.contains(&"in_r"));
+    assert!(room_port_ids.contains(&"pos_cv"));
+    assert!(room_port_ids.contains(&"out_l"));
+    assert!(room_port_ids.contains(&"out_r"));
+    let room_id = room_node.id.clone();
+
+    // 3. Add TruePeakLimiter (DynamicsMaster)
+    let limiter_desc = registry
+        .get("TruePeakLimiter")
+        .expect("TruePeakLimiter must exist");
+    view.add_modular_node_from_descriptor(limiter_desc);
+    let limiter_node = view.modular_nodes.last().unwrap();
+    assert_eq!(limiter_node.kind_id, "TruePeakLimiter");
+    let lim_port_ids: Vec<_> = limiter_node.ports.iter().map(|p| p.id.as_str()).collect();
+    assert!(lim_port_ids.contains(&"in_l"));
+    assert!(lim_port_ids.contains(&"in_r"));
+    assert!(lim_port_ids.contains(&"sidechain"));
+    assert!(lim_port_ids.contains(&"out_l"));
+    assert!(lim_port_ids.contains(&"out_r"));
+
+    // 4. Connect Koto Audio Out to SpatialRoomNode In L
+    view.patch_cords
+        .push(crate::views::award_winning_gui_view::ModularPatchCord {
+            from_node_id: koto_id.clone(),
+            from_port_id: "out".into(),
+            to_node_id: room_id.clone(),
+            to_port_id: "in_l".into(),
+            is_audio: true,
+            intensity: 1.0,
+        });
+
+    assert_eq!(view.patch_cords.len(), 4); // 3 defaults + 1 new
+    let last_cord = view.patch_cords.last().unwrap();
+    assert_eq!(last_cord.from_node_id, koto_id);
+    assert_eq!(last_cord.to_node_id, room_id);
+    assert!(last_cord.is_audio);
+}
+
+#[test]
+fn test_novice_macro_strip_and_preset_sync_to_pro_device_rack() {
+    let mut view = AwardWinningGuiView::new();
+
+    // Initial defaults
+    assert_eq!(view.device_rack_state.device_name, "Synth 1");
+    assert_eq!(view.top_bar_state.selected_preset, "Init Synth 1");
+
+    // 1. Mutate Novice Presets in Top Bar
+    view.top_bar_state.selected_preset = "Ambient Crystal Bells".to_string();
+
+    // 2. Mutate Novice Macro Knobs (Tone, Space, Punch, Character) + Master Gain
+    view.top_bar_state.macro_tone = 0.88;
+    view.top_bar_state.macro_space = 0.72;
+    view.top_bar_state.macro_punch = 0.64;
+    view.top_bar_state.macro_character = 0.91;
+    view.top_bar_state.master_gain = 1.25;
+
+    // Run UI cycle to process bindings
+    let ctx = eframe::egui::Context::default();
+    let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            view.show(ui);
+        });
+    });
+
+    // Verify Device Rack and Inspector updated to CrystalResonator
+    assert_eq!(
+        view.device_rack_state.selected_node_kind.as_deref(),
+        Some("CrystalResonator")
+    );
+    assert_eq!(
+        view.inspector_state.selected_node_kind.as_deref(),
+        Some("CrystalResonator")
+    );
+    assert_eq!(
+        view.device_rack_state.device_name,
+        "8-Mode Thin-Shell Crystal Glass & Singing Bowl Resonator"
+    );
+
+    // Verify Macro Knobs propagated into Rack Controls
+    assert_eq!(view.device_rack_state.cutoff, 0.88);
+    assert_eq!(view.device_rack_state.decay, 0.72);
+    assert_eq!(view.device_rack_state.drive, 0.64);
+    assert_eq!(view.device_rack_state.mod_amt, 0.91);
+
+    // Verify mirrored into node parameter reflection
+    assert_eq!(
+        view.device_rack_state.node_param_values.get("cutoff"),
+        Some(&0.88)
+    );
+    assert_eq!(
+        view.device_rack_state.node_param_values.get("decay"),
+        Some(&0.72)
+    );
+    assert_eq!(
+        view.device_rack_state.node_param_values.get("drive"),
+        Some(&0.64)
+    );
+    assert_eq!(
+        view.device_rack_state.node_param_values.get("character"),
+        Some(&0.91)
+    );
+
+    // Verify Master Gain propagated to active selected track
+    assert_eq!(view.tracks[view.selected_track_idx].gain, 1.25);
+}
+
+#[test]
+fn test_newly_registered_dsp_nodes_inventory_and_port_sockets() {
+    let registry = crate::dsp_node_ui::DspNodeRegistry::new();
+    assert!(
+        registry.list_all().len() >= 315,
+        "Registry should contain >= 315 descriptors, found {}",
+        registry.list_all().len()
+    );
+
+    let inventory = crate::dsp_node_ui::DspNodeRegistry::inventory();
+    assert!(
+        inventory.len() >= 315,
+        "Inventory should contain >= 315 entries, found {}",
+        inventory.len()
+    );
+
+    // 1. CrystalResonator (Acoustic physical singing bowl)
+    let crystal = registry
+        .get("CrystalResonator")
+        .expect("CrystalResonator must exist");
+    assert_eq!(
+        crystal.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("crystalbowl"),
+        Some("CrystalResonator")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("crystalglass"),
+        Some("CrystalResonator")
+    );
+
+    // 2. DistanceDopplerNode (3D spatial audio)
+    let doppler = registry
+        .get("DistanceDopplerNode")
+        .expect("DistanceDopplerNode must exist");
+    assert_eq!(
+        doppler.category,
+        crate::dsp_node_ui::DspNodeCategory::SpatialSurround
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("distancedoppler"),
+        Some("DistanceDopplerNode")
+    );
+
+    // 3. BrirConvolutionNode (Binaural room impulse)
+    let brir = registry
+        .get("BrirConvolutionNode")
+        .expect("BrirConvolutionNode must exist");
+    assert_eq!(
+        brir.category,
+        crate::dsp_node_ui::DspNodeCategory::SpatialSurround
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("binauralroomimpulse"),
+        Some("BrirConvolutionNode")
+    );
+
+    // 4. TarabResonatorBank (Indian classical sympathetic resonance)
+    let tarab = registry
+        .get("TarabResonatorBank")
+        .expect("TarabResonatorBank must exist");
+    assert_eq!(
+        tarab.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("sympatheticstrings"),
+        Some("TarabResonatorBank")
+    );
+
+    // 5. SineOscillatorNode (Core deterministic sine AudioNode)
+    let sine = registry
+        .get("SineOscillatorNode")
+        .expect("SineOscillatorNode must exist");
+    assert_eq!(
+        sine.category,
+        crate::dsp_node_ui::DspNodeCategory::Oscillator
+    );
+
+    // 6. SpatialReverb3D (3D volumetric spatial room)
+    let reverb = registry
+        .get("SpatialReverb3D")
+        .expect("SpatialReverb3D must exist");
+    assert_eq!(
+        reverb.category,
+        crate::dsp_node_ui::DspNodeCategory::SpatialSurround
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("spatialreverb"),
+        Some("SpatialReverb3D")
+    );
+
+    // 7. SurroundLimiterAndLoudness (True-peak multichannel limiter)
+    let surround_lim = registry
+        .get("SurroundLimiterAndLoudness")
+        .expect("SurroundLimiterAndLoudness must exist");
+    assert_eq!(
+        surround_lim.category,
+        crate::dsp_node_ui::DspNodeCategory::DynamicsMaster
+    );
+
+    // 8. MacroModulationMatrix (64-slot modulation routing)
+    let mod_matrix = registry
+        .get("MacroModulationMatrix")
+        .expect("MacroModulationMatrix must exist");
+    assert_eq!(
+        mod_matrix.category,
+        crate::dsp_node_ui::DspNodeCategory::Modulation
+    );
+
+    // 9. Standard *Node aliases normalization
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("pipeorgannode"),
+        Some("PipeOrganNode")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("sitarnode"),
+        Some("SitarNode")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("tonewheelorgannode"),
+        Some("TonewheelOrganNode")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("rotaryspeakernode"),
+        Some("RotarySpeakerNode")
+    );
+
+    // 10. Test dynamic modular node creation from newly registered descriptors
+    let mut view = AwardWinningGuiView::new();
+    view.add_modular_node_from_descriptor(crystal);
+    view.add_modular_node_from_descriptor(doppler);
+    view.add_modular_node_from_descriptor(mod_matrix);
+
+    let nodes = &view.modular_nodes;
+    assert_eq!(nodes[nodes.len() - 3].kind_id, "CrystalResonator");
+    assert_eq!(nodes[nodes.len() - 2].kind_id, "DistanceDopplerNode");
+    assert_eq!(nodes[nodes.len() - 1].kind_id, "MacroModulationMatrix");
+
+    // Verify category socket bindings
+    let doppler_ports: Vec<_> = nodes[nodes.len() - 2]
+        .ports
+        .iter()
+        .map(|p| p.id.as_str())
+        .collect();
+    assert!(doppler_ports.contains(&"in_l"));
+    assert!(doppler_ports.contains(&"in_r"));
+    assert!(doppler_ports.contains(&"pos_cv"));
+    assert!(doppler_ports.contains(&"out_l"));
+    assert!(doppler_ports.contains(&"out_r"));
+
+    let mod_ports: Vec<_> = nodes[nodes.len() - 1]
+        .ports
+        .iter()
+        .map(|p| p.id.as_str())
+        .collect();
+    assert!(mod_ports.contains(&"gate"));
+    assert!(mod_ports.contains(&"sync"));
+    assert!(mod_ports.contains(&"cv_out"));
+}
+
+#[test]
+fn test_tier81_comprehensive_dsp_coverage_and_preset_sync() {
+    let registry = crate::dsp_node_ui::DspNodeRegistry::new();
+    assert!(
+        registry.list_all().len() >= 340,
+        "Registry should contain >= 340 descriptors, found {}",
+        registry.list_all().len()
+    );
+
+    let inventory = crate::dsp_node_ui::DspNodeRegistry::inventory();
+    assert!(
+        inventory.len() >= 340,
+        "Inventory should contain >= 340 entries, found {}",
+        inventory.len()
+    );
+
+    // 1. Verify physical modeling acoustic modules
+    let windchest = registry.get("Windchest").expect("Windchest must exist");
+    assert_eq!(
+        windchest.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+    assert!(windchest.params.len() >= 4);
+
+    let cassotto = registry
+        .get("CassottoChamber")
+        .expect("CassottoChamber must exist");
+    assert_eq!(
+        cassotto.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    let air_reed = registry.get("AirReed").expect("AirReed must exist");
+    assert_eq!(
+        air_reed.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    let hammer = registry
+        .get("HammerStrike")
+        .expect("HammerStrike must exist");
+    assert_eq!(
+        hammer.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    let tonehole = registry
+        .get("ToneholeLattice")
+        .expect("ToneholeLattice must exist");
+    assert_eq!(
+        tonehole.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    let soundboard = registry
+        .get("SpruceSoundboard")
+        .expect("SpruceSoundboard must exist");
+    assert_eq!(
+        soundboard.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    let chien = registry
+        .get("TrompetteChienJunction")
+        .expect("TrompetteChienJunction must exist");
+    assert_eq!(
+        chien.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    let sympathetic = registry
+        .get("SympatheticResonatorMatrix")
+        .expect("SympatheticResonatorMatrix must exist");
+    assert_eq!(
+        sympathetic.category,
+        crate::dsp_node_ui::DspNodeCategory::AcousticPhysicalModel
+    );
+
+    // 2. Verify Neural AI modules
+    let crepe = registry
+        .get("CrepePitchTracker")
+        .expect("CrepePitchTracker must exist");
+    assert_eq!(
+        crepe.category,
+        crate::dsp_node_ui::DspNodeCategory::NeuralAi
+    );
+
+    let style_transfer = registry
+        .get("NeuralAudioStyleTransferPreviewRenderer")
+        .expect("NeuralAudioStyleTransferPreviewRenderer must exist");
+    assert_eq!(
+        style_transfer.category,
+        crate::dsp_node_ui::DspNodeCategory::NeuralAi
+    );
+
+    let neuro_aff = registry
+        .get("NeuroAffectiveAnalyzer")
+        .expect("NeuroAffectiveAnalyzer must exist");
+    assert_eq!(
+        neuro_aff.category,
+        crate::dsp_node_ui::DspNodeCategory::NeuralAi
+    );
+
+    let mental = registry
+        .get("MentalImageryClassifier")
+        .expect("MentalImageryClassifier must exist");
+    assert_eq!(
+        mental.category,
+        crate::dsp_node_ui::DspNodeCategory::NeuralAi
+    );
+
+    let aesthetic = registry
+        .get("NeuroAestheticScorer")
+        .expect("NeuroAestheticScorer must exist");
+    assert_eq!(
+        aesthetic.category,
+        crate::dsp_node_ui::DspNodeCategory::NeuralAi
+    );
+
+    // 3. Verify Modulation & Glitch modules
+    let tapestop = registry.get("TapeStop").expect("TapeStop must exist");
+    assert_eq!(
+        tapestop.category,
+        crate::dsp_node_ui::DspNodeCategory::Modulation
+    );
+
+    let mpe_curve = registry
+        .get("MpeExpressionCurveEditor")
+        .expect("MpeExpressionCurveEditor must exist");
+    assert_eq!(
+        mpe_curve.category,
+        crate::dsp_node_ui::DspNodeCategory::Modulation
+    );
+
+    let hrv_sync = registry
+        .get("HrvTempoSyncEngine")
+        .expect("HrvTempoSyncEngine must exist");
+    assert_eq!(
+        hrv_sync.category,
+        crate::dsp_node_ui::DspNodeCategory::Modulation
+    );
+
+    let emg = registry
+        .get("EmgGestureDriver")
+        .expect("EmgGestureDriver must exist");
+    assert_eq!(
+        emg.category,
+        crate::dsp_node_ui::DspNodeCategory::Modulation
+    );
+
+    // 4. Verify Filters & Mastering modules
+    let head_bump = registry
+        .get("HeadBumpFilter")
+        .expect("HeadBumpFilter must exist");
+    assert_eq!(
+        head_bump.category,
+        crate::dsp_node_ui::DspNodeCategory::FilterEq
+    );
+
+    let crossover = registry
+        .get("LinkwitzRiley4BandCrossover")
+        .expect("LinkwitzRiley4BandCrossover must exist");
+    assert_eq!(
+        crossover.category,
+        crate::dsp_node_ui::DspNodeCategory::FilterEq
+    );
+
+    // 5. Verify Utility & Infrastructure modules
+    let recorder = registry
+        .get("LiveSessionRecorder")
+        .expect("LiveSessionRecorder must exist");
+    assert_eq!(
+        recorder.category,
+        crate::dsp_node_ui::DspNodeCategory::Utility
+    );
+
+    let stem_router = registry
+        .get("MultiTrackAudioRouter")
+        .expect("MultiTrackAudioRouter must exist");
+    assert_eq!(
+        stem_router.category,
+        crate::dsp_node_ui::DspNodeCategory::Utility
+    );
+
+    let buffer_scaler = registry
+        .get("AdaptiveBufferScaler")
+        .expect("AdaptiveBufferScaler must exist");
+    assert_eq!(
+        buffer_scaler.category,
+        crate::dsp_node_ui::DspNodeCategory::Utility
+    );
+
+    let visualizer = registry
+        .get("VisualizerIntegrationEngine")
+        .expect("VisualizerIntegrationEngine must exist");
+    assert_eq!(
+        visualizer.category,
+        crate::dsp_node_ui::DspNodeCategory::Utility
+    );
+
+    let clap_host = registry
+        .get("ClapHostEngine")
+        .expect("ClapHostEngine must exist");
+    assert_eq!(
+        clap_host.category,
+        crate::dsp_node_ui::DspNodeCategory::Utility
+    );
+
+    let wasm_dsp = registry
+        .get("WasmDspRuntime")
+        .expect("WasmDspRuntime must exist");
+    assert_eq!(
+        wasm_dsp.category,
+        crate::dsp_node_ui::DspNodeCategory::Utility
+    );
+
+    // 6. Verify Normalization & Aliases (including bugfix validations)
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("hyperbolicreverbnode"),
+        Some("NonEuclideanHyperbolicReverb")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("haptictransducernode"),
+        Some("SubsensoryTactileHapticTransducer")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("tapestop"),
+        Some("TapeStop")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("sessionrecorder"),
+        Some("LiveSessionRecorder")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("headbump"),
+        Some("HeadBumpFilter")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("linkwitzriley"),
+        Some("LinkwitzRiley4BandCrossover")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("crepe"),
+        Some("CrepePitchTracker")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("styletransfer"),
+        Some("NeuralAudioStyleTransferPreviewRenderer")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("adaptivebuffer"),
+        Some("AdaptiveBufferScaler")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("mpeexpression"),
+        Some("MpeExpressionCurveEditor")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("visualizerengine"),
+        Some("VisualizerIntegrationEngine")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("neuroaffective"),
+        Some("NeuroAffectiveAnalyzer")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("mentalimagery"),
+        Some("MentalImageryClassifier")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("hrvsync"),
+        Some("HrvTempoSyncEngine")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("emggesture"),
+        Some("EmgGestureDriver")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("claphost"),
+        Some("ClapHostEngine")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("wasmdsp"),
+        Some("WasmDspRuntime")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("organwindchest"),
+        Some("Windchest")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("cassotto"),
+        Some("CassottoChamber")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("airreed"),
+        Some("AirReed")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("felthammerstrike"),
+        Some("HammerStrike")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("toneholematrix"),
+        Some("ToneholeLattice")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("soundboardradiation"),
+        Some("SpruceSoundboard")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("trompettechien"),
+        Some("TrompetteChienJunction")
+    );
+    assert_eq!(
+        crate::dsp_node_ui::DspNodeRegistry::normalize_type_name("sympatheticmatrix"),
+        Some("SympatheticResonatorMatrix")
+    );
+
+    // 7. Verify dynamic modular socket creation
+    let mut view = AwardWinningGuiView::new();
+    view.add_modular_node_from_descriptor(windchest);
+    view.add_modular_node_from_descriptor(hrv_sync);
+    view.add_modular_node_from_descriptor(recorder);
+    view.add_modular_node_from_descriptor(head_bump);
+
+    let nodes = &view.modular_nodes;
+    let wc_node = &nodes[nodes.len() - 4];
+    let hrv_node = &nodes[nodes.len() - 3];
+    let rec_node = &nodes[nodes.len() - 2];
+    let hb_node = &nodes[nodes.len() - 1];
+
+    assert_eq!(wc_node.kind_id, "Windchest");
+    assert_eq!(hrv_node.kind_id, "HrvTempoSyncEngine");
+    assert_eq!(rec_node.kind_id, "LiveSessionRecorder");
+    assert_eq!(hb_node.kind_id, "HeadBumpFilter");
+
+    let wc_ports: Vec<_> = wc_node.ports.iter().map(|p| p.id.as_str()).collect();
+    assert!(wc_ports.contains(&"voct"));
+    assert!(wc_ports.contains(&"gate"));
+    assert!(wc_ports.contains(&"mod"));
+    assert!(wc_ports.contains(&"out"));
+
+    let hrv_ports: Vec<_> = hrv_node.ports.iter().map(|p| p.id.as_str()).collect();
+    assert!(hrv_ports.contains(&"gate"));
+    assert!(hrv_ports.contains(&"sync"));
+    assert!(hrv_ports.contains(&"cv_out"));
+
+    let rec_ports: Vec<_> = rec_node.ports.iter().map(|p| p.id.as_str()).collect();
+    assert!(rec_ports.contains(&"in"));
+    assert!(rec_ports.contains(&"cv"));
+    assert!(rec_ports.contains(&"out"));
+
+    // 8. Verify Novice Preset synchronization with new presets
+    #[cfg(feature = "gui")]
+    {
+        let ctx = eframe::egui::Context::default();
+
+        // Preset A: Cathedral Pipe Organ
+        view.top_bar_state.selected_preset = "Cathedral Pipe Organ".to_string();
+        let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+            eframe::egui::CentralPanel::default().show(ctx, |ui| {
+                view.show(ui);
+            });
+        });
+        assert_eq!(
+            view.device_rack_state.selected_node_kind,
+            Some("PipeOrganModel".to_string())
+        );
+        assert_eq!(
+            view.inspector_state.selected_node_kind,
+            Some("PipeOrganModel".to_string())
+        );
+
+        // Preset B: Cosmic Shockwave Reverb
+        view.top_bar_state.selected_preset = "Cosmic Shockwave Reverb".to_string();
+        let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+            eframe::egui::CentralPanel::default().show(ctx, |ui| {
+                view.show(ui);
+            });
+        });
+        assert_eq!(
+            view.device_rack_state.selected_node_kind,
+            Some("IsmShockwaveReverb".to_string())
+        );
+        assert_eq!(
+            view.inspector_state.selected_node_kind,
+            Some("IsmShockwaveReverb".to_string())
+        );
+
+        // Preset C: Neuro HRV Bio-Sync
+        view.top_bar_state.selected_preset = "Neuro HRV Bio-Sync".to_string();
+        let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+            eframe::egui::CentralPanel::default().show(ctx, |ui| {
+                view.show(ui);
+            });
+        });
+        assert_eq!(
+            view.device_rack_state.selected_node_kind,
+            Some("HrvTempoSyncEngine".to_string())
+        );
+        assert_eq!(
+            view.inspector_state.selected_node_kind,
+            Some("HrvTempoSyncEngine".to_string())
+        );
+
+        // Preset D: Analog Tape Stop
+        view.top_bar_state.selected_preset = "Analog Tape Stop".to_string();
+        let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+            eframe::egui::CentralPanel::default().show(ctx, |ui| {
+                view.show(ui);
+            });
+        });
+        assert_eq!(
+            view.device_rack_state.selected_node_kind,
+            Some("TapeStop".to_string())
+        );
+        assert_eq!(
+            view.inspector_state.selected_node_kind,
+            Some("TapeStop".to_string())
+        );
+    }
+}
+
+#[test]
+fn test_tier82_arranger_and_piano_roll_canvas_scrubbing_and_track_selection() {
+    let mut view = AwardWinningGuiView::new();
+    view.asset_browser_state.is_collapsed = true;
+    assert_eq!(view.selected_track_idx, 4);
+    view.playhead_beat = 0.0;
+
+    let ctx = eframe::egui::Context::default();
+
+    // 1. Click on timeline ruler in Arranger canvas to scrub playhead
+    let mut input = eframe::egui::RawInput {
+        screen_rect: Some(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::Vec2::new(1200.0, 800.0),
+        )),
+        ..Default::default()
+    };
+    let ruler_click = eframe::egui::pos2(350.0, 80.0);
+    input.events.push(eframe::egui::Event::PointerButton {
+        pos: ruler_click,
+        button: eframe::egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: eframe::egui::Modifiers::default(),
+    });
+    input.events.push(eframe::egui::Event::PointerButton {
+        pos: ruler_click,
+        button: eframe::egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: eframe::egui::Modifiers::default(),
+    });
+
+    let _ = ctx.run(input, |ctx| {
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            view.show(ui);
+        });
+    });
+
+    // Playhead should have moved forward from 0.0
+    assert!(
+        view.playhead_beat > 0.0,
+        "Playhead beat should scrub forward on ruler click, got {}",
+        view.playhead_beat
+    );
+
+    // 2. Click on Track 2 lane (idx 1) to select it
+    let mut track_click_input = eframe::egui::RawInput {
+        screen_rect: Some(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::Vec2::new(1200.0, 800.0),
+        )),
+        ..Default::default()
+    };
+    let track_click = eframe::egui::pos2(120.0, 180.0);
+    track_click_input
+        .events
+        .push(eframe::egui::Event::PointerButton {
+            pos: track_click,
+            button: eframe::egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: eframe::egui::Modifiers::default(),
+        });
+    track_click_input
+        .events
+        .push(eframe::egui::Event::PointerButton {
+            pos: track_click,
+            button: eframe::egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: eframe::egui::Modifiers::default(),
+        });
+
+    let _ = ctx.run(track_click_input, |ctx| {
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            view.show(ui);
+        });
+    });
+
+    assert_eq!(view.selected_track_idx, 1);
+    assert_eq!(view.inspector_state.target_name, view.tracks[1].name);
+
+    // 3. Switch to Piano Roll canvas and scrub ruler
+    view.top_bar_state.active_tab = crate::views::modern_top_bar::ModernViewTab::PianoRoll;
+    view.playhead_beat = 0.0;
+    let mut pr_input = eframe::egui::RawInput {
+        screen_rect: Some(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::Vec2::new(1200.0, 800.0),
+        )),
+        ..Default::default()
+    };
+    let pr_click = eframe::egui::pos2(350.0, 80.0);
+    pr_input.events.push(eframe::egui::Event::PointerButton {
+        pos: pr_click,
+        button: eframe::egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: eframe::egui::Modifiers::default(),
+    });
+    pr_input.events.push(eframe::egui::Event::PointerButton {
+        pos: pr_click,
+        button: eframe::egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: eframe::egui::Modifiers::default(),
+    });
+
+    let _ = ctx.run(pr_input, |ctx| {
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            view.show(ui);
+        });
+    });
+
+    assert!(view.playhead_beat > 0.0);
+}

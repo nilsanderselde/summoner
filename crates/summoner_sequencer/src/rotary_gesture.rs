@@ -578,8 +578,8 @@ impl RotaryGestureEngine {
         param_bus.set(ParamId(base_id.0 + 1), snap.speed_state as f32);
         param_bus.set(ParamId(base_id.0 + 2), snap.tube_drive_db);
         param_bus.set(ParamId(base_id.0 + 3), snap.horn_drum_balance_pct);
-        for i in 0..9 {
-            param_bus.set(ParamId(base_id.0 + 4 + i as u32), snap.drawbars[i]);
+        for (i, &val) in snap.drawbars.iter().enumerate() {
+            param_bus.set(ParamId(base_id.0 + 4 + i as u32), val);
         }
     }
 

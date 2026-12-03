@@ -109,12 +109,12 @@ impl AutomationLane {
         }
         let vals: Vec<f32> = self.curve.points.iter().map(|p| p.value).collect();
         let half = window_size / 2;
-        for i in 0..vals.len() {
+        for (i, pt) in self.curve.points.iter_mut().enumerate().take(vals.len()) {
             let start = i.saturating_sub(half);
             let end = (i + half + 1).min(vals.len());
             let slice = &vals[start..end];
             let avg: f32 = slice.iter().sum::<f32>() / slice.len() as f32;
-            self.curve.points[i].value = avg.clamp(0.0, 1.0);
+            pt.value = avg.clamp(0.0, 1.0);
         }
     }
 

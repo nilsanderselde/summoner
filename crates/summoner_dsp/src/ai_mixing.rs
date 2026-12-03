@@ -1109,10 +1109,10 @@ impl AudioAlignmentTool {
             let mut corr = 0.0f32;
             let mut count = 0;
 
-            for i in 0..min_len {
+            for (i, &ref_sample) in reference.data.iter().enumerate().take(min_len) {
                 let target_idx = i as isize + lag;
                 if target_idx >= 0 && (target_idx as usize) < min_len {
-                    corr += reference.data[i] * target.data[target_idx as usize];
+                    corr += ref_sample * target.data[target_idx as usize];
                     count += 1;
                 }
             }

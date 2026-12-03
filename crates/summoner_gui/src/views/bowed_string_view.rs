@@ -577,7 +577,7 @@ impl BowedStringView {
         let h = height;
 
         // Background: Deep Slate #0E121C
-        for chunk in pixels.chunks_exact_mut(4) {
+        for chunk in pixels.as_chunks_mut::<4>().0 {
             chunk.copy_from_slice(&[14, 18, 28, 255]);
         }
 

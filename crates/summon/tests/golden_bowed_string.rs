@@ -1,9 +1,8 @@
 // Summoner - Deterministic Golden Bowed String Waveguide & Friction Dynamics Regression Suite
 // Copyright (C) 2026 nilsanderselde - AGPLv3 License
 
+mod golden_common;
 use blake3::Hasher;
-use std::fs;
-use std::path::Path;
 use summoner_core::allocator::AllocGuard;
 use summoner_core::articulation_bus::{ArticulationBus, BowingTechnique};
 use summoner_core::node::ProcessContext;
@@ -23,25 +22,11 @@ use summoner_sequencer::bowing_gesture::{
 const BLOCK_SIZE: usize = 64;
 
 fn check_or_save_golden(hash_filename: &str, digest: &str) {
-    let golden_dir = Path::new("tests/golden");
-    if !golden_dir.exists() {
-        let _ = fs::create_dir_all(golden_dir);
-    }
-
-    let hash_file = golden_dir.join(hash_filename);
-    if hash_file.exists() {
-        let expected = fs::read_to_string(&hash_file)
-            .expect("Failed to read golden hash")
-            .trim()
-            .to_string();
-        assert_eq!(
-            digest, expected,
-            "Golden bowed string & friction dynamics hash mismatch for {}",
-            hash_filename
-        );
-    } else {
-        fs::write(&hash_file, digest).expect("Failed to write golden hash");
-    }
+    golden_common::verify_golden_hash(
+        hash_filename,
+        digest,
+        "Golden bowed string & friction dynamics",
+    );
 }
 
 #[test]
@@ -145,10 +130,10 @@ fn test_golden_friction_model_dynamics_deterministic() {
     let mut hasher = Hasher::new();
 
     for step in 0..256 {
-        let v_in_nut = (step as f32 * 0.05).sin() * 0.35;
-        let v_in_bridge = (step as f32 * 0.07).cos() * 0.25;
-        let bow_vel = 0.40 + 0.30 * (step as f32 * 0.03).sin();
-        let bow_force = 1.00 + 0.80 * (step as f32 * 0.02).cos();
+        let v_in_nut = ((step as f64 * 0.05).sin() * 0.35) as f32;
+        let v_in_bridge = ((step as f64 * 0.07).cos() * 0.25) as f32;
+        let bow_vel = (0.40 + 0.30 * (step as f64 * 0.03).sin()) as f32;
+        let bow_force = (1.00 + 0.80 * (step as f64 * 0.02).cos()) as f32;
 
         let (res_v, res_c, res_b, res_s) = {
             let _guard = AllocGuard::new();

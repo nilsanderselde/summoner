@@ -2,7 +2,7 @@
 // Copyright (C) 2026 nilsanderselde
 
 #[cfg(feature = "gui")]
-use eframe::egui::{self, Color32, FontDefinitions, Rounding, Visuals};
+use eframe::egui::{self, Color32, Rounding, Visuals};
 
 #[cfg(feature = "gui")]
 pub const COLOR_PRIMARY: Color32 = Color32::from_rgb(56, 189, 248); // #38bdf8 (electric neon cyan)
@@ -117,17 +117,15 @@ pub fn apply_summoner_theme(ctx: &egui::Context, font_size: f32) {
 
     visuals.widgets.active.bg_fill = COLOR_PRIMARY;
     visuals.widgets.active.bg_stroke = egui::Stroke::new(2.0_f32, Color32::WHITE);
-    visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, Color32::BLACK);
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, Color32::WHITE);
 
     visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(56, 189, 248, 90);
     visuals.selection.stroke = egui::Stroke::new(2.0_f32, COLOR_PRIMARY);
+    visuals.override_text_color = Some(COLOR_TEXT_PRIMARY);
 
     visuals.window_rounding = Rounding::same(8.0);
 
     ctx.set_visuals(visuals);
-
-    let fonts = FontDefinitions::default();
-    ctx.set_fonts(fonts);
     update_font_styles(ctx, font_size);
 }
 
@@ -194,7 +192,7 @@ pub fn apply_protanopia_theme(ctx: &egui::Context, font_size: f32) {
 
     visuals.widgets.active.bg_fill = sky_blue;
     visuals.widgets.active.bg_stroke = egui::Stroke::new(2.0_f32, amber_orange);
-    visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, Color32::BLACK);
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, Color32::WHITE);
 
     visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(86, 180, 233, 100);
     visuals.selection.stroke = egui::Stroke::new(2.0_f32, sky_blue);

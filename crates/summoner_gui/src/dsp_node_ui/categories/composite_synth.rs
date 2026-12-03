@@ -149,6 +149,13 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("glottal_chink_aspiration_noise", "Glottal Chink Breathiness Hiss", 0.0, 1.0, 0.08, "%", MacroRole::Punch, "Turbulent aspiration air noise escaping incomplete vocal cord closure"))
         .with_param(DspParamSchema::toggle("enable_nasal_cavity_coupling", "Velum Soft Palate Nasal Coupling", false, "Opens velopharyngeal port coupling nasal resonance cavity"))
     );
+    descriptors.insert("ChiptuneTrackerNode".to_string(), DspNodeDescriptor::new("ChiptuneTrackerNode", "8-Bit Chiptune Tracker Synthesizer", DspNodeCategory::CompositeSynth, "Hardware-authentic 8-bit chiptune voice with duty-cycle pulse, 4-bit triangle, wave RAM, 15-bit LFSR noise, and 60 Hz 0xy arpeggiator")
+        .with_param(DspParamSchema::choice("waveform", "Console Waveform", &["Pulse12_5", "Pulse25", "Pulse50", "Pulse75", "Triangle4Bit", "WaveRam", "NoiseLfsr"], 1, "8-bit oscillator waveform mode"))
+        .with_param(DspParamSchema::knob("arp_offset_1", "0xy Arp Offset 1 (x)", 0.0, 24.0, 4.0, "st", MacroRole::Tone, "First tracker 0xy arpeggio semitone offset"))
+        .with_param(DspParamSchema::knob("arp_offset_2", "0xy Arp Offset 2 (y)", 0.0, 24.0, 7.0, "st", MacroRole::Character, "Second tracker 0xy arpeggio semitone offset"))
+        .with_param(DspParamSchema::knob("portamento_rate", "Portamento Slide Rate", 0.0, 1.0, 0.0, "%", MacroRole::Space, "1xy/2xy/3xy pitch slide speed"))
+        .with_param(DspParamSchema::knob("vibrato_depth", "Vibrato Depth (4xy)", 0.0, 1.0, 0.0, "%", MacroRole::Punch, "6 Hz tracker pitch vibrato depth"))
+    );
 }
 
 pub(in crate::dsp_node_ui) fn create_node_ui(
@@ -313,7 +320,44 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("glottal_chink_aspiration_noise", "Glottal Chink Breathiness Hiss", 0.0, 1.0, 0.08, "%", (34, 197, 94)))
                 .with_param(DspParamDescriptor::new_bool("enable_nasal_cavity_coupling", "Velum Soft Palate Nasal Coupling", false, (14, 165, 233)))
         ),
+        "ChiptuneTrackerNode" => Box::new(
+            GenericDspNodeUi::new("ChiptuneTrackerNode", "8-Bit Chiptune Tracker Synthesizer", DspNodeCategory::CompositeSynth)
+                .with_param(DspParamDescriptor::new_enum("waveform", "Console Waveform", vec!["Pulse12_5".into(), "Pulse25".into(), "Pulse50".into(), "Pulse75".into(), "Triangle4Bit".into(), "WaveRam".into(), "NoiseLfsr".into()], 1, (239, 68, 68)))
+                .with_param(DspParamDescriptor::new_linear("arp_offset_1", "0xy Arp Offset 1 (x)", 0.0, 24.0, 4.0, "st", (56, 189, 248)))
+                .with_param(DspParamDescriptor::new_linear("arp_offset_2", "0xy Arp Offset 2 (y)", 0.0, 24.0, 7.0, "st", (245, 158, 11)))
+                .with_param(DspParamDescriptor::new_linear("portamento_rate", "Portamento Slide Rate", 0.0, 1.0, 0.0, "%", (168, 85, 247)))
+                .with_param(DspParamDescriptor::new_linear("vibrato_depth", "Vibrato Depth (4xy)", 0.0, 1.0, 0.0, "%", (34, 197, 94)))
+        ),
         _ => return None,
     };
     Some(node)
+}
+
+/// Build `ChiptuneTrackerNode` `ParamId(0..=4)` `NodeEvent::SetParam` events from inspector param values.
+pub fn chiptune_tracker_param_events(
+    params: &HashMap<String, f32>,
+) -> [summoner_core::node::NodeEvent; 5] {
+    use summoner_core::node::NodeEvent;
+    [
+        NodeEvent::SetParam {
+            id: 0,
+            value: params.get("waveform").copied().unwrap_or(1.0).clamp(0.0, 6.0).round(),
+        },
+        NodeEvent::SetParam {
+            id: 1,
+            value: params.get("arp_offset_1").copied().unwrap_or(4.0).clamp(0.0, 24.0).round(),
+        },
+        NodeEvent::SetParam {
+            id: 2,
+            value: params.get("arp_offset_2").copied().unwrap_or(7.0).clamp(0.0, 24.0).round(),
+        },
+        NodeEvent::SetParam {
+            id: 3,
+            value: params.get("portamento_rate").copied().unwrap_or(0.0).clamp(0.0, 1.0),
+        },
+        NodeEvent::SetParam {
+            id: 4,
+            value: params.get("vibrato_depth").copied().unwrap_or(0.0).clamp(0.0, 1.0),
+        },
+    ]
 }

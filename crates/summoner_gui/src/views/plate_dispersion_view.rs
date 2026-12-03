@@ -388,7 +388,7 @@ impl PlateDispersionView {
         let curve_col = [255, 170, 0, 255]; // Amber
         let puck_col = [0, 220, 255, 255]; // Cyan
 
-        for chunk in pixels.chunks_exact_mut(4) {
+        for chunk in pixels.as_chunks_mut::<4>().0 {
             chunk.copy_from_slice(&bg);
         }
 

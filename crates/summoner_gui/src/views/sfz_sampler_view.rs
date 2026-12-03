@@ -40,6 +40,26 @@ pub enum SfzLoopTopology {
 }
 
 impl SfzLoopTopology {
+    pub fn from_dsp_loop_mode(mode: summoner_dsp::sampler::LoopMode) -> Self {
+        match mode {
+            summoner_dsp::sampler::LoopMode::NoLoop => Self::NoLoop,
+            summoner_dsp::sampler::LoopMode::Loop => Self::Loop,
+            summoner_dsp::sampler::LoopMode::LoopContinuous => Self::LoopContinuous,
+            summoner_dsp::sampler::LoopMode::PingPong => Self::PingPong,
+            summoner_dsp::sampler::LoopMode::LoopRelease => Self::LoopRelease,
+        }
+    }
+
+    pub fn from_sfz_str(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "loop_continuous" | "continuous" => Self::LoopContinuous,
+            "loop_sustain" | "loop_release" => Self::LoopRelease,
+            "ping_pong" | "pingpong" => Self::PingPong,
+            "loop" | "one_shot_loop" => Self::Loop,
+            _ => Self::NoLoop,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             Self::NoLoop => "One-Shot (NoLoop)",
@@ -175,6 +195,18 @@ pub struct SfzSamplerView {
     /// 2D Puck position (X: normalized loop_start_norm, Y: normalized loop_length_norm).
     pub puck_pos: (f32, f32),
     pub is_dragging_puck: bool,
+    #[serde(default)]
+    pub loaded_file_path: Option<String>,
+    #[serde(default)]
+    pub loaded_format: String,
+    #[serde(default)]
+    pub sf2_presets: Vec<(u16, u16, String)>,
+    #[serde(default)]
+    pub selected_bank: u16,
+    #[serde(default)]
+    pub selected_program: u16,
+    #[serde(default)]
+    pub load_status: String,
     #[serde(skip)]
     pub color_palette: ContrastColorPalette,
 }
@@ -214,6 +246,12 @@ impl SfzSamplerView {
             regions,
             puck_pos: (norm_x, norm_y),
             is_dragging_puck: false,
+            loaded_file_path: None,
+            loaded_format: String::new(),
+            sf2_presets: Vec::new(),
+            selected_bank: 0,
+            selected_program: 0,
+            load_status: String::new(),
             color_palette: ContrastColorPalette::default(),
         }
     }
@@ -390,202 +428,681 @@ impl SfzSamplerView {
         out
     }
 
+    /// Load a `.sf2` SoundFont or `.sfz` instrument patch from disk into view state.
+    pub fn load_instrument_file(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+
+        match ext.as_str() {
+            "sf2" => {
+                let bytes = std::fs::read(path)
+                    .map_err(|e| format!("Failed to read SF2 file {}: {e}", path.display()))?;
+                let sf2 = summoner_dsp::Sf2SoundFont::parse(&bytes)?;
+                self.sf2_presets = sf2
+                    .presets
+                    .iter()
+                    .map(|p| (p.bank_number, p.preset_number, p.name.clone()))
+                    .collect();
+                if let Some((bank, prog, _)) = self.sf2_presets.first() {
+                    self.selected_bank = *bank;
+                    self.selected_program = *prog;
+                } else {
+                    self.selected_bank = 0;
+                    self.selected_program = 0;
+                }
+
+                let bank = summoner_dsp::sampler::MultiSampleBank::from_sf2(&sf2, 44100);
+                let regions: Vec<SfzRegionSlot> = bank
+                    .regions
+                    .iter()
+                    .map(|r| {
+                        let label = if r.sample_path.is_empty() {
+                            format!("SF2_Root_{}", r.pitch_keycenter)
+                        } else {
+                            r.sample_path.clone()
+                        };
+                        SfzRegionSlot::new(
+                            r.lokey,
+                            r.hikey,
+                            r.pitch_keycenter,
+                            r.lovel,
+                            r.hivel,
+                            SfzLoopTopology::from_dsp_loop_mode(r.loop_mode),
+                            &label,
+                        )
+                    })
+                    .collect();
+                if !regions.is_empty() {
+                    self.loop_mode = regions[0].loop_mode;
+                    self.root_keycenter = regions[0].pitch_keycenter;
+                    self.regions = regions;
+                }
+                let path_str = path.to_string_lossy().to_string();
+                self.loaded_file_path = Some(path_str);
+                self.loaded_format = "sf2".to_string();
+                self.load_status = format!(
+                    "Loaded SF2 '{}' ({} presets, {} regions)",
+                    sf2.info.name,
+                    self.sf2_presets.len(),
+                    self.regions.len()
+                );
+                Ok(())
+            }
+            "sfz" => {
+                let text = std::fs::read_to_string(path)
+                    .map_err(|e| format!("Failed to read SFZ file {}: {e}", path.display()))?;
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("SFZ Instrument");
+                let patch = summoner_project::sfz::SfzPresetPatch::parse_sfz(stem, &text);
+                self.sf2_presets.clear();
+                self.selected_bank = 0;
+                self.selected_program = 0;
+                let regions: Vec<SfzRegionSlot> = patch
+                    .regions
+                    .iter()
+                    .map(|r| {
+                        let label = if r.sample_path.is_empty() {
+                            format!("{}_k{}", patch.name, r.pitch_keycenter)
+                        } else {
+                            r.sample_path.clone()
+                        };
+                        SfzRegionSlot::new(
+                            r.lokey,
+                            r.hikey,
+                            r.pitch_keycenter,
+                            r.lovel,
+                            r.hivel,
+                            SfzLoopTopology::from_sfz_str(&r.loop_mode),
+                            &label,
+                        )
+                    })
+                    .collect();
+                if !regions.is_empty() {
+                    self.loop_mode = regions[0].loop_mode;
+                    self.root_keycenter = regions[0].pitch_keycenter;
+                    self.regions = regions;
+                }
+                let path_str = path.to_string_lossy().to_string();
+                self.loaded_file_path = Some(path_str);
+                self.loaded_format = "sfz".to_string();
+                self.load_status = format!(
+                    "Loaded SFZ '{}' ({} regions)",
+                    patch.name,
+                    self.regions.len()
+                );
+                Ok(())
+            }
+            _ => Err(format!(
+                "Unsupported instrument extension '.{ext}'; expected .sf2 or .sfz"
+            )),
+        }
+    }
+
+    /// Select an SF2 preset bank & program from `self.sf2_presets`.
+    pub fn select_sf2_preset(&mut self, bank: u16, program: u16) -> bool {
+        if let Some((_, _, name)) = self
+            .sf2_presets
+            .iter()
+            .find(|(b, p, _)| *b == bank && *p == program)
+        {
+            self.selected_bank = bank;
+            self.selected_program = program;
+            self.load_status = format!("Selected SF2 preset B{bank:03}:P{program:03} {name}");
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Persist loaded file path and selected bank/program into `NodeConfig::plugin_state`.
+    pub fn persist_to_node_config(&self, node: &mut summoner_project::schema::NodeConfig) {
+        let mut parameters = node
+            .plugin_state
+            .as_ref()
+            .map(|ps| ps.parameters.clone())
+            .unwrap_or_default();
+        parameters.insert("sf2_bank".to_string(), self.selected_bank as f32);
+        parameters.insert("sf2_program".to_string(), self.selected_program as f32);
+
+        let plugin_name = self
+            .sf2_presets
+            .iter()
+            .find(|(b, p, _)| *b == self.selected_bank && *p == self.selected_program)
+            .map(|(_, _, n)| n.clone())
+            .unwrap_or_else(|| self.preset.name().to_string());
+
+        let format = if self.loaded_format.is_empty() {
+            "sfz".to_string()
+        } else {
+            self.loaded_format.clone()
+        };
+
+        node.plugin_state = Some(summoner_project::schema::PluginStateConfig {
+            plugin_name,
+            plugin_path: self.loaded_file_path.clone().unwrap_or_default(),
+            format,
+            is_bypassed: false,
+            state_base64: String::new(),
+            parameters,
+        });
+    }
+
+    /// Persist loaded sampler file & preset selection into a `TrackConfig` sampler node.
+    pub fn persist_to_track(&self, track: &mut summoner_project::schema::TrackConfig) {
+        const SAMPLER_KINDS: &[&str] = &[
+            "Sf2SoundFont",
+            "SoundFontNode",
+            "SfzSampler",
+            "SamplerDevice",
+            "MultiSamplerNode",
+        ];
+        if let Some(node) = track
+            .nodes
+            .iter_mut()
+            .find(|n| SAMPLER_KINDS.contains(&n.kind.as_str()))
+        {
+            self.persist_to_node_config(node);
+        } else {
+            let mut node = summoner_project::schema::NodeConfig {
+                kind: "Sf2SoundFont".to_string(),
+                params: std::collections::HashMap::new(),
+                plugin_state: None,
+            };
+            self.persist_to_node_config(&mut node);
+            track.nodes.push(node);
+        }
+    }
+
+    /// Restore loaded file path and selected bank/program from `NodeConfig::plugin_state`.
+    pub fn restore_from_node_config(
+        &mut self,
+        node: &summoner_project::schema::NodeConfig,
+    ) -> bool {
+        let Some(ref ps) = node.plugin_state else {
+            return false;
+        };
+        self.loaded_file_path = if ps.plugin_path.is_empty() {
+            None
+        } else {
+            Some(ps.plugin_path.clone())
+        };
+        self.loaded_format = ps.format.clone();
+        self.selected_bank = ps
+            .parameters
+            .get("sf2_bank")
+            .copied()
+            .unwrap_or(0.0)
+            .max(0.0)
+            .round() as u16;
+        self.selected_program = ps
+            .parameters
+            .get("sf2_program")
+            .copied()
+            .unwrap_or(0.0)
+            .max(0.0)
+            .round() as u16;
+        true
+    }
+
     #[cfg(feature = "gui")]
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        ui.vertical(|ui| {
-            // Header
-            ui.horizontal(|ui| {
-                ui.heading(
-                    RichText::new("MULTI-SAMPLE SFZ KEYZONE & VELOCITY MAPPER HUD")
-                        .color(Color32::from_rgb(192, 132, 252))
-                        .strong(),
-                );
-                ui.label(
-                    RichText::new("M33 / M34 MultiSamplerNode + MultiSampleBank + LoopMode Engine")
-                        .color(Color32::from_rgb(148, 163, 184))
-                        .small(),
-                );
-            });
+        self.show_with_track(ui, None);
+    }
 
-            ui.add_space(6.0);
-
-            // Preset Selector Bar
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("SFZ Presets:").strong());
-                let presets = [
-                    (
-                        SfzSamplerPreset::ConcertGrandVelocityLayers,
-                        "Concert Grand",
-                    ),
-                    (
-                        SfzSamplerPreset::OrchestralStringsSustainLoop,
-                        "Orchestral Strings",
-                    ),
-                    (SfzSamplerPreset::AmbientPadPingPong, "Ping-Pong Pad"),
-                    (SfzSamplerPreset::VintageMpcChopsNoLoop, "MPC Chops"),
-                ];
-                for (p, label) in presets {
-                    let is_active = self.preset == p;
-                    let btn = egui::Button::new(
-                        RichText::new(label)
-                            .color(if is_active {
-                                Color32::BLACK
-                            } else {
-                                Color32::from_rgb(203, 213, 225)
-                            })
-                            .size(11.0),
-                    )
-                    .fill(if is_active {
-                        Color32::from_rgb(192, 132, 252)
-                    } else {
-                        Color32::from_rgb(30, 41, 59)
-                    })
-                    .min_size(Vec2::new(88.0, 24.0));
-
-                    if ui.add(btn).clicked() {
-                        self.set_preset(p);
+    #[cfg(feature = "gui")]
+    pub fn show_with_track(
+        &mut self,
+        ui: &mut egui::Ui,
+        mut track: Option<&mut summoner_project::schema::TrackConfig>,
+    ) {
+        // Detect OS drag-and-drop for .sf2 / .sfz files
+        let dropped_paths: Vec<std::path::PathBuf> = ui.ctx().input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| f.path.clone())
+                .collect()
+        });
+        for path in dropped_paths {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext == "sf2" || ext == "sfz" {
+                match self.load_instrument_file(&path) {
+                    Ok(()) => {
+                        if let Some(ref mut tc) = track {
+                            self.persist_to_track(tc);
+                        }
+                    }
+                    Err(err) => {
+                        self.load_status = err;
                     }
                 }
-            });
-
-            ui.add_space(8.0);
-
-            // Interactive 2D Sample Loop Window & Waveform Canvas
-            let canvas_size = Vec2::new(ui.available_width().max(280.0), 144.0);
-            let (response, painter) =
-                ui.allocate_painter(canvas_size, egui::Sense::click_and_drag());
-            let rect = response.rect;
-            let canvas = Rect::new(rect.min.x, rect.min.y, rect.width(), rect.height());
-
-            painter.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(18, 12, 28));
-            painter.rect_stroke(
-                rect,
-                Rounding::same(4.0),
-                Stroke::new(1.0_f32, Color32::from_rgb(88, 28, 135)),
-            );
-
-            // Highlight active loop window region
-            let l_start_x = rect.min.x + 15.0 + self.loop_start_norm * (rect.width() - 30.0);
-            let l_end_x =
-                rect.min.x + 15.0 + self.effective_loop_end_norm() * (rect.width() - 30.0);
-            let loop_rect = egui::Rect::from_min_max(
-                egui::pos2(l_start_x, rect.min.y + 4.0),
-                egui::pos2(l_end_x.max(l_start_x + 4.0), rect.max.y - 4.0),
-            );
-            painter.rect_filled(
-                loop_rect,
-                Rounding::same(2.0),
-                Color32::from_rgba_unmultiplied(168, 85, 247, 36),
-            );
-
-            // Draw sample waveform envelope
-            let num_pts = 56;
-            let mut pts = Vec::with_capacity(num_pts);
-            for idx in 0..num_pts {
-                let frac = idx as f32 / (num_pts - 1) as f32;
-                let r_val = self.evaluate_waveform_envelope(frac);
-                let px = rect.min.x + 15.0 + frac * (rect.width() - 30.0);
-                let py = rect.max.y - 15.0 - r_val * (rect.height() - 30.0);
-                pts.push(egui::pos2(px, py));
+                break;
             }
-            for i in 0..(pts.len() - 1) {
-                painter.line_segment(
-                    [pts[i], pts[i + 1]],
-                    Stroke::new(2.0_f32, Color32::from_rgb(192, 132, 252)),
+        }
+
+        ui.scope(|ui| {
+            let mut dark = egui::Visuals::dark();
+            dark.override_text_color = Some(Color32::from_rgb(226, 232, 240));
+            dark.widgets.noninteractive.fg_stroke =
+                Stroke::new(1.0_f32, Color32::from_rgb(226, 232, 240));
+            dark.widgets.inactive.fg_stroke =
+                Stroke::new(1.0_f32, Color32::from_rgb(226, 232, 240));
+            dark.widgets.inactive.bg_fill = Color32::from_rgb(28, 38, 56);
+            *ui.visuals_mut() = dark;
+            ui.vertical(|ui| {
+                // Header
+                ui.horizontal(|ui| {
+                    ui.heading(
+                        RichText::new("MULTI-SAMPLE SFZ KEYZONE & VELOCITY MAPPER HUD")
+                            .color(Color32::from_rgb(192, 132, 252))
+                            .strong(),
+                    );
+                    ui.label(
+                        RichText::new("Multi-Region SFZ / SoundFont2 Keyzone & Loop Engine")
+                            .color(Color32::from_rgb(148, 163, 184))
+                            .small(),
+                    );
+                });
+
+                ui.add_space(4.0);
+
+                // OS File Drop / Native Picker & SF2 Preset Bank/Program Bar
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Load .sf2 / .sfz...").clicked() {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .add_filter("SoundFont / SFZ", &["sf2", "sfz"])
+                            .pick_file()
+                        {
+                            match self.load_instrument_file(&path) {
+                                Ok(()) => {
+                                    if let Some(ref mut tc) = track {
+                                        self.persist_to_track(tc);
+                                    }
+                                }
+                                Err(err) => {
+                                    self.load_status = err;
+                                }
+                            }
+                        }
+                    }
+
+                    if !self.sf2_presets.is_empty() {
+                        let current_label = self
+                            .sf2_presets
+                            .iter()
+                            .find(|(b, p, _)| {
+                                *b == self.selected_bank && *p == self.selected_program
+                            })
+                            .map(|(b, p, n)| format!("B{b:03}:P{p:03} {n}"))
+                            .unwrap_or_else(|| {
+                                format!("B{:03}:P{:03}", self.selected_bank, self.selected_program)
+                            });
+                        let presets = self.sf2_presets.clone();
+                        let mut chosen: Option<(u16, u16)> = None;
+                        egui::ComboBox::from_id_source("sf2_preset_selector")
+                            .selected_text(current_label)
+                            .show_ui(ui, |ui| {
+                                for (bank, prog, name) in presets {
+                                    let selected =
+                                        bank == self.selected_bank && prog == self.selected_program;
+                                    if ui
+                                        .selectable_label(
+                                            selected,
+                                            format!("B{bank:03}:P{prog:03} {name}"),
+                                        )
+                                        .clicked()
+                                    {
+                                        chosen = Some((bank, prog));
+                                    }
+                                }
+                            });
+                        if let Some((b, p)) = chosen {
+                            if self.select_sf2_preset(b, p) {
+                                if let Some(ref mut tc) = track {
+                                    self.persist_to_track(tc);
+                                }
+                            }
+                        }
+                    }
+
+                    if !self.load_status.is_empty() {
+                        ui.label(
+                            RichText::new(&self.load_status)
+                                .color(Color32::from_rgb(125, 211, 252))
+                                .small(),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new("Drop a .sf2 or .sfz file onto this panel to load")
+                                .color(Color32::from_rgb(148, 163, 184))
+                                .small(),
+                        );
+                    }
+                });
+
+                ui.add_space(6.0);
+
+                // Preset Selector Bar
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("SFZ Presets:").strong());
+                    let presets = [
+                        (
+                            SfzSamplerPreset::ConcertGrandVelocityLayers,
+                            "Concert Grand",
+                        ),
+                        (
+                            SfzSamplerPreset::OrchestralStringsSustainLoop,
+                            "Orchestral Strings",
+                        ),
+                        (SfzSamplerPreset::AmbientPadPingPong, "Ping-Pong Pad"),
+                        (SfzSamplerPreset::VintageMpcChopsNoLoop, "MPC Chops"),
+                    ];
+                    for (p, label) in presets {
+                        let is_active = self.preset == p;
+                        let btn = egui::Button::new(
+                            RichText::new(label)
+                                .color(if is_active {
+                                    Color32::BLACK
+                                } else {
+                                    Color32::from_rgb(203, 213, 225)
+                                })
+                                .size(11.0),
+                        )
+                        .fill(if is_active {
+                            Color32::from_rgb(192, 132, 252)
+                        } else {
+                            Color32::from_rgb(30, 41, 59)
+                        })
+                        .min_size(Vec2::new(88.0, 24.0));
+
+                        if ui.add(btn).clicked() {
+                            self.set_preset(p);
+                        }
+                    }
+                });
+
+                ui.add_space(6.0);
+
+                // Visual MIDI Keyzone & Velocity Layer Map Strip (0..127 MIDI notes x 0..127 velocity)
+                let kz_size = Vec2::new(ui.available_width().max(280.0), 48.0);
+                let (kz_resp, kz_painter) =
+                    ui.allocate_painter(kz_size, egui::Sense::click_and_drag());
+                let kz_rect = kz_resp.rect;
+                kz_painter.rect_filled(kz_rect, Rounding::same(4.0), Color32::from_rgb(12, 16, 28));
+                kz_painter.rect_stroke(
+                    kz_rect,
+                    Rounding::same(4.0),
+                    Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85)),
                 );
-            }
-
-            // Handle Puck Drag / Click
-            if response.dragged() || response.clicked() {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    let padding = 15.0;
-                    let norm_x = ((pos.x - (rect.min.x + padding))
-                        / (rect.width() - 2.0 * padding))
-                        .clamp(0.0, 1.0);
-                    let norm_y = (1.0
-                        - ((pos.y - (rect.min.y + padding)) / (rect.height() - 2.0 * padding)))
-                        .clamp(0.0, 1.0);
-                    self.update_from_puck(norm_x, norm_y);
+                for (r_idx, region) in self.regions.iter().enumerate() {
+                    let x0 = kz_rect.left() + (region.lokey as f32 / 127.0) * kz_rect.width();
+                    let x1 = (kz_rect.left()
+                        + ((region.hikey as f32 + 1.0) / 128.0) * kz_rect.width())
+                    .max(x0 + 4.0);
+                    let y1 = kz_rect.bottom() - (region.lovel as f32 / 127.0) * kz_rect.height();
+                    let y0 = kz_rect.bottom() - (region.hivel as f32 / 127.0) * kz_rect.height();
+                    let hue_cols = [
+                        Color32::from_rgba_unmultiplied(168, 85, 247, 110),
+                        Color32::from_rgba_unmultiplied(56, 189, 248, 110),
+                        Color32::from_rgba_unmultiplied(16, 185, 129, 110),
+                        Color32::from_rgba_unmultiplied(245, 158, 11, 110),
+                    ];
+                    let reg_rect = egui::Rect::from_min_max(
+                        egui::pos2(x0, y0.min(y1 - 6.0)),
+                        egui::pos2(x1, y1),
+                    );
+                    kz_painter.rect_filled(reg_rect, 2.0, hue_cols[r_idx % hue_cols.len()]);
+                    kz_painter.rect_stroke(
+                        reg_rect,
+                        2.0,
+                        Stroke::new(1.0_f32, Color32::from_rgb(216, 180, 254)),
+                    );
+                    let root_x =
+                        kz_rect.left() + (region.pitch_keycenter as f32 / 127.0) * kz_rect.width();
+                    kz_painter.line_segment(
+                        [
+                            egui::pos2(root_x, reg_rect.top()),
+                            egui::pos2(root_x, reg_rect.bottom()),
+                        ],
+                        Stroke::new(1.5_f32, Color32::from_rgb(250, 204, 21)),
+                    );
                 }
-            }
-
-            // Draw >= 44x44pt Puck
-            let (puck_x, puck_y) = self.puck_to_canvas_pos(&canvas);
-            let puck_pos = egui::pos2(puck_x, puck_y);
-            painter.circle_filled(
-                puck_pos,
-                SFZ_SAMPLER_PUCK_HIT_RADIUS,
-                Color32::from_rgba_unmultiplied(192, 132, 252, 44),
-            );
-            painter.circle_stroke(
-                puck_pos,
-                SFZ_SAMPLER_PUCK_HIT_RADIUS,
-                Stroke::new(1.2_f32, Color32::from_rgb(216, 180, 254)),
-            );
-            painter.circle_filled(puck_pos, 6.0, Color32::WHITE);
-
-            painter.text(
-                egui::pos2(rect.min.x + 8.0, rect.min.y + 6.0),
-                egui::Align2::LEFT_TOP,
-                format!(
-                    "{} | Loop: {:.0}%..{:.0}% | Root: {} | Rate: {:.2}x",
-                    self.loop_mode.label(),
-                    self.loop_start_norm * 100.0,
-                    self.effective_loop_end_norm() * 100.0,
-                    self.root_keycenter,
-                    self.compute_playback_rate(self.audition_note)
-                ),
-                FontId::proportional(11.0),
-                Color32::from_rgb(233, 213, 255),
-            );
-
-            ui.add_space(8.0);
-
-            // Surgical Pro Sliders
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Loop Start Point:").size(11.0));
-                let mut s = self.loop_start_norm;
-                if ui
-                    .add(egui::Slider::new(
-                        &mut s,
-                        MIN_LOOP_START_NORM..=MAX_LOOP_START_NORM,
-                    ))
-                    .changed()
-                {
-                    self.loop_start_norm = s;
-                    self.sync_puck_from_params();
+                kz_painter.text(
+                    egui::pos2(kz_rect.left() + 6.0, kz_rect.top() + 3.0),
+                    egui::Align2::LEFT_TOP,
+                    format!(
+                        "Keyzone Map ({} regions | Note {} Vel {})",
+                        self.regions.len(),
+                        self.audition_note,
+                        self.audition_velocity
+                    ),
+                    FontId::proportional(10.0),
+                    Color32::from_rgb(226, 232, 240),
+                );
+                for (midi_n, note_lbl) in [
+                    (24, "C1"),
+                    (36, "C2"),
+                    (48, "C3"),
+                    (60, "C4"),
+                    (72, "C5"),
+                    (84, "C6"),
+                    (96, "C7"),
+                ] {
+                    let tick_x = kz_rect.left() + (midi_n as f32 / 127.0) * kz_rect.width();
+                    kz_painter.line_segment(
+                        [
+                            egui::pos2(tick_x, kz_rect.bottom() - 10.0),
+                            egui::pos2(tick_x, kz_rect.bottom()),
+                        ],
+                        Stroke::new(1.0_f32, Color32::from_rgb(100, 116, 139)),
+                    );
+                    kz_painter.text(
+                        egui::pos2(tick_x + 2.0, kz_rect.bottom() - 2.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        note_lbl,
+                        FontId::proportional(9.0),
+                        Color32::from_rgb(148, 163, 184),
+                    );
                 }
-            });
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Loop Window Length:").size(11.0));
-                let mut l = self.loop_length_norm;
-                if ui
-                    .add(egui::Slider::new(
-                        &mut l,
-                        MIN_LOOP_LENGTH_NORM..=MAX_LOOP_LENGTH_NORM,
-                    ))
-                    .changed()
-                {
-                    self.loop_length_norm = l;
-                    self.sync_puck_from_params();
+                ui.add_space(6.0);
+
+                // Interactive 2D Sample Loop Window & Waveform Canvas
+                let canvas_size = Vec2::new(ui.available_width().max(280.0), 144.0);
+                let (response, painter) =
+                    ui.allocate_painter(canvas_size, egui::Sense::click_and_drag());
+                let rect = response.rect;
+                let canvas = Rect::new(rect.min.x, rect.min.y, rect.width(), rect.height());
+
+                painter.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(18, 12, 28));
+                painter.rect_stroke(
+                    rect,
+                    Rounding::same(4.0),
+                    Stroke::new(1.0_f32, Color32::from_rgb(88, 28, 135)),
+                );
+
+                // Highlight active loop window region
+                let l_start_x = rect.min.x + 15.0 + self.loop_start_norm * (rect.width() - 30.0);
+                let l_end_x =
+                    rect.min.x + 15.0 + self.effective_loop_end_norm() * (rect.width() - 30.0);
+                let loop_rect = egui::Rect::from_min_max(
+                    egui::pos2(l_start_x, rect.min.y + 4.0),
+                    egui::pos2(l_end_x.max(l_start_x + 4.0), rect.max.y - 4.0),
+                );
+                painter.rect_filled(
+                    loop_rect,
+                    Rounding::same(2.0),
+                    Color32::from_rgba_unmultiplied(168, 85, 247, 36),
+                );
+
+                // Draw sample waveform envelope
+                let num_pts = 56;
+                let mut pts = Vec::with_capacity(num_pts);
+                for idx in 0..num_pts {
+                    let frac = idx as f32 / (num_pts - 1) as f32;
+                    let r_val = self.evaluate_waveform_envelope(frac);
+                    let px = rect.min.x + 15.0 + frac * (rect.width() - 30.0);
+                    let py = rect.max.y - 15.0 - r_val * (rect.height() - 30.0);
+                    pts.push(egui::pos2(px, py));
                 }
-            });
+                for i in 0..(pts.len() - 1) {
+                    painter.line_segment(
+                        [pts[i], pts[i + 1]],
+                        Stroke::new(2.0_f32, Color32::from_rgb(192, 132, 252)),
+                    );
+                }
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Fine Tune Offset (cents):").size(11.0));
-                ui.add(egui::Slider::new(&mut self.fine_tune_cents, -100.0..=100.0).suffix(" c"));
-            });
+                // Handle Puck Drag / Click
+                if response.dragged() || response.clicked() {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        let padding = 15.0;
+                        let norm_x = ((pos.x - (rect.min.x + padding))
+                            / (rect.width() - 2.0 * padding))
+                            .clamp(0.0, 1.0);
+                        let norm_y = (1.0
+                            - ((pos.y - (rect.min.y + padding)) / (rect.height() - 2.0 * padding)))
+                            .clamp(0.0, 1.0);
+                        self.update_from_puck(norm_x, norm_y);
+                    }
+                }
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Loop Crossfade (ms):").size(11.0));
-                ui.add(egui::Slider::new(&mut self.crossfade_ms, 0.0..=200.0).suffix(" ms"));
-            });
+                // Draw >= 44x44pt Puck
+                let (puck_x, puck_y) = self.puck_to_canvas_pos(&canvas);
+                let puck_pos = egui::pos2(puck_x, puck_y);
+                painter.circle_filled(
+                    puck_pos,
+                    SFZ_SAMPLER_PUCK_HIT_RADIUS,
+                    Color32::from_rgba_unmultiplied(192, 132, 252, 44),
+                );
+                painter.circle_stroke(
+                    puck_pos,
+                    SFZ_SAMPLER_PUCK_HIT_RADIUS,
+                    Stroke::new(1.2_f32, Color32::from_rgb(216, 180, 254)),
+                );
+                painter.circle_filled(puck_pos, 6.0, Color32::WHITE);
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Velocity Sensitivity:").size(11.0));
-                ui.add(egui::Slider::new(&mut self.velocity_tracking, 0.0..=1.0));
+                painter.text(
+                    egui::pos2(rect.min.x + 8.0, rect.min.y + 6.0),
+                    egui::Align2::LEFT_TOP,
+                    format!(
+                        "{} | Loop: {:.0}%..{:.0}% | Root: {} | Rate: {:.2}x",
+                        self.loop_mode.label(),
+                        self.loop_start_norm * 100.0,
+                        self.effective_loop_end_norm() * 100.0,
+                        self.root_keycenter,
+                        self.compute_playback_rate(self.audition_note)
+                    ),
+                    FontId::proportional(11.0),
+                    Color32::from_rgb(233, 213, 255),
+                );
+
+                ui.add_space(8.0);
+
+                // Surgical Pro Sliders
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Loop Start Point:").size(11.0));
+                    let mut s = self.loop_start_norm;
+                    if ui
+                        .add(egui::Slider::new(
+                            &mut s,
+                            MIN_LOOP_START_NORM..=MAX_LOOP_START_NORM,
+                        ))
+                        .changed()
+                    {
+                        self.loop_start_norm = s;
+                        self.sync_puck_from_params();
+                    }
+                });
+
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Loop Window Length:").size(11.0));
+                    let mut l = self.loop_length_norm;
+                    if ui
+                        .add(egui::Slider::new(
+                            &mut l,
+                            MIN_LOOP_LENGTH_NORM..=MAX_LOOP_LENGTH_NORM,
+                        ))
+                        .changed()
+                    {
+                        self.loop_length_norm = l;
+                        self.sync_puck_from_params();
+                    }
+                });
+
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Fine Tune Offset (cents):").size(11.0));
+                    ui.add(
+                        egui::Slider::new(&mut self.fine_tune_cents, -100.0..=100.0).suffix(" c"),
+                    );
+                });
+
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Loop Crossfade (ms):").size(11.0));
+                    ui.add(egui::Slider::new(&mut self.crossfade_ms, 0.0..=200.0).suffix(" ms"));
+                });
+
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Velocity Sensitivity:").size(11.0));
+                    ui.add(egui::Slider::new(&mut self.velocity_tracking, 0.0..=1.0));
+                });
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sfz_file_load_and_track_persistence_roundtrip() {
+        let mut view = SfzSamplerView::new();
+        let tmp_path = std::env::temp_dir().join("summoner_u1_1_test_patch.sfz");
+        let sfz_body = "//+ Instrument: U1 Test Keys\n<group> loop_mode=loop_continuous\n<region> lokey=0 hikey=59 pitch_keycenter=48 sample=low.wav\n<region> lokey=60 hikey=127 pitch_keycenter=72 sample=high.wav\n";
+        std::fs::write(&tmp_path, sfz_body).unwrap();
+
+        view.load_instrument_file(&tmp_path).unwrap();
+        assert_eq!(view.loaded_format, "sfz");
+        assert_eq!(
+            view.loaded_file_path.as_deref(),
+            Some(tmp_path.to_string_lossy().as_ref())
+        );
+        assert_eq!(view.regions.len(), 2);
+        assert_eq!(view.regions[0].pitch_keycenter, 48);
+        assert_eq!(view.regions[1].sample_label, "high.wav");
+
+        // Reject unsupported extensions
+        let bad_path = std::env::temp_dir().join("not_an_instrument.txt");
+        assert!(view.load_instrument_file(&bad_path).is_err());
+
+        // Select SF2 preset bank/program and persist into TrackConfig / NodeConfig::plugin_state
+        view.sf2_presets = vec![
+            (0, 0, "Acoustic Grand".to_string()),
+            (8, 12, "Marimba Bell".to_string()),
+        ];
+        assert!(view.select_sf2_preset(8, 12));
+        assert!(!view.select_sf2_preset(99, 99));
+
+        let mut track = summoner_project::schema::TrackConfig::default();
+        view.persist_to_track(&mut track);
+        assert_eq!(track.nodes.len(), 1);
+        assert_eq!(track.nodes[0].kind, "Sf2SoundFont");
+
+        let mut restored = SfzSamplerView::new();
+        assert!(restored.restore_from_node_config(&track.nodes[0]));
+        assert_eq!(restored.loaded_file_path, view.loaded_file_path);
+        assert_eq!(restored.selected_bank, 8);
+        assert_eq!(restored.selected_program, 12);
+
+        let _ = std::fs::remove_file(&tmp_path);
     }
 }

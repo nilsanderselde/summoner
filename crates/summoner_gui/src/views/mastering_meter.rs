@@ -261,9 +261,14 @@ impl MasteringMeterView {
         }
 
         // Draw filled radar history polygon
-        for i in 0..MASTERING_RADAR_POINTS {
+        for (i, &lufs) in self
+            .state
+            .radar_history
+            .iter()
+            .enumerate()
+            .take(MASTERING_RADAR_POINTS)
+        {
             let angle = (i as f32 / MASTERING_RADAR_POINTS as f32) * 2.0 * PI - PI * 0.5;
-            let lufs = self.state.radar_history[i];
             let norm = Self::normalize_lufs(lufs);
             let r = radar_radius * norm;
 

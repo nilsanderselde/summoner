@@ -399,37 +399,26 @@ pub fn show_modern_top_bar(
                 Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)),
             );
 
-            ui.add_space(12.0);
+            ui.add_space(6.0);
 
             // Brand Logo & Menu Button
-            let logo_resp = ui.button(RichText::new("⚡").font(FontId::proportional(18.0)).color(Color32::from_rgb(56, 189, 248)));
+            let logo_resp = ui.button(RichText::new("♦").font(FontId::proportional(16.0)).color(Color32::from_rgb(56, 189, 248)));
             if logo_resp.clicked() {
                 on_menu_click();
             }
 
-            let menu_btn = ui.add(
-                egui::Button::new(RichText::new("Menu").font(FontId::proportional(12.0)).color(Color32::from_rgb(220, 230, 245)))
-                    .fill(Color32::from_rgb(24, 34, 52))
-                    .rounding(Rounding::same(4.0))
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
-            );
-            if menu_btn.clicked() {
-                // Open menu
-            }
-
-            ui.add_space(12.0);
+            ui.add_space(6.0);
 
             // Quick Preset Selector (Novice Top-Level UX)
             egui::Frame::none()
                 .fill(Color32::from_rgb(14, 20, 32))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
                 .rounding(Rounding::same(6.0))
-                .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Preset:").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
                         egui::ComboBox::from_id_source("top_bar_preset_selector")
-                            .selected_text(RichText::new(&state.selected_preset).font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(56, 189, 248)))
+                            .selected_text(RichText::new(&state.selected_preset).font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(56, 189, 248)))
                             .show_ui(ui, |ui| {
                                 for preset in &state.available_presets {
                                     let is_sel = state.selected_preset == *preset;
@@ -441,22 +430,21 @@ pub fn show_modern_top_bar(
                     });
                 });
 
-            ui.add_space(8.0);
+            ui.add_space(4.0);
 
             // Quick Demo Song / Template Selector (Out-of-the-box factory content)
             egui::Frame::none()
                 .fill(Color32::from_rgb(14, 20, 32))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
                 .rounding(Rounding::same(6.0))
-                .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Demos:").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
                         egui::ComboBox::from_id_source("top_bar_demo_selector")
-                            .selected_text(RichText::new("🎵 Demo Songs").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(234, 179, 8)))
+                            .selected_text(RichText::new("♪ Demos").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(234, 179, 8)))
                             .show_ui(ui, |ui| {
                                 for tmpl in crate::factory_presets::all_demo_templates() {
-                                    let label = format!("🎵 {} ({}, {} BPM)", tmpl.title, tmpl.tuning_name, tmpl.bpm as u32);
+                                    let label = format!("♪ {} ({}, {} BPM)", tmpl.title, tmpl.tuning_name, tmpl.bpm as u32);
                                     if ui.selectable_label(false, label).clicked() {
                                         state.pending_demo_template = Some(tmpl.id.to_string());
                                     }
@@ -465,7 +453,7 @@ pub fn show_modern_top_bar(
                     });
                 });
 
-            ui.add_space(14.0);
+            ui.add_space(6.0);
 
             // Transport Stats Group (BPM, Key, Sig, CPU)
             egui::Frame::none()
@@ -517,7 +505,7 @@ pub fn show_modern_top_bar(
                     });
                 });
 
-            ui.add_space(16.0);
+            ui.add_space(6.0);
 
             // Transport Control Buttons (Play, Pause, Record, Loop)
             ui.horizontal(|ui| {
@@ -529,9 +517,9 @@ pub fn show_modern_top_bar(
                 };
                 let play_text = if state.is_playing { Color32::BLACK } else { Color32::from_rgb(56, 189, 248) };
                 let play_btn = ui.add(
-                    egui::Button::new(RichText::new("▶").font(FontId::proportional(13.0)).color(play_text))
+                    egui::Button::new(RichText::new("▶").font(FontId::proportional(12.0)).color(play_text))
                         .fill(play_fill)
-                        .min_size(Vec2::new(32.0, 28.0))
+                        .min_size(Vec2::new(28.0, 26.0))
                         .rounding(Rounding::same(4.0))
                         .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
                 );
@@ -541,9 +529,9 @@ pub fn show_modern_top_bar(
 
                 // Pause / Stop
                 let stop_btn = ui.add(
-                    egui::Button::new(RichText::new("⏸").font(FontId::proportional(12.0)).color(Color32::from_rgb(200, 215, 235)))
+                    egui::Button::new(RichText::new("■").font(FontId::proportional(11.0)).color(Color32::from_rgb(200, 215, 235)))
                         .fill(Color32::from_rgb(24, 34, 52))
-                        .min_size(Vec2::new(32.0, 28.0))
+                        .min_size(Vec2::new(28.0, 26.0))
                         .rounding(Rounding::same(4.0))
                         .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
                 );
@@ -558,9 +546,9 @@ pub fn show_modern_top_bar(
                     Color32::from_rgb(45, 20, 25)
                 };
                 let rec_btn = ui.add(
-                    egui::Button::new(RichText::new("🔴").font(FontId::proportional(11.0)).color(Color32::from_rgb(239, 68, 68)))
+                    egui::Button::new(RichText::new("REC").font(FontId::proportional(9.5)).strong().color(Color32::from_rgb(239, 68, 68)))
                         .fill(rec_fill)
-                        .min_size(Vec2::new(32.0, 28.0))
+                        .min_size(Vec2::new(32.0, 26.0))
                         .rounding(Rounding::same(4.0))
                         .stroke(Stroke::new(1.0_f32, if state.is_recording { Color32::from_rgb(239, 68, 68) } else { Color32::from_rgb(80, 25, 30) }))
                 );
@@ -580,9 +568,9 @@ pub fn show_modern_top_bar(
                     Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74))
                 };
                 let loop_btn = ui.add(
-                    egui::Button::new(RichText::new("🔁").font(FontId::proportional(11.0)).color(Color32::from_rgb(56, 189, 248)))
+                    egui::Button::new(RichText::new("⟳").font(FontId::proportional(12.0)).color(Color32::from_rgb(56, 189, 248)))
                         .fill(loop_fill)
-                        .min_size(Vec2::new(32.0, 28.0))
+                        .min_size(Vec2::new(28.0, 26.0))
                         .rounding(Rounding::same(4.0))
                         .stroke(loop_stroke)
                 );
@@ -620,15 +608,15 @@ pub fn show_modern_top_bar(
                     });
             }
 
-            ui.add_space(10.0);
+            ui.add_space(6.0);
 
             // Master Volume Fader & Multi-Segment Gradient VU Meter
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Master").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Mstr").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
 
                 // Tactile Master Volume Slider
                 let mut norm_gain = (state.master_gain / 2.0).clamp(0.0, 1.0);
-                let (gain_resp, gain_painter) = ui.allocate_painter(Vec2::new(42.0, 10.0), egui::Sense::click_and_drag());
+                let (gain_resp, gain_painter) = ui.allocate_painter(Vec2::new(36.0, 10.0), egui::Sense::click_and_drag());
                 let gain_rect = gain_resp.rect;
                 if gain_resp.dragged() {
                     let d_x = ui.input(|i| i.pointer.delta().x);
@@ -660,7 +648,7 @@ pub fn show_modern_top_bar(
                     );
                 }
 
-                let (vu_resp, vu_painter) = ui.allocate_painter(Vec2::new(80.0, 10.0), egui::Sense::hover());
+                let (vu_resp, vu_painter) = ui.allocate_painter(Vec2::new(56.0, 10.0), egui::Sense::hover());
                 let vu_rect = vu_resp.rect;
                 vu_painter.rect_filled(vu_rect, 2.0, Color32::from_rgb(14, 20, 32));
                 vu_painter.rect_stroke(vu_rect, 2.0, Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)));
@@ -688,10 +676,10 @@ pub fn show_modern_top_bar(
                 ui.label(RichText::new(format!("+{:.1}dB", state.master_peak_db)).font(FontId::proportional(10.0)).strong().color(peak_color));
             });
 
-            ui.add_space(8.0);
+            ui.add_space(4.0);
 
-            // Two-Tier Mode Switcher [🌱 NOVICE / 🔬 PRO]
-            let mode_label = if state.is_pro_mode { "🔬 PRO" } else { "🌱 NOVICE" };
+            // Two-Tier Mode Switcher [NOVICE / PRO]
+            let mode_label = if state.is_pro_mode { "PRO" } else { "NOVICE" };
             let mode_color = if state.is_pro_mode {
                 Color32::from_rgb(168, 85, 247) // Purple Pro
             } else {
@@ -703,11 +691,11 @@ pub fn show_modern_top_bar(
                 "Novice Mode Active: Clean high-level macro knobs (Tone, Space, Punch, Character), instant presets, and streamlined workflow."
             };
             let mode_btn = ui.add(
-                egui::Button::new(RichText::new(mode_label).font(FontId::proportional(10.0)).strong().color(mode_color))
+                egui::Button::new(RichText::new(mode_label).font(FontId::proportional(9.5)).strong().color(mode_color))
                     .fill(Color32::from_rgb(18, 24, 36))
                     .stroke(Stroke::new(1.0_f32, mode_color))
                     .rounding(Rounding::same(4.0))
-                    .min_size(Vec2::new(60.0, 24.0))
+                    .min_size(Vec2::new(50.0, 24.0))
             ).on_hover_text(mode_tooltip);
             if mode_btn.clicked() {
                 state.is_pro_mode = !state.is_pro_mode;
@@ -716,7 +704,7 @@ pub fn show_modern_top_bar(
 
             // Right-aligned Tab Mode Switcher
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(12.0);
+                ui.add_space(6.0);
 
                 let tabs = [
                     ModernViewTab::Performance,
@@ -743,11 +731,11 @@ pub fn show_modern_top_bar(
                     };
 
                     let btn = ui.add(
-                        egui::Button::new(RichText::new(tab.name()).font(FontId::proportional(11.0)).strong().color(text_col))
+                        egui::Button::new(RichText::new(tab.name()).font(FontId::proportional(10.0)).strong().color(text_col))
                             .fill(fill)
                             .rounding(Rounding::same(4.0))
                             .stroke(Stroke::new(if is_active { 1.5_f32 } else { 1.0_f32 }, stroke_col))
-                            .min_size(Vec2::new(72.0, 26.0))
+                            .min_size(Vec2::new(62.0, 24.0))
                     );
                     if btn.clicked() {
                         state.active_tab = tab;

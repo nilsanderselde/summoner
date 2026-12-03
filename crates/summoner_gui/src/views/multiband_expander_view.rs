@@ -191,8 +191,8 @@ impl MultibandExpanderView {
         let min_log = (20.0_f32).ln();
         let max_log = (20000.0_f32).ln();
 
-        for i in 0..3 {
-            let freq = self.bands[i].crossover_freq_hz;
+        for (i, band) in self.bands.iter().enumerate().take(3) {
+            let freq = band.crossover_freq_hz;
             let norm_x = (freq.ln() - min_log) / (max_log - min_log);
             let px = canvas.x + norm_x * canvas.width;
             let py = canvas.y + canvas.height * 0.5;
@@ -392,8 +392,8 @@ impl MultibandExpanderView {
         let min_log = (20.0_f32).ln();
         let max_log = (20000.0_f32).ln();
 
-        for i in 0..3 {
-            let freq = self.bands[i].crossover_freq_hz;
+        for band in self.bands.iter().take(3) {
+            let freq = band.crossover_freq_hz;
             let norm_x = (freq.ln() - min_log) / (max_log - min_log);
             let px = spec_rect.x + norm_x * spec_rect.width;
             let py = spec_rect.y + spec_rect.height * 0.5;

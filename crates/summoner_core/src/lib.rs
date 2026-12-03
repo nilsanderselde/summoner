@@ -61,6 +61,7 @@ pub mod timecode;
 pub mod track;
 pub mod transport;
 pub mod tuning_matrix;
+pub mod ump;
 pub mod voice;
 pub mod wav;
 pub use ableton_link::*;
@@ -116,4 +117,8 @@ pub use tempo_map::*;
 pub use timecode::*;
 pub use transport::{TapTempoCalculator, Transport};
 pub use tuning_matrix::*;
+pub use ump::{
+    pack_sysex7, scale_14_to_32, scale_16_to_7, scale_32_to_14, scale_32_to_7, scale_7_to_16,
+    scale_7_to_32, unpack_sysex7, UmpMessage, UmpPacket,
+};
 pub use voice::{PolyphonicVoice, VoicePool};

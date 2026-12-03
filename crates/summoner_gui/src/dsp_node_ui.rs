@@ -15,6 +15,7 @@ use eframe::egui::{self, Color32, FontId, RichText, Rounding, Stroke, Ui};
 use summoner_core::param_bus::{ParamBus, ParamId};
 
 pub mod types;
+pub use categories::composite_synth::chiptune_tracker_param_events;
 pub use types::*;
 mod aliases;
 mod categories;

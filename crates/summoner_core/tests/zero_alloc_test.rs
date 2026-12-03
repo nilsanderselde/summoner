@@ -122,3 +122,30 @@ fn test_frame_operations() {
     f1.scale(2.0);
     assert_eq!(f1.channels, [1.5, -0.5]);
 }
+
+#[test]
+fn test_alloc_guard_nested_and_dealloc_detection() {
+    // Deallocation-only violation inside guard must be caught on drop without panicking inside GlobalAlloc
+    let preallocated: Vec<i32> = Vec::with_capacity(16);
+    let dealloc_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let _guard = AllocGuard::new();
+        drop(preallocated);
+    }));
+    assert!(
+        dealloc_result.is_err(),
+        "AllocGuard failed to catch heap deallocation!"
+    );
+
+    // Nested clean guards must remain armed across inner guard drop and catch outer allocation
+    let nested_result = std::panic::catch_unwind(|| {
+        let _outer = AllocGuard::new();
+        {
+            let _inner = AllocGuard::new();
+        }
+        let _v: Vec<u8> = Vec::with_capacity(8);
+    });
+    assert!(
+        nested_result.is_err(),
+        "Outer AllocGuard should stay armed after inner guard drops!"
+    );
+}

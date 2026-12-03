@@ -137,9 +137,9 @@ impl StepSequencerMatrixView {
                 clap.steps[i] = StepCell::active(95);
             }
         }
-        for i in 0..n {
+        for (i, step) in ch_hat.steps.iter_mut().enumerate().take(n) {
             if i % 2 == 0 {
-                ch_hat.steps[i] = StepCell::active(85);
+                *step = StepCell::active(85);
             }
         }
         if 2 < n {
@@ -240,8 +240,7 @@ impl StepSequencerMatrixView {
         let mut out = String::new();
         for lane in &self.lanes {
             out.push_str(&format!("{:10} |", lane.name));
-            for s_idx in 0..self.num_steps {
-                let cell = &lane.steps[s_idx];
+            for (s_idx, cell) in lane.steps.iter().enumerate().take(self.num_steps) {
                 let ch = if s_idx == self.current_step {
                     if cell.active {
                         '#'
@@ -387,8 +386,7 @@ impl StepSequencerMatrixView {
                 );
 
                 // Draw Steps
-                for step_idx in 0..self.num_steps {
-                    let cell = &lane.steps[step_idx];
+                for (step_idx, cell) in lane.steps.iter().enumerate().take(self.num_steps) {
                     let cell_rect_math =
                         self.calculate_cell_rect(lane_idx, step_idx, grid_origin, (cell_w, cell_h));
                     let cell_rect = egui::Rect::from_min_size(

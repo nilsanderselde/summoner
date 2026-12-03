@@ -227,10 +227,10 @@ impl WsolaTimeStretcher {
 
             // Prepare target grain for next iteration from synthesized natural continuation
             let next_target_nominal = best_in_pos + s_s as isize;
-            for k in 0..win_sz {
+            for (k, slot) in self.target_grain.iter_mut().enumerate().take(win_sz) {
                 let idx =
                     (next_target_nominal + k as isize).clamp(0, (in_len - 1) as isize) as usize;
-                self.target_grain[k] = input[idx];
+                *slot = input[idx];
             }
 
             out_pos += s_s;

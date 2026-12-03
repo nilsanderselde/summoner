@@ -17,16 +17,27 @@ use std::cell::Cell;
 struct TrackingAllocator;
 
 thread_local! {
-    static ALLOC_FORBIDDEN: Cell<bool> = const { Cell::new(false) };
+    static ALLOC_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static ALLOC_VIOLATIONS: Cell<usize> = const { Cell::new(0) };
+    static DEALLOC_VIOLATIONS: Cell<usize> = const { Cell::new(0) };
 }
 
 pub struct AllocGuard;
 
 impl AllocGuard {
     pub fn new() -> Self {
-        // Warm up thread-local storage access to avoid potential allocation during first lazy init
-        let _ = ALLOC_FORBIDDEN.with(|f| f.get());
-        ALLOC_FORBIDDEN.with(|f| f.set(true));
+        // Warm up thread-local storage access to avoid potential allocation during first lazy init.
+        let _ = ALLOC_DEPTH.with(|d| d.get());
+        let _ = ALLOC_VIOLATIONS.with(|v| v.get());
+        let _ = DEALLOC_VIOLATIONS.with(|v| v.get());
+        ALLOC_DEPTH.with(|d| {
+            let prev = d.get();
+            if prev == 0 {
+                ALLOC_VIOLATIONS.with(|v| v.set(0));
+                DEALLOC_VIOLATIONS.with(|v| v.set(0));
+            }
+            d.set(prev + 1);
+        });
         Self
     }
 }
@@ -39,23 +50,35 @@ impl Default for AllocGuard {
 
 impl Drop for AllocGuard {
     fn drop(&mut self) {
-        ALLOC_FORBIDDEN.with(|f| f.set(false));
+        let remaining = ALLOC_DEPTH.with(|d| {
+            let next = d.get().saturating_sub(1);
+            d.set(next);
+            next
+        });
+        if remaining == 0 {
+            let allocs = ALLOC_VIOLATIONS.with(|v| v.replace(0));
+            let deallocs = DEALLOC_VIOLATIONS.with(|v| v.replace(0));
+            if (allocs > 0 || deallocs > 0) && !std::thread::panicking() {
+                panic!(
+                    "Real-time safety violation inside zero-allocation block: {} allocation(s), {} deallocation(s)!",
+                    allocs, deallocs
+                );
+            }
+        }
     }
 }
 
 unsafe impl GlobalAlloc for TrackingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if ALLOC_FORBIDDEN.with(|f| f.get()) {
-            ALLOC_FORBIDDEN.with(|f| f.set(false));
-            panic!("Real-time safety violation: heap allocation detected inside zero-allocation block!");
+        if ALLOC_DEPTH.with(|d| d.get() > 0) {
+            ALLOC_VIOLATIONS.with(|v| v.set(v.get().saturating_add(1)));
         }
         System.alloc(layout)
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        if ALLOC_FORBIDDEN.with(|f| f.get()) {
-            ALLOC_FORBIDDEN.with(|f| f.set(false));
-            panic!("Real-time safety violation: heap deallocation detected inside zero-allocation block!");
+        if ALLOC_DEPTH.with(|d| d.get() > 0) {
+            DEALLOC_VIOLATIONS.with(|v| v.set(v.get().saturating_add(1)));
         }
         System.dealloc(ptr, layout)
     }

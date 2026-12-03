@@ -250,9 +250,9 @@ impl ToneholeLattice {
 
     /// Sets the entire 6-tonehole state from a bitmask (bits 0..5: 1 = closed, 0 = open).
     pub fn set_fingering_mask(&mut self, mask: u8) {
-        for i in 0..NUM_TONEHOLES {
+        for (i, hole) in self.toneholes.iter_mut().enumerate().take(NUM_TONEHOLES) {
             let closed = (mask & (1 << i)) != 0;
-            self.toneholes[i].set_closed(closed);
+            hole.set_closed(closed);
         }
         self.recalculate_lattice_cutoff();
     }

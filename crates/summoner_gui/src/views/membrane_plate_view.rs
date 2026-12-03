@@ -219,8 +219,7 @@ impl MembranePlateView {
         let theta = dy.atan2(dx);
 
         let mut disp = 0.0;
-        for i in 0..6 {
-            let amp = self.modal_amplitudes[i];
+        for (i, &amp) in self.modal_amplitudes.iter().enumerate() {
             let shape = match i {
                 0 => 1.0 - r * r,
                 1 => r * (1.0 - r) * theta.cos(),

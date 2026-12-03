@@ -175,7 +175,7 @@ impl TransientClipperView {
         let ceiling_lin = 10.0_f32.powf(self.ceiling_dbfs / 20.0);
 
         // Generate 16 transfer function curve points from Vin (-1.0 to 1.0) to Vout
-        for i in 0..16 {
+        for (i, pt) in self.transfer_curve_pts.iter_mut().enumerate().take(16) {
             let vin = -1.0 + (i as f32 / 15.0) * 2.0;
             let driven_in = vin * drive_lin;
             let sign = driven_in.signum();
@@ -199,7 +199,7 @@ impl TransientClipperView {
                 }
             };
 
-            self.transfer_curve_pts[i] = (vin, (vout / ceiling_lin).clamp(-1.0, 1.0));
+            *pt = (vin, (vout / ceiling_lin).clamp(-1.0, 1.0));
         }
 
         // 4-band dynamic clipping reduction + True-Peak + Inter-sample metrics

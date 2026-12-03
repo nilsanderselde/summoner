@@ -18,17 +18,24 @@
 //! latency, tail, GUI), and project state persistence.
 
 use std::collections::HashMap;
-use std::ffi::{c_char, c_void};
+use std::ffi::{c_char, c_void, CStr, CString};
+use std::path::{Path, PathBuf};
 
+use clap_sys::audio_buffer::clap_audio_buffer;
+use clap_sys::entry::clap_plugin_entry;
+use clap_sys::events::{clap_event_header, clap_input_events, clap_output_events};
 use clap_sys::host::clap_host;
+use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
+use clap_sys::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
+use clap_sys::process::{clap_process, CLAP_PROCESS_ERROR};
 use clap_sys::stream::{clap_istream, clap_ostream};
-use clap_sys::version::CLAP_VERSION;
+use clap_sys::version::{clap_version_is_compatible, CLAP_VERSION};
 
 use summoner_core::audio::Sample;
 use summoner_core::node::{AudioNode, ProcessContext};
 use summoner_core::param_bus::ParamId;
 
-use crate::plugin_host::{PluginDescriptor, PluginParamInfo, PluginStateConfig};
+use crate::plugin_host::{PluginDescriptor, PluginFormat, PluginParamInfo, PluginStateConfig};
 use crate::vst3_host::{base64_decode, base64_encode};
 
 // ============================================================================
@@ -52,10 +59,46 @@ pub static CLAP_HOST_TEMPLATE: clap_host = clap_host {
     request_callback: Some(clap_host_request_callback),
 };
 
+unsafe extern "C" fn clap_host_gui_resize_hints_changed(_host: *const clap_host) {}
+
+unsafe extern "C" fn clap_host_gui_request_resize(
+    _host: *const clap_host,
+    _width: u32,
+    _height: u32,
+) -> bool {
+    true
+}
+
+unsafe extern "C" fn clap_host_gui_request_show(_host: *const clap_host) -> bool {
+    true
+}
+
+unsafe extern "C" fn clap_host_gui_request_hide(_host: *const clap_host) -> bool {
+    true
+}
+
+unsafe extern "C" fn clap_host_gui_closed(_host: *const clap_host, _was_destroyed: bool) {}
+
+pub static CLAP_HOST_GUI_EXT: clap_sys::ext::gui::clap_host_gui =
+    clap_sys::ext::gui::clap_host_gui {
+        resize_hints_changed: Some(clap_host_gui_resize_hints_changed),
+        request_resize: Some(clap_host_gui_request_resize),
+        request_show: Some(clap_host_gui_request_show),
+        request_hide: Some(clap_host_gui_request_hide),
+        closed: Some(clap_host_gui_closed),
+    };
+
 unsafe extern "C" fn clap_host_get_extension(
     _host: *const clap_host,
-    _extension_id: *const c_char,
+    extension_id: *const c_char,
 ) -> *const c_void {
+    if extension_id.is_null() {
+        return std::ptr::null();
+    }
+    let ext = CStr::from_ptr(extension_id);
+    if ext == clap_sys::ext::gui::CLAP_EXT_GUI {
+        return &CLAP_HOST_GUI_EXT as *const _ as *const c_void;
+    }
     std::ptr::null()
 }
 
@@ -126,6 +169,360 @@ unsafe extern "C" fn clap_ostream_write(
 }
 
 // ============================================================================
+// Dynamic CLAP Shared-Library Loader (P2.1 / PLG-2)
+// ============================================================================
+
+/// Metadata discovered from an exported `clap_plugin_factory` descriptor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClapDiscoveredPlugin {
+    pub id: String,
+    pub name: String,
+    pub vendor: String,
+    pub version: String,
+    pub description: String,
+    pub path: PathBuf,
+}
+
+/// Empty real-time CLAP event list adapters for host-side `clap_process`.
+static EMPTY_INPUT_EVENTS: clap_input_events = clap_input_events {
+    ctx: std::ptr::null_mut(),
+    size: Some(clap_empty_input_events_size),
+    get: Some(clap_empty_input_events_get),
+};
+
+static EMPTY_OUTPUT_EVENTS: clap_output_events = clap_output_events {
+    ctx: std::ptr::null_mut(),
+    try_push: Some(clap_empty_output_events_try_push),
+};
+
+unsafe extern "C" fn clap_empty_input_events_size(_list: *const clap_input_events) -> u32 {
+    0
+}
+
+unsafe extern "C" fn clap_empty_input_events_get(
+    _list: *const clap_input_events,
+    _index: u32,
+) -> *const clap_event_header {
+    std::ptr::null()
+}
+
+unsafe extern "C" fn clap_empty_output_events_try_push(
+    _list: *const clap_output_events,
+    _event: *const clap_event_header,
+) -> bool {
+    false
+}
+
+#[inline]
+unsafe fn cstr_to_string(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        String::new()
+    } else {
+        CStr::from_ptr(ptr).to_string_lossy().into_owned()
+    }
+}
+
+/// Resolve the OS shared-library executable path from either a direct `.clap` file
+/// or a macOS `.clap` bundle directory (`Contents/MacOS/<stem>`).
+pub fn resolve_clap_binary_path(path: &Path) -> Result<PathBuf, String> {
+    if !path.exists() {
+        return Err(format!(
+            "CLAP plugin path does not exist: {}",
+            path.display()
+        ));
+    }
+    if path.is_file() {
+        return Ok(path.to_path_buf());
+    }
+    if path.is_dir() {
+        let macos_dir = path.join("Contents").join("MacOS");
+        if macos_dir.is_dir() {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                let candidate = macos_dir.join(stem);
+                if candidate.is_file() {
+                    return Ok(candidate);
+                }
+            }
+            if let Ok(entries) = std::fs::read_dir(&macos_dir) {
+                for entry in entries.flatten() {
+                    let candidate = entry.path();
+                    if candidate.is_file() {
+                        return Ok(candidate);
+                    }
+                }
+            }
+        }
+        return Err(format!(
+            "CLAP bundle directory contains no shared-library executable: {}",
+            path.display()
+        ));
+    }
+    Err(format!(
+        "Unsupported CLAP plugin filesystem entry: {}",
+        path.display()
+    ))
+}
+
+/// Enumerate all plugin descriptors exposed by `clap_plugin_entry` via `CLAP_PLUGIN_FACTORY_ID`.
+///
+/// # Safety
+/// `entry` must point to a valid initialized `clap_plugin_entry` for `path`.
+pub unsafe fn enumerate_plugins_from_entry(
+    entry: *const clap_plugin_entry,
+    path: &Path,
+) -> Result<Vec<ClapDiscoveredPlugin>, String> {
+    if entry.is_null() {
+        return Err("CLAP entry pointer is null".to_string());
+    }
+    let get_factory = (*entry)
+        .get_factory
+        .ok_or_else(|| "CLAP entry is missing `get_factory`".to_string())?;
+    let factory_ptr = get_factory(CLAP_PLUGIN_FACTORY_ID.as_ptr()) as *const clap_plugin_factory;
+    if factory_ptr.is_null() {
+        return Err("CLAP entry did not expose `clap.plugin-factory`".to_string());
+    }
+
+    let get_count = (*factory_ptr)
+        .get_plugin_count
+        .ok_or_else(|| "CLAP plugin factory is missing `get_plugin_count`".to_string())?;
+    let get_desc = (*factory_ptr)
+        .get_plugin_descriptor
+        .ok_or_else(|| "CLAP plugin factory is missing `get_plugin_descriptor`".to_string())?;
+
+    let count = get_count(factory_ptr);
+    let mut plugins = Vec::with_capacity(count as usize);
+    for idx in 0..count {
+        let desc: *const clap_plugin_descriptor = get_desc(factory_ptr, idx);
+        if desc.is_null() {
+            continue;
+        }
+        let d = &*desc;
+        let id = cstr_to_string(d.id);
+        let name = cstr_to_string(d.name);
+        let vendor = cstr_to_string(d.vendor);
+        let version = cstr_to_string(d.version);
+        let description = cstr_to_string(d.description);
+        plugins.push(ClapDiscoveredPlugin {
+            id: if id.is_empty() {
+                format!("unknown.{}", idx)
+            } else {
+                id
+            },
+            name: if name.is_empty() {
+                "Unnamed CLAP Plugin".to_string()
+            } else {
+                name
+            },
+            vendor: if vendor.is_empty() {
+                "Unknown".to_string()
+            } else {
+                vendor
+            },
+            version: if version.is_empty() {
+                "1.0.0".to_string()
+            } else {
+                version
+            },
+            description,
+            path: path.to_path_buf(),
+        });
+    }
+    Ok(plugins)
+}
+
+/// Cross-platform dynamically loaded `.clap` binary holding an initialized `clap_plugin_entry`.
+pub struct DynamicClapLibrary {
+    entry: *const clap_plugin_entry,
+    initialized: bool,
+    path: PathBuf,
+    // Keep `libloading::Library` last so `Drop` calls `entry.deinit()` before unloading.
+    _library: libloading::Library,
+}
+
+unsafe impl Send for DynamicClapLibrary {}
+
+impl DynamicClapLibrary {
+    /// Dynamically load a `.clap` shared library (or macOS `.clap` bundle), resolve
+    /// `clap_entry`, verify CLAP ABI compatibility, and invoke `clap_entry.init`.
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let binary_path = resolve_clap_binary_path(path)?;
+        let library = unsafe { libloading::Library::new(&binary_path) }.map_err(|err| {
+            format!(
+                "Failed to dynamically load CLAP binary {}: {}",
+                binary_path.display(),
+                err
+            )
+        })?;
+
+        let entry_ptr: *const clap_plugin_entry = unsafe {
+            let sym: libloading::Symbol<'_, *const clap_plugin_entry> =
+                library.get(b"clap_entry\0").map_err(|err| {
+                    format!(
+                        "CLAP binary {} missing `clap_entry` symbol: {}",
+                        binary_path.display(),
+                        err
+                    )
+                })?;
+            *sym
+        };
+
+        if entry_ptr.is_null() {
+            return Err(format!(
+                "CLAP binary {} exported null `clap_entry`",
+                binary_path.display()
+            ));
+        }
+
+        let entry = unsafe { &*entry_ptr };
+        if !clap_version_is_compatible(entry.clap_version) {
+            return Err(format!(
+                "Incompatible CLAP version {}.{}.{} in {}",
+                entry.clap_version.major,
+                entry.clap_version.minor,
+                entry.clap_version.revision,
+                binary_path.display()
+            ));
+        }
+
+        let init_fn = entry.init.ok_or_else(|| {
+            format!(
+                "CLAP binary {} `clap_entry` missing `init` callback",
+                binary_path.display()
+            )
+        })?;
+
+        let path_bytes = binary_path.to_string_lossy().into_owned();
+        let c_path = CString::new(path_bytes).map_err(|_| {
+            format!(
+                "CLAP path contains interior NUL byte: {}",
+                binary_path.display()
+            )
+        })?;
+
+        let ok = unsafe { init_fn(c_path.as_ptr()) };
+        if !ok {
+            return Err(format!(
+                "CLAP `clap_entry.init()` returned false for {}",
+                binary_path.display()
+            ));
+        }
+
+        Ok(Self {
+            entry: entry_ptr,
+            initialized: true,
+            path: binary_path,
+            _library: library,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn enumerate_plugins(&self) -> Result<Vec<ClapDiscoveredPlugin>, String> {
+        unsafe { enumerate_plugins_from_entry(self.entry, &self.path) }
+    }
+
+    pub fn create_plugin(&self, plugin_id: &str) -> Result<*const clap_plugin, String> {
+        let c_id = CString::new(plugin_id)
+            .map_err(|_| format!("CLAP plugin id '{}' contains NUL byte", plugin_id))?;
+        unsafe {
+            let get_factory = (*self.entry)
+                .get_factory
+                .ok_or_else(|| "CLAP entry is missing `get_factory`".to_string())?;
+            let factory_ptr =
+                get_factory(CLAP_PLUGIN_FACTORY_ID.as_ptr()) as *const clap_plugin_factory;
+            if factory_ptr.is_null() {
+                return Err("CLAP entry did not expose `clap.plugin-factory`".to_string());
+            }
+            let create_fn = (*factory_ptr)
+                .create_plugin
+                .ok_or_else(|| "CLAP plugin factory is missing `create_plugin`".to_string())?;
+            let plugin = create_fn(factory_ptr, &CLAP_HOST_TEMPLATE, c_id.as_ptr());
+            if plugin.is_null() {
+                return Err(format!(
+                    "CLAP `create_plugin` returned null for plugin id '{}'",
+                    plugin_id
+                ));
+            }
+            Ok(plugin)
+        }
+    }
+}
+
+impl Drop for DynamicClapLibrary {
+    fn drop(&mut self) {
+        if self.initialized && !self.entry.is_null() {
+            unsafe {
+                if let Some(deinit_fn) = (*self.entry).deinit {
+                    deinit_fn();
+                }
+            }
+            self.initialized = false;
+        }
+    }
+}
+
+/// Open a `.clap` library or macOS bundle and enumerate all plugins as [`PluginDescriptor`]s.
+pub fn scan_clap_bundle(path: &Path) -> Result<Vec<PluginDescriptor>, String> {
+    let lib = DynamicClapLibrary::open(path)?;
+    let discovered = lib.enumerate_plugins()?;
+    Ok(discovered
+        .into_iter()
+        .map(|p| PluginDescriptor {
+            name: p.name,
+            vendor: p.vendor,
+            format: PluginFormat::Clap,
+            path: p.path,
+            version: p.version,
+            category: if p.description.is_empty() {
+                "Audio Effect".to_string()
+            } else {
+                p.description
+            },
+            num_inputs: 2,
+            num_outputs: 2,
+        })
+        .collect())
+}
+
+struct NativeClapHandle {
+    plugin: *const clap_plugin,
+    activated: bool,
+    processing: bool,
+    // Keep `_library` last so `plugin.destroy` finishes before `DynamicClapLibrary::drop`.
+    _library: DynamicClapLibrary,
+}
+
+unsafe impl Send for NativeClapHandle {}
+
+impl Drop for NativeClapHandle {
+    fn drop(&mut self) {
+        if self.plugin.is_null() {
+            return;
+        }
+        unsafe {
+            let p = &*self.plugin;
+            if self.processing {
+                if let Some(stop_fn) = p.stop_processing {
+                    stop_fn(self.plugin);
+                }
+                self.processing = false;
+            }
+            if self.activated {
+                if let Some(deact_fn) = p.deactivate {
+                    deact_fn(self.plugin);
+                }
+                self.activated = false;
+            }
+            if let Some(destroy_fn) = p.destroy {
+                destroy_fn(self.plugin);
+            }
+        }
+    }
+}
+
+// ============================================================================
 // ClapPluginInstance: Complete CLAP Host Engine
 // ============================================================================
 
@@ -141,10 +538,15 @@ pub struct ClapPluginInstance {
     pub bypass: bool,
     pub current_bypass_gain: f32,
     pub state_chunk: Vec<u8>,
-    // Audio buffers
+    native: Option<NativeClapHandle>,
+    // Pre-allocated audio buffers & pointer arrays for zero-alloc CLAP processing
     _in_channels: Vec<Vec<f32>>,
     _out_channels: Vec<Vec<f32>>,
+    _in_ptrs: Vec<*const f32>,
+    _out_ptrs: Vec<*mut f32>,
 }
+
+unsafe impl Send for ClapPluginInstance {}
 
 impl ClapPluginInstance {
     pub fn new(descriptor: PluginDescriptor, sample_rate: f64, max_block_size: usize) -> Self {
@@ -185,6 +587,10 @@ impl ClapPluginInstance {
 
         let num_ins = descriptor.num_inputs.max(2);
         let num_outs = descriptor.num_outputs.max(2);
+        let mut in_channels = vec![vec![0.0f32; max_block_size]; num_ins];
+        let mut out_channels = vec![vec![0.0f32; max_block_size]; num_outs];
+        let in_ptrs: Vec<*const f32> = in_channels.iter_mut().map(|c| c.as_ptr()).collect();
+        let out_ptrs: Vec<*mut f32> = out_channels.iter_mut().map(|c| c.as_mut_ptr()).collect();
 
         Self {
             descriptor,
@@ -196,9 +602,97 @@ impl ClapPluginInstance {
             bypass: false,
             current_bypass_gain: 0.0,
             state_chunk: Vec::new(),
-            _in_channels: vec![vec![0.0f32; max_block_size]; num_ins],
-            _out_channels: vec![vec![0.0f32; max_block_size]; num_outs],
+            native: None,
+            _in_channels: in_channels,
+            _out_channels: out_channels,
+            _in_ptrs: in_ptrs,
+            _out_ptrs: out_ptrs,
         }
+    }
+
+    /// Dynamically load and activate a native `.clap` shared-library plugin instance.
+    pub fn load_from_library(
+        path: &Path,
+        plugin_id: Option<&str>,
+        sample_rate: f64,
+        max_block_size: usize,
+    ) -> Result<Self, String> {
+        let library = DynamicClapLibrary::open(path)?;
+        let plugins = library.enumerate_plugins()?;
+        let chosen = if let Some(target_id) = plugin_id {
+            plugins
+                .into_iter()
+                .find(|p| p.id == target_id)
+                .ok_or_else(|| {
+                    format!(
+                        "CLAP plugin id '{}' not found in {}",
+                        target_id,
+                        path.display()
+                    )
+                })?
+        } else {
+            plugins
+                .into_iter()
+                .next()
+                .ok_or_else(|| format!("No CLAP plugins exported by {}", path.display()))?
+        };
+
+        let plugin_ptr = library.create_plugin(&chosen.id)?;
+        let mut handle = NativeClapHandle {
+            plugin: plugin_ptr,
+            activated: false,
+            processing: false,
+            _library: library,
+        };
+
+        unsafe {
+            let plugin = &*plugin_ptr;
+            if let Some(init_fn) = plugin.init {
+                if !init_fn(plugin_ptr) {
+                    return Err(format!(
+                        "CLAP plugin '{}' `init()` returned false",
+                        chosen.id
+                    ));
+                }
+            }
+            if let Some(act_fn) = plugin.activate {
+                let max_frames = max_block_size.max(1) as u32;
+                if !act_fn(plugin_ptr, sample_rate.max(8000.0), 1, max_frames) {
+                    return Err(format!(
+                        "CLAP plugin '{}' `activate()` returned false",
+                        chosen.id
+                    ));
+                }
+                handle.activated = true;
+            }
+            if let Some(start_fn) = plugin.start_processing {
+                if start_fn(plugin_ptr) {
+                    handle.processing = true;
+                }
+            }
+        }
+
+        let desc = PluginDescriptor {
+            name: chosen.name,
+            vendor: chosen.vendor,
+            format: PluginFormat::Clap,
+            path: chosen.path,
+            version: chosen.version,
+            category: if chosen.description.is_empty() {
+                "Audio Effect".to_string()
+            } else {
+                chosen.description
+            },
+            num_inputs: 2,
+            num_outputs: 2,
+        };
+        let mut instance = Self::new(desc, sample_rate, max_block_size);
+        instance.native = Some(handle);
+        Ok(instance)
+    }
+
+    pub fn has_native_plugin(&self) -> bool {
+        self.native.is_some()
     }
 
     pub fn set_parameter(&mut self, id: u32, value: f32) {
@@ -311,7 +805,7 @@ impl ClapPluginInstance {
         &mut self,
         input: &[&[Sample]],
         output: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         let num_samples = if output.is_empty() {
             0
@@ -321,6 +815,68 @@ impl ClapPluginInstance {
         if num_samples == 0 {
             return;
         }
+
+        let native_active = if let Some(ref handle) = self.native {
+            let frames = num_samples.min(self.max_block_size);
+            if frames > 0 && !handle.plugin.is_null() {
+                for (ch_idx, buf) in self._in_channels.iter_mut().enumerate() {
+                    if let Some(src) = input.get(ch_idx) {
+                        let copy_len = frames.min(src.len());
+                        buf[..copy_len].copy_from_slice(&src[..copy_len]);
+                        buf[copy_len..frames].fill(0.0);
+                    } else {
+                        buf[..frames].fill(0.0);
+                    }
+                }
+                for buf in &mut self._out_channels {
+                    buf[..frames].fill(0.0);
+                }
+                for (idx, buf) in self._in_channels.iter().enumerate() {
+                    self._in_ptrs[idx] = buf.as_ptr();
+                }
+                for (idx, buf) in self._out_channels.iter_mut().enumerate() {
+                    self._out_ptrs[idx] = buf.as_mut_ptr();
+                }
+
+                let in_buf = clap_audio_buffer {
+                    data32: self._in_ptrs.as_ptr(),
+                    data64: std::ptr::null(),
+                    channel_count: self._in_ptrs.len() as u32,
+                    latency: self.latency_samples,
+                    constant_mask: 0,
+                };
+                let mut out_buf = clap_audio_buffer {
+                    data32: self._out_ptrs.as_ptr() as *const *const f32,
+                    data64: std::ptr::null(),
+                    channel_count: self._out_ptrs.len() as u32,
+                    latency: 0,
+                    constant_mask: 0,
+                };
+                let proc_ctx = clap_process {
+                    steady_time: ctx.frame_position as i64,
+                    frames_count: frames as u32,
+                    transport: std::ptr::null(),
+                    audio_inputs: &in_buf,
+                    audio_outputs: &mut out_buf,
+                    audio_inputs_count: 1,
+                    audio_outputs_count: 1,
+                    in_events: &EMPTY_INPUT_EVENTS,
+                    out_events: &EMPTY_OUTPUT_EVENTS,
+                };
+                let status = unsafe {
+                    if let Some(proc_fn) = (*handle.plugin).process {
+                        proc_fn(handle.plugin, &proc_ctx)
+                    } else {
+                        CLAP_PROCESS_ERROR
+                    }
+                };
+                status != CLAP_PROCESS_ERROR
+            } else {
+                false
+            }
+        } else {
+            false
+        };
 
         let gain = self.get_parameter(0).unwrap_or(1.0);
         let target_bypass_gain = if self.bypass { 1.0f32 } else { 0.0f32 };
@@ -343,7 +899,15 @@ impl ClapPluginInstance {
                     .copied()
                     .unwrap_or(0.0);
 
-                let wet_sample = dry_sample * gain;
+                let wet_sample = if native_active && i < self.max_block_size {
+                    self._out_channels
+                        .get(ch_idx)
+                        .and_then(|buf| buf.get(i))
+                        .copied()
+                        .unwrap_or(dry_sample * gain)
+                } else {
+                    dry_sample * gain
+                };
                 out_ch[i] = dry_sample * dry_weight + wet_sample * wet_weight;
             }
         }
@@ -459,5 +1023,115 @@ mod tests {
         instance2.restore_state(&saved).unwrap();
         assert_eq!(instance2.get_parameter(0), Some(0.75));
         assert_eq!(instance2.get_parameter(1), Some(3500.0));
+        assert!(!instance2.has_native_plugin());
+    }
+
+    #[test]
+    fn test_dynamic_clap_loader_handles_missing_and_invalid_binaries_gracefully() {
+        let missing = PathBuf::from("nonexistent_dir_12345/missing_plugin.clap");
+        let err = DynamicClapLibrary::open(&missing).err().unwrap();
+        assert!(err.contains("does not exist"));
+
+        let temp_root =
+            std::env::temp_dir().join(format!("summoner_clap_loader_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&temp_root);
+
+        // Non-binary garbage file with `.clap` extension must fail cleanly without panicking
+        let invalid_file = temp_root.join("broken.clap");
+        std::fs::write(&invalid_file, b"not a valid shared library").unwrap();
+        let err_file = DynamicClapLibrary::open(&invalid_file).err().unwrap();
+        assert!(err_file.contains("Failed to dynamically load"));
+
+        // Empty macOS-style `.clap` bundle directory must report missing executable payload
+        let empty_bundle = temp_root.join("EmptyBundle.clap");
+        let _ = std::fs::create_dir_all(&empty_bundle);
+        let err_bundle = resolve_clap_binary_path(&empty_bundle).unwrap_err();
+        assert!(err_bundle.contains("no shared-library executable"));
+
+        // Valid macOS bundle path layout resolution (`Contents/MacOS/<stem>`)
+        let mac_bundle = temp_root.join("MyClapSynth.clap");
+        let mac_bin = mac_bundle
+            .join("Contents")
+            .join("MacOS")
+            .join("MyClapSynth");
+        let _ = std::fs::create_dir_all(mac_bin.parent().unwrap());
+        std::fs::write(&mac_bin, b"dummy").unwrap();
+        assert_eq!(resolve_clap_binary_path(&mac_bundle).unwrap(), mac_bin);
+
+        let _ = std::fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn test_dynamic_clap_entry_and_factory_abi_enumeration() {
+        static PLUGIN_ID: &[u8] = b"com.summoner.test-gain\0";
+        static PLUGIN_NAME: &[u8] = b"Summoner Test Gain\0";
+        static PLUGIN_VENDOR: &[u8] = b"Summoner Audio\0";
+        static PLUGIN_VERSION: &[u8] = b"2.1.0\0";
+        static PLUGIN_DESC: &[u8] = b"Zero-alloc reference gain\0";
+        static FEATURE_FX: &[u8] = b"audio-effect\0";
+        struct SyncFeatures([*const c_char; 2]);
+        unsafe impl Sync for SyncFeatures {}
+        static FEATURES: SyncFeatures =
+            SyncFeatures([FEATURE_FX.as_ptr() as *const c_char, std::ptr::null()]);
+
+        static TEST_DESCRIPTOR: clap_plugin_descriptor = clap_plugin_descriptor {
+            clap_version: CLAP_VERSION,
+            id: PLUGIN_ID.as_ptr() as *const c_char,
+            name: PLUGIN_NAME.as_ptr() as *const c_char,
+            vendor: PLUGIN_VENDOR.as_ptr() as *const c_char,
+            url: std::ptr::null(),
+            manual_url: std::ptr::null(),
+            support_url: std::ptr::null(),
+            version: PLUGIN_VERSION.as_ptr() as *const c_char,
+            description: PLUGIN_DESC.as_ptr() as *const c_char,
+            features: FEATURES.0.as_ptr(),
+        };
+
+        unsafe extern "C" fn test_get_plugin_count(_factory: *const clap_plugin_factory) -> u32 {
+            1
+        }
+        unsafe extern "C" fn test_get_plugin_descriptor(
+            _factory: *const clap_plugin_factory,
+            index: u32,
+        ) -> *const clap_plugin_descriptor {
+            if index == 0 {
+                &TEST_DESCRIPTOR
+            } else {
+                std::ptr::null()
+            }
+        }
+        static TEST_FACTORY: clap_plugin_factory = clap_plugin_factory {
+            get_plugin_count: Some(test_get_plugin_count),
+            get_plugin_descriptor: Some(test_get_plugin_descriptor),
+            create_plugin: None,
+        };
+
+        unsafe extern "C" fn test_init(_path: *const c_char) -> bool {
+            true
+        }
+        unsafe extern "C" fn test_deinit() {}
+        unsafe extern "C" fn test_get_factory(factory_id: *const c_char) -> *const c_void {
+            if !factory_id.is_null() && CStr::from_ptr(factory_id) == CLAP_PLUGIN_FACTORY_ID {
+                (&TEST_FACTORY as *const clap_plugin_factory).cast()
+            } else {
+                std::ptr::null()
+            }
+        }
+        static TEST_ENTRY: clap_plugin_entry = clap_plugin_entry {
+            clap_version: CLAP_VERSION,
+            init: Some(test_init),
+            deinit: Some(test_deinit),
+            get_factory: Some(test_get_factory),
+        };
+
+        let dummy_path = PathBuf::from("test_gain.clap");
+        let list = unsafe { enumerate_plugins_from_entry(&TEST_ENTRY, &dummy_path) }
+            .expect("Factory ABI enumeration should succeed");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "com.summoner.test-gain");
+        assert_eq!(list[0].name, "Summoner Test Gain");
+        assert_eq!(list[0].vendor, "Summoner Audio");
+        assert_eq!(list[0].version, "2.1.0");
+        assert_eq!(list[0].description, "Zero-alloc reference gain");
     }
 }

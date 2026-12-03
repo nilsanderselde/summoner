@@ -15,6 +15,7 @@ hound = "3.5"
 wide = "0.7"
 clap-sys = "0.3"
 libloading = "0.8"
+raw-window-handle = "0.6"
 
 [dev-dependencies]
 criterion = "0.5"

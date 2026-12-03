@@ -693,7 +693,7 @@ impl Vst3SandboxIpcFrame {
     }
 }
 
-fn c_char_array_to_string(chars: &[c_char]) -> String {
+pub(crate) fn c_char_array_to_string(chars: &[c_char]) -> String {
     let bytes: Vec<u8> = chars
         .iter()
         .take_while(|&&c| c != 0)
