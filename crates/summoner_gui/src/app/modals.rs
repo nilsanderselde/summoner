@@ -140,63 +140,76 @@ impl SummonerApp {
                         ui.close_menu();
                     }
                     ui.separator();
-                    ui.checkbox(&mut self.beginner_mode, "🔰 Beginner Mode");
-                    ui.checkbox(&mut self.show_tutorial_tooltips, "💡 Tutorial Tooltips");
+                    ui.checkbox(&mut self.beginner_mode, "Beginner Mode");
+                    ui.checkbox(&mut self.show_tutorial_tooltips, "Tutorial Tooltips");
                     ui.separator();
-                    if ui.button("📜 Scala Scale Browser").clicked() {
+                    if ui.button("Scala Scale Browser").clicked() {
                         self.show_scala_browser_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("📊 Peak Headroom & Loudness Meter").clicked() {
+                    if ui.button("Peak Headroom & Loudness Meter").clicked() {
                         self.show_loudness_meter_panel = !self.show_loudness_meter_panel;
                         ui.close_menu();
                     }
-                    if ui.button("🎧 3D Spatial Audio Panner...").clicked() {
+                    if ui.button("3D Spatial Audio Panner...").clicked() {
                         self.show_spatial_panner_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("✂ Sample Editor & Transient Slicer...").clicked() {
+                    if ui.button("Sample Editor & Transient Slicer...").clicked() {
                         self.show_sample_editor_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("🎛 Live Performance Macro Rack...").clicked() {
+                    if ui.button("Live Performance Macro Rack...").clicked() {
                         self.show_live_macro_rack_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("🌊 3D Waterfall Spectrogram...").clicked() {
+                    if ui.button("3D Waterfall Spectrogram...").clicked() {
                         self.show_spectrogram_3d_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("📊 Multi-Track Meter Bridge...").clicked() {
+                    if ui.button("Multi-Track Meter Bridge...").clicked() {
                         self.show_meter_bridge_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("🖥 High-DPI Scaling Panel...").clicked() {
+                    if ui.button("High-DPI Scaling Panel...").clicked() {
                         self.show_dpi_scale_panel_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("⌨ Keyboard Shortcuts Editor...").clicked() {
+                    if ui.button("Keyboard Shortcuts Editor...").clicked() {
                         self.show_keybinding_editor_modal = true;
                         ui.close_menu();
                     }
-                    ui.checkbox(&mut self.show_patch_browser, "🎛 Patch Browser (Ctrl+B)");
+                    ui.checkbox(&mut self.show_patch_browser, "Patch Browser (Ctrl+B)");
                 });
 
                 ui.menu_button("Tools", |ui| {
-                    if ui.button("🎧 Audio Driver Settings...").clicked() {
+                    if ui.button("Audio Driver Settings...").clicked() {
                         self.show_audio_driver_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("🎛 MPE Expression Curve Editor...").clicked() {
+                    if ui.button("MPE Expression Curve Editor...").clicked() {
                         self.show_mpe_editor_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("🎨 Neural Audio Style Transfer...").clicked() {
+                    if ui.button("Neural Audio Style Transfer...").clicked() {
                         self.show_style_transfer_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("🎚 Multi-Channel Spectral EQ...").clicked() {
+                    if ui.button("Multi-Channel Spectral EQ...").clicked() {
                         self.show_spectral_eq_modal = true;
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("SFZ Keyzone Sampler HUD...").clicked() {
+                        self.award_winning_view.open_sfz_sampler_hud();
+                        ui.close_menu();
+                    }
+                    if ui.button("Audio Loop Slicer HUD...").clicked() {
+                        self.award_winning_view.open_loop_slicer_hud();
+                        ui.close_menu();
+                    }
+                    if ui.button("64-Band Vocoder Matrix HUD...").clicked() {
+                        self.award_winning_view.open_vocoder_matrix_hud();
                         ui.close_menu();
                     }
                 });
@@ -226,41 +239,43 @@ impl SummonerApp {
                 ui.selectable_value(
                     &mut self.current_view,
                     ViewMode::CoProducer,
-                    "🤖 AI Co-Producer",
+                    "AI Co-Producer",
                 );
                 ui.selectable_value(
                     &mut self.current_view,
                     ViewMode::ModernStudio,
-                    "✨ Modern Studio Redesign",
+                    "♦ Modern Studio",
                 );
 
                 ui.separator();
 
-                if ui.button("🔍 Search (Ctrl+K)").clicked() {
+                if ui.button("Search (Ctrl+K)").clicked() {
                     self.command_palette.open();
                 }
 
-                ui.selectable_value(&mut self.show_rack, true, "Toggle Device Rack");
+                if matches!(self.current_view, ViewMode::Arranger | ViewMode::Mixer) {
+                    ui.toggle_value(&mut self.show_rack, "Device Rack");
+                }
 
                 ui.menu_button("Help", |ui| {
-                    if ui.button("✨ First-Run Setup Wizard").clicked() {
+                    if ui.button("First-Run Setup Wizard").clicked() {
                         self.show_first_run_wizard = true;
                         self.wizard_step = 0;
                         ui.close_menu();
                     }
-                    if ui.button("💡 Productivity Tips").clicked() {
+                    if ui.button("Productivity Tips").clicked() {
                         self.show_tips_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("⌨ Keyboard Shortcuts").clicked() {
+                    if ui.button("Keyboard Shortcuts").clicked() {
                         self.show_shortcuts_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("♿ Accessibility Settings").clicked() {
+                    if ui.button("Accessibility Settings").clicked() {
                         self.show_accessibility_modal = true;
                         ui.close_menu();
                     }
-                    if ui.button("ℹ About Summoner").clicked() {
+                    if ui.button("About Summoner").clicked() {
                         self.show_about_dialog = true;
                         ui.close_menu();
                     }

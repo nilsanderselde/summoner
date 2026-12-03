@@ -505,34 +505,19 @@ impl AwardWinningGuiView {
         }
 
         let mut is_open = self.show_sfz_sampler_modal;
-        let mut close_modal = false;
 
-        egui::Window::new("🎹 Multi-Sample SFZ Keyzone & Velocity Layer Mapper HUD")
+        egui::Window::new("♦ Multi-Sample SFZ Keyzone & Velocity Layer Mapper")
             .id(egui::Id::new("sfz_sampler_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
             .resizable(true)
-            .default_size(egui::vec2(640.0, 500.0))
+            .constrain(true)
+            .default_pos([340.0, 90.0])
+            .default_size(egui::vec2(660.0, 520.0))
             .show(ui.ctx(), |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("MultiSamplerNode + MultiSampleBank + LoopMode Engine (Milestones 33 & 34)")
-                            .font(FontId::proportional(11.0))
-                            .color(Color32::from_rgb(148, 163, 184)),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("✕ Close").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-                ui.separator();
                 self.sfz_sampler_view.show_with_track(ui, track);
             });
 
-        if close_modal {
-            is_open = false;
-        }
         self.show_sfz_sampler_modal = is_open;
         self.sync_sfz_sampler_hud_state();
     }

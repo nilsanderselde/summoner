@@ -405,7 +405,10 @@ pub fn show_patch_browser(
         let mut loaded_patch = None;
         let mut patch_action = None;
 
-        egui::ScrollArea::vertical().max_height(250.0).show(ui, |ui| {
+        egui::ScrollArea::vertical()
+            .id_source("patch_browser_list_scroll")
+            .max_height(250.0)
+            .show(ui, |ui| {
             for patch in state.patches.iter_mut() {
                 if fav_only && !patch.is_favorite {
                     continue;

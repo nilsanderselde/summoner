@@ -51,12 +51,12 @@ pub fn show_macro_rack(
     // Real-time Oscilloscope strip
     let dummy_scope = Oscilloscope::new();
     let scope_ref = oscilloscope.unwrap_or(&dummy_scope);
-    show_oscilloscope(ui, scope_ref, ui.available_width(), 50.0);
+    show_oscilloscope(ui, scope_ref, ui.available_width(), 34.0);
 
     ui.separator();
 
     // Tuning collapsible section (Step 357)
-    ui.collapsing("🎼 Microtonal Tuning & Scale", |ui| {
+    ui.collapsing("Microtonal Tuning & Scale", |ui| {
         let mut edo = track.tuning_edo.unwrap_or(12) as i32;
         if ui
             .add(egui::Slider::new(&mut edo, 1..=72).text("EDO Divisions"))
@@ -105,11 +105,15 @@ pub fn show_macro_rack(
     let mut remove_node_idx: Option<usize> = None;
     let mut node_to_add: Option<summoner_project::schema::NodeConfig> = None;
 
-    egui::ScrollArea::horizontal().show(ui, |ui| {
+    egui::ScrollArea::horizontal()
+        .id_source(("macro_rack_devices_scroll", track.id))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
         ui.horizontal(|ui| {
             let num_nodes = track.nodes.len();
 
             for (idx, node) in track.nodes.iter_mut().enumerate() {
+                ui.push_id(("macro_rack_node", track.id, idx), |ui| {
                 // Determine node category color and [eff] badge
                 let is_effect = node.kind.contains("Filter")
                     || node.kind.contains("Delay")
@@ -144,7 +148,8 @@ pub fn show_macro_rack(
                     .fill(if is_bypassed { egui::Color32::from_rgb(18, 18, 22) } else { ui.style().visuals.window_fill });
 
                 frame.show(ui, |ui| {
-                    ui.set_width(220.0);
+                    ui.vertical(|ui| {
+                    ui.set_width(240.0);
 
                     // Header row: colored dot, title, [eff] badge, reorder buttons
                     ui.horizontal(|ui| {
@@ -158,7 +163,7 @@ pub fn show_macro_rack(
                         }
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("🗑").on_hover_text("Remove device from track").clicked() {
+                            if ui.small_button("×").on_hover_text("Remove device from track").clicked() {
                                 remove_node_idx = Some(idx);
                             }
                             if idx + 1 < num_nodes && ui.button("▶").clicked() {
@@ -170,7 +175,7 @@ pub fn show_macro_rack(
                         });
                     });
 
-                    // Bypass toggle row & LLM Explain Patch (Step 490)
+                    // Bypass toggle row & Explain Patch (Step 490)
                     ui.horizontal(|ui| {
                         if ui.checkbox(&mut is_bypassed, "Bypass").changed() {
                             node.params.insert("bypassed".to_string(), if is_bypassed { 1.0 } else { 0.0 });
@@ -179,13 +184,13 @@ pub fn show_macro_rack(
                         let popup_id = ui.make_persistent_id(format!("explain_patch_{}_{}", track.id, idx));
                         let mut explain_open = ui.data(|d| d.get_temp::<bool>(popup_id).unwrap_or(false));
 
-                        if ui.button("🤖 Explain").clicked() {
+                        if ui.button("Explain").clicked() {
                             explain_open = !explain_open;
                             ui.data_mut(|d| d.insert_temp(popup_id, explain_open));
                         }
 
                         if explain_open {
-                            egui::Window::new(format!("🤖 Patch Architecture -- {}", node.kind))
+                            egui::Window::new(format!("Patch Architecture -- {}", node.kind))
                                 .id(popup_id)
                                 .collapsible(false)
                                 .resizable(true)
@@ -220,7 +225,7 @@ pub fn show_macro_rack(
                     // Render specific device controls
                     match node.kind.as_str() {
                         "MacroRackLuaDevice" | "LuaDevice" | "LuaMacroDevice" => {
-                            ui.colored_label(egui::Color32::from_rgb(0, 200, 255), "📜 Macro Rack Lua DSP Node");
+                            ui.colored_label(egui::Color32::from_rgb(0, 200, 255), "Macro Rack Lua DSP Node");
                             ui.label("DSP API: read_input / write_output active");
                             ui.label("Lua Sandbox: Enabled");
                             if ui.button("▶ Execute DSP Test Block").clicked() {
@@ -228,7 +233,7 @@ pub fn show_macro_rack(
                             }
                         }
                         "NamAmpNode" | "NamAmp" => {
-                            ui.colored_label(egui::Color32::from_rgb(255, 140, 0), "🎸 Neural Amp Modeler (NAM)");
+                            ui.colored_label(egui::Color32::from_rgb(255, 140, 0), "Neural Amp Modeler (NAM)");
                             ui.label("Architecture: WaveNet Dilated Conv Net");
                             let mut drive = param_bus.get(ParamId(track.id as u32 * 10 + 1)).unwrap_or(1.5);
                             if ui.add(egui::Slider::new(&mut drive, 0.1..=10.0).text("Amp Drive")).changed() {
@@ -585,6 +590,8 @@ pub fn show_macro_rack(
                             }
                         }
                     }
+                    });
+                });
                 });
             }
 
@@ -598,10 +605,10 @@ pub fn show_macro_rack(
                 .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 60, 90)));
 
             add_frame.show(ui, |ui| {
-                ui.set_width(180.0);
+                ui.set_width(170.0);
                 ui.vertical_centered(|ui| {
-                    ui.add_space(30.0);
-                    if ui.button(egui::RichText::new("➕ Add DSP Module").font(egui::FontId::proportional(12.0)).strong().color(egui::Color32::from_rgb(56, 189, 248))).clicked() {
+                    ui.add_space(12.0);
+                    if ui.button(egui::RichText::new("+ Add DSP Module").font(egui::FontId::proportional(12.0)).strong().color(egui::Color32::from_rgb(56, 189, 248))).clicked() {
                         add_open = !add_open;
                         ui.data_mut(|d| d.insert_temp(add_popup_id, add_open));
                     }
@@ -650,7 +657,10 @@ pub fn show_macro_rack(
 
                         ui.separator();
 
-                        egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_source(("macro_rack_add_node_scroll", track.id))
+                            .max_height(280.0)
+                            .show(ui, |ui| {
                             let descriptors = if let Some(cat) = filter_cat {
                                 registry.list_by_category(cat)
                             } else {

@@ -19,12 +19,12 @@ pub(super) fn show_device_box_header(
         ui.label(RichText::new("Device Rack").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
         ui.add_space(8.0);
         let pwr_col = if state.is_enabled { Color32::from_rgb(56, 189, 248) } else { Color32::from_rgb(100, 116, 139) };
-        if ui.button(RichText::new("⏻").font(FontId::proportional(12.0)).color(pwr_col)).on_hover_text("Bypass / Enable Active Device").clicked() {
+        if ui.button(RichText::new("PWR").font(FontId::proportional(10.0)).strong().color(pwr_col)).on_hover_text("Bypass / Enable Active Device").clicked() {
             state.toggle_device_bypass(state.selected_chain_idx);
         }
 
         // DSP Module Selection Dropdown
-        let cur_display = opt_desc.map(|d| format!("{} {}", d.category.icon(), d.display_name)).unwrap_or_else(|| state.device_name.clone());
+        let cur_display = opt_desc.map(|d| d.display_name.clone()).unwrap_or_else(|| state.device_name.clone());
 
         egui::ComboBox::from_id_source("device_rack_module_selector")
             .selected_text(RichText::new(cur_display).font(FontId::proportional(11.0)).color(cat_accent))
@@ -70,15 +70,15 @@ pub(super) fn show_device_box_header(
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(RichText::new("▼ COLLAPSE").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184))).clicked() {
+            if ui.button(RichText::new("COLLAPSE").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184))).clicked() {
                 state.is_minimized = true;
             }
-            let pro_text = if state.is_expanded_params { "⊟ OVERVIEW" } else { "⊞ PRO PARAMS" };
+            let pro_text = if state.is_expanded_params { "OVERVIEW" } else { "PRO PARAMS" };
             let pro_col = if state.is_expanded_params { Color32::from_rgb(56, 189, 248) } else { Color32::from_rgb(200, 215, 235) };
             if ui.button(RichText::new(pro_text).font(FontId::proportional(10.0)).strong().color(pro_col)).clicked() {
                 state.is_expanded_params = !state.is_expanded_params;
             }
-            if ui.button(RichText::new("📈 Auto").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8))).on_hover_text("Open Live Bézier Automation Lane for primary parameter").clicked() {
+            if ui.button(RichText::new("Auto").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8))).on_hover_text("Open Live Bézier Automation Lane for primary parameter").clicked() {
                 let primary = opt_desc.and_then(|d| d.params.first()).map(|p| p.id.clone()).unwrap_or_else(|| "cutoff".to_string());
                 state.requested_automation_param = Some(primary);
             }
@@ -854,7 +854,7 @@ pub(super) fn show_device_box_header(
             {
                 state.requested_open_sfz_sampler_hud = true;
             } else if is_aether_synth
-                && ui.button(RichText::new("🌌 Aether HUD").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(56, 189, 248))).on_hover_text("Open Aether Subtractive & Glitch Composite Synthesizer HUD").clicked()
+                && ui.button(RichText::new("♦ Aether HUD").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(56, 189, 248))).on_hover_text("Open Aether Subtractive & Glitch Composite Synthesizer HUD").clicked()
             {
                 state.requested_open_aether_synth_hud = true;
             } else if is_polyphase_oversampler

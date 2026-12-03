@@ -1076,3 +1076,4 @@ mod show;
 mod show_hud_a;
 mod show_hud_b;
 mod snapshot_canvas;
+pub(crate) use snapshot_canvas::save_png_file;

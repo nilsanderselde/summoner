@@ -620,47 +620,62 @@ impl AwardWinningGuiView {
                     }
                 }
 
-                // Center Column (Dynamic Canvas + Bottom Dock)
-                ui.vertical(|ui| {
-                    match self.top_bar_state.active_tab {
-                        crate::views::modern_top_bar::ModernViewTab::Arranger => {
-                            self.show_arranger_canvas(ui);
+                // Center Column (Dynamic Canvas + Bottom Dock), bounded so Right Inspector stays visible
+                let right_reserve = if self.top_bar_state.active_tab
+                    == crate::views::modern_top_bar::ModernViewTab::Performance
+                {
+                    0.0
+                } else if self.inspector_state.is_collapsed {
+                    38.0
+                } else {
+                    268.0
+                };
+                let center_w = (ui.available_width() - right_reserve - 8.0).max(360.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(center_w, ui.available_height()),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_max_width(center_w);
+                        match self.top_bar_state.active_tab {
+                            crate::views::modern_top_bar::ModernViewTab::Arranger => {
+                                self.show_arranger_canvas(ui);
+                            }
+                            crate::views::modern_top_bar::ModernViewTab::PianoRoll => {
+                                self.show_piano_roll_canvas(ui);
+                            }
+                            crate::views::modern_top_bar::ModernViewTab::Modular => {
+                                self.show_modular_canvas(ui);
+                            }
+                            crate::views::modern_top_bar::ModernViewTab::Mixer => {
+                                self.show_mixer_canvas(ui);
+                            }
+                            crate::views::modern_top_bar::ModernViewTab::Performance => {
+                                self.show_stage_canvas(ui);
+                            }
                         }
-                        crate::views::modern_top_bar::ModernViewTab::PianoRoll => {
-                            self.show_piano_roll_canvas(ui);
-                        }
-                        crate::views::modern_top_bar::ModernViewTab::Modular => {
-                            self.show_modular_canvas(ui);
-                        }
-                        crate::views::modern_top_bar::ModernViewTab::Mixer => {
-                            self.show_mixer_canvas(ui);
-                        }
-                        crate::views::modern_top_bar::ModernViewTab::Performance => {
-                            self.show_stage_canvas(ui);
-                        }
-                    }
 
-                    // Zone 5: Bottom Dock (Reusable Device Rack)
-                    if self.top_bar_state.active_tab
-                        != crate::views::modern_top_bar::ModernViewTab::Performance
-                    {
-                        let cur_track_id = if self.inspecting_master {
-                            9
-                        } else {
-                            self.tracks
-                                .get(self.selected_track_idx)
-                                .map(|t| t.id)
-                                .unwrap_or(1)
-                        };
-                        show_modern_device_rack_with_context(
-                            ui,
-                            &mut self.device_rack_state,
-                            self.current_oscilloscope_samples.as_deref(),
-                            self.live_param_bus.as_deref(),
-                            cur_track_id,
-                        );
-                    }
-                });
+                        // Zone 5: Bottom Dock (Reusable Device Rack)
+                        if self.top_bar_state.active_tab
+                            != crate::views::modern_top_bar::ModernViewTab::Performance
+                        {
+                            let cur_track_id = if self.inspecting_master {
+                                9
+                            } else {
+                                self.tracks
+                                    .get(self.selected_track_idx)
+                                    .map(|t| t.id)
+                                    .unwrap_or(1)
+                            };
+                            show_modern_device_rack_with_context(
+                                ui,
+                                &mut self.device_rack_state,
+                                self.current_oscilloscope_samples.as_deref(),
+                                self.live_param_bus.as_deref(),
+                                cur_track_id,
+                            );
+                        }
+                    },
+                );
 
                 // Zone 4: Right Collapsible Inspector
                 if self.top_bar_state.active_tab
@@ -963,5 +978,35 @@ impl AwardWinningGuiView {
         self.show_polyphase_oversampler_modal_window(ui);
         self.show_simd_poly_wavetable_modal_window(ui);
         self.show_multiband_compressor_modal_window(ui);
+    }
+
+    #[cfg(feature = "gui")]
+    pub fn show_global_huds(
+        &mut self,
+        ctx: &egui::Context,
+        project: &mut summoner_project::schema::ProjectConfig,
+    ) {
+        if !self.show_sfz_sampler_modal
+            && !self.show_loop_slicer_modal
+            && !self.show_vocoder_matrix_modal
+        {
+            return;
+        }
+        let cur_track_id = if self.inspecting_master {
+            9
+        } else {
+            self.tracks
+                .get(self.selected_track_idx)
+                .map(|t| t.id)
+                .unwrap_or(1)
+        };
+        egui::Area::new(egui::Id::new("summoner_global_huds_host"))
+            .fixed_pos(egui::pos2(0.0, 0.0))
+            .show(ctx, |ui| {
+                let active_track = project.tracks.iter_mut().find(|t| t.id == cur_track_id);
+                self.show_sfz_sampler_modal_window_with_track(ui, active_track);
+                self.show_loop_slicer_modal_window(ui);
+                self.show_vocoder_matrix_modal_window(ui);
+            });
     }
 }

@@ -285,9 +285,9 @@ fn test_tier83_stage_canvas_scene_launch_pad_trigger_and_panic() {
     assert_eq!(view.inspector_state.target_name, sel_name);
     assert_eq!(view.device_rack_state.device_name, sel_name);
 
-    // 4. Click PANIC Button (top right of stage canvas: x=1278.0, y=106.0)
+    // 4. Click PANIC Button (top right of stage canvas inside 1200x800 screen_rect: x=1140.0, y=106.0)
     let mut press_panic = raw_input.clone();
-    let panic_pos = eframe::egui::pos2(1278.0, 106.0);
+    let panic_pos = eframe::egui::pos2(1140.0, 106.0);
     press_panic
         .events
         .push(eframe::egui::Event::PointerMoved(panic_pos));

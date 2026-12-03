@@ -39,7 +39,7 @@ pub(crate) fn print_usage() {
     println!("  summon undo [PROJECT_DIR]");
     println!("  summon redo [PROJECT_DIR]");
     println!("  summon patch-to-pr [PROJECT_DIR] [--repo owner/repo] [--title \"TITLE\"]");
-    println!("  summon gui [PROJECT_PATH]");
+    println!("  summon gui [PROJECT_PATH] [--screenshot-tour OUT_DIR]");
     println!("  summon play [PROJECT_PATH] [--midi-clock-out DEVICE]");
     println!("  summon asset-add [PROJECT_PATH] [WAV_PATH]");
     println!("  summon asset-verify [PROJECT_PATH]");

@@ -62,13 +62,13 @@ pub fn show_arranger(
     }
 
     // Header Toolbar
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.heading("Arranger Timeline");
         ui.separator();
         ui.label(format!("Session: {}", project.name));
         ui.separator();
 
-        if ui.button("➕ Add Track").clicked() {
+        if ui.button("+ Add Track").clicked() {
             let next_id = project.tracks.len() as u64 + 1;
             project.tracks.push(TrackConfig {
                 id: next_id,
@@ -97,7 +97,7 @@ pub fn show_arranger(
             *selected_track_id = Some(next_id);
         }
 
-        if ui.button("➕ Clip").clicked() {
+        if ui.button("+ Clip").clicked() {
             if let Some(selected_id) = *selected_track_id {
                 if let Some(track) = project.tracks.iter_mut().find(|t| t.id == selected_id) {
                     if track.sequence.is_none() {
@@ -138,24 +138,24 @@ pub fn show_arranger(
         ui.separator();
 
         // Follow Playhead Toggle (Step 418)
-        ui.toggle_value(&mut state.follow_playhead, "📍 Follow Playhead");
+        ui.toggle_value(&mut state.follow_playhead, "Follow Playhead");
 
         // Loop Toggle (Step 423)
-        ui.toggle_value(&mut project.loop_enabled, "🔁 Loop");
+        ui.toggle_value(&mut project.loop_enabled, "⟳ Loop");
 
         // Punch Mode Toggle (Step 425)
-        ui.toggle_value(&mut state.punch_in_active, "🔴 Punch");
+        ui.toggle_value(&mut state.punch_in_active, "REC Punch");
 
         // Auto-Color All Tracks (Step 445)
-        if ui.button("🎨 Auto-Color").clicked() {
+        if ui.button("Auto-Color").clicked() {
             auto_color_tracks(&mut project.tracks);
         }
 
         // Zoom to Fit (Step 443)
-        if ui.button("🔍 Zoom Fit").clicked() {
+        if ui.button("Zoom Fit").clicked() {
             *pixels_per_beat = 25.0;
         }
-        if ui.button("🔍 Zoom Selection").clicked() {
+        if ui.button("Zoom Selection").clicked() {
             *pixels_per_beat = 80.0;
         }
 
@@ -214,7 +214,7 @@ pub fn show_arranger(
             AutomationToolMode::Curve,
             "🌊 Curve",
         );
-        ui.toggle_value(&mut state.snap_automation, "🧲 Snap Auto");
+        ui.toggle_value(&mut state.snap_automation, "Snap Auto");
     });
 
     ui.separator();
@@ -313,10 +313,14 @@ pub fn show_arranger(
     ui.separator();
 
     let mut playhead_x_out = None;
+    let mut timeline_left_out = None;
     let mut grid_top_out = None;
     let mut grid_bottom_out = None;
 
-    egui::ScrollArea::both().show(ui, |ui| {
+    egui::ScrollArea::both()
+        .id_source("arranger_timeline_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
         let start_pos = ui.cursor().min;
         grid_top_out = Some(start_pos.y);
 
@@ -324,11 +328,12 @@ pub fn show_arranger(
         ui.horizontal(|ui| {
             ui.allocate_ui(egui::vec2(header_w, 20.0), |ui| {
                 ui.label(
-                    egui::RichText::new("⏱ BPM / TimeSig")
+                    egui::RichText::new("BPM / TimeSig")
                         .font(egui::FontId::proportional(10.0))
                         .color(egui::Color32::from_rgb(241, 196, 15)),
                 );
             });
+            ui.separator();
             let (bpm_resp, bpm_painter) =
                 ui.allocate_painter(egui::vec2(total_beats * ppb, 20.0), egui::Sense::hover());
             let bpm_rect = bpm_resp.rect;
@@ -348,9 +353,11 @@ pub fn show_arranger(
         // Timeline Header Ruler with Loop Handles & Markers (Steps 423, 444)
         ui.horizontal(|ui| {
             ui.allocate_space(egui::vec2(header_w, 28.0));
+            ui.separator();
             let (ruler_resp, ruler_painter) =
                 ui.allocate_painter(egui::vec2(total_beats * ppb, 28.0), egui::Sense::click());
             let ruler_rect = ruler_resp.rect;
+            timeline_left_out = Some(ruler_rect.left());
 
             // Ruler Click & Add Marker Context Menu
             if ruler_resp.clicked() {
@@ -505,12 +512,19 @@ pub fn show_arranger(
                 state.default_track_height
             };
 
+            ui.push_id(("arranger_track_row", track.id), |ui| {
             ui.horizontal(|ui| {
                 // Track Control Header (Steps 419, 420, 422, 424, 446, 448)
-                ui.allocate_ui(egui::vec2(header_w, row_height), |ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(header_w, row_height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                    ui.set_max_width(header_w);
+                    let clip = ui.max_rect().intersect(ui.clip_rect());
+                    ui.set_clip_rect(clip);
                     ui.horizontal(|ui| {
                         // Collapse / Expand toggle (Step 420)
-                        let collapse_lbl = if track.collapsed { "▶" } else { "▼" };
+                        let collapse_lbl = if track.collapsed { ">" } else { "v" };
                         if ui.small_button(collapse_lbl).clicked() {
                             track.collapsed = !track.collapsed;
                         }
@@ -1353,6 +1367,7 @@ pub fn show_arranger(
             }
 
             ui.add_space(3.0);
+            });
         }
 
         if let Some((tid, param_id)) = add_automation_lane {
@@ -1398,14 +1413,20 @@ pub fn show_arranger(
 
         grid_bottom_out = Some(ui.cursor().min.y);
 
-        // Render Red Playhead Line across all tracks
-        if let (Some(px), Some(top), Some(bottom)) = (playhead_x_out, grid_top_out, grid_bottom_out)
-        {
-            let painter = ui.painter();
-            painter.line_segment(
-                [egui::pos2(px, top), egui::pos2(px, bottom)],
-                egui::Stroke::new(2.0f32, egui::Color32::from_rgb(255, 60, 60)),
-            );
+        // Render Red Playhead Line across all tracks (only inside timeline, never over headers)
+        if let (Some(px), Some(timeline_left), Some(top), Some(bottom)) = (
+            playhead_x_out,
+            timeline_left_out,
+            grid_top_out,
+            grid_bottom_out,
+        ) {
+            if px >= timeline_left {
+                let painter = ui.painter();
+                painter.line_segment(
+                    [egui::pos2(px, top), egui::pos2(px, bottom)],
+                    egui::Stroke::new(2.0f32, egui::Color32::from_rgb(255, 60, 60)),
+                );
+            }
         }
     });
 

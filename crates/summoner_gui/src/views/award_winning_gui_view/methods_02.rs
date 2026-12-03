@@ -15,9 +15,9 @@ impl AwardWinningGuiView {
             .unwrap_or_else(|| "Track 1".to_string());
 
         // 0. Arranger Pro Top Toolbar (Two-Tier: Novice vs Pro)
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("📋 Arranger")
+                RichText::new("Arranger")
                     .font(FontId::proportional(12.0))
                     .strong()
                     .color(Color32::from_rgb(241, 245, 249)),
@@ -28,7 +28,7 @@ impl AwardWinningGuiView {
             let mut track_to_select = None;
             egui::ComboBox::from_id_source("arranger_track_selector")
                 .selected_text(
-                    RichText::new(format!("🎚 {}", cur_track_name))
+                    RichText::new(cur_track_name)
                         .font(FontId::proportional(10.5))
                         .color(Color32::from_rgb(56, 189, 248)),
                 )
@@ -52,7 +52,7 @@ impl AwardWinningGuiView {
             // 1-Click Pro View Switchers
             if ui
                 .button(
-                    RichText::new("🎹 Piano Roll")
+                    RichText::new("♪ Piano Roll")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -63,7 +63,7 @@ impl AwardWinningGuiView {
             }
             if ui
                 .button(
-                    RichText::new("∿ Modular")
+                    RichText::new("Modular")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -74,7 +74,7 @@ impl AwardWinningGuiView {
             }
             if ui
                 .button(
-                    RichText::new("🎚 Mixer")
+                    RichText::new("Mixer")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -84,7 +84,7 @@ impl AwardWinningGuiView {
             }
             if ui
                 .button(
-                    RichText::new("🎭 Stage")
+                    RichText::new("♦ Stage")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -93,6 +93,39 @@ impl AwardWinningGuiView {
                 self.top_bar_state.active_tab =
                     crate::views::modern_top_bar::ModernViewTab::Performance;
             }
+            if ui
+                .button(
+                    RichText::new("SFZ")
+                        .font(FontId::proportional(10.0))
+                        .color(Color32::from_rgb(192, 132, 252)),
+                )
+                .on_hover_text("Open SFZ Keyzone & Velocity Mapper HUD")
+                .clicked()
+            {
+                self.open_sfz_sampler_hud();
+            }
+            if ui
+                .button(
+                    RichText::new("Slicer")
+                        .font(FontId::proportional(10.0))
+                        .color(Color32::from_rgb(56, 189, 248)),
+                )
+                .on_hover_text("Open Audio Loop Slicer & Beat Repeat HUD")
+                .clicked()
+            {
+                self.open_loop_slicer_hud();
+            }
+            if ui
+                .button(
+                    RichText::new("Vocoder")
+                        .font(FontId::proportional(10.0))
+                        .color(Color32::from_rgb(16, 185, 129)),
+                )
+                .on_hover_text("Open 64-Band Harmonic Vocoder Matrix HUD")
+                .clicked()
+            {
+                self.open_vocoder_matrix_hud();
+            }
 
             ui.add_space(4.0);
 
@@ -100,7 +133,7 @@ impl AwardWinningGuiView {
             let mut auto_param_req: Option<String> = None;
             egui::ComboBox::from_id_source("arranger_auto_selector")
                 .selected_text(
-                    RichText::new("📈 Auto ▾")
+                    RichText::new("Auto v")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(234, 179, 8)),
                 )
@@ -260,7 +293,7 @@ impl AwardWinningGuiView {
             // Snap Grid Selector
             egui::ComboBox::from_id_source("arranger_snap_grid_selector")
                 .selected_text(
-                    RichText::new(format!("🧲 {}", self.arranger_snap_grid.name()))
+                    RichText::new(self.arranger_snap_grid.name())
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(168, 85, 247)),
                 )
@@ -295,7 +328,7 @@ impl AwardWinningGuiView {
                 .add_enabled(
                     has_clip,
                     egui::Button::new(
-                        RichText::new("⇥ Quantize")
+                        RichText::new("Quantize")
                             .font(FontId::proportional(9.5))
                             .color(clip_op_col),
                     ),
@@ -310,7 +343,7 @@ impl AwardWinningGuiView {
                 .add_enabled(
                     has_clip,
                     egui::Button::new(
-                        RichText::new("⎘ Duplicate")
+                        RichText::new("Duplicate")
                             .font(FontId::proportional(9.5))
                             .color(clip_op_col),
                     ),
@@ -325,7 +358,7 @@ impl AwardWinningGuiView {
                 .add_enabled(
                     has_clip,
                     egui::Button::new(
-                        RichText::new("✂ Split")
+                        RichText::new("Split")
                             .font(FontId::proportional(9.5))
                             .color(clip_op_col),
                     ),
@@ -340,7 +373,7 @@ impl AwardWinningGuiView {
                 .add_enabled(
                     has_clip,
                     egui::Button::new(
-                        RichText::new("🔁 Loop")
+                        RichText::new("⟳ Loop")
                             .font(FontId::proportional(9.5))
                             .color(clip_op_col),
                     ),
@@ -354,7 +387,7 @@ impl AwardWinningGuiView {
             if ui
                 .add_enabled(
                     has_clip,
-                    egui::Button::new(RichText::new("🗑").font(FontId::proportional(9.5)).color(
+                    egui::Button::new(RichText::new("Del").font(FontId::proportional(9.5)).color(
                         if has_clip {
                             Color32::from_rgb(239, 68, 68)
                         } else {
@@ -370,7 +403,13 @@ impl AwardWinningGuiView {
         });
         ui.add_space(4.0);
 
-        let canvas_height = (self.tracks.len() as f32 * 36.0 + 36.0).max(280.0);
+        let rack_reserve = if self.device_rack_state.is_minimized {
+            56.0
+        } else {
+            225.0
+        };
+        let min_canvas_h = (self.tracks.len() as f32 * 38.0 + 40.0).max(260.0);
+        let canvas_height = (ui.available_height() - rack_reserve).max(min_canvas_h);
         egui::Frame::none()
             .fill(Color32::from_rgb(10, 14, 24))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
@@ -490,7 +529,7 @@ impl AwardWinningGuiView {
                 painter.text(
                     t_fade.center(),
                     egui::Align2::CENTER_CENTER,
-                    "◿ Fade",
+                    "Fade",
                     FontId::proportional(9.0),
                     Color32::WHITE,
                 );

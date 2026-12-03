@@ -130,6 +130,7 @@ pub struct LoopSlicerView {
     pub slice_algorithm: summoner_dsp::slicer::SliceAlgorithm,
     pub loaded_samples: Vec<f32>,
     pub load_status: String,
+    pub pad_bank: usize,
     pub color_palette: ContrastColorPalette,
 }
 
@@ -182,6 +183,7 @@ impl LoopSlicerView {
             slice_algorithm: summoner_dsp::slicer::SliceAlgorithm::EnergyDerivative,
             loaded_samples: Vec::new(),
             load_status: String::new(),
+            pad_bank: 0,
             color_palette: ContrastColorPalette::default(),
         }
     }
@@ -491,302 +493,349 @@ impl LoopSlicerView {
             }
         }
 
-        ui.vertical(|ui| {
-            // 1. Header Toolbar
-            ui.horizontal_wrapped(|ui| {
-                ui.heading(
-                    egui::RichText::new("TACTILE LOOP SLICER & GLITCH PAD MATRIX")
-                        .color(Color32::from_rgb(240, 245, 255))
+        ui.scope(|ui| {
+            let mut dark = egui::Visuals::dark();
+            dark.override_text_color = Some(Color32::from_rgb(226, 232, 240));
+            dark.widgets.noninteractive.fg_stroke =
+                Stroke::new(1.0_f32, Color32::from_rgb(226, 232, 240));
+            dark.widgets.inactive.fg_stroke =
+                Stroke::new(1.0_f32, Color32::from_rgb(226, 232, 240));
+            dark.widgets.inactive.bg_fill = Color32::from_rgb(28, 38, 56);
+            *ui.visuals_mut() = dark;
+            ui.vertical(|ui| {
+                // 1. Header Toolbar
+                ui.horizontal_wrapped(|ui| {
+                    ui.heading(
+                        egui::RichText::new("TACTILE LOOP SLICER & GLITCH PAD MATRIX")
+                            .color(Color32::from_rgb(240, 245, 255))
+                            .strong(),
+                    );
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Slices: {} | Active Pad: #{}",
+                            self.slices.len(),
+                            self.selected_slice_idx + 1
+                        ))
+                        .color(Color32::from_rgb(0, 229, 255))
                         .strong(),
-                );
-                ui.separator();
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Slices: {} | Active Pad: #{}",
-                        self.slices.len(),
-                        self.selected_slice_idx + 1
-                    ))
-                    .color(Color32::from_rgb(0, 229, 255))
-                    .strong(),
-                );
-                ui.separator();
-                if ui.button("Drop/Load Audio...").clicked() {
-                    if let Some(path) = rfd::FileDialog::new()
-                        .add_filter("Audio", &["wav", "aif", "aiff", "flac", "ogg", "mp3"])
-                        .pick_file()
-                    {
-                        if let Err(err) = self.load_audio_file(&path) {
-                            self.load_status = err;
+                    );
+                    ui.separator();
+                    if ui.button("Drop/Load Audio...").clicked() {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .add_filter("Audio", &["wav", "aif", "aiff", "flac", "ogg", "mp3"])
+                            .pick_file()
+                        {
+                            if let Err(err) = self.load_audio_file(&path) {
+                                self.load_status = err;
+                            }
                         }
                     }
-                }
-                ui.label("Threshold:");
-                let mut thresh = self.slice_threshold;
-                if ui
-                    .add(egui::Slider::new(&mut thresh, 0.05..=2.0).fixed_decimals(2))
-                    .changed()
-                {
-                    self.redetect_slices_with_threshold(thresh);
-                }
-                ui.separator();
-                ui.checkbox(&mut self.snap_to_grid, "Snap to Grid");
-                if !self.load_status.is_empty() {
-                    ui.label(
-                        egui::RichText::new(&self.load_status)
-                            .color(Color32::from_rgb(125, 211, 252))
-                            .small(),
-                    );
-                }
-            });
-
-            ui.add_space(6.0);
-
-            // 2. Waveform Overview Strip Canvas
-            let canvas_w = ui.available_width().max(680.0);
-            let canvas_h = 100.0;
-            let (response, painter) =
-                ui.allocate_painter(Vec2::new(canvas_w, canvas_h), egui::Sense::click_and_drag());
-            let canvas = Rect::new(
-                response.rect.min.x,
-                response.rect.min.y,
-                response.rect.width(),
-                response.rect.height(),
-            );
-
-            // Background
-            painter.rect_filled(response.rect, 6.0_f32, Color32::from_rgb(10, 14, 22));
-            painter.rect_stroke(
-                response.rect,
-                6.0_f32,
-                Stroke::new(1.5_f32, Color32::from_rgb(40, 55, 80)),
-            );
-
-            // Draw Real Decoded Waveform Peaks (or default transient pattern when unloaded)
-            let num_peaks = if self.waveform_peaks.is_empty() {
-                120
-            } else {
-                self.waveform_peaks.len()
-            };
-            for i in 0..num_peaks {
-                let t = i as f32 / num_peaks as f32;
-                let x = canvas.x + t * canvas.width;
-                let amp = if let Some(&p) = self.waveform_peaks.get(i) {
-                    p.clamp(0.05_f32, 0.95_f32)
-                } else {
-                    let beat_pulse = ((t * 8.0_f32 * std::f32::consts::PI).sin().abs()).powi(4);
-                    let noise = ((t * 43.1_f32).cos().abs()) * 0.3_f32;
-                    (beat_pulse * 0.8_f32 + noise).clamp(0.05_f32, 0.95_f32)
-                };
-
-                let top_y = canvas.y + (canvas.height * 0.5_f32) - amp * (canvas.height * 0.45_f32);
-                let bot_y = canvas.y + (canvas.height * 0.5_f32) + amp * (canvas.height * 0.45_f32);
-
-                painter.line_segment(
-                    [egui::pos2(x, top_y), egui::pos2(x, bot_y)],
-                    Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(0, 180, 215, 160)),
-                );
-            }
-
-            // Draw Slice Boundaries and Highlight Active Slice
-            for (idx, slice) in self.slices.iter().enumerate() {
-                let sx = self.sample_to_screen_x(slice.start_sample, canvas);
-                let ex = self.sample_to_screen_x(slice.end_sample, canvas);
-
-                if idx == self.selected_slice_idx {
-                    let sel_rect = egui::Rect::from_min_max(
-                        egui::pos2(sx, canvas.y),
-                        egui::pos2(ex, canvas.y + canvas.height),
-                    );
-                    painter.rect_filled(
-                        sel_rect,
-                        0.0_f32,
-                        Color32::from_rgba_unmultiplied(255, 215, 0, 45),
-                    );
-                }
-
-                // Slice Marker Vertical Line
-                painter.line_segment(
-                    [
-                        egui::pos2(sx, canvas.y),
-                        egui::pos2(sx, canvas.y + canvas.height),
-                    ],
-                    Stroke::new(
-                        if idx == self.selected_slice_idx {
-                            2.0_f32
-                        } else {
-                            1.0_f32
-                        },
-                        if idx == self.selected_slice_idx {
-                            Color32::from_rgb(255, 215, 0)
-                        } else {
-                            Color32::from_rgb(0, 229, 255)
-                        },
-                    ),
-                );
-
-                // Touch marker puck at top (22pt radius = 44x44pt touch area)
-                let handle_center = egui::pos2(sx, canvas.y + 12.0_f32);
-                painter.circle_filled(handle_center, 6.0_f32, Color32::from_rgb(0, 229, 255));
-                painter.text(
-                    egui::pos2(sx + 3.0_f32, canvas.y + 24.0_f32),
-                    egui::Align2::LEFT_TOP,
-                    format!("{}", idx + 1),
-                    egui::FontId::proportional(9.0_f32),
-                    Color32::from_rgb(220, 235, 255),
-                );
-            }
-
-            // Waveform Drag Interaction
-            if response.drag_started() {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    if let Some(m_idx) = self.hit_test_slice_marker((pos.x, pos.y), canvas) {
-                        self.dragging_marker_idx = Some(m_idx);
-                        self.selected_slice_idx = m_idx;
+                    ui.label("Threshold:");
+                    let mut thresh = self.slice_threshold;
+                    if ui
+                        .add(egui::Slider::new(&mut thresh, 0.05..=2.0).fixed_decimals(2))
+                        .changed()
+                    {
+                        self.redetect_slices_with_threshold(thresh);
                     }
-                }
-            }
-
-            if response.dragged() {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    if let Some(m_idx) = self.dragging_marker_idx {
-                        let new_sample = self.screen_x_to_sample(pos.x, canvas);
-                        self.slices[m_idx].start_sample = new_sample;
-                    }
-                }
-            }
-
-            if response.drag_stopped() {
-                self.dragging_marker_idx = None;
-            }
-
-            ui.add_space(8.0);
-
-            // 3. Tactile 4x4 Beat Repeat Pad Matrix (>=44x44pt Touch Targets)
-            let pad_w = 120.0_f32;
-            let pad_h = MIN_HIT_TARGET_PT + 12.0_f32; // 56.0pt > 44pt
-
-            ui.horizontal(|ui| {
-                // Left column: 4x4 Pad Grid
-                ui.vertical(|ui| {
-                    ui.label(egui::RichText::new("PAD MATRIX (4x4 MPC SLICE TRIGGER)").strong());
-                    for row in 0..4 {
-                        ui.horizontal(|ui| {
-                            for col in 0..4 {
-                                let pad_idx = row * 4 + col;
-                                if pad_idx < self.slices.len() {
-                                    let slice = &self.slices[pad_idx];
-                                    let is_sel = pad_idx == self.selected_slice_idx;
-                                    let is_play = self.active_playing_slice_idx == Some(pad_idx);
-
-                                    let bg_col = if is_play {
-                                        Color32::from_rgb(0, 255, 180)
-                                    } else if is_sel {
-                                        Color32::from_rgb(255, 215, 0)
-                                    } else {
-                                        match slice.mode {
-                                            GlitchPadMode::Forward => Color32::from_rgb(30, 42, 62),
-                                            GlitchPadMode::Reverse => Color32::from_rgb(55, 30, 65),
-                                            GlitchPadMode::HalfSpeed => {
-                                                Color32::from_rgb(30, 55, 55)
-                                            }
-                                            GlitchPadMode::DoubleSpeed => {
-                                                Color32::from_rgb(60, 45, 25)
-                                            }
-                                            GlitchPadMode::StutterGate => {
-                                                Color32::from_rgb(65, 30, 30)
-                                            }
-                                            GlitchPadMode::TapeStop => {
-                                                Color32::from_rgb(45, 45, 45)
-                                            }
-                                        }
-                                    };
-
-                                    let text_col = if is_play || is_sel {
-                                        Color32::from_rgb(10, 14, 22)
-                                    } else {
-                                        Color32::from_rgb(240, 245, 255)
-                                    };
-
-                                    let pad_btn = egui::Button::new(
-                                        egui::RichText::new(format!(
-                                            "PAD {:02}\n{}",
-                                            pad_idx + 1,
-                                            slice.mode.display_name()
-                                        ))
-                                        .color(text_col)
-                                        .strong(),
-                                    )
-                                    .min_size(Vec2::new(pad_w, pad_h))
-                                    .fill(bg_col);
-
-                                    if ui.add(pad_btn).clicked() {
-                                        self.trigger_pad(pad_idx);
-                                    }
-                                }
-                            }
-                        });
+                    ui.separator();
+                    ui.checkbox(&mut self.snap_to_grid, "Snap to Grid");
+                    if !self.load_status.is_empty() {
+                        ui.label(
+                            egui::RichText::new(&self.load_status)
+                                .color(Color32::from_rgb(125, 211, 252))
+                                .small(),
+                        );
                     }
                 });
 
-                ui.separator();
+                ui.add_space(6.0);
 
-                // Right column: Selected Pad Inspector Card
-                if let Some(curr_slice) = self.slices.get_mut(self.selected_slice_idx) {
-                    ui.group(|ui| {
-                        ui.vertical(|ui| {
+                // 2. Waveform Overview Strip Canvas
+                let canvas_w = ui.available_width().max(680.0);
+                let canvas_h = 100.0;
+                let (response, painter) = ui
+                    .allocate_painter(Vec2::new(canvas_w, canvas_h), egui::Sense::click_and_drag());
+                let canvas = Rect::new(
+                    response.rect.min.x,
+                    response.rect.min.y,
+                    response.rect.width(),
+                    response.rect.height(),
+                );
+
+                // Background
+                painter.rect_filled(response.rect, 6.0_f32, Color32::from_rgb(10, 14, 22));
+                painter.rect_stroke(
+                    response.rect,
+                    6.0_f32,
+                    Stroke::new(1.5_f32, Color32::from_rgb(40, 55, 80)),
+                );
+
+                // Draw Real Decoded Waveform Peaks (or default transient pattern when unloaded)
+                let num_peaks = if self.waveform_peaks.is_empty() {
+                    120
+                } else {
+                    self.waveform_peaks.len()
+                };
+                for i in 0..num_peaks {
+                    let t = i as f32 / num_peaks as f32;
+                    let x = canvas.x + t * canvas.width;
+                    let amp = if let Some(&p) = self.waveform_peaks.get(i) {
+                        p.clamp(0.05_f32, 0.95_f32)
+                    } else {
+                        let beat_pulse = ((t * 8.0_f32 * std::f32::consts::PI).sin().abs()).powi(4);
+                        let noise = ((t * 43.1_f32).cos().abs()) * 0.3_f32;
+                        (beat_pulse * 0.8_f32 + noise).clamp(0.05_f32, 0.95_f32)
+                    };
+
+                    let top_y =
+                        canvas.y + (canvas.height * 0.5_f32) - amp * (canvas.height * 0.45_f32);
+                    let bot_y =
+                        canvas.y + (canvas.height * 0.5_f32) + amp * (canvas.height * 0.45_f32);
+
+                    painter.line_segment(
+                        [egui::pos2(x, top_y), egui::pos2(x, bot_y)],
+                        Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(0, 180, 215, 160)),
+                    );
+                }
+
+                // Draw Slice Boundaries and Highlight Active Slice
+                for (idx, slice) in self.slices.iter().enumerate() {
+                    let sx = self.sample_to_screen_x(slice.start_sample, canvas);
+                    let ex = self.sample_to_screen_x(slice.end_sample, canvas);
+
+                    if idx == self.selected_slice_idx {
+                        let sel_rect = egui::Rect::from_min_max(
+                            egui::pos2(sx, canvas.y),
+                            egui::pos2(ex, canvas.y + canvas.height),
+                        );
+                        painter.rect_filled(
+                            sel_rect,
+                            0.0_f32,
+                            Color32::from_rgba_unmultiplied(255, 215, 0, 45),
+                        );
+                    }
+
+                    // Slice Marker Vertical Line
+                    painter.line_segment(
+                        [
+                            egui::pos2(sx, canvas.y),
+                            egui::pos2(sx, canvas.y + canvas.height),
+                        ],
+                        Stroke::new(
+                            if idx == self.selected_slice_idx {
+                                2.0_f32
+                            } else {
+                                1.0_f32
+                            },
+                            if idx == self.selected_slice_idx {
+                                Color32::from_rgb(255, 215, 0)
+                            } else {
+                                Color32::from_rgb(0, 229, 255)
+                            },
+                        ),
+                    );
+
+                    // Touch marker puck at top (22pt radius = 44x44pt touch area)
+                    let handle_center = egui::pos2(sx, canvas.y + 12.0_f32);
+                    painter.circle_filled(handle_center, 6.0_f32, Color32::from_rgb(0, 229, 255));
+                    painter.text(
+                        egui::pos2(sx + 3.0_f32, canvas.y + 24.0_f32),
+                        egui::Align2::LEFT_TOP,
+                        format!("{}", idx + 1),
+                        egui::FontId::proportional(9.0_f32),
+                        Color32::from_rgb(220, 235, 255),
+                    );
+                }
+
+                // Waveform Drag Interaction
+                if response.drag_started() {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        if let Some(m_idx) = self.hit_test_slice_marker((pos.x, pos.y), canvas) {
+                            self.dragging_marker_idx = Some(m_idx);
+                            self.selected_slice_idx = m_idx;
+                        }
+                    }
+                }
+
+                if response.dragged() {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        if let Some(m_idx) = self.dragging_marker_idx {
+                            let new_sample = self.screen_x_to_sample(pos.x, canvas);
+                            self.slices[m_idx].start_sample = new_sample;
+                        }
+                    }
+                }
+
+                if response.drag_stopped() {
+                    self.dragging_marker_idx = None;
+                }
+
+                ui.add_space(8.0);
+
+                // 3. Tactile 4x4 Beat Repeat Pad Matrix (>=44x44pt Touch Targets)
+                let pad_w = 120.0_f32;
+                let pad_h = MIN_HIT_TARGET_PT + 12.0_f32; // 56.0pt > 44pt
+
+                ui.horizontal(|ui| {
+                    // Left column: 4x4 Pad Grid (with Bank selector when >16 slices)
+                    ui.vertical(|ui| {
+                        let total_banks = self.slices.len().div_ceil(16).max(1);
+                        if self.pad_bank >= total_banks {
+                            self.pad_bank = 0;
+                        }
+                        ui.horizontal(|ui| {
                             ui.label(
-                                egui::RichText::new(format!(
-                                    "PAD #{:02} CONFIGURATION",
-                                    curr_slice.id + 1
-                                ))
-                                .color(Color32::from_rgb(255, 215, 0))
-                                .strong(),
+                                egui::RichText::new("PAD MATRIX (4x4 MPC SLICE TRIGGER)").strong(),
                             );
-                            ui.separator();
-
-                            // Mode Selector Buttons (>=44pt Touch Targets)
-                            ui.label(egui::RichText::new("Glitch Mode:").strong());
-                            for m in GlitchPadMode::all() {
-                                let is_act = curr_slice.mode == m;
-                                let btn = egui::Button::new(
-                                    egui::RichText::new(m.display_name())
-                                        .color(if is_act {
-                                            Color32::from_rgb(10, 14, 22)
-                                        } else {
-                                            Color32::from_rgb(220, 235, 255)
-                                        })
-                                        .strong(),
-                                )
-                                .min_size(Vec2::new(140.0, MIN_HIT_TARGET_PT))
-                                .fill(if is_act {
-                                    Color32::from_rgb(0, 229, 255)
-                                } else {
-                                    Color32::from_rgb(30, 40, 60)
-                                });
-
-                                if ui.add(btn).clicked() {
-                                    curr_slice.mode = m;
+                            if self.slices.len() > 16 {
+                                for b in 0..total_banks {
+                                    let start_n = b * 16 + 1;
+                                    let end_n = ((b + 1) * 16).min(self.slices.len());
+                                    let label = if start_n >= end_n {
+                                        format!("Bank {} ({})", (b'A' + b as u8) as char, start_n)
+                                    } else {
+                                        format!(
+                                            "Bank {} ({}-{})",
+                                            (b'A' + b as u8) as char,
+                                            start_n,
+                                            end_n
+                                        )
+                                    };
+                                    ui.selectable_value(&mut self.pad_bank, b, label);
                                 }
                             }
-
-                            ui.add_space(6.0);
-
-                            ui.label(egui::RichText::new("Pitch Transpose").strong());
-                            ui.add(
-                                egui::Slider::new(&mut curr_slice.pitch_semitones, -24.0..=24.0)
-                                    .text("st"),
-                            );
-
-                            ui.label(egui::RichText::new("Gain").strong());
-                            ui.add(
-                                egui::Slider::new(&mut curr_slice.gain_db, -24.0..=12.0).text("dB"),
-                            );
-
-                            ui.label(egui::RichText::new("Pan").strong());
-                            ui.add(egui::Slider::new(&mut curr_slice.pan, -1.0..=1.0));
                         });
+                        let bank_offset = self.pad_bank * 16;
+                        for row in 0..4 {
+                            ui.horizontal(|ui| {
+                                for col in 0..4 {
+                                    let pad_idx = bank_offset + row * 4 + col;
+                                    if pad_idx < self.slices.len() {
+                                        let slice = &self.slices[pad_idx];
+                                        let is_sel = pad_idx == self.selected_slice_idx;
+                                        let is_play =
+                                            self.active_playing_slice_idx == Some(pad_idx);
+
+                                        let bg_col = if is_play {
+                                            Color32::from_rgb(0, 255, 180)
+                                        } else if is_sel {
+                                            Color32::from_rgb(255, 215, 0)
+                                        } else {
+                                            match slice.mode {
+                                                GlitchPadMode::Forward => {
+                                                    Color32::from_rgb(30, 42, 62)
+                                                }
+                                                GlitchPadMode::Reverse => {
+                                                    Color32::from_rgb(55, 30, 65)
+                                                }
+                                                GlitchPadMode::HalfSpeed => {
+                                                    Color32::from_rgb(30, 55, 55)
+                                                }
+                                                GlitchPadMode::DoubleSpeed => {
+                                                    Color32::from_rgb(60, 45, 25)
+                                                }
+                                                GlitchPadMode::StutterGate => {
+                                                    Color32::from_rgb(65, 30, 30)
+                                                }
+                                                GlitchPadMode::TapeStop => {
+                                                    Color32::from_rgb(45, 45, 45)
+                                                }
+                                            }
+                                        };
+
+                                        let text_col = if is_play || is_sel {
+                                            Color32::from_rgb(10, 14, 22)
+                                        } else {
+                                            Color32::from_rgb(240, 245, 255)
+                                        };
+
+                                        let pad_btn = egui::Button::new(
+                                            egui::RichText::new(format!(
+                                                "PAD {:02}\n{}",
+                                                pad_idx + 1,
+                                                slice.mode.display_name()
+                                            ))
+                                            .color(text_col)
+                                            .strong(),
+                                        )
+                                        .min_size(Vec2::new(pad_w, pad_h))
+                                        .fill(bg_col);
+
+                                        if ui.add(pad_btn).clicked() {
+                                            self.trigger_pad(pad_idx);
+                                        }
+                                    }
+                                }
+                            });
+                        }
                     });
-                }
+
+                    ui.separator();
+
+                    // Right column: Selected Pad Inspector Card
+                    if let Some(curr_slice) = self.slices.get_mut(self.selected_slice_idx) {
+                        ui.group(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "PAD #{:02} CONFIGURATION",
+                                        curr_slice.id + 1
+                                    ))
+                                    .color(Color32::from_rgb(255, 215, 0))
+                                    .strong(),
+                                );
+                                ui.separator();
+
+                                // Mode Selector Buttons (>=44pt Touch Targets)
+                                ui.label(egui::RichText::new("Glitch Mode:").strong());
+                                for m in GlitchPadMode::all() {
+                                    let is_act = curr_slice.mode == m;
+                                    let btn = egui::Button::new(
+                                        egui::RichText::new(m.display_name())
+                                            .color(if is_act {
+                                                Color32::from_rgb(10, 14, 22)
+                                            } else {
+                                                Color32::from_rgb(220, 235, 255)
+                                            })
+                                            .strong(),
+                                    )
+                                    .min_size(Vec2::new(140.0, MIN_HIT_TARGET_PT))
+                                    .fill(if is_act {
+                                        Color32::from_rgb(0, 229, 255)
+                                    } else {
+                                        Color32::from_rgb(30, 40, 60)
+                                    });
+
+                                    if ui.add(btn).clicked() {
+                                        curr_slice.mode = m;
+                                    }
+                                }
+
+                                ui.add_space(6.0);
+
+                                ui.label(egui::RichText::new("Pitch Transpose").strong());
+                                ui.add(
+                                    egui::Slider::new(
+                                        &mut curr_slice.pitch_semitones,
+                                        -24.0..=24.0,
+                                    )
+                                    .text("st"),
+                                );
+
+                                ui.label(egui::RichText::new("Gain").strong());
+                                ui.add(
+                                    egui::Slider::new(&mut curr_slice.gain_db, -24.0..=12.0)
+                                        .text("dB"),
+                                );
+
+                                ui.label(egui::RichText::new("Pan").strong());
+                                ui.add(egui::Slider::new(&mut curr_slice.pan, -1.0..=1.0));
+                            });
+                        });
+                    }
+                });
             });
         });
     }

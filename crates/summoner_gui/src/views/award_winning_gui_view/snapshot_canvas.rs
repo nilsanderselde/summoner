@@ -667,7 +667,7 @@ pub(super) fn get_proportional_glyph(c: char) -> ([u8; 6], usize) {
     }
 }
 
-pub(super) fn save_png_file(
+pub(crate) fn save_png_file(
     path: &str,
     width: usize,
     height: usize,

@@ -37,7 +37,6 @@ pub(super) fn show_rack_chain_and_body(
                 .map(|d| d.category.color_rgb())
                 .unwrap_or((56, 189, 248));
             let d_accent = Color32::from_rgb(dr, dg, db);
-            let d_icon = d_desc.map(|d| d.category.icon()).unwrap_or("🎛️");
 
             let border_col = if is_sel {
                 d_accent
@@ -67,8 +66,9 @@ pub(super) fn show_rack_chain_and_body(
                         };
                         if ui
                             .button(
-                                RichText::new("⏻")
+                                RichText::new(if dev.is_bypassed { "OFF" } else { "ON" })
                                     .font(FontId::proportional(9.5))
+                                    .strong()
                                     .color(byp_col),
                             )
                             .on_hover_text(if dev.is_bypassed {
@@ -80,7 +80,7 @@ pub(super) fn show_rack_chain_and_body(
                         {
                             dev_to_toggle_bypass = Some(d_i);
                         }
-                        let badge_text = format!("{} {}. {}", d_icon, d_i + 1, dev.display_name);
+                        let badge_text = format!("{}. {}", d_i + 1, dev.display_name);
                         let badge_resp = ui.selectable_label(
                             is_sel,
                             RichText::new(badge_text)

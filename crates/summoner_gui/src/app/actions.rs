@@ -69,7 +69,7 @@ impl SummonerApp {
             show_about_dialog: false,
             status_message: None,
             grid_division: 0.25,
-            track_header_width: 180.0,
+            track_header_width: 225.0,
             macro_rack_height: 200.0,
             waveform_cache: crate::waveform_cache::WaveformCache::new(),
             midi_learn_mode: false,
@@ -98,7 +98,7 @@ impl SummonerApp {
             auto_save_interval_secs: 300,
             recent_projects: Vec::new(),
             patch_browser_state: crate::views::patch_browser::PatchBrowserState::default(),
-            show_patch_browser: true,
+            show_patch_browser: false,
             co_producer_state: crate::views::co_producer::CoProducerState::default(),
             high_contrast_mode: false,
             colorblind_mode: crate::views::theme_customizer::ColorblindMode::None,
@@ -196,6 +196,7 @@ impl SummonerApp {
             ),
             show_preferences_window: false,
             preferences_state: crate::param_controls::PreferencesState::default(),
+            screenshot_tour: None,
         };
         app.award_winning_view.live_param_bus = Some(param_bus.clone());
 
@@ -206,9 +207,9 @@ impl SummonerApp {
             app.current_view = state.current_view;
             app.selected_track_id = state.selected_track_id;
             app.show_rack = state.show_rack;
-            app.pixels_per_beat = state.pixels_per_beat;
-            app.macro_rack_height = state.macro_rack_height;
-            app.track_header_width = state.track_header_width;
+            app.pixels_per_beat = state.pixels_per_beat.clamp(10.0, 400.0);
+            app.macro_rack_height = state.macro_rack_height.clamp(120.0, 400.0);
+            app.track_header_width = state.track_header_width.clamp(210.0, 360.0);
             app.dark_theme = state.dark_theme;
             app.beginner_mode = state.beginner_mode;
             app.recent_projects = state.recent_projects;
@@ -217,8 +218,8 @@ impl SummonerApp {
             app.show_first_run_wizard = state.first_run;
             app.high_contrast_mode = state.high_contrast_mode;
             app.colorblind_mode = state.colorblind_mode;
-            app.ui_scale = state.ui_scale;
-            app.font_size = state.font_size;
+            app.ui_scale = state.ui_scale.clamp(0.75, 2.5);
+            app.font_size = state.font_size.clamp(11.0, 24.0);
             app.reduce_motion = state.reduce_motion;
             app.keyboard_navigation = state.keyboard_navigation;
             app.window_pos = state.window_pos;

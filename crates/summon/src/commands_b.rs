@@ -716,10 +716,23 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             );
         }
         "gui" => {
-            let path_str = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("summoner_session.toml");
+            let mut path_str = "summoner_session.toml";
+            let mut screenshot_tour_dir: Option<std::path::PathBuf> = None;
+            let mut idx = 2usize;
+            while idx < args.len() {
+                let arg = args[idx].as_str();
+                if let Some(dir) = arg.strip_prefix("--screenshot-tour=") {
+                    screenshot_tour_dir = Some(std::path::PathBuf::from(dir));
+                } else if arg == "--screenshot-tour" {
+                    if let Some(next) = args.get(idx + 1) {
+                        screenshot_tour_dir = Some(std::path::PathBuf::from(next));
+                        idx += 1;
+                    }
+                } else if idx == 2 && !arg.starts_with('-') {
+                    path_str = arg;
+                }
+                idx += 1;
+            }
             #[allow(unused_variables)]
             let project = if Path::new(path_str).exists() {
                 let content = fs::read_to_string(path_str).expect("Failed to read project file");
@@ -745,10 +758,22 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             println!("Launching Summoner GUI with project '{}'...", path_str);
 
             #[cfg(feature = "gui")]
-            summoner_gui::launch(project, param_bus_arc);
+            if let Some(tour_dir) = screenshot_tour_dir {
+                if let Err(err) =
+                    summoner_gui::launch_screenshot_tour(project, param_bus_arc, tour_dir)
+                {
+                    eprintln!("Screenshot tour failed: {}", err);
+                    process::exit(1);
+                }
+            } else {
+                summoner_gui::launch(project, param_bus_arc);
+            }
 
             #[cfg(not(feature = "gui"))]
-            eprintln!("Error: Summoner was not compiled with the 'gui' feature. Recompile with `cargo build --features gui`.");
+            {
+                let _ = screenshot_tour_dir;
+                eprintln!("Error: Summoner was not compiled with the 'gui' feature. Recompile with `cargo build --features gui`.");
+            }
         }
         "generate-pattern" => {
             let proj_path = args

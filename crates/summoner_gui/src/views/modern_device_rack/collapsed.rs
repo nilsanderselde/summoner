@@ -25,7 +25,7 @@ pub(super) fn show_collapsed_drawer(
             ui.horizontal(|ui| {
                 if ui
                     .button(
-                        RichText::new("▲ EXPAND RACK")
+                        RichText::new("▴ EXPAND RACK")
                             .font(FontId::proportional(10.0))
                             .strong()
                             .color(Color32::from_rgb(56, 189, 248)),
@@ -47,7 +47,7 @@ pub(super) fn show_collapsed_drawer(
                 }
                 if ui
                     .button(
-                        RichText::new("📈 AUTO")
+                        RichText::new("AUTO")
                             .font(FontId::proportional(10.0))
                             .color(Color32::from_rgb(234, 179, 8)),
                     )

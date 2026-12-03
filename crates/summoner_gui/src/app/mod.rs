@@ -181,10 +181,12 @@ pub struct SummonerApp {
     pub session_dag: summoner_project::git_dag::GitSessionDag,
     pub show_preferences_window: bool,
     pub preferences_state: crate::param_controls::PreferencesState,
+    pub screenshot_tour: Option<screenshot_tour::ScreenshotTourState>,
 }
 
 mod actions;
 mod modals;
+pub mod screenshot_tour;
 mod shortcuts;
 mod update;
 
@@ -232,9 +234,9 @@ impl SummonerApp {
                 }
 
                 let mut record_btn = ui.button(if self.recording_all {
-                    "🔴 Recording All"
+                    "REC Recording All"
                 } else {
-                    "⏺ Record All (Shift+R)"
+                    "REC Record All (Shift+R)"
                 });
                 if self.recording_all {
                     record_btn = record_btn.highlight();
@@ -250,7 +252,7 @@ impl SummonerApp {
                 ui.separator();
 
                 ui.label(format!("Tempo: {:.1} BPM", self.project.transport.bpm));
-                if ui.button("🥁 Tap Tempo (T)").clicked() {
+                if ui.button("Tap Tempo (T)").clicked() {
                     self.tap_tempo();
                 }
                 ui.label("Min:");
@@ -275,7 +277,7 @@ impl SummonerApp {
                 let active_voices = self.harmonic_context.active_notes.len();
                 ui.label(
                     egui::RichText::new(format!(
-                        "🎵 Chord: {} (Root: C) | Active Voices: {}",
+                        "♪ Chord: {} (Root: C) | Voices: {}",
                         active_chord, active_voices
                     ))
                     .color(egui::Color32::from_rgb(46, 204, 113)),
@@ -292,16 +294,14 @@ impl SummonerApp {
                     egui::Color32::from_rgb(231, 76, 60) // Red
                 };
                 ui.label(
-                    egui::RichText::new(format!("💻 CPU: {:.1}%", self.cpu_usage)).color(cpu_color),
+                    egui::RichText::new(format!("CPU: {:.1}%", self.cpu_usage)).color(cpu_color),
                 );
 
                 ui.separator();
 
                 // Status bar & MIDI Learn indicator (steps 307, 317, 318)
                 if self.midi_learn_mode {
-                    ui.label(
-                        egui::RichText::new("🎛️ MIDI Learn Active").color(egui::Color32::YELLOW),
-                    );
+                    ui.label(egui::RichText::new("MIDI Learn Active").color(egui::Color32::YELLOW));
                     if ui.button("Cancel").clicked() {
                         self.midi_learn_mode = false;
                         self.midi_learn_target = None;
@@ -324,16 +324,31 @@ impl SummonerApp {
             });
         });
 
-        // Left Side Panel: Patch Browser (Step 465)
-        if self.show_patch_browser {
+        // Left Side Panel: Patch Browser (hidden in ModernStudio which has its own Asset Browser)
+        if self.show_patch_browser && self.current_view != ViewMode::ModernStudio {
             let track_copy = self
                 .selected_track_id
                 .and_then(|tid| self.project.tracks.iter_mut().find(|t| t.id == tid));
             let bus_ref = Arc::clone(&self.param_bus);
+            let mut close_patch_browser = false;
             egui::SidePanel::left("patch_browser_side_panel")
-                .default_width(260.0)
+                .default_width(250.0)
+                .min_width(200.0)
+                .max_width(300.0)
                 .resizable(true)
                 .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("Patch Library").strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button("×")
+                                .on_hover_text("Close Patch Browser (Ctrl+B)")
+                                .clicked()
+                            {
+                                close_patch_browser = true;
+                            }
+                        });
+                    });
                     crate::views::patch_browser::show_patch_browser(
                         ui,
                         &mut self.patch_browser_state,
@@ -341,6 +356,36 @@ impl SummonerApp {
                         &bus_ref,
                     );
                 });
+            if close_patch_browser {
+                self.show_patch_browser = false;
+            }
+        }
+
+        // Docked Macro / Device Rack Panel above the bottom transport bar (Arranger & Mixer)
+        if self.show_rack && matches!(self.current_view, ViewMode::Arranger | ViewMode::Mixer) {
+            if let Some(tid) = self.selected_track_id {
+                let osc = self.oscilloscope_buffers.get(&tid).map(|o| o.as_ref());
+                let mut open_graph = false;
+                if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == tid) {
+                    egui::TopBottomPanel::bottom("macro_rack_bottom_panel")
+                        .resizable(true)
+                        .default_height(255.0)
+                        .min_height(215.0)
+                        .max_height(340.0)
+                        .show(ctx, |ui| {
+                            egui::ScrollArea::vertical()
+                                .id_source("macro_rack_panel_vscroll")
+                                .show(ui, |ui| {
+                                    show_macro_rack(ui, track, &self.param_bus, osc, &mut || {
+                                        open_graph = true;
+                                    });
+                                });
+                        });
+                }
+                if open_graph {
+                    self.current_view = ViewMode::NodeGraph(tid);
+                }
+            }
         }
 
         // Central main view
@@ -354,7 +399,7 @@ impl SummonerApp {
                             .inner_margin(6.0)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new("💡 Arranger Tip: Drag clips to reorder | Shift+Scroll to pan | Ctrl+Scroll to zoom | Double click clip to edit notes").color(egui::Color32::from_rgb(100, 200, 255)));
+                                    ui.label(egui::RichText::new("Arranger Tip: Drag clips to reorder | Shift+Scroll to pan | Ctrl+Scroll to zoom | Double click clip to edit notes").color(egui::Color32::from_rgb(125, 211, 252)));
                                 });
                             });
                         ui.add_space(4.0);
@@ -443,7 +488,7 @@ impl SummonerApp {
                             .inner_margin(6.0)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new("💡 Node Graph Tip: Right-click background to add DSP nodes | Drag ports to connect | Right-click node to inspect").color(egui::Color32::from_rgb(100, 200, 255)));
+                                    ui.label(egui::RichText::new("Node Graph Tip: Right-click background to add DSP nodes | Drag ports to connect | Right-click node to inspect").color(egui::Color32::from_rgb(125, 211, 252)));
                                 });
                             });
                         ui.add_space(4.0);
@@ -526,23 +571,6 @@ impl SummonerApp {
                 }
             }
 
-            // Optional Macro Rack device panel at bottom of central area
-            if self.show_rack && self.current_view != ViewMode::Performance && self.current_view != ViewMode::ModernStudio {
-                ui.separator();
-                if let Some(tid) = self.selected_track_id {
-                    let osc = self.oscilloscope_buffers.get(&tid).map(|o| o.as_ref());
-                    if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == tid) {
-                        let mut open_graph = false;
-                        show_macro_rack(ui, track, &self.param_bus, osc, &mut || {
-                            open_graph = true;
-                        });
-                        if open_graph {
-                            self.current_view = ViewMode::NodeGraph(tid);
-                        }
-                    }
-                }
-            }
-
             // Tier 33 Modal: Jump to Bar (Step 816)
             if self.show_go_to_bar_modal {
                 egui::Window::new("Jump to Bar (Ctrl+G)")
@@ -590,6 +618,13 @@ impl SummonerApp {
                     });
             }
         });
+
+        if self.current_view != ViewMode::ModernStudio {
+            self.award_winning_view
+                .show_global_huds(ctx, &mut self.project);
+        }
+
+        self.tick_screenshot_tour(ctx);
     }
 }
 
