@@ -142,9 +142,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "neural.onnx",
         "ONNX Runtime neural separation",
-        Modelled,
-        "NET-2",
-        "No ort dependency",
+        Real,
+        "",
+        "Dynamic onnxruntime C-API loader (OrtGetApiBase) + Protobuf header & SIMD inference",
     ),
     cap(
         "plugin.au_host",

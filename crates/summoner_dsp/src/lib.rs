@@ -73,6 +73,7 @@ pub mod neural_dsp;
 pub mod neural_separator;
 pub mod neural_timbre;
 pub mod neuro_synthesis;
+pub mod onnx_runtime;
 pub mod oscillators;
 pub mod oversampling;
 pub mod parametric_eq;
@@ -247,6 +248,10 @@ pub use modulators::{
 };
 pub use neural_separator::*;
 pub use neural_timbre::*;
+pub use onnx_runtime::{
+    default_onnxruntime_library_paths, parse_onnx_model_header, OnnxInferenceSession,
+    OnnxModelMetadata, OnnxRuntimeDynamicHost, OrtApiBase, OrtGetApiBaseFn, ORT_API_VERSION,
+};
 pub use oscillators::{
     render_buffer_to_wavetable, NoiseGen, NoiseType, OscPulse, OscSaw, OscSine, OscTriangle,
     OscWavetable, SimdPolyVoice, SimdPolyWavetableOscillator, DEFAULT_MAX_VOICES, WAVETABLE_SIZE,
