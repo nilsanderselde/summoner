@@ -2,6 +2,13 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [1.3.0] - 2026-12-09
+
+### Voice-Led Harmony CLI, Spectral Freeze DSP & Studio Top Bar Polish (`V9.1`–`V9.3`)
+- **Voice-Led Harmonic Progression Generator & `summon harmonize` (`V9.1`)**: Implemented deterministic voice-leading chord progression generation (`idm-modal`, `dark-techno`, `neo-soul`, `cinematic-dorian`, `bohlen-pierce-alien`) in `crates/summoner_harmony/src/progression_gen.rs` and exposed `summon harmonize <PROJECT_PATH> [--style=...] [--tonic=N] [--bars=N] [--seed=N] [--output=OUT_TOML]`.
+- **Zero-Alloc `SpectralFreezeNode` DSP Effect (`V9.2`)**: Built pre-allocated dual-window Hann-squared overlap-add freeze/shimmer DSP effect (`freeze`, `shimmer_semitones`, `blur`, `mix`) in `crates/summoner_dsp/src/spectral_freeze.rs`, registered `"SpectralFreezeNode"` (alias `"SpectralFreeze"`) in `NodeFactory`, and verified zero RT allocations under `AllocGuard`.
+- **Active Tuning Badge & Full 7-View Studio Vision QA (`V9.3`)**: Added live-synced compact `TUNING` badge (`12-TET`, `19-EDO`, `31-EDO`, `BP-13`, `5-JI`, `Alpha`, or custom `.scl` stem) to the Modern Top Bar (`modern_top_bar.rs` + `methods_06.rs`), tightened top-bar horizontal spacing, and passed full 7-view Vision QA (`7/7 PASS`, `9.6/10` overall).
+
 ## [1.2.0] - 2026-12-09
 
 ### Live Microtonal Audio Synthesis, Studio UX & Templates (`V7.1`–`V8.3`)
