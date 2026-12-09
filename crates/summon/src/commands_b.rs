@@ -1028,6 +1028,56 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
         }
+        "tuning-info" => {
+            let (preset, edo, ref_hz, list_presets, json_output) =
+                crate::parse_tuning_info_args(args);
+            if list_presets {
+                let presets = summoner_harmony::list_tuning_presets();
+                if json_output {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(presets).unwrap_or_default()
+                    );
+                } else {
+                    println!("Available Microtonal Tuning Presets:");
+                    for p in presets {
+                        println!(
+                            "  {:<15} {:<30} ({} steps, {:.3}c)",
+                            p.id, p.name, p.notes_per_period, p.period_cents
+                        );
+                    }
+                }
+            } else {
+                match summoner_harmony::build_tuning_diagnostic(preset.as_deref(), edo, ref_hz) {
+                    Ok(report) => {
+                        if json_output {
+                            println!(
+                                "{}",
+                                serde_json::to_string_pretty(&report).unwrap_or_default()
+                            );
+                        } else {
+                            println!(
+                                "Tuning: {} (steps/period={}, period={:.3}c, A4={:.2} Hz)",
+                                report.name,
+                                report.notes_per_period,
+                                report.period_cents,
+                                report.ref_hz
+                            );
+                            for entry in &report.sample_notes {
+                                println!(
+                                    "  MIDI {:>3}: {:>9.3} Hz",
+                                    entry.midi_note, entry.freq_hz
+                                );
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("Tuning info error: {}", err);
+                        process::exit(1);
+                    }
+                }
+            }
+        }
 
         _ => return false,
     }

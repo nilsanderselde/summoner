@@ -31,8 +31,10 @@ pub use vowel_graph::*;
 
 pub mod kbm;
 pub mod scl;
+pub mod tuning_presets;
 pub use kbm::KbmMapping;
 pub use scl::SclTuning;
+pub use tuning_presets::*;
 
 #[cfg(test)]
 mod tests {

@@ -299,3 +299,27 @@ fn test_v6_3_latency_probe_args_and_matrix() {
     assert_eq!(report.midi2_ump_events_verified, 256);
     assert_eq!(report.ble_midi_events_verified, 64);
 }
+
+#[test]
+fn test_v7_3_tuning_info_args_and_presets() {
+    assert_eq!(
+        crate::parse_tuning_info_args(&["summon".to_string(), "tuning-info".to_string()]),
+        (None, None, 440.0, false, false)
+    );
+    let parsed = crate::parse_tuning_info_args(&[
+        "summon".to_string(),
+        "tuning-info".to_string(),
+        "--preset=bohlen-pierce".to_string(),
+        "--ref-hz".to_string(),
+        "432.0".to_string(),
+        "--json".to_string(),
+    ]);
+    assert_eq!(
+        parsed,
+        (Some("bohlen-pierce".to_string()), None, 432.0, false, true)
+    );
+
+    let report = summoner_harmony::build_tuning_diagnostic(Some("ji-5limit"), None, 440.0).unwrap();
+    assert_eq!(report.notes_per_period, 12);
+    assert_eq!(report.sample_notes.len(), 13);
+}

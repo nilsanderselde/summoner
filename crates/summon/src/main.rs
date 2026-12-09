@@ -74,6 +74,7 @@ pub(crate) fn print_usage() {
     println!("  summon benchmark [PROJECT_PATH] [--frames N] [--runs R] [--block-size B] [--json]");
     println!("  summon soak [--tracks N] [--blocks B] [--block-size S] [--json]");
     println!("  summon latency-probe [--sample-rate N] [--block-size S] [--budget-ms M] [--json]");
+    println!("  summon tuning-info [--preset NAME | --edo N] [--ref-hz 440.0] [--list] [--json]");
     println!("  summon-build-pi-img [OUTPUT_DIR] [--target pi5|pizero2w]");
 }
 
@@ -260,6 +261,61 @@ pub fn parse_latency_probe_args(args: &[String]) -> (u32, usize, f64, bool) {
         budget_ms.clamp(1.0, 500.0),
         json_output,
     )
+}
+
+/// Helper to parse CLI arguments for `summon tuning-info`.
+pub fn parse_tuning_info_args(args: &[String]) -> (Option<String>, Option<u16>, f64, bool, bool) {
+    let mut preset: Option<String> = None;
+    let mut edo: Option<u16> = None;
+    let mut ref_hz = 440.0_f64;
+    let mut list_presets = false;
+    let mut json_output = false;
+
+    let mut idx = 2usize;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if let Some(val) = arg.strip_prefix("--preset=") {
+            if !val.is_empty() {
+                preset = Some(val.to_string());
+            }
+        } else if arg == "--preset" {
+            if let Some(next) = args.get(idx + 1) {
+                if !next.is_empty() {
+                    preset = Some(next.clone());
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--edo=") {
+            if let Ok(parsed) = val.parse::<u16>() {
+                edo = Some(parsed.max(1));
+            }
+        } else if arg == "--edo" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<u16>() {
+                    edo = Some(parsed.max(1));
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--ref-hz=") {
+            if let Ok(parsed) = val.parse::<f64>() {
+                ref_hz = parsed;
+            }
+        } else if arg == "--ref-hz" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<f64>() {
+                    ref_hz = parsed;
+                }
+                idx += 1;
+            }
+        } else if arg == "--list" {
+            list_presets = true;
+        } else if arg == "--json" {
+            json_output = true;
+        }
+        idx += 1;
+    }
+
+    (preset, edo, ref_hz, list_presets, json_output)
 }
 
 #[cfg(test)]
