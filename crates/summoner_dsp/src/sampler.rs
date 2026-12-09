@@ -519,6 +519,35 @@ impl MultiSamplerNode {
         }
     }
 
+    /// Trigger a matching sample region without any heap allocations (RT-safe for drum pads).
+    pub fn trigger_note_zero_alloc(&mut self, note: u8, velocity: u8) {
+        if self.bank.regions.is_empty() {
+            return;
+        }
+        let chosen_idx = self
+            .bank
+            .regions
+            .iter()
+            .position(|r| r.matches(note, velocity))
+            .or_else(|| {
+                self.bank
+                    .regions
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, r)| (note as i32 - r.pitch_keycenter as i32).abs())
+                    .map(|(i, _)| i)
+            });
+        if let Some(idx) = chosen_idx {
+            let semitone_diff = note as f64 - self.bank.regions[idx].pitch_keycenter as f64;
+            self.playback_rate = 2.0f64.powf(semitone_diff / 12.0);
+            self.active_region_idx = Some(idx);
+            self.playback_position = 0.0;
+            self.playback_reverse = false;
+            self.key_released = false;
+            self.playing = true;
+        }
+    }
+
     pub fn stop(&mut self) {
         self.key_released = true;
         if let Some(idx) = self.active_region_idx {

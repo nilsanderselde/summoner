@@ -36,6 +36,7 @@ pub mod dc_coupled_cv;
 pub mod delay;
 pub mod distortion;
 pub mod dither;
+pub mod drum_kits;
 pub mod drum_machine;
 pub mod ecosystem_hardware;
 pub mod effects;
@@ -225,6 +226,7 @@ pub use dc_coupled_cv::*;
 pub use delay::EffectDelay;
 pub use distortion::{DistortionNode, DistortionType};
 pub use dither::{apply_dither, DitherType};
+pub use drum_kits::DrumKitPreset;
 pub use drum_machine::{DrumMachineDevice, DrumPad, MAX_PADS};
 pub use effects::{
     DeesserNode, EffectDelay as LegacyEffectDelay, EffectReverb as LegacyEffectReverb,

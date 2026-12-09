@@ -233,11 +233,23 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     },
     NodeRegistration {
         canonical: "DrumMachineDevice",
-        aliases: &[],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::DrumMachineDevice::new("Default Kit"),
-            ))
+        aliases: &["DrumMachine", "DrumKit"],
+        create: |config, sample_rate| {
+            let kit = config
+                .params
+                .get("kit")
+                .copied()
+                .map(summoner_dsp::DrumKitPreset::from_f32)
+                .unwrap_or(summoner_dsp::DrumKitPreset::Tr808);
+            let mut dev = summoner_dsp::DrumMachineDevice::with_procedural_kit(sample_rate, kit);
+            if let Some(&gain) = config
+                .params
+                .get("gain")
+                .or_else(|| config.params.get("master_gain"))
+            {
+                dev.macro_view.master_gain = gain.clamp(0.0, 2.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(dev))
         },
     },
     NodeRegistration {

@@ -55,6 +55,8 @@ pub struct DrumPad {
     pub mute: bool,
     /// Internal sampler node (driven by bank).
     sampler: MultiSamplerNode,
+    /// When true, MIDI NoteOff leaves the hit sounding through its decay tail.
+    pub one_shot: bool,
     /// Whether this pad is currently active (note is on).
     active: bool,
     /// Envelope output scaled by velocity of the last trigger.
@@ -88,9 +90,16 @@ impl DrumPad {
             solo: false,
             mute: false,
             sampler,
+            one_shot: false,
             active: false,
             velocity_scale: 1.0,
         }
+    }
+
+    /// Configure one-shot mode so `NoteOff` does not truncate drum tails (`choke()` still cuts).
+    pub fn with_one_shot(mut self, one_shot: bool) -> Self {
+        self.one_shot = one_shot;
+        self
     }
 
     /// Set choke group for mutual exclusion (e.g. closed & open hi-hats).
@@ -130,10 +139,11 @@ impl DrumPad {
         self.sampler = MultiSamplerNode::new(self.bank.clone());
     }
 
-    /// Trigger this pad at a given velocity (0–127).
+    /// Trigger this pad at a given velocity (0–127) with zero heap allocation.
     pub fn trigger(&mut self, velocity: u8) {
         self.velocity_scale = velocity as f32 / 127.0;
-        self.sampler.trigger_note(self.midi_note, velocity);
+        self.sampler
+            .trigger_note_zero_alloc(self.midi_note, velocity);
         self.amp_env.trigger(true);
         self.active = true;
     }
@@ -145,8 +155,11 @@ impl DrumPad {
         self.active = false;
     }
 
-    /// Release the pad (note-off — sends envelope to release phase).
+    /// Release the pad (note-off — ignored for one-shot drum pads; otherwise sends envelope to release phase).
     pub fn release(&mut self) {
+        if self.one_shot {
+            return;
+        }
         self.amp_env.trigger(false);
         self.active = false;
     }
@@ -162,7 +175,7 @@ impl DrumPad {
         if env < 1e-6 && !self.active {
             return 0.0;
         }
-        let mut pad_out = [0.0f32; 64];
+        let mut pad_out = [0.0f32; 1];
         let mut out_slice = [pad_out.as_mut_slice()];
         let ctx = ProcessContext::new(sample_rate, 120.0, 0);
         self.sampler.process_block(&[], &mut out_slice, &ctx);
