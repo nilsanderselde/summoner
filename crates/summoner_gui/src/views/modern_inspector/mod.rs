@@ -696,20 +696,25 @@ pub fn show_modern_inspector_with_context(
     }
 
     let panel_w = 240.0;
-    egui::Frame::none()
-        .fill(Color32::from_rgb(14, 20, 32))
-        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
-        .rounding(Rounding::same(6.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 10.0))
-        .show(ui, |ui| {
-            ui.set_width(panel_w);
-            ui.set_height(ui.available_height());
-
-            egui::ScrollArea::vertical()
-                .id_source("modern_inspector_scroll")
-                .auto_shrink([false, false])
+    ui.allocate_ui_with_layout(
+        egui::vec2(panel_w + 20.0, ui.available_height()),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            egui::Frame::none()
+                .fill(Color32::from_rgb(14, 20, 32))
+                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                .rounding(Rounding::same(6.0))
+                .inner_margin(egui::Margin::symmetric(10.0, 10.0))
                 .show(ui, |ui| {
-                    // Header
+                    ui.set_width(panel_w);
+                    ui.set_height(ui.available_height());
+
+                    egui::ScrollArea::vertical()
+                        .id_source("modern_inspector_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                // Header
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Inspector").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -729,6 +734,13 @@ pub fn show_modern_inspector_with_context(
                 .inner_margin(egui::Margin::symmetric(8.0, 6.0))
                 .show(ui, |ui| {
                     ui.label(RichText::new(&state.target_name).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
+                    let dev_count = state.chain_devices.len().max(1);
+                    let dev_word = if dev_count == 1 { "device" } else { "devices" };
+                    ui.label(
+                        RichText::new(format!("{dev_count} {dev_word}  |  {}", state.scale_name))
+                            .font(FontId::proportional(9.5))
+                            .color(Color32::from_rgb(148, 163, 184)),
+                    );
                 });
 
             ui.add_space(12.0);
@@ -955,12 +967,12 @@ pub fn show_modern_inspector_with_context(
             ui.add_space(8.0);
 
             // Ratio Grid
-            ui.horizontal(|ui| {
+            ui.columns(3, |cols| {
                 egui::Frame::none()
                     .fill(Color32::from_rgb(20, 28, 44))
                     .rounding(Rounding::same(4.0))
-                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-                    .show(ui, |ui| {
+                    .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                    .show(&mut cols[0], |ui| {
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new("Ratio").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
                             ui.label(RichText::new(format!("{}:{}", state.scale_ratio_num, state.scale_ratio_den)).font(FontId::proportional(10.0)).color(Color32::from_rgb(241, 245, 249)));
@@ -970,10 +982,10 @@ pub fn show_modern_inspector_with_context(
                 egui::Frame::none()
                     .fill(Color32::from_rgb(20, 28, 44))
                     .rounding(Rounding::same(4.0))
-                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-                    .show(ui, |ui| {
+                    .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                    .show(&mut cols[1], |ui| {
                         ui.vertical_centered(|ui| {
-                            ui.label(RichText::new("Ratio").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                            ui.label(RichText::new("Root").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
                             ui.label(RichText::new(format!("{:.0}", state.root_ratio)).font(FontId::proportional(10.0)).color(Color32::from_rgb(241, 245, 249)));
                         });
                     });
@@ -981,8 +993,8 @@ pub fn show_modern_inspector_with_context(
                 egui::Frame::none()
                     .fill(Color32::from_rgb(20, 28, 44))
                     .rounding(Rounding::same(4.0))
-                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-                    .show(ui, |ui| {
+                    .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                    .show(&mut cols[2], |ui| {
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new("Octave").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
                             ui.label(RichText::new(format!("{}", state.octave_offset)).font(FontId::proportional(10.0)).color(Color32::from_rgb(241, 245, 249)));
@@ -999,7 +1011,7 @@ pub fn show_modern_inspector_with_context(
             let registry = crate::dsp_node_ui::DspNodeRegistry::new();
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("DSP Parameter Inspector").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(200, 215, 235)));
+                ui.label(RichText::new("DSP Params").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(200, 215, 235)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(RichText::new("📈 Auto").font(FontId::proportional(9.0)).color(Color32::from_rgb(234, 179, 8)))
                         .on_hover_text("Open Live Bézier Automation Lane for current DSP module primary parameter")
@@ -1204,8 +1216,11 @@ pub fn show_modern_inspector_with_context(
                     descriptor.render_pro_inspector(ui, &mut state.node_param_values, param_bus, track_id, state.selected_chain_idx);
                 }
             }
+                            });
+                        });
                 });
-        });
+        },
+    );
 }
 
 #[cfg(feature = "gui")]
