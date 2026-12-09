@@ -1235,6 +1235,30 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["VocoderNode", "VocoderMatrix", "VocoderMatrixNode"],
         create: |_config, sample_rate| Box::new(summoner_dsp::VocoderNode::new(sample_rate)),
     },
+    NodeRegistration {
+        canonical: "SpectralFreezeNode",
+        aliases: &["SpectralFreeze"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::SpectralFreezeNode::new(sample_rate);
+            if let Some(&v) = config.params.get("freeze") {
+                node.freeze = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config
+                .params
+                .get("shimmer_semitones")
+                .or_else(|| config.params.get("shimmer"))
+            {
+                node.shimmer_semitones = v.clamp(-12.0, 12.0);
+            }
+            if let Some(&v) = config.params.get("blur") {
+                node.blur = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
+        },
+    },
 ];
 
 pub struct NodeFactory;

@@ -102,6 +102,7 @@ pub mod spatial_audio;
 pub mod spatial_multichannel;
 pub mod spatial_room;
 pub mod spectral_eq;
+pub mod spectral_freeze;
 pub mod spectral_resynthesis;
 pub mod spectrogram_art;
 pub mod spring_lattice;
@@ -270,6 +271,7 @@ pub use slicer::{
     AutoSlicer, ChiptuneTrackerNode, ChiptuneWaveform, SliceMarker, SlicePlayMode,
     SliceSamplerNode, VocoderNode, ONNX_TRANSIENT_MODEL_BYTES,
 };
+pub use spectral_freeze::SpectralFreezeNode;
 pub use stem_separator::{
     MultiTrackAudioRouter, StemMetadata, StemMetadataParser, StemSeparator,
     ONNX_STEM_SEPARATOR_MODEL_BYTES,
