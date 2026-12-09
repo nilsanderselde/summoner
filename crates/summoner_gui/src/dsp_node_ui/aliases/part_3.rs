@@ -913,6 +913,7 @@ pub(super) fn normalize_type_name(clean: &str) -> Option<&'static str> {
         "nativeaudiodriver" => Some("NativeAudioDriverTuner"),
         "velocitycurve" => Some("MidiVelocityCurveShaper"),
         "chiptune" | "chiptunesynth" | "chiptunetracker" | "chiptunetrackernode" => Some("ChiptuneTrackerNode"),
+        "spectralfreeze" | "spectralfreezenode" => Some("SpectralFreezeNode"),
         _ => None,
     }
 }

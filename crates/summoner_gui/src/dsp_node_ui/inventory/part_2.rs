@@ -968,5 +968,6 @@ pub(super) fn entries() -> Vec<(&'static str, DspNodeCategory, &'static str)> {
         ("MultichannelGoniometerPhaseVectorscope", DspNodeCategory::Utility, "Multichannel Goniometer Phase Vectorscope"),
         ("MasteringDynamicStereoWidthImager", DspNodeCategory::Utility, "Mastering Dynamic Stereo Width Imager"),
         ("ChiptuneTrackerNode", DspNodeCategory::CompositeSynth, "8-Bit Console Chiptune Tracker Voice (Duty Pulse, 4-Bit Triangle, Wave RAM, LFSR Noise, 0xy Arp)"),
+        ("SpectralFreezeNode", DspNodeCategory::SpectralResynthesis, "Real-Time Zero-Alloc Spectral Freeze & Pitch Shimmer"),
     ]
 }

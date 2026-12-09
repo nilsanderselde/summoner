@@ -620,3 +620,22 @@ fn test_chiptune_tracker_node_ui_and_param_events() {
     node.process(&[], &mut [&mut out_l, &mut out_r], &ctx);
     assert!(out_l.iter().any(|&s| s.abs() > 0.05));
 }
+
+#[test]
+fn test_v10_2_spectral_freeze_node_catalog_and_ui() {
+    let registry = DspNodeRegistry::new();
+    let desc = registry
+        .get("SpectralFreezeNode")
+        .expect("SpectralFreezeNode must be registered in DspNodeRegistry");
+    assert_eq!(desc.category, DspNodeCategory::SpectralResynthesis);
+    assert_eq!(desc.params.len(), 4);
+
+    let ui_node = DspNodeRegistry::create_node_ui("SpectralFreezeNode")
+        .expect("create_node_ui must build SpectralFreezeNode");
+    let param_ids: Vec<&str> = ui_node.parameters().iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(param_ids, vec!["freeze", "shimmer_semitones", "blur", "mix"]);
+    assert_eq!(
+        DspNodeRegistry::normalize_type_name("spectralfreeze"),
+        Some("SpectralFreezeNode")
+    );
+}

@@ -497,6 +497,12 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("transient_preservation_threshold_db", "Transient Preservation Detection Threshold", -60.0, 0.0, -24.0, "dB", MacroRole::Punch, "Sensitivity for bypassing phase vocoder processing on sharp percussion attacks"))
         .with_param(DspParamSchema::toggle("enable_zero_phase_reconstruction_lattice", "Zero-Phase Reconstruction Lattice", true, "Eliminates inter-channel phase cancellation during deep pitch transposition"))
     );
+    descriptors.insert("SpectralFreezeNode".to_string(), DspNodeDescriptor::new("SpectralFreezeNode", "Spectral Freeze & Shimmer", DspNodeCategory::SpectralResynthesis, "Zero-allocation dual-window Hann-squared overlap-add spectral freeze, octave shimmer pitch shifter, and stochastic blur buffer")
+        .with_param(DspParamSchema::knob("freeze", "Freeze Hold", 0.0, 1.0, 0.0, "", MacroRole::Character, "Crossfades continuously from live audio tracking into a stationary frozen grain loop"))
+        .with_param(DspParamSchema::knob("shimmer_semitones", "Shimmer Pitch", -12.0, 12.0, 0.0, "st", MacroRole::Tone, "Pitch-shifts the frozen spectral grain loop by +/-12 semitones"))
+        .with_param(DspParamSchema::knob("blur", "Spectral Blur", 0.0, 1.0, 0.25, "", MacroRole::Space, "Injects subtle grain read jitter and phase smear for lush ambient tails"))
+        .with_param(DspParamSchema::knob("mix", "Dry / Wet Mix", 0.0, 1.0, 0.5, "", MacroRole::Punch, "Parallel dry/wet blend between unprocessed input and frozen spectral output"))
+    );
 }
 
 pub(in crate::dsp_node_ui) fn create_node_ui(
@@ -1033,6 +1039,13 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("spectral_bin_phase_locking_tightness", "Inter-Bin Phase Locking Rigidity", 0.0, 1.0, 0.8, "%", (168, 85, 247)))
                 .with_param(DspParamDescriptor::new_linear("transient_preservation_threshold_db", "Transient Preservation Detection Threshold", -60.0, 0.0, -24.0, "dB", (239, 68, 68)))
                 .with_param(DspParamDescriptor::new_bool("enable_zero_phase_reconstruction_lattice", "Zero-Phase Reconstruction Lattice", true, (34, 197, 94)))
+        ),
+        "SpectralFreezeNode" => Box::new(
+            GenericDspNodeUi::new("SpectralFreezeNode", "Spectral Freeze & Shimmer", DspNodeCategory::SpectralResynthesis)
+                .with_param(DspParamDescriptor::new_linear("freeze", "Freeze Hold", 0.0, 1.0, 0.0, "", (56, 189, 248)))
+                .with_param(DspParamDescriptor::new_linear("shimmer_semitones", "Shimmer Pitch", -12.0, 12.0, 0.0, "st", (168, 85, 247)))
+                .with_param(DspParamDescriptor::new_linear("blur", "Spectral Blur", 0.0, 1.0, 0.25, "", (99, 102, 241)))
+                .with_param(DspParamDescriptor::new_linear("mix", "Dry / Wet Mix", 0.0, 1.0, 0.5, "", (34, 197, 94)))
         ),
         _ => return None,
     };
