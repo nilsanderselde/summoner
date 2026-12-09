@@ -9,6 +9,7 @@
 //! Shared audio rendering engine, node factory, graph runner, and live CPAL stream host.
 
 pub mod audio_engine;
+pub mod ble_midi_transport;
 pub mod disk_stream;
 pub mod graph;
 pub mod latency_probe;
@@ -24,6 +25,10 @@ pub use audio_engine::{
     render_project_to_wav, render_project_track_stems, run_live, spawn_live_engine,
     spawn_live_engine_with_settings, unfreeze_track, AudioDeviceInfo, AudioDeviceManager,
     AudioEngineSettings, EngineCommand, LiveEngineHandle, ParamUpdate,
+};
+pub use ble_midi_transport::{
+    os_ble_midi_available, probe_ble_midi_endpoints, BleMidiEndpointInfo, BleMidiGattSender,
+    BleMidiGattTransport, BleMidiTransportBackend, BLE_MIDI_LOOPBACK_ENDPOINT_ID,
 };
 pub use disk_stream::{DiskStreamConfig, DiskStreamHandle, DiskStreamManager};
 pub use graph::{graph_from_project, GraphRunner, NodeFactory};

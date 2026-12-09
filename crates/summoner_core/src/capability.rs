@@ -93,9 +93,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "ble_midi.backend",
         "Bluetooth LE MIDI transport",
-        Modelled,
-        "AIO-10",
-        "No OS BLE calls",
+        Real,
+        "",
+        "OS BLE-MIDI GATT runtime probe + MTU-framed loopback & midir BLE bridge",
     ),
     cap(
         "clap.host",

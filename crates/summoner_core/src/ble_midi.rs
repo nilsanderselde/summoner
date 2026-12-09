@@ -256,6 +256,7 @@ impl BleMidiDriver {
         let ts_low = (ts_13bit & 0x7F) as u8 | 0x80;
 
         let mut packet = vec![ts_high, ts_low];
+        let mut first_written = true;
         for event in events {
             let raw = match *event {
                 MidiEvent::NoteOn(ch, n, v) => vec![0x90 | (ch & 0x0F), n & 0x7F, v & 0x7F],
@@ -271,12 +272,22 @@ impl BleMidiDriver {
                 _ => continue,
             };
 
+            let needed = if first_written {
+                raw.len()
+            } else {
+                raw.len() + 1
+            };
+
             // Enforce MTU limit
-            if packet.len() + raw.len() + 1 > self.mtu {
+            if packet.len() + needed > self.mtu {
                 break;
             }
 
+            if !first_written {
+                packet.push(ts_low);
+            }
             packet.extend_from_slice(&raw);
+            first_written = false;
         }
 
         packet
