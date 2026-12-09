@@ -73,6 +73,7 @@ pub(crate) fn print_usage() {
     println!("  summon analyze-crash-dump [FILE_OR_DIR]");
     println!("  summon benchmark [PROJECT_PATH] [--frames N] [--runs R] [--block-size B] [--json]");
     println!("  summon soak [--tracks N] [--blocks B] [--block-size S] [--json]");
+    println!("  summon latency-probe [--sample-rate N] [--block-size S] [--budget-ms M] [--json]");
     println!("  summon-build-pi-img [OUTPUT_DIR] [--target pi5|pizero2w]");
 }
 
@@ -200,6 +201,63 @@ pub fn parse_soak_args(args: &[String]) -> (usize, usize, usize, bool) {
         tracks.max(1),
         blocks.max(1),
         block_size.clamp(16, 8192),
+        json_output,
+    )
+}
+
+/// Helper to parse CLI arguments for `summon latency-probe`.
+pub fn parse_latency_probe_args(args: &[String]) -> (u32, usize, f64, bool) {
+    let mut sample_rate = 48_000u32;
+    let mut block_size = 128usize;
+    let mut budget_ms = 12.0f64;
+    let mut json_output = false;
+
+    let mut idx = 2usize;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if let Some(val) = arg.strip_prefix("--sample-rate=") {
+            if let Ok(parsed) = val.parse::<u32>() {
+                sample_rate = parsed;
+            }
+        } else if arg == "--sample-rate" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<u32>() {
+                    sample_rate = parsed;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--block-size=") {
+            if let Ok(parsed) = val.parse::<usize>() {
+                block_size = parsed;
+            }
+        } else if arg == "--block-size" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<usize>() {
+                    block_size = parsed;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--budget-ms=") {
+            if let Ok(parsed) = val.parse::<f64>() {
+                budget_ms = parsed;
+            }
+        } else if arg == "--budget-ms" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<f64>() {
+                    budget_ms = parsed;
+                }
+                idx += 1;
+            }
+        } else if arg == "--json" {
+            json_output = true;
+        }
+        idx += 1;
+    }
+
+    (
+        sample_rate.clamp(8_000, 384_000),
+        block_size.clamp(16, 8192),
+        budget_ms.clamp(1.0, 500.0),
         json_output,
     )
 }

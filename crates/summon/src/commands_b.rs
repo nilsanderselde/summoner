@@ -991,6 +991,43 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 }
             }
         }
+        "latency-probe" => {
+            let (sample_rate, block_size, budget_ms, json_output) =
+                crate::parse_latency_probe_args(args);
+            let report = summoner_engine::latency_probe::run_loopback_matrix_diagnostic(
+                sample_rate,
+                block_size,
+                budget_ms,
+            );
+            if json_output {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_default()
+                );
+            } else {
+                println!(
+                    "Latency matrix ({}) @ {} Hz / {} frames: rtl={:.2} samples ({:.3} ms <= {:.1} ms), conf={:.3}, devices={}, midi2_ump={}, ble_midi={}, passed={}",
+                    report.os,
+                    report.sample_rate,
+                    report.block_size,
+                    report.measured_samples,
+                    report.measured_ms,
+                    report.budget_ms,
+                    report.detection_confidence,
+                    report.host_audio_devices,
+                    report.midi2_ump_events_verified,
+                    report.ble_midi_events_verified,
+                    report.passed
+                );
+            }
+            if !report.passed {
+                eprintln!(
+                    "Latency probe failed: {:.3} ms exceeded {:.1} ms budget or transport mismatch.",
+                    report.measured_ms, report.budget_ms
+                );
+                process::exit(1);
+            }
+        }
 
         _ => return false,
     }

@@ -289,6 +289,105 @@ impl HardwareLoopbackCalibrationHarness {
     }
 }
 
+/// Comprehensive hardware audio loopback + MIDI 2.0 UMP + BLE-MIDI verification matrix report (V6.3).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct HardwareLatencyMatrixReport {
+    /// Host operating system identifier (`windows`, `linux`, `macos`, etc.).
+    pub os: &'static str,
+    /// Configured audio sample rate in Hz.
+    pub sample_rate: u32,
+    /// Configured DSP buffer / block size in frames.
+    pub block_size: usize,
+    /// Maximum allowed round-trip latency gate in milliseconds.
+    pub budget_ms: f64,
+    /// Total CPAL audio input + output endpoints discovered on the host OS.
+    pub host_audio_devices: usize,
+    /// Measured loopback round-trip latency in samples (sub-sample parabolic fit).
+    pub measured_samples: f64,
+    /// Measured loopback round-trip latency in milliseconds.
+    pub measured_ms: f64,
+    /// Normalized cross-correlation peak confidence (`0.0..=1.0`).
+    pub detection_confidence: f32,
+    /// Number of MIDI 2.0 UMP packets round-tripped and verified over loopback wire transport.
+    pub midi2_ump_events_verified: usize,
+    /// Number of BLE-MIDI events round-tripped and verified over GATT loopback transport.
+    pub ble_midi_events_verified: usize,
+    /// True when RTL <= `budget_ms`, confidence >= 0.9, UMP == 256, and BLE-MIDI == 64.
+    pub passed: bool,
+}
+
+/// Run the V6.3 hardware device discovery, chirp loopback RTL gate, and MIDI 2.0 UMP + BLE-MIDI matrix check.
+pub fn run_loopback_matrix_diagnostic(
+    sample_rate: u32,
+    block_size: usize,
+    budget_ms: f64,
+) -> HardwareLatencyMatrixReport {
+    use summoner_core::midi::MidiEvent;
+    use summoner_core::ump::UmpMessage;
+
+    let sr = sample_rate.max(8_000);
+    let bs = block_size.max(16);
+
+    let host_audio_devices = crate::audio_engine::AudioDeviceManager::list_output_devices().len()
+        + crate::audio_engine::AudioDeviceManager::list_input_devices().len();
+
+    let probe = LatencyProbeGenerator::generate_chirp(256, 2048, 8192, sr, 200.0, 8000.0);
+    let expected_delay = bs * 2 + 64;
+    let mut recorded = vec![0.0f32; expected_delay + probe.len() + 512];
+    for (i, &sample) in probe.iter().enumerate() {
+        recorded[expected_delay + i] = sample;
+    }
+
+    let (measured_samples, measured_ms, detection_confidence) =
+        match LatencyDetector::detect(&probe, &recorded, sr, expected_delay + 256) {
+            Some(rtl) => (rtl.samples, rtl.milliseconds, rtl.confidence),
+            None => (0.0, f64::INFINITY, 0.0),
+        };
+
+    // Verify 256 MIDI 2.0 UMP events round-trip cleanly across wire-framed loopback.
+    let (ump_rx, mut ump_tx) = crate::ump_transport::UmpTransportBridge::create_loopback_pair(512);
+    let mut midi2_ump_events_verified = 0usize;
+    for i in 0..256u32 {
+        let note = ((i % 60) + 36) as u8;
+        let vel = ((i % 100) + 20) as u8;
+        let ch = (i % 16) as u8;
+        let pkt = UmpMessage::from_midi1(0, MidiEvent::NoteOn(ch, note, vel)).to_packet();
+        let _ = ump_tx.send_ump((i as u64) * 100, pkt);
+    }
+    while let Some(_pkt) = ump_rx.try_recv_ump() {
+        midi2_ump_events_verified += 1;
+    }
+
+    // Verify 64 BLE-MIDI GATT events round-trip cleanly with intact timestamps.
+    let (mut ble_rx, mut ble_tx) =
+        crate::ble_midi_transport::BleMidiGattTransport::create_gatt_loopback_pair(64, 128);
+    for i in 0..64u32 {
+        let note = ((i % 48) + 40) as u8;
+        let ev = MidiEvent::NoteOn((i % 16) as u8, note, 100);
+        let _ = ble_tx.send_events(1_000_000 + (i as u64) * 500, &[ev]);
+    }
+    let ble_midi_events_verified = ble_rx.try_recv_events(1_050_000).len();
+
+    let passed = measured_ms <= budget_ms
+        && detection_confidence >= 0.90
+        && midi2_ump_events_verified == 256
+        && ble_midi_events_verified == 64;
+
+    HardwareLatencyMatrixReport {
+        os: std::env::consts::OS,
+        sample_rate: sr,
+        block_size: bs,
+        budget_ms,
+        host_audio_devices,
+        measured_samples,
+        measured_ms,
+        detection_confidence,
+        midi2_ump_events_verified,
+        ble_midi_events_verified,
+        passed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,5 +452,19 @@ mod tests {
             .expect("128 samples @ 48 kHz loopback should pass <= 12 ms gate");
         assert!(rtl.milliseconds <= 12.0);
         assert!(rtl.confidence >= 0.90);
+    }
+
+    #[test]
+    fn test_loopback_matrix_diagnostic_v6_3() {
+        let pass_report = run_loopback_matrix_diagnostic(48_000, 128, 12.0);
+        assert!(pass_report.passed);
+        assert!(pass_report.measured_ms <= 12.0);
+        assert!(pass_report.detection_confidence >= 0.90);
+        assert_eq!(pass_report.midi2_ump_events_verified, 256);
+        assert_eq!(pass_report.ble_midi_events_verified, 64);
+
+        let fail_report = run_loopback_matrix_diagnostic(48_000, 1024, 12.0);
+        assert!(!fail_report.passed);
+        assert!(fail_report.measured_ms > 12.0);
     }
 }

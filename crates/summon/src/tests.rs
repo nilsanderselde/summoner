@@ -274,3 +274,28 @@ fn test_v1_4_soak_args_and_execution() {
     assert!(!report.nan_or_inf_detected);
     assert!(report.peak_abs_sample > 0.0);
 }
+
+#[test]
+fn test_v6_3_latency_probe_args_and_matrix() {
+    assert_eq!(
+        crate::parse_latency_probe_args(&["summon".to_string(), "latency-probe".to_string()]),
+        (48_000, 128, 12.0, false)
+    );
+    let parsed = crate::parse_latency_probe_args(&[
+        "summon".to_string(),
+        "latency-probe".to_string(),
+        "--sample-rate=96000".to_string(),
+        "--block-size".to_string(),
+        "64".to_string(),
+        "--budget-ms".to_string(),
+        "8.5".to_string(),
+        "--json".to_string(),
+    ]);
+    assert_eq!(parsed, (96_000, 64, 8.5, true));
+
+    let report = summoner_engine::latency_probe::run_loopback_matrix_diagnostic(48_000, 128, 12.0);
+    assert!(report.passed);
+    assert!(report.measured_ms <= 12.0);
+    assert_eq!(report.midi2_ump_events_verified, 256);
+    assert_eq!(report.ble_midi_events_verified, 64);
+}
