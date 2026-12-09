@@ -5,7 +5,9 @@
 !include "LogicLib.nsh"
 
 !define APP_NAME "Summoner DAW"
+!ifndef APP_VERSION
 !define APP_VERSION "1.0.0"
+!endif
 !define PUBLISHER "Summoner Team"
 !define EXE_NAME "summon.exe"
 !define UNINST_REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SummonerDAW"
@@ -41,7 +43,7 @@ Section "Main Application" Section1
     SetOutPath "$INSTDIR"
     File "..\..\target\release\summon.exe"
     File "..\..\README.md"
-    File "..\..\LICENSE"
+    File /nonfatal "..\..\LICENSE"
     
     ; Start menu shortcuts
     CreateDirectory "$SMPROGRAMS\Summoner DAW"

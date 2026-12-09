@@ -2,6 +2,12 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [1.0.1] - 2026-12-09
+
+### Release Engineering & Studio Polish
+- **Multi-Platform Release Workflow & Packaging (`V6.1`)**: Added `libasound2-dev`, `libudev-dev`, and `pkg-config` to the Ubuntu `capability-gate` job in `.github/workflows/release.yml`, wired dynamic tag version propagation (`GITHUB_REF_NAME`) across Linux (`AppImage` / `.deb`), Windows (NSIS), and macOS (`create_dmg.sh`), and guarded optional `LICENSE` bundling in `packaging/windows/installer.nsi` with `/nonfatal`.
+- **Rotary Dial Angle Clamping (`V6.2`)**: Normalized and clamped rotary dial & fader pointer geometry in `modern_device_rack` (`Moog Fil.` cutoff, pitch, and width controls) to prevent over-rotation polygon artifacts.
+
 ## [1.0.0] - 2026-12-09
 
 ### Capabilities & Hardware / Format Parity (`19 / 19 Fidelity::Real`)

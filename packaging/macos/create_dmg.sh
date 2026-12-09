@@ -5,14 +5,21 @@
 set -euo pipefail
 
 APP_NAME="Summoner"
-VERSION="1.0.0"
+VERSION="${VERSION:-1.0.0}"
 STAGE_DIR="target/macOS_stage"
 DMG_NAME="SummonerDAW-v${VERSION}-macOS.dmg"
 
+AARCH64_BIN="target/aarch64-apple-darwin/release/summon"
+X86_64_BIN="target/x86_64-apple-darwin/release/summon"
+
 echo "Building macOS release binary..."
 if command -v lipo >/dev/null 2>&1; then
-    cargo build --release --features gui --target aarch64-apple-darwin || true
-    cargo build --release --features gui --target x86_64-apple-darwin || true
+    if [[ ! -f "${AARCH64_BIN}" ]]; then
+        cargo build --release -p summon --features gui --target aarch64-apple-darwin || true
+    fi
+    if [[ ! -f "${X86_64_BIN}" ]]; then
+        cargo build --release -p summon --features gui --target x86_64-apple-darwin || true
+    fi
 fi
 
 echo "Creating bundle structure..."
@@ -20,8 +27,6 @@ mkdir -p "${STAGE_DIR}/${APP_NAME}.app/Contents/MacOS"
 mkdir -p "${STAGE_DIR}/${APP_NAME}.app/Contents/Resources"
 
 # Assemble universal binary or fallback to host build
-AARCH64_BIN="target/aarch64-apple-darwin/release/summon"
-X86_64_BIN="target/x86_64-apple-darwin/release/summon"
 OUT_BIN="${STAGE_DIR}/${APP_NAME}.app/Contents/MacOS/summon"
 
 if [[ -f "${AARCH64_BIN}" && -f "${X86_64_BIN}" ]] && command -v lipo >/dev/null 2>&1; then

@@ -17,6 +17,10 @@ jobs:
         uses: actions/checkout@v4
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux Audio Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config
       - name: Fail on simulated capabilities
         run: cargo run -p summon -- capabilities --deny-simulated
       - name: Deterministic multi-track zero-alloc soak gate
@@ -73,10 +77,11 @@ jobs:
           # Create tar.gz
           tar -czf summoner-linux-x86_64.tar.gz -C target/release summon
           # Build AppImage & Debian package
+          RELEASE_VERSION="${GITHUB_REF_NAME#v}"
           chmod +x packaging/linux/build_appimage.sh packaging/linux/build_deb.sh
-          ./packaging/linux/build_appimage.sh || true
-          ./packaging/linux/build_deb.sh || true
-          sha256sum summoner-linux-x86_64.tar.gz target/*.deb target/*.AppImage > SHA256SUMS-linux.txt || sha256sum summoner-linux-x86_64.tar.gz > SHA256SUMS-linux.txt
+          VERSION="${RELEASE_VERSION}" ./packaging/linux/build_appimage.sh || true
+          VERSION="${RELEASE_VERSION}" ./packaging/linux/build_deb.sh || true
+          sha256sum summoner-linux-x86_64.tar.gz target/*.deb target/*.AppImage > SHA256SUMS-linux.txt 2>/dev/null || sha256sum summoner-linux-x86_64.tar.gz target/*.deb > SHA256SUMS-linux.txt 2>/dev/null || sha256sum summoner-linux-x86_64.tar.gz > SHA256SUMS-linux.txt
 
       # Windows-specific build & package steps
       - name: Build and Package Windows Assets
@@ -92,12 +97,14 @@ jobs:
           # Create zip
           Compress-Archive -Path "target\release\summon.exe" -DestinationPath "summoner-windows-x64.zip"
           # Compile NSIS installer and invoke Authenticode signing script
-          makensis packaging/windows/installer.nsi
-          if (Test-Path "packaging\windows\SummonerDAW-Installer-v1.0.0-x64.exe") {
-              Move-Item "packaging\windows\SummonerDAW-Installer-v1.0.0-x64.exe" "SummonerDAW-Installer-v1.0.0-x64.exe"
-              & ./packaging/windows/sign_installer.ps1 -FilePath "SummonerDAW-Installer-v1.0.0-x64.exe"
+          $ReleaseVersion = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME -replace '^v', '' } else { '1.0.0' }
+          $InstallerName = "SummonerDAW-Installer-v$ReleaseVersion-x64.exe"
+          makensis "/DAPP_VERSION=$ReleaseVersion" packaging/windows/installer.nsi
+          if (Test-Path "packaging\windows\$InstallerName") {
+              Move-Item "packaging\windows\$InstallerName" $InstallerName
+              & ./packaging/windows/sign_installer.ps1 -FilePath $InstallerName
           }
-          Get-FileHash summoner-windows-x64.zip, SummonerDAW-Installer-v1.0.0-x64.exe -Algorithm SHA256 -ErrorAction SilentlyContinue | Format-List | Out-File SHA256SUMS-windows.txt
+          Get-FileHash summoner-windows-x64.zip, $InstallerName -Algorithm SHA256 -ErrorAction SilentlyContinue | Format-List | Out-File SHA256SUMS-windows.txt
 
       # macOS-specific build & package steps
       - name: Install macOS Cross Targets
@@ -109,13 +116,14 @@ jobs:
       - name: Build and Package macOS Assets
         if: matrix.platform == 'macos'
         run: |
+          RELEASE_VERSION="${GITHUB_REF_NAME#v}"
           cargo build --release -p summon --target aarch64-apple-darwin --features gui
           cargo build --release -p summon --target x86_64-apple-darwin --features gui
           chmod +x packaging/macos/create_dmg.sh packaging/macos/notarize_dmg.sh
-          ./packaging/macos/create_dmg.sh
+          VERSION="${RELEASE_VERSION}" ./packaging/macos/create_dmg.sh
           ./packaging/macos/notarize_dmg.sh || true
           tar -czf summoner-macos-universal.tar.gz -C target/macOS_stage/Summoner.app .
-          shasum -a 256 SummonerDAW-v1.0.0-macOS.dmg summoner-macos-universal.tar.gz > SHA256SUMS-macos.txt || shasum -a 256 summoner-macos-universal.tar.gz > SHA256SUMS-macos.txt
+          shasum -a 256 "SummonerDAW-v${RELEASE_VERSION}-macOS.dmg" summoner-macos-universal.tar.gz > SHA256SUMS-macos.txt || shasum -a 256 summoner-macos-universal.tar.gz > SHA256SUMS-macos.txt
 
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
