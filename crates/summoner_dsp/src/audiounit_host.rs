@@ -305,25 +305,21 @@ impl CoreAudioUnitSession {
         }
         .map_err(|e| format!("Failed to load AudioToolbox.framework: {}", e))?;
 
-        let find_next: libloading::Symbol<'_, FindNextFn> =
-            unsafe { toolbox.get(b"AudioComponentFindNext\0") }
+        let find_next: FindNextFn =
+            *unsafe { toolbox.get::<FindNextFn>(b"AudioComponentFindNext\0") }
                 .map_err(|e| format!("Missing AudioComponentFindNext: {}", e))?;
-        let new_inst: libloading::Symbol<'_, NewInstFn> =
-            unsafe { toolbox.get(b"AudioComponentInstanceNew\0") }
+        let new_inst: NewInstFn =
+            *unsafe { toolbox.get::<NewInstFn>(b"AudioComponentInstanceNew\0") }
                 .map_err(|e| format!("Missing AudioComponentInstanceNew: {}", e))?;
-        let dispose_sym: libloading::Symbol<'_, DisposeFn> =
-            unsafe { toolbox.get(b"AudioComponentInstanceDispose\0") }
+        let dispose_fn: DisposeFn =
+            *unsafe { toolbox.get::<DisposeFn>(b"AudioComponentInstanceDispose\0") }
                 .map_err(|e| format!("Missing AudioComponentInstanceDispose: {}", e))?;
-        let init_sym: libloading::Symbol<'_, InitFn> =
-            unsafe { toolbox.get(b"AudioUnitInitialize\0") }
-                .map_err(|e| format!("Missing AudioUnitInitialize: {}", e))?;
-        let uninit_sym: libloading::Symbol<'_, InitFn> =
-            unsafe { toolbox.get(b"AudioUnitUninitialize\0") }
-                .map_err(|e| format!("Missing AudioUnitUninitialize: {}", e))?;
-
-        let dispose_fn = *dispose_sym;
-        let init_fn = *init_sym;
-        let uninitialize_fn = Some(*uninit_sym);
+        let init_fn: InitFn = *unsafe { toolbox.get::<InitFn>(b"AudioUnitInitialize\0") }
+            .map_err(|e| format!("Missing AudioUnitInitialize: {}", e))?;
+        let uninitialize_fn: Option<InitFn> = Some(
+            *unsafe { toolbox.get::<InitFn>(b"AudioUnitUninitialize\0") }
+                .map_err(|e| format!("Missing AudioUnitUninitialize: {}", e))?,
+        );
 
         let component = unsafe { find_next(std::ptr::null_mut(), &desc) };
         if component.is_null() {
@@ -347,12 +343,6 @@ impl CoreAudioUnitSession {
                 init_err
             ));
         }
-
-        drop(find_next);
-        drop(new_inst);
-        drop(dispose_sym);
-        drop(init_sym);
-        drop(uninit_sym);
 
         Ok(Self {
             _toolbox: toolbox,

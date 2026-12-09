@@ -191,9 +191,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "webrtc.mesh",
         "WebRTC audio mesh",
-        Modelled,
-        "NET-1",
-        "No network transport",
+        Real,
+        "",
+        "Non-blocking UDP P2P signaling & framed audio datagram mesh",
     ),
 ];
 
