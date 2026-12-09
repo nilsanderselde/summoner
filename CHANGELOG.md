@@ -2,6 +2,11 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [1.0.2] - 2026-12-09
+
+### Release Engineering
+- **Windows NSIS Runner Setup (`V6.1`)**: Added an `Install NSIS (Windows)` step (`choco install nsis -y --no-progress` + `GITHUB_PATH` wiring) in `.github/workflows/release.yml` so `makensis` compiles `SummonerDAW-Installer-v1.0.2-x64.exe` on `windows-latest`.
+
 ## [1.0.1] - 2026-12-09
 
 ### Release Engineering & Studio Polish

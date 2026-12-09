@@ -84,6 +84,17 @@ jobs:
           sha256sum summoner-linux-x86_64.tar.gz target/*.deb target/*.AppImage > SHA256SUMS-linux.txt 2>/dev/null || sha256sum summoner-linux-x86_64.tar.gz target/*.deb > SHA256SUMS-linux.txt 2>/dev/null || sha256sum summoner-linux-x86_64.tar.gz > SHA256SUMS-linux.txt
 
       # Windows-specific build & package steps
+      - name: Install NSIS (Windows)
+        if: matrix.platform == 'windows'
+        shell: powershell
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+              choco install nsis -y --no-progress
+          }
+          if (Test-Path "C:\Program Files (x86)\NSIS") {
+              "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
       - name: Build and Package Windows Assets
         if: matrix.platform == 'windows'
         shell: powershell
