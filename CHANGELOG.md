@@ -2,6 +2,13 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [1.2.0] - 2026-12-09
+
+### Live Microtonal Audio Synthesis, Studio UX & Templates (`V7.1`–`V8.3`)
+- **Real-Time MPE Pitch-Curve & Live Scala `.scl` Synthesis (`V7.1`, `V8.1`)**: Wired 64-frame interpolated MPE per-note pitch glides (`mpe_playback.rs`) and live Scala `.scl` preset & file-path microtonal synthesis (`scala_playback.rs`) in `GraphRunner` with zero RT allocations (`AllocGuard`).
+- **Microtonal Tuning Preset Bank & CLI (`V7.3`, `V8.2`, `V8.3`)**: Shipped built-in `.scl` presets (`12-tet`, `19-edo`, `31-edo`, `bohlen-pierce`, `ji-5limit`, `carlos-alpha`), `summon tuning-info`, 1-click Piano Roll `Tuning` + `Chords` header bar (Vision QA `9.8/10`), and `summon generate-template <19edo-idm|idm-crown-jewel|synthwave>` with canonical audible DSP nodes.
+- **Studio Ergonomics & Hygiene (`V7.2`, `V7.4`)**: Compacted Piano Roll secondary toolbars with pinned Velocity/MPE bottom sub-lane (Vision QA `9.7/10`), and modularized `command_palette` (`309` + `1207` lines) and `graph/tests` (`781` + `712` lines) cleanly under the 1,500-line file-size cap.
+
 ## [1.1.0] - 2026-12-09
 
 ### Harmony, MPE & Hardware Matrix (`V6.3`, `V6.4`, `V6.1`)
