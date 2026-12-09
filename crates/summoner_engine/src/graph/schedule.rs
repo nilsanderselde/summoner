@@ -193,7 +193,7 @@ pub(super) fn build_schedule_with_transport(
                     }
                     let scale = summoner_harmony::Scale::get_scale_by_name(scale_name);
                     let tuning = summoner_harmony::EdoTuning::new(
-                        tc.tuning_edo.unwrap_or(12).min(u16::MAX as u32) as u16,
+                        tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
                         tc.tuning_root_hz.unwrap_or(440.0) as f64,
                         69.0,
                     );
@@ -211,6 +211,38 @@ pub(super) fn build_schedule_with_transport(
                         velocity: vel,
                     },
                 });
+                if !actual_step.mpe_pitch_curve.is_empty() {
+                    let mpe_tuning = summoner_harmony::EdoTuning::new(
+                        tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
+                        tc.tuning_root_hz.unwrap_or(440.0) as f64,
+                        69.0,
+                    );
+                    let base_hz = mpe_tuning.note_to_freq(pitched);
+                    let gate_end = off.max(on + 1);
+                    let gate_frames = gate_end.saturating_sub(on).max(1);
+                    const MPE_STEP_FRAMES: u64 = 64;
+                    let mut offset = 0u64;
+                    loop {
+                        let t_norm = (offset as f32 / gate_frames as f32).clamp(0.0, 1.0);
+                        let bend_st = summoner_project::harmony_lane::evaluate_mpe_pitch_curve(
+                            &actual_step.mpe_pitch_curve,
+                            t_norm,
+                        ) as f64;
+                        let bent_hz =
+                            (base_hz * 2.0f64.powf(bend_st / 12.0)).clamp(16.0, 20_000.0) as f32;
+                        events.push(ScheduledEvent {
+                            frame: on + offset,
+                            event: NodeEvent::SetParam {
+                                id: 0,
+                                value: bent_hz,
+                            },
+                        });
+                        if offset >= gate_frames {
+                            break;
+                        }
+                        offset = (offset + MPE_STEP_FRAMES).min(gate_frames);
+                    }
+                }
                 events.push(ScheduledEvent {
                     frame: off.max(on + 1),
                     event: NodeEvent::NoteOff { note },
@@ -270,6 +302,7 @@ pub(super) fn build_schedule_with_transport(
             }
         }
     }
+    events.sort_by_key(|e| e.frame);
     events
 }
 
