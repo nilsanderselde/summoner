@@ -397,3 +397,57 @@ fn test_v8_3_generate_template_and_offline_render_audible() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_v9_1_harmonize_args_and_progression_injection() {
+    assert!(crate::parse_harmonize_args(&["summon".into(), "harmonize".into()]).is_err());
+    let parsed = crate::parse_harmonize_args(&[
+        "summon".into(),
+        "harmonize".into(),
+        "session.toml".into(),
+        "--style=neo-soul".into(),
+        "--tonic".into(),
+        "2".into(),
+        "--bars=6".into(),
+        "--seed".into(),
+        "99".into(),
+        "--output=harmonized.toml".into(),
+    ])
+    .unwrap();
+    assert_eq!(parsed.project_path, PathBuf::from("session.toml"));
+    assert_eq!(parsed.style_id, "neo-soul");
+    assert_eq!(parsed.tonic, 2);
+    assert_eq!(parsed.bars, 6);
+    assert_eq!(parsed.seed, 99);
+    assert_eq!(parsed.output, Some(PathBuf::from("harmonized.toml")));
+
+    let style = summoner_harmony::ProgressionStyle::from_str_id(&parsed.style_id).unwrap();
+    let mut proj = summoner_project::create_default_project("Harmonized Session");
+    let prog = summoner_harmony::generate_voice_led_progression(
+        style,
+        parsed.tonic,
+        parsed.bars,
+        parsed.seed,
+    );
+    proj.transport.chord_track = prog
+        .iter()
+        .map(|s| summoner_project::schema::ChordEventConfig {
+            beat: s.beat,
+            duration_beats: s.duration_beats,
+            root_note: s.root_note,
+            quality: s.quality.clone(),
+            bass_note: None,
+        })
+        .collect();
+    proj.transport.key_points = vec![summoner_project::schema::KeyPointConfig {
+        beat: 0.0,
+        root_note: parsed.tonic,
+        scale_type: style.recommended_scale().to_string(),
+    }];
+
+    let encoded = summoner_project::serialize_project_toml(&proj).unwrap();
+    let decoded = summoner_project::parse_project_toml(&encoded).unwrap();
+    assert_eq!(decoded.transport.chord_track.len(), 6);
+    assert_eq!(decoded.transport.key_points[0].root_note, 2);
+    assert_eq!(decoded.transport.key_points[0].scale_type, "Dorian");
+}

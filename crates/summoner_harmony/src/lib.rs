@@ -30,9 +30,11 @@ pub use scale::Scale;
 pub use vowel_graph::*;
 
 pub mod kbm;
+pub mod progression_gen;
 pub mod scl;
 pub mod tuning_presets;
 pub use kbm::KbmMapping;
+pub use progression_gen::*;
 pub use scl::SclTuning;
 pub use tuning_presets::*;
 

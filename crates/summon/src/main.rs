@@ -76,6 +76,7 @@ pub(crate) fn print_usage() {
     println!("  summon latency-probe [--sample-rate N] [--block-size S] [--budget-ms M] [--json]");
     println!("  summon tuning-info [--preset NAME | --edo N] [--ref-hz 440.0] [--list] [--json]");
     println!("  summon generate-template <19edo-idm|idm-crown-jewel|synthwave> [OUTPUT_TOML]");
+    println!("  summon harmonize <PROJECT_PATH> [--style=idm-modal] [--tonic=0] [--bars=4] [--seed=42] [--output=OUT_TOML]");
     println!("  summon-build-pi-img [OUTPUT_DIR] [--target pi5|pizero2w]");
 }
 
@@ -335,6 +336,104 @@ pub fn parse_generate_template_args(args: &[String]) -> Result<(String, PathBuf)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(format!("{}.toml", template_id)));
     Ok((template_id, output_path))
+}
+
+/// Parsed CLI arguments for `summon harmonize`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HarmonizeArgs {
+    pub project_path: PathBuf,
+    pub style_id: String,
+    pub tonic: u8,
+    pub bars: usize,
+    pub seed: u64,
+    pub output: Option<PathBuf>,
+}
+
+/// Helper to parse CLI arguments for `summon harmonize`.
+pub fn parse_harmonize_args(args: &[String]) -> Result<HarmonizeArgs, String> {
+    let project_path_str = args
+        .get(2)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| {
+            "Usage: summon harmonize <PROJECT_PATH> [--style=idm-modal] [--tonic=0] [--bars=4] [--seed=42] [--output=OUT_TOML]"
+                .to_string()
+        })?;
+    let mut style = "idm-modal".to_string();
+    let mut tonic = 0u8;
+    let mut bars = 4usize;
+    let mut seed = 42u64;
+    let mut output: Option<PathBuf> = None;
+
+    let mut idx = 3usize;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if let Some(val) = arg.strip_prefix("--style=") {
+            if !val.is_empty() {
+                style = val.to_string();
+            }
+        } else if arg == "--style" {
+            if let Some(next) = args.get(idx + 1) {
+                if !next.is_empty() {
+                    style = next.clone();
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--tonic=") {
+            if let Ok(parsed) = val.parse::<u8>() {
+                tonic = parsed % 12;
+            }
+        } else if arg == "--tonic" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<u8>() {
+                    tonic = parsed % 12;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--bars=") {
+            if let Ok(parsed) = val.parse::<usize>() {
+                bars = parsed;
+            }
+        } else if arg == "--bars" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<usize>() {
+                    bars = parsed;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--seed=") {
+            if let Ok(parsed) = val.parse::<u64>() {
+                seed = parsed;
+            }
+        } else if arg == "--seed" {
+            if let Some(next) = args.get(idx + 1) {
+                if let Ok(parsed) = next.parse::<u64>() {
+                    seed = parsed;
+                }
+                idx += 1;
+            }
+        } else if let Some(val) = arg.strip_prefix("--output=") {
+            if !val.is_empty() {
+                output = Some(PathBuf::from(val));
+            }
+        } else if arg == "--output" {
+            if let Some(next) = args.get(idx + 1) {
+                if !next.is_empty() {
+                    output = Some(PathBuf::from(next));
+                }
+                idx += 1;
+            }
+        }
+        idx += 1;
+    }
+
+    Ok(HarmonizeArgs {
+        project_path: resolve_project_file_path(project_path_str),
+        style_id: style,
+        tonic: tonic % 12,
+        bars: bars.clamp(1, 64),
+        seed,
+        output,
+    })
 }
 
 #[cfg(test)]

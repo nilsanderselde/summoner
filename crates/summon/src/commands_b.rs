@@ -1134,6 +1134,87 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 proj.transport.chord_track.len()
             );
         }
+        "harmonize" => {
+            let parsed = match crate::parse_harmonize_args(args) {
+                Ok(v) => v,
+                Err(msg) => {
+                    eprintln!("{}", msg);
+                    process::exit(1);
+                }
+            };
+            let crate::HarmonizeArgs {
+                project_path,
+                style_id,
+                tonic,
+                bars,
+                seed,
+                output: output_opt,
+            } = parsed;
+            let style = match summoner_harmony::ProgressionStyle::from_str_id(&style_id) {
+                Some(s) => s,
+                None => {
+                    eprintln!(
+                        "Unknown harmonize style '{}'. Valid styles: idm-modal, dark-techno, neo-soul, cinematic-dorian, bohlen-pierce-alien",
+                        style_id
+                    );
+                    process::exit(1);
+                }
+            };
+            let content = match fs::read_to_string(&project_path) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Failed to read project '{}': {}", project_path.display(), e);
+                    process::exit(1);
+                }
+            };
+            let mut proj = match parse_project_toml(&content) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Failed to parse project TOML: {}", e);
+                    process::exit(1);
+                }
+            };
+            let steps = summoner_harmony::generate_voice_led_progression(style, tonic, bars, seed);
+            proj.transport.chord_track = steps
+                .iter()
+                .map(|s| summoner_project::schema::ChordEventConfig {
+                    beat: s.beat,
+                    duration_beats: s.duration_beats,
+                    root_note: s.root_note,
+                    quality: s.quality.clone(),
+                    bass_note: None,
+                })
+                .collect();
+            proj.transport.key_points = vec![summoner_project::schema::KeyPointConfig {
+                beat: 0.0,
+                root_note: tonic,
+                scale_type: style.recommended_scale().to_string(),
+            }];
+            let out_path = output_opt.unwrap_or(project_path);
+            let serialized = match summoner_project::serialize_project_toml(&proj) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("Failed to serialize harmonized project: {}", e);
+                    process::exit(1);
+                }
+            };
+            if let Err(e) = fs::write(&out_path, serialized) {
+                eprintln!(
+                    "Failed to write harmonized project to '{}': {}",
+                    out_path.display(),
+                    e
+                );
+                process::exit(1);
+            }
+            println!(
+                "Harmonized '{}' -> style={}, tonic={}, scale={}, chords={}",
+                out_path.display(),
+                style.id(),
+                tonic,
+                style.recommended_scale(),
+                proj.transport.chord_track.len()
+            );
+        }
 
         _ => return false,
     }
