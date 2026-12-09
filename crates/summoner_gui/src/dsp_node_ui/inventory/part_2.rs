@@ -969,5 +969,6 @@ pub(super) fn entries() -> Vec<(&'static str, DspNodeCategory, &'static str)> {
         ("MasteringDynamicStereoWidthImager", DspNodeCategory::Utility, "Mastering Dynamic Stereo Width Imager"),
         ("ChiptuneTrackerNode", DspNodeCategory::CompositeSynth, "8-Bit Console Chiptune Tracker Voice (Duty Pulse, 4-Bit Triangle, Wave RAM, LFSR Noise, 0xy Arp)"),
         ("SpectralFreezeNode", DspNodeCategory::SpectralResynthesis, "Real-Time Zero-Alloc Spectral Freeze & Pitch Shimmer"),
+        ("FormantMorphFilterNode", DspNodeCategory::FilterEq, "Zero-Alloc 3-Band Parallel Vocal-Tract Vowel Morphing Filter"),
     ]
 }

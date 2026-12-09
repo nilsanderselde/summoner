@@ -1259,6 +1259,27 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             Box::new(node)
         },
     },
+    NodeRegistration {
+        canonical: "FormantMorphFilterNode",
+        aliases: &["FormantMorphFilter", "FormantMorph"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::FormantMorphFilterNode::new(sample_rate);
+            if let Some(&v) = config.params.get("vowel_morph") {
+                node.vowel_morph = v.clamp(0.0, 4.0);
+            }
+            if let Some(&v) = config.params.get("formant_shift") {
+                node.formant_shift = v.clamp(-12.0, 12.0);
+            }
+            if let Some(&v) = config.params.get("resonance") {
+                node.resonance = v.clamp(2.0, 20.0);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            node.update_coefficients();
+            Box::new(node)
+        },
+    },
 ];
 
 pub struct NodeFactory;

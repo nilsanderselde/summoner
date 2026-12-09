@@ -819,4 +819,10 @@ pub(super) fn register_descriptors(descriptors: &mut HashMap<String, DspNodeDesc
         .with_param(DspParamSchema::knob("harmonic_drive_overtone", "Excitation Non-Linear Saturation", 0.0, 1.0, 0.30, "drive", MacroRole::Punch, "Soft saturation before formant filters simulating vocal cord glottal drive"))
         .with_param(DspParamSchema::knob("filter_wet_dry_mix", "Formant Bank Parallel Output Mix", 0.0, 1.0, 1.0, "mix", MacroRole::Space, "Dry/wet balance between input signal and resonant formant output"))
     );
+    descriptors.insert("FormantMorphFilterNode".to_string(), DspNodeDescriptor::new("FormantMorphFilterNode", "Formant Morph Vowel Filter", DspNodeCategory::FilterEq, "Zero-allocation 3-band parallel vocal-tract bandpass resonator morphing smoothly across A-E-I-O-U vowels")
+        .with_param(DspParamSchema::knob("vowel_morph", "Vowel Morph (A-E-I-O-U)", 0.0, 4.0, 0.0, "vowel", MacroRole::Tone, "Interpolates vocal formant peaks continuously across A (0), E (1), I (2), O (3), and U (4)"))
+        .with_param(DspParamSchema::knob("formant_shift", "Throat Formant Shift", -12.0, 12.0, 0.0, "st", MacroRole::Character, "Shifts F1/F2/F3 resonance frequencies up or down in semitones"))
+        .with_param(DspParamSchema::knob("resonance", "Formant Resonance Q", 2.0, 20.0, 8.0, "Q", MacroRole::Punch, "Bandwidth sharpness of the 3 parallel vocal-tract bandpass poles"))
+        .with_param(DspParamSchema::knob("mix", "Dry / Wet Mix", 0.0, 1.0, 0.85, "", MacroRole::Space, "Parallel balance between raw input and saturated formant output"))
+    );
 }

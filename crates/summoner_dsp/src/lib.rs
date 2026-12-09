@@ -41,6 +41,7 @@ pub mod ecosystem_hardware;
 pub mod effects;
 pub mod electric_piano;
 pub mod filters;
+pub mod formant_morph;
 pub mod free_reed;
 pub mod friction_model;
 pub mod glass_armonica;
@@ -232,6 +233,7 @@ pub use effects::{
 pub use filters::{
     DcBlockFilter, FilterComb, FilterLadder, FilterSVF, HighCutFilter, LowCutFilter,
 };
+pub use formant_morph::FormantMorphFilterNode;
 pub use glitch::{AudioReverse, GlitchGate, GlitchShuffle, GlitchStutter, TapeStop};
 pub use granular::GranularSynthNode;
 pub use limiter::{LimiterNode, MasterLimiter};

@@ -914,6 +914,7 @@ pub(super) fn normalize_type_name(clean: &str) -> Option<&'static str> {
         "velocitycurve" => Some("MidiVelocityCurveShaper"),
         "chiptune" | "chiptunesynth" | "chiptunetracker" | "chiptunetrackernode" => Some("ChiptuneTrackerNode"),
         "spectralfreeze" | "spectralfreezenode" => Some("SpectralFreezeNode"),
+        "formantmorph" | "formantmorphfilternode" => Some("FormantMorphFilterNode"),
         _ => None,
     }
 }

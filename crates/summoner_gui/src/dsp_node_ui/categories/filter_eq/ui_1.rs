@@ -921,6 +921,13 @@ pub(super) fn create_node_ui(target_name: &str) -> Option<Box<dyn DspNodeUi>> {
                 .with_param(DspParamDescriptor::new_linear("harmonic_drive_overtone", "Excitation Non-Linear Saturation", 0.0, 1.0, 0.30, "drive", (239, 68, 68)))
                 .with_param(DspParamDescriptor::new_linear("filter_wet_dry_mix", "Formant Bank Parallel Output Mix", 0.0, 1.0, 1.0, "mix", (34, 197, 94)))
         ),
+        "FormantMorphFilterNode" => Box::new(
+            GenericDspNodeUi::new("FormantMorphFilterNode", "Formant Morph Vowel Filter", DspNodeCategory::FilterEq)
+                .with_param(DspParamDescriptor::new_linear("vowel_morph", "Vowel Morph (A-E-I-O-U)", 0.0, 4.0, 0.0, "vowel", (245, 158, 11)))
+                .with_param(DspParamDescriptor::new_linear("formant_shift", "Throat Formant Shift", -12.0, 12.0, 0.0, "st", (56, 189, 248)))
+                .with_param(DspParamDescriptor::new_linear("resonance", "Formant Resonance Q", 2.0, 20.0, 8.0, "Q", (168, 85, 247)))
+                .with_param(DspParamDescriptor::new_linear("mix", "Dry / Wet Mix", 0.0, 1.0, 0.85, "", (34, 197, 94)))
+        ),
         _ => return None,
     };
     Some(node)

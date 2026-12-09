@@ -639,3 +639,25 @@ fn test_v10_2_spectral_freeze_node_catalog_and_ui() {
         Some("SpectralFreezeNode")
     );
 }
+
+#[test]
+fn test_v10_3_formant_morph_filter_catalog_and_ui() {
+    let registry = DspNodeRegistry::new();
+    let desc = registry
+        .get("FormantMorphFilterNode")
+        .expect("FormantMorphFilterNode must be registered in DspNodeRegistry");
+    assert_eq!(desc.category, DspNodeCategory::FilterEq);
+    assert_eq!(desc.params.len(), 4);
+
+    let ui_node = DspNodeRegistry::create_node_ui("FormantMorphFilterNode")
+        .expect("create_node_ui must build FormantMorphFilterNode");
+    let param_ids: Vec<&str> = ui_node.parameters().iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(
+        param_ids,
+        vec!["vowel_morph", "formant_shift", "resonance", "mix"]
+    );
+    assert_eq!(
+        DspNodeRegistry::normalize_type_name("formantmorph"),
+        Some("FormantMorphFilterNode")
+    );
+}
