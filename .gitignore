@@ -1,6 +1,7 @@
 # Rust build artifacts
 /target/
 fuzz/target/
+crates/*/target/
 **/*.rs.bk
 
 # Python cache & bytecode
