@@ -854,7 +854,7 @@ pub(super) fn show_device_box_header(
             {
                 state.requested_open_sfz_sampler_hud = true;
             } else if is_aether_synth
-                && ui.button(RichText::new("♦ Aether HUD").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(56, 189, 248))).on_hover_text("Open Aether Subtractive & Glitch Composite Synthesizer HUD").clicked()
+                && ui.button(RichText::new("Aether HUD").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(56, 189, 248))).on_hover_text("Open Aether Subtractive & Glitch Composite Synthesizer HUD").clicked()
             {
                 state.requested_open_aether_synth_hud = true;
             } else if is_polyphase_oversampler
@@ -871,13 +871,6 @@ pub(super) fn show_device_box_header(
                 state.requested_open_multiband_compressor_hud = true;
             }
             let _ = ui.small_button("×");
-            egui::Frame::none()
-                .fill(Color32::from_rgb(24, 34, 52))
-                .rounding(Rounding::same(3.0))
-                .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-                .show(ui, |ui| {
-                    ui.label(RichText::new("Studio Rack").font(FontId::proportional(9.0)).color(Color32::from_rgb(148, 163, 184)));
-                });
         });
     });
 }
