@@ -13,6 +13,7 @@
 
 //! SIMD synthesis primitives & DSP algorithms for Summoner DAW.
 
+pub mod acid303;
 pub mod ai_mix_assistant;
 pub mod ai_mixing;
 pub mod air_reed;
@@ -215,6 +216,7 @@ pub use stock_instruments::*;
 pub use streaming_sampler::*;
 pub use vst3_loader::{scan_vst3_bundle, DynamicVst3Module, Vst3DiscoveredClass};
 
+pub use acid303::Acid303Synth;
 pub use biquad::{FilterBiquad, FilterType};
 pub use bitcrusher::BitcrusherNode;
 pub use composites::{

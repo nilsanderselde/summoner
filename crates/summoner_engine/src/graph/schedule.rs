@@ -220,7 +220,7 @@ pub(super) fn build_schedule_with_transport(
                     pitched = scale.snap_note(pitched, key_root as u16, &tuning);
                 }
                 let note = pitched.round().clamp(0.0, 127.0) as u8;
-                let off = ((beat + (actual_step.gate as f64).clamp(0.01, 1.0) * sub_step_beats)
+                let off = ((beat + (actual_step.gate as f64).clamp(0.01, 2.0) * sub_step_beats)
                     * frames_per_beat)
                     .round()
                     .max(0.0) as u64;
@@ -301,10 +301,10 @@ pub(super) fn build_schedule_with_transport(
                 "1" | "res" | "resonance" | "pw" | "pulse_width" | "depth" | "mix" | "feedback" => {
                     1
                 }
-                "2" | "attack" | "damping" | "room_size" => 2,
+                "2" | "attack" | "damping" | "room_size" | "env_mod" => 2,
                 "3" | "decay" => 3,
-                "4" | "sustain" => 4,
-                "5" | "release" => 5,
+                "4" | "sustain" | "accent" => 4,
+                "5" | "release" | "waveform" => 5,
                 other => other.parse::<u32>().unwrap_or(0),
             };
             let mut sorted_events = lane.events.clone();

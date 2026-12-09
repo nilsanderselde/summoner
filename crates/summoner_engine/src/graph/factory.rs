@@ -1037,6 +1037,33 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         },
     },
     NodeRegistration {
+        canonical: "Acid303Synth",
+        aliases: &["Tb303", "Acid303"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut synth = summoner_dsp::Acid303Synth::new();
+            if let Some(&cutoff) = params.get("cutoff") {
+                synth.cutoff = cutoff.clamp(60.0, 8000.0);
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                synth.resonance = res.clamp(0.0, 3.95);
+            }
+            if let Some(&env_mod) = params.get("env_mod") {
+                synth.env_mod = env_mod.clamp(0.0, 1.0);
+            }
+            if let Some(&decay) = params.get("decay") {
+                synth.decay = decay.clamp(0.04, 1.5);
+            }
+            if let Some(&accent) = params.get("accent") {
+                synth.accent = accent.clamp(0.0, 1.0);
+            }
+            if let Some(&waveform) = params.get("waveform") {
+                synth.waveform = waveform.clamp(0.0, 1.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(synth))
+        },
+    },
+    NodeRegistration {
         canonical: "DailySampler",
         aliases: &[],
         create: |_config, _sample_rate| {
