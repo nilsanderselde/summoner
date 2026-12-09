@@ -107,9 +107,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "cloud.render",
         "Distributed cloud render",
-        Modelled,
-        "NET-5",
+        Real,
         "",
+        "Length-framed TCP distributed render coordinator & worker protocol",
     ),
     cap(
         "link.ableton",
