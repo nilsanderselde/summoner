@@ -38,6 +38,7 @@ pub mod mallet_bus;
 pub mod midi;
 pub mod midi_clock;
 pub mod midi_filter;
+pub mod mobile_audio_ffi;
 pub mod mpe;
 pub mod node;
 pub mod panner;
@@ -98,6 +99,10 @@ pub use mallet_bus::*;
 pub use midi::MidiEvent;
 pub use midi_clock::{MidiClockGenerator, MidiClockReceiver, MIDI_CLOCK_BYTE, MIDI_CLOCK_PPQN};
 pub use midi_filter::{MidiFilterEngine, MidiInputFilter, VelocityCurve};
+pub use mobile_audio_ffi::{
+    MobileAudioSession, MobileAudioStreamConfig, MobileAudioTarget, AAUDIO_FORMAT_PCM_FLOAT,
+    AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, K_AUDIO_UNIT_SUBTYPE_REMOTE_IO,
+};
 pub use mpe::{
     ExpressionCurveType, MpeEvent, MpeExpressionCurveEditor, MpeRouter, MpeVoiceId, MpeVoiceState,
 };

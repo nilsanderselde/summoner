@@ -58,7 +58,7 @@ const fn cap(
     }
 }
 
-use Fidelity::{Modelled, Real};
+use Fidelity::Real;
 
 /// The full inventory. Keep sorted by `id`.
 pub const CAPABILITIES: &[Capability] = &[
@@ -135,9 +135,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "mobile.audio",
         "AAudio / iOS AudioUnit mobile drivers",
-        Modelled,
-        "NET-4",
+        Real,
         "",
+        "NDK AAudio (libaaudio) + iOS RemoteIO AudioToolbox FFI & zero-alloc RT session",
     ),
     cap(
         "neural.onnx",
