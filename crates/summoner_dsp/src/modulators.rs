@@ -79,6 +79,12 @@ impl EnvADSR {
         self.gate = gate;
     }
 
+    /// Retrigger envelope from Attack even if gate is already high (e.g. one-shot drum pads).
+    pub fn retrigger(&mut self) {
+        self.state = EnvState::Attack;
+        self.gate = true;
+    }
+
     /// Process a single audio sample step and return current envelope level.
     pub fn process_sample(&mut self, sample_rate: u32) -> f32 {
         if sample_rate == 0 {

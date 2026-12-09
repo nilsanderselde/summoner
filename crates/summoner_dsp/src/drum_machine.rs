@@ -144,7 +144,7 @@ impl DrumPad {
         self.velocity_scale = velocity as f32 / 127.0;
         self.sampler
             .trigger_note_zero_alloc(self.midi_note, velocity);
-        self.amp_env.trigger(true);
+        self.amp_env.retrigger();
         self.active = true;
     }
 
@@ -454,5 +454,44 @@ mod tests {
             !kit.pads[1].is_active(),
             "Open HH must be choked and inactive"
         );
+    }
+
+    #[test]
+    fn test_one_shot_pad_retriggers_repeatedly() {
+        let mut kit = DrumMachineDevice::new("OneShot Kit");
+        let buf = Arc::new(SampleBuffer::new(vec![1.0; 24000], 48000, 1));
+        let mut kick = DrumPad::new("Kick", 36, 0.001, 0.04, 0.0, 0.02, 1.0).with_one_shot(true);
+        kick.add_sample(36, 36, 36, "kick.wav", Some(buf), LoopMode::NoLoop);
+        kit.add_pad(kick);
+
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut hit_peaks = Vec::new();
+        for _ in 0..3 {
+            kit.trigger_note(36, 110);
+            let mut l = vec![0.0f32; 4096];
+            let mut r = vec![0.0f32; 4096];
+            let mut outs = [l.as_mut_slice(), r.as_mut_slice()];
+            kit.process_block(&[], &mut outs, &ctx);
+            let peak = l
+                .iter()
+                .chain(r.iter())
+                .fold(0.0f32, |m, &x| m.max(x.abs()));
+            hit_peaks.push(peak);
+            // Send NoteOff (ignored by one_shot = true) and run out remaining decay tail.
+            kit.release_note(36);
+            let mut tail_l = vec![0.0f32; 4096];
+            let mut tail_r = vec![0.0f32; 4096];
+            let mut tail_outs = [tail_l.as_mut_slice(), tail_r.as_mut_slice()];
+            kit.process_block(&[], &mut tail_outs, &ctx);
+        }
+
+        for (idx, peak) in hit_peaks.iter().enumerate() {
+            assert!(
+                *peak > 0.1,
+                "one-shot drum hit #{} must be clearly audible, got peak={}",
+                idx + 1,
+                peak
+            );
+        }
     }
 }
