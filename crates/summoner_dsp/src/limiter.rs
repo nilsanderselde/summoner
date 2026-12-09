@@ -65,8 +65,8 @@ impl SignalProcessor for LimiterNode {
                 self.env *= release_coeff;
             }
 
+            let delayed = self.lookahead_buffer.pop_front().unwrap_or(0.0);
             self.lookahead_buffer.push_back(x);
-            let delayed = self.lookahead_buffer.pop_front().unwrap();
 
             let gain = if self.env > self.ceiling {
                 self.ceiling / self.env

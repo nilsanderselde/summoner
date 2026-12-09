@@ -629,6 +629,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .unwrap_or("summoner_session.toml");
             let out_wav_path = args.get(3).map(|s| s.as_str()).unwrap_or("output.wav");
             let mut explicit_frames: Option<usize> = None;
+            let mut explicit_sample_rate: Option<u32> = None;
+            let mut bit_depth: u16 = 16;
             let mut target_lufs: Option<f32> = None;
             let mut dither_mode = summoner_project::export::DitherMode::None;
 
@@ -637,6 +639,23 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 if args[i] == "--frames" && i + 1 < args.len() {
                     if let Ok(n) = args[i + 1].parse() {
                         explicit_frames = Some(n);
+                    }
+                    i += 2;
+                } else if args[i] == "--sample-rate" && i + 1 < args.len() {
+                    if let Ok(sr) = args[i + 1].parse::<u32>() {
+                        if sr >= 8_000 {
+                            explicit_sample_rate = Some(sr);
+                        }
+                    }
+                    i += 2;
+                } else if args[i] == "--bit-depth" && i + 1 < args.len() {
+                    match args[i + 1].as_str() {
+                        "16" => bit_depth = 16,
+                        "24" => bit_depth = 24,
+                        other => {
+                            eprintln!("Unsupported --bit-depth '{}': expected 16 or 24", other);
+                            process::exit(1);
+                        }
                     }
                     i += 2;
                 } else if args[i] == "--normalize-lufs" && i + 1 < args.len() {
@@ -663,15 +682,21 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             let content =
                 fs::read_to_string(&resolved_proj_path).expect("Failed to read project file");
-            let project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            if let Some(sr) = explicit_sample_rate {
+                project.transport.sample_rate = sr;
+            }
+            let render_sample_rate = project.transport.sample_rate;
 
             let num_frames =
                 explicit_frames.unwrap_or_else(|| audio_engine::default_render_frames(&project));
 
-            println!("Rendering WAV file: '{}' -> '{}'", proj_path, out_wav_path);
+            println!(
+                "Rendering WAV file: '{}' -> '{}' ({} Hz, {}-bit PCM)",
+                proj_path, out_wav_path, render_sample_rate, bit_depth
+            );
 
-            let mut transport =
-                Transport::new(project.transport.sample_rate, project.transport.bpm);
+            let mut transport = Transport::new(render_sample_rate, project.transport.bpm);
             transport.play();
 
             let mut runner = graph::GraphRunner::new(&project);
@@ -720,17 +745,34 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             }
 
             if dither_mode != summoner_project::export::DitherMode::None {
+                let target_depth = if bit_depth == 24 {
+                    summoner_project::export::BitDepth::Bit24
+                } else {
+                    summoner_project::export::BitDepth::Bit16
+                };
                 summoner_project::export::apply_dither_buffer(
                     &mut all_interleaved,
-                    summoner_project::export::BitDepth::Bit16,
+                    target_depth,
                     dither_mode,
                 );
-                println!("Applied export dithering: {:?}", dither_mode);
+                println!(
+                    "Applied export dithering: {:?} ({}-bit)",
+                    dither_mode, bit_depth
+                );
             }
 
-            let mut wav_writer =
-                WavWriter::create(out_wav_path, project.transport.sample_rate, CHANNELS as u16)
-                    .expect("Failed to create WAV writer");
+            if let Some(parent) = Path::new(out_wav_path).parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
+            let mut wav_writer = WavWriter::create_with_bit_depth(
+                out_wav_path,
+                render_sample_rate,
+                CHANNELS as u16,
+                bit_depth,
+            )
+            .expect("Failed to create WAV writer");
 
             wav_writer
                 .write_interleaved_samples(&all_interleaved)
@@ -740,8 +782,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .finalize()
                 .expect("Failed to finalize WAV header");
             println!(
-                "Successfully rendered {} frames to '{}'",
-                frames_processed, out_wav_path
+                "Successfully rendered {} frames ({} Hz, {}-bit PCM) to '{}'",
+                frames_processed, render_sample_rate, bit_depth, out_wav_path
             );
         }
         "render-stub" => {

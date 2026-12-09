@@ -28,8 +28,13 @@ desktop.ini
 # Temporary session & render outputs
 *.raw
 *.wav
+*.flac
+*.mp3
+*.ogg
+*.aiff
 *_session.toml
 scratch/
+songs/
 crates/*/scratch/
 
 # Agent local temporary state
@@ -40,4 +45,3 @@ local/
 .summoner_dirty.lock
 CODE_OF_CONDUCT.md
 GOVERNANCE.md
-simple_track.toml

@@ -74,43 +74,61 @@ impl SignalProcessor for MultibandCompressorNode {
             44100
         };
 
-        let mut low_in = vec![0.0f32; num_samples];
-        let mut mid_in = vec![0.0f32; num_samples];
-        let mut high_in = vec![0.0f32; num_samples];
+        const CHUNK: usize = 256;
+        let mut low_in = [0.0f32; CHUNK];
+        let mut mid_in = [0.0f32; CHUNK];
+        let mut high_in = [0.0f32; CHUNK];
 
-        let mut low_out = vec![0.0f32; num_samples];
-        let mut mid_out = vec![0.0f32; num_samples];
-        let mut high_out = vec![0.0f32; num_samples];
+        let mut low_out = [0.0f32; CHUNK];
+        let mut mid_out = [0.0f32; CHUNK];
+        let mut high_out = [0.0f32; CHUNK];
 
-        // Split input into Low, Mid, High bands using SVF crossovers
-        for i in 0..num_samples {
-            let sample = input[0][i];
-            let (low, _lp_b, _lp_h) = self.filter_low.process_sample(sample, sr);
-            let (_hp_l, _hp_b, mid_raw) = self.filter_mid_low.process_sample(sample, sr);
-            let (mid, _m_b, _m_h) = self.filter_mid_high.process_sample(mid_raw, sr);
-            let (_h_l, _h_b, high) = self.filter_high.process_sample(sample, sr);
+        let mut offset = 0usize;
+        while offset < num_samples {
+            let chunk_len = (num_samples - offset).min(CHUNK);
 
-            low_in[i] = low;
-            mid_in[i] = mid;
-            high_in[i] = high;
-        }
+            // Split input chunk into Low, Mid, High bands using SVF crossovers
+            for (i, dst_idx) in (offset..offset + chunk_len).enumerate() {
+                let sample = input[0][dst_idx];
+                let (low, _lp_b, _lp_h) = self.filter_low.process_sample(sample, sr);
+                let (_hp_l, _hp_b, mid_raw) = self.filter_mid_low.process_sample(sample, sr);
+                let (mid, _m_b, _m_h) = self.filter_mid_high.process_sample(mid_raw, sr);
+                let (_h_l, _h_b, high) = self.filter_high.process_sample(sample, sr);
 
-        // Compress each band independently
-        self.low_comp
-            .process_block(&[&low_in[..]], &mut [&mut low_out[..]], ctx);
-        self.mid_comp
-            .process_block(&[&mid_in[..]], &mut [&mut mid_out[..]], ctx);
-        self.high_comp
-            .process_block(&[&high_in[..]], &mut [&mut high_out[..]], ctx);
+                low_in[i] = low;
+                mid_in[i] = mid;
+                high_in[i] = high;
+            }
 
-        // Sum bands back together into output channels
-        for i in 0..num_samples {
-            let summed = low_out[i] + mid_out[i] + high_out[i];
-            for out_ch in output.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = summed;
+            // Compress each band independently on stack-allocated slices
+            self.low_comp.process_block(
+                &[&low_in[..chunk_len]],
+                &mut [&mut low_out[..chunk_len]],
+                ctx,
+            );
+            self.mid_comp.process_block(
+                &[&mid_in[..chunk_len]],
+                &mut [&mut mid_out[..chunk_len]],
+                ctx,
+            );
+            self.high_comp.process_block(
+                &[&high_in[..chunk_len]],
+                &mut [&mut high_out[..chunk_len]],
+                ctx,
+            );
+
+            // Sum bands back together into output channels
+            for i in 0..chunk_len {
+                let summed = low_out[i] + mid_out[i] + high_out[i];
+                let dst_idx = offset + i;
+                for out_ch in output.iter_mut() {
+                    if dst_idx < out_ch.len() {
+                        out_ch[dst_idx] = summed;
+                    }
                 }
             }
+
+            offset += chunk_len;
         }
     }
 }

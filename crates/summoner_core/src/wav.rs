@@ -17,16 +17,34 @@ use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
-/// Deterministic 16-bit PCM WAV file writer.
+/// Deterministic 16-bit or 24-bit PCM WAV file writer.
 pub struct WavWriter {
     file: File,
     sample_rate: u32,
     num_channels: u16,
+    bits_per_sample: u16,
     num_frames: u32,
 }
 
 impl WavWriter {
+    /// Create a 16-bit PCM WAV writer (backwards-compatible default).
     pub fn create(path: impl AsRef<Path>, sample_rate: u32, num_channels: u16) -> io::Result<Self> {
+        Self::create_with_bit_depth(path, sample_rate, num_channels, 16)
+    }
+
+    /// Create a 16-bit or 24-bit PCM WAV writer.
+    pub fn create_with_bit_depth(
+        path: impl AsRef<Path>,
+        sample_rate: u32,
+        num_channels: u16,
+        bits_per_sample: u16,
+    ) -> io::Result<Self> {
+        if bits_per_sample != 16 && bits_per_sample != 24 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("Unsupported WAV PCM bit depth: {bits_per_sample} (expected 16 or 24)"),
+            ));
+        }
         let mut file = File::create(path)?;
         // Write initial placeholder 44-byte WAV header
         let header = [0u8; 44];
@@ -36,16 +54,26 @@ impl WavWriter {
             file,
             sample_rate,
             num_channels,
+            bits_per_sample,
             num_frames: 0,
         })
     }
 
-    /// Write interleaving 32-bit floating point audio sample frames as 16-bit PCM.
+    /// Write interleaving 32-bit floating point audio sample frames as 16-bit or 24-bit PCM.
     pub fn write_interleaved_samples(&mut self, samples: &[f32]) -> io::Result<()> {
-        let mut pcm_bytes = Vec::with_capacity(samples.len() * 2);
-        for &s in samples {
-            let pcm_val: i16 = (s.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
-            pcm_bytes.extend_from_slice(&pcm_val.to_le_bytes());
+        let bytes_per_sample = (self.bits_per_sample / 8) as usize;
+        let mut pcm_bytes = Vec::with_capacity(samples.len() * bytes_per_sample);
+        if self.bits_per_sample == 24 {
+            for &s in samples {
+                let scaled = (s.clamp(-1.0, 1.0) * 8_388_607.0_f32).round();
+                let pcm_val: i32 = (scaled as i32).clamp(-8_388_608, 8_388_607);
+                pcm_bytes.extend_from_slice(&pcm_val.to_le_bytes()[0..3]);
+            }
+        } else {
+            for &s in samples {
+                let pcm_val: i16 = (s.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
+                pcm_bytes.extend_from_slice(&pcm_val.to_le_bytes());
+            }
         }
         self.file.write_all(&pcm_bytes)?;
         self.num_frames += (samples.len() / self.num_channels as usize) as u32;
@@ -55,7 +83,7 @@ impl WavWriter {
     /// Finalize WAV file header upon completion.
     pub fn finalize(mut self) -> io::Result<()> {
         use std::io::Seek;
-        let bits_per_sample: u16 = 16;
+        let bits_per_sample = self.bits_per_sample;
         let data_size = self.num_frames * self.num_channels as u32 * (bits_per_sample as u32 / 8);
         let file_size = 36 + data_size;
 
@@ -105,6 +133,40 @@ mod tests {
         assert!(path.exists());
         let meta = std::fs::metadata(&path).expect("Failed to get file metadata");
         assert_eq!(meta.len(), 44 + 128 * 2);
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_wav_file_export_24bit_48khz() {
+        let temp_dir = std::env::temp_dir();
+        let path = temp_dir.join("summoner_test_24bit_48khz.wav");
+
+        {
+            let mut writer = WavWriter::create_with_bit_depth(&path, 48000, 2, 24)
+                .expect("Failed to create 24-bit WavWriter");
+            let samples = vec![0.5f32, -0.5f32, 0.25f32, -1.0f32];
+            writer
+                .write_interleaved_samples(&samples)
+                .expect("Failed to write 24-bit samples");
+            writer.finalize().expect("Failed to finalize WAV header");
+        }
+
+        let bytes = std::fs::read(&path).expect("Failed to read 24-bit WAV");
+        assert_eq!(bytes.len(), 44 + 4 * 3);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+        assert_eq!(u16::from_le_bytes([bytes[22], bytes[23]]), 2);
+        assert_eq!(
+            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]),
+            48000
+        );
+        assert_eq!(
+            u32::from_le_bytes([bytes[28], bytes[29], bytes[30], bytes[31]]),
+            288000
+        );
+        assert_eq!(u16::from_le_bytes([bytes[32], bytes[33]]), 6);
+        assert_eq!(u16::from_le_bytes([bytes[34], bytes[35]]), 24);
 
         let _ = std::fs::remove_file(&path);
     }
