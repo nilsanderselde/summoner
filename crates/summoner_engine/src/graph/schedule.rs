@@ -79,6 +79,25 @@ pub(super) fn eval_sorted_events_at_frame(
     Some(a.value + (b.value - a.value) * t)
 }
 
+/// Resolve track-level Scala (`.scl`) tuning from `"preset:<id>"`, preset name, or `.scl` file path.
+fn resolve_track_scl_tuning(
+    tc: &summoner_project::schema::TrackConfig,
+) -> Option<summoner_harmony::SclTuning> {
+    let raw = tc.tuning_scl_path.as_deref()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if let Some(preset_id) = raw.strip_prefix("preset:") {
+        let info = summoner_harmony::find_tuning_preset(preset_id)?;
+        return summoner_harmony::SclTuning::parse(info.scl_source).ok();
+    }
+    if let Some(info) = summoner_harmony::find_tuning_preset(raw) {
+        return summoner_harmony::SclTuning::parse(info.scl_source).ok();
+    }
+    let contents = std::fs::read_to_string(raw).ok()?;
+    summoner_harmony::SclTuning::parse(&contents).ok()
+}
+
 /// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
 /// applying harmonic scale/chord lock and smooth 64-frame node automation interpolation.
 pub(super) fn build_schedule_with_transport(
@@ -109,6 +128,7 @@ pub(super) fn build_schedule_with_transport(
         }
     }
     let mut has_notes = false;
+    let track_scl = resolve_track_scl_tuning(tc);
     for seq in tc.sequence.iter().chain(tc.clips.iter()) {
         let stretch = if seq.time_stretch > 0.0 {
             seq.time_stretch
@@ -211,36 +231,53 @@ pub(super) fn build_schedule_with_transport(
                         velocity: vel,
                     },
                 });
-                if !actual_step.mpe_pitch_curve.is_empty() {
-                    let mpe_tuning = summoner_harmony::EdoTuning::new(
-                        tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
-                        tc.tuning_root_hz.unwrap_or(440.0) as f64,
-                        69.0,
-                    );
-                    let base_hz = mpe_tuning.note_to_freq(pitched);
-                    let gate_end = off.max(on + 1);
-                    let gate_frames = gate_end.saturating_sub(on).max(1);
-                    const MPE_STEP_FRAMES: u64 = 64;
-                    let mut offset = 0u64;
-                    loop {
-                        let t_norm = (offset as f32 / gate_frames as f32).clamp(0.0, 1.0);
-                        let bend_st = summoner_project::harmony_lane::evaluate_mpe_pitch_curve(
-                            &actual_step.mpe_pitch_curve,
-                            t_norm,
-                        ) as f64;
-                        let bent_hz =
-                            (base_hz * 2.0f64.powf(bend_st / 12.0)).clamp(16.0, 20_000.0) as f32;
+                if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() {
+                    let ref_hz = tc.tuning_root_hz.unwrap_or(440.0) as f64;
+                    let base_hz = if let Some(ref scl) = track_scl {
+                        summoner_harmony::note_to_freq_scl(scl, pitched.round() as i32, 69, ref_hz)
+                    } else {
+                        let mpe_tuning = summoner_harmony::EdoTuning::new(
+                            tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
+                            ref_hz,
+                            69.0,
+                        );
+                        mpe_tuning.note_to_freq(pitched)
+                    };
+
+                    if !actual_step.mpe_pitch_curve.is_empty() {
+                        let gate_end = off.max(on + 1);
+                        let gate_frames = gate_end.saturating_sub(on).max(1);
+                        const MPE_STEP_FRAMES: u64 = 64;
+                        let mut offset = 0u64;
+                        loop {
+                            let t_norm = (offset as f32 / gate_frames as f32).clamp(0.0, 1.0);
+                            let bend_st = summoner_project::harmony_lane::evaluate_mpe_pitch_curve(
+                                &actual_step.mpe_pitch_curve,
+                                t_norm,
+                            ) as f64;
+                            let bent_hz = (base_hz * 2.0f64.powf(bend_st / 12.0))
+                                .clamp(16.0, 20_000.0)
+                                as f32;
+                            events.push(ScheduledEvent {
+                                frame: on + offset,
+                                event: NodeEvent::SetParam {
+                                    id: 0,
+                                    value: bent_hz,
+                                },
+                            });
+                            if offset >= gate_frames {
+                                break;
+                            }
+                            offset = (offset + MPE_STEP_FRAMES).min(gate_frames);
+                        }
+                    } else {
                         events.push(ScheduledEvent {
-                            frame: on + offset,
+                            frame: on,
                             event: NodeEvent::SetParam {
                                 id: 0,
-                                value: bent_hz,
+                                value: base_hz.clamp(16.0, 20_000.0) as f32,
                             },
                         });
-                        if offset >= gate_frames {
-                            break;
-                        }
-                        offset = (offset + MPE_STEP_FRAMES).min(gate_frames);
                     }
                 }
                 events.push(ScheduledEvent {
