@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to **Summoner DAW** are documented in this file.
+
+## [1.0.0] - 2026-12-09
+
+### Capabilities & Hardware / Format Parity (`19 / 19 Fidelity::Real`)
+- **Plugin Hosting (`PLG-1`..`PLG-5`)**: Cross-platform dynamic shared-library loading for **VST3** (`libloading` + COM `IPluginFactory`), **CLAP** (`clap_entry` / `CLAP_PLUGIN_FACTORY_ID`), **LV2** (`.lv2/manifest.ttl` + `lv2_descriptor`), and **AudioUnit** (`.component/Contents/Info.plist` + CoreAudio `AudioToolbox.framework`), plus native `raw-window-handle` (`0.6`) embedded plugin editor windows (`clap.gui` / `IPlugView`).
+- **Transport, MIDI 2.0 & Hardware Sync (`AIO-8`..`AIO-10`)**: Zero-allocation MIDI 2.0 Universal MIDI Packet (UMP) codec with M2-104-UM bit scaling and OS transport/loopback bridge (`midi2.transport`), OS BLE-MIDI GATT transport probe + MTU-framed loopback & per-event timestamp framing (`ble_midi.backend`), hardware `midir` I/O (`midi.io`), and UDP Ableton Link discovery/clock sync (`link.ableton`).
+- **Native Audio, Mobile FFI & Codecs (`NET-4`, `IOX-*`)**: CPAL WASAPI/ALSA/CoreAudio I/O (`audio.cpal_io`), multi-format audio decode (`audio.decode`) and WAV/AIFF/FLAC/OGG/MP3 compressed encoding with metadata tags (`audio.encode_compressed`), Blackman-Harris polyphase resampling (`audio.sample_rate_conversion`), SMVD video frame decoding (`video.decode`), and Android NDK AAudio / iOS `RemoteIO` AudioUnit FFI session (`mobile.audio`).
+- **Distributed Audio, Wasm & Neural Runtime (`NET-1`..`NET-3`, `NET-5`)**: Non-blocking UDP P2P audio mesh (`webrtc.mesh`), length-framed TCP distributed cloud render coordinator & worker client (`cloud.render`), spec-compliant WebAssembly 1.0 binary parser, linear memory, & headless DSP interpreter (`wasm.runtime`), and dynamic `onnxruntime` C-API loader (`OrtGetApiBase`) + `.onnx` Protobuf header parser & zero-alloc SIMD inference (`neural.onnx`).
+
+### Real-Time Safety, Determinism & Scalability
+- Zero-allocation `AllocGuard` verification across all `NodeFactory::create_node_with_rate` arms, UMP/BLE-MIDI codecs, LV2/AU dynamic loops, ONNX stem-mask inference, and mobile RT callbacks.
+- Lock-free 200-track work-stealing parallel graph execution pool with bit-identical sequential parity and deterministic cross-OS audio hashing (`summon soak`).
+
+### Studio GUI & Security
+- Multi-view dark studio interface (`Arranger`, `Modern Studio`, `Piano Roll & Harmony`, `Mixer Console`) plus live-wired `SFZ Sampler`, `Loop Slicer`, and `Vocoder Matrix` HUDs verified via `summon gui --screenshot-tour` and multimodal Vision QA.
+- Parallel `summoner_gui` test isolation, `serde_json` upgraded to `1.0.157` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, `RUSTSEC-2026-0659`), and GitHub Actions workflow concurrency deduplication.
