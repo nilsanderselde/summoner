@@ -42,8 +42,18 @@ pub(super) fn show_device_box_header(
                         state.node_param_values.clear();
                         for (p_i, schema) in desc.params.iter().enumerate() {
                             let def = match &schema.widget {
-                                crate::dsp_node_ui::DspWidgetKind::RotaryKnob { default, .. }
-                                | crate::dsp_node_ui::DspWidgetKind::VerticalFader { default, .. } => *default,
+                                crate::dsp_node_ui::DspWidgetKind::RotaryKnob {
+                                    min,
+                                    max,
+                                    default,
+                                    ..
+                                }
+                                | crate::dsp_node_ui::DspWidgetKind::VerticalFader {
+                                    min,
+                                    max,
+                                    default,
+                                    ..
+                                } => ((*default - *min) / (*max - *min).max(1e-5)).clamp(0.0, 1.0),
                                 _ => 0.5,
                             };
                             state.node_param_values.insert(schema.id.clone(), def);

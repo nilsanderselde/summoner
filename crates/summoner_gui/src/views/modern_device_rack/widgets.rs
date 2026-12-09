@@ -11,6 +11,13 @@ pub(crate) fn compact_dial_label(label: &str) -> String {
     }
 }
 
+/// Compute the clamped dial sweep angle in radians (`-135°` to `+135°`) from a parameter value.
+pub(crate) fn normalized_dial_angle(value: f32) -> f32 {
+    let norm = value.clamp(0.0, 1.0);
+    let start_angle = -std::f32::consts::PI * 0.75;
+    start_angle + (norm * std::f32::consts::PI * 1.5)
+}
+
 #[cfg(feature = "gui")]
 pub(super) fn draw_rotary_dial(
     ui: &mut egui::Ui,
@@ -30,11 +37,12 @@ pub(super) fn draw_rotary_dial(
     if resp.double_clicked() {
         *value = default_val.clamp(0.0, 1.0);
     }
+    let norm = value.clamp(0.0, 1.0);
     if resp.hovered() && !label.is_empty() && label != "---" {
         resp = resp.on_hover_text(format!(
             "{}: {:.0}%\n[Drag to adjust | Double-click to reset | Right-click to automate]",
             label,
-            *value * 100.0
+            norm * 100.0
         ));
     }
 
@@ -51,7 +59,7 @@ pub(super) fn draw_rotary_dial(
 
     // Active arc ring (from -135 deg to +135 deg)
     let start_angle = -std::f32::consts::PI * 0.75;
-    let end_angle = start_angle + (*value * std::f32::consts::PI * 1.5);
+    let end_angle = normalized_dial_angle(*value);
 
     let arc_steps = 16;
     let mut prev_arc = None;
@@ -126,8 +134,9 @@ pub(super) fn draw_vertical_fader(
         Stroke::new(2.0_f32, Color32::from_rgb(10, 14, 22)),
     );
 
+    let fader_norm = value.clamp(0.0, 1.0);
     // Fader thumb handle (amber cap)
-    let thumb_y = track_bottom - (*value * (track_bottom - track_top));
+    let thumb_y = track_bottom - (fader_norm * (track_bottom - track_top));
     let thumb_rect = Rect::from_center_size(egui::pos2(track_x, thumb_y), Vec2::new(18.0, 8.0));
     painter.rect_filled(thumb_rect, 2.0, Color32::from_rgb(245, 158, 11));
     painter.rect_stroke(thumb_rect, 2.0, Stroke::new(1.0_f32, Color32::WHITE));
@@ -155,12 +164,20 @@ pub(super) fn draw_vertical_fader(
 
 #[cfg(test)]
 mod tests {
-    use super::compact_dial_label;
+    use super::{compact_dial_label, normalized_dial_angle};
 
     #[test]
     fn test_compact_dial_label_preserves_short_and_truncates_long() {
         assert_eq!(compact_dial_label("Rate"), "Rate");
         assert_eq!(compact_dial_label("Resonance"), "Resonance");
         assert_eq!(compact_dial_label("Analog Filter Cutoff"), "Analog F.");
+    }
+
+    #[test]
+    fn test_normalized_dial_angle_clamps_out_of_range_values() {
+        let min_angle = -std::f32::consts::PI * 0.75;
+        let max_angle = std::f32::consts::PI * 0.75;
+        assert!((normalized_dial_angle(1200.0) - max_angle).abs() < 1e-5);
+        assert!((normalized_dial_angle(-5.0) - min_angle).abs() < 1e-5);
     }
 }
