@@ -27,7 +27,8 @@ if (-not (Test-Path $FilePath)) {
 }
 
 # Resolve signtool.exe from Windows SDK if available
-$signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue)?.Source
+$signtoolCmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+$signtool = if ($signtoolCmd) { $signtoolCmd.Source } else { $null }
 if (-not $signtool) {
     $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
     if (Test-Path $kits) {

@@ -2,6 +2,13 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [1.1.0] - 2026-12-09
+
+### Harmony, MPE & Hardware Matrix (`V6.3`, `V6.4`, `V6.1`)
+- **Deep Harmony & Per-Note MPE Curves (`V6.4`)**: Added `summoner_project::harmony_lane` (`MpePitchPoint`, `evaluate_mpe_pitch_curve`, `upsert_mpe_pitch_point`, `upsert_chord_event`, `remove_chord_event_at_beat`, `cycle_chord_quality`), wired `mpe_pitch_curve` on `TrackerStepConfig`, shipped `StockContentRegistry::microtonal_19edo_idm_template`, and added an interactive master Chord Track bar + `BottomLaneMode::MpePitch` curve editor in the Piano Roll.
+- **Hardware Loopback & Low-Latency Matrix (`V6.3`)**: Added `HardwareLatencyMatrixReport`, `run_loopback_matrix_diagnostic`, and `summon latency-probe [--sample-rate N] [--block-size S] [--budget-ms M] [--json]` verifying `<= 12 ms` @ `128 samples / 48 kHz`, CPAL audio endpoint discovery, `256` MIDI 2.0 UMP loopback events, and `64` BLE-MIDI GATT events.
+- **Windows Code Signing Script (`V6.1`)**: Replaced PowerShell 7 `?.Source` syntax in `packaging/windows/sign_installer.ps1` with PowerShell 5.1-compatible branching so GitHub Actions `windows-latest` completes NSIS packaging and `SHA256SUMS-windows.txt` hashing.
+
 ## [1.0.2] - 2026-12-09
 
 ### Release Engineering
