@@ -172,6 +172,14 @@ impl AwardWinningGuiView {
             self.last_synced_bpm = project.transport.bpm;
         }
 
+        // 4b. Sync compact active tuning badge for the selected track
+        if let Some(active_track) = project.tracks.get(self.selected_track_idx) {
+            self.top_bar_state.tuning_label =
+                crate::views::modern_top_bar::compact_tuning_badge_label(active_track);
+        } else {
+            self.top_bar_state.tuning_label = "12-TET".to_string();
+        }
+
         // 5. Bidirectional Piano Roll <-> Track Sequence synchronization
         if self.selected_track_idx < project.tracks.len() {
             if self.selected_track_idx != self.last_synced_track_notes_idx {

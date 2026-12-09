@@ -35,6 +35,8 @@ pub struct ModernTopBarState {
     pub bpm: f64,
     pub key_signature: String,
     pub time_signature: String,
+    #[serde(default = "default_tuning_label")]
+    pub tuning_label: String,
     pub cpu_percent: f32,
     pub is_playing: bool,
     pub is_recording: bool,
@@ -120,6 +122,41 @@ fn default_macro_character() -> f32 {
 
 fn default_true_novice() -> bool {
     true
+}
+
+fn default_tuning_label() -> String {
+    "12-TET".to_string()
+}
+
+/// Format a compact top-bar tuning badge label for a track (`V9.3`).
+pub fn compact_tuning_badge_label(track: &summoner_project::schema::TrackConfig) -> String {
+    if let Some(ref raw) = track.tuning_scl_path {
+        let trimmed = raw.trim();
+        let key = trimmed.strip_prefix("preset:").unwrap_or(trimmed);
+        match key {
+            "12-tet" => return "12-TET".to_string(),
+            "19-edo" => return "19-EDO".to_string(),
+            "31-edo" => return "31-EDO".to_string(),
+            "bohlen-pierce" => return "BP-13".to_string(),
+            "ji-5limit" => return "5-JI".to_string(),
+            "carlos-alpha" => return "Alpha".to_string(),
+            _ => {}
+        }
+        if let Some(stem) = std::path::Path::new(trimmed)
+            .file_stem()
+            .and_then(|s| s.to_str())
+        {
+            if !stem.is_empty() {
+                return stem.chars().take(12).collect();
+            }
+        }
+    }
+    let edo = track.tuning_edo.unwrap_or(12);
+    if edo == 12 {
+        "12-TET".to_string()
+    } else {
+        format!("{}-EDO", edo)
+    }
 }
 
 fn default_selected_preset() -> String {
@@ -358,6 +395,7 @@ impl Default for ModernTopBarState {
             bpm: 120.00,
             key_signature: "Am".to_string(),
             time_signature: "4/4".to_string(),
+            tuning_label: default_tuning_label(),
             cpu_percent: 12.0,
             is_playing: false,
             is_recording: false,
@@ -390,6 +428,7 @@ pub fn show_modern_top_bar(
         Vec2::new(ui.available_width(), bar_height),
         egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(false),
         |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             // Background frame
             let full_rect = ui.available_rect_before_wrap();
             let rect = Rect::from_min_size(full_rect.min, Vec2::new(ui.available_width(), bar_height));
@@ -455,12 +494,12 @@ pub fn show_modern_top_bar(
 
             ui.add_space(6.0);
 
-            // Transport Stats Group (BPM, Key, Sig, CPU)
+            // Transport Stats Group (BPM, Key, Sig, Tuning, CPU)
             egui::Frame::none()
                 .fill(Color32::from_rgb(14, 20, 32))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
                 .rounding(Rounding::same(6.0))
-                .inner_margin(egui::Margin::symmetric(10.0, 4.0))
+                .inner_margin(egui::Margin::symmetric(7.0, 4.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // BPM
@@ -469,7 +508,7 @@ pub fn show_modern_top_bar(
                             ui.label(RichText::new(format!("{:.2}", state.bpm)).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
                         });
 
-                        ui.add_space(8.0);
+                        ui.add_space(5.0);
 
                         // Key
                         ui.vertical(|ui| {
@@ -477,7 +516,7 @@ pub fn show_modern_top_bar(
                             ui.label(RichText::new(&state.key_signature).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
                         });
 
-                        ui.add_space(8.0);
+                        ui.add_space(5.0);
 
                         // Time Sig
                         ui.vertical(|ui| {
@@ -485,16 +524,29 @@ pub fn show_modern_top_bar(
                             ui.label(RichText::new(&state.time_signature).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
                         });
 
-                        ui.add_space(8.0);
+                        ui.add_space(5.0);
+
+                        // Active Tuning
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("TUNING").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                            let tuning_color = if state.tuning_label != "12-TET" {
+                                Color32::from_rgb(168, 85, 247)
+                            } else {
+                                Color32::from_rgb(56, 189, 248)
+                            };
+                            ui.label(RichText::new(&state.tuning_label).font(FontId::proportional(11.5)).strong().color(tuning_color));
+                        });
+
+                        ui.add_space(5.0);
 
                         // CPU Meter
                         ui.vertical(|ui| {
                             ui.label(RichText::new("CPU").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(format!("{:.0}%", state.cpu_percent)).font(FontId::proportional(11.0)).color(Color32::from_rgb(56, 189, 248)));
-                                let (cpu_resp, cpu_painter) = ui.allocate_painter(Vec2::new(24.0, 4.0), egui::Sense::hover());
+                                let (cpu_resp, cpu_painter) = ui.allocate_painter(Vec2::new(18.0, 4.0), egui::Sense::hover());
                                 cpu_painter.rect_filled(cpu_resp.rect, 1.0, Color32::from_rgb(24, 34, 52));
-                                let fill_w = (state.cpu_percent / 100.0).clamp(0.0, 1.0) * 24.0;
+                                let fill_w = (state.cpu_percent / 100.0).clamp(0.0, 1.0) * 18.0;
                                 cpu_painter.rect_filled(
                                     Rect::from_min_size(cpu_resp.rect.min, Vec2::new(fill_w, 4.0)),
                                     1.0,
@@ -616,7 +668,7 @@ pub fn show_modern_top_bar(
 
                 // Tactile Master Volume Slider
                 let mut norm_gain = (state.master_gain / 2.0).clamp(0.0, 1.0);
-                let (gain_resp, gain_painter) = ui.allocate_painter(Vec2::new(36.0, 10.0), egui::Sense::click_and_drag());
+                let (gain_resp, gain_painter) = ui.allocate_painter(Vec2::new(30.0, 10.0), egui::Sense::click_and_drag());
                 let gain_rect = gain_resp.rect;
                 if gain_resp.dragged() {
                     let d_x = ui.input(|i| i.pointer.delta().x);
@@ -648,7 +700,7 @@ pub fn show_modern_top_bar(
                     );
                 }
 
-                let (vu_resp, vu_painter) = ui.allocate_painter(Vec2::new(56.0, 10.0), egui::Sense::hover());
+                let (vu_resp, vu_painter) = ui.allocate_painter(Vec2::new(46.0, 10.0), egui::Sense::hover());
                 let vu_rect = vu_resp.rect;
                 vu_painter.rect_filled(vu_rect, 2.0, Color32::from_rgb(14, 20, 32));
                 vu_painter.rect_stroke(vu_rect, 2.0, Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)));
@@ -735,7 +787,7 @@ pub fn show_modern_top_bar(
                             .fill(fill)
                             .rounding(Rounding::same(4.0))
                             .stroke(Stroke::new(if is_active { 1.5_f32 } else { 1.0_f32 }, stroke_col))
-                            .min_size(Vec2::new(62.0, 24.0))
+                            .min_size(Vec2::new(56.0, 24.0))
                     );
                     if btn.clicked() {
                         state.active_tab = tab;
@@ -843,6 +895,7 @@ mod tests {
         let state = ModernTopBarState::default();
         assert_eq!(state.bpm, 120.00);
         assert_eq!(state.key_signature, "Am");
+        assert_eq!(state.tuning_label, "12-TET");
         assert_eq!(state.selected_preset, "Init Synth 1");
         assert!(!state.available_presets.is_empty());
         assert_eq!(state.master_gain, 1.0);
@@ -884,5 +937,27 @@ mod tests {
                 show_modern_top_bar(ui, &mut state, || {});
             });
         });
+    }
+
+    #[test]
+    fn test_compact_tuning_badge_label_variants() {
+        let mut track = summoner_project::schema::TrackConfig::default();
+        assert_eq!(compact_tuning_badge_label(&track), "12-TET");
+
+        track.tuning_scl_path = Some("preset:19-edo".to_string());
+        assert_eq!(compact_tuning_badge_label(&track), "19-EDO");
+
+        track.tuning_scl_path = Some("preset:bohlen-pierce".to_string());
+        assert_eq!(compact_tuning_badge_label(&track), "BP-13");
+
+        track.tuning_scl_path = Some("preset:ji-5limit".to_string());
+        assert_eq!(compact_tuning_badge_label(&track), "5-JI");
+
+        track.tuning_scl_path = None;
+        track.tuning_edo = Some(24);
+        assert_eq!(compact_tuning_badge_label(&track), "24-EDO");
+
+        track.tuning_scl_path = Some("tunings/my_scale.scl".to_string());
+        assert_eq!(compact_tuning_badge_label(&track), "my_scale");
     }
 }
