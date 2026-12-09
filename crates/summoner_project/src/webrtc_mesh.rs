@@ -19,6 +19,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
+use std::io::ErrorKind;
+use std::net::{SocketAddr, UdpSocket};
 
 /// Supported audio payload codecs for peer-to-peer streaming.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -113,13 +115,13 @@ impl AudioFramePacket {
         let mut out = Vec::with_capacity(self.samples_count);
         match self.codec {
             AudioCodec::RawFloat32 => {
-                for chunk in self.payload.chunks_exact(4) {
+                for chunk in self.payload.as_chunks::<4>().0 {
                     let bytes = [chunk[0], chunk[1], chunk[2], chunk[3]];
                     out.push(f32::from_le_bytes(bytes));
                 }
             }
             AudioCodec::Pcm16 => {
-                for chunk in self.payload.chunks_exact(2) {
+                for chunk in self.payload.as_chunks::<2>().0 {
                     let bytes = [chunk[0], chunk[1]];
                     let s16 = i16::from_le_bytes(bytes);
                     out.push(s16 as f32 / 32768.0);
@@ -394,6 +396,218 @@ impl WebRtcAudioMesh {
     }
 }
 
+const MESH_SIGNAL_MAGIC: &[u8; 4] = b"SMJM";
+const MESH_AUDIO_MAGIC: &[u8; 4] = b"SMAU";
+
+/// Wire-framed UDP datagram carrying either signaling JSON or raw audio frames.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum MeshWireDatagram {
+    Signaling {
+        from_peer_id: String,
+        from_display_name: String,
+        message: WebRtcSignalingMessage,
+    },
+    Audio {
+        from_peer_id: String,
+        packet: AudioFramePacket,
+    },
+}
+
+fn codec_to_u8(codec: AudioCodec) -> u8 {
+    match codec {
+        AudioCodec::RawFloat32 => 0,
+        AudioCodec::Pcm16 => 1,
+        AudioCodec::OpusVoice => 2,
+        AudioCodec::OpusMusic => 3,
+    }
+}
+
+fn codec_from_u8(tag: u8) -> AudioCodec {
+    match tag {
+        1 => AudioCodec::Pcm16,
+        2 => AudioCodec::OpusVoice,
+        3 => AudioCodec::OpusMusic,
+        _ => AudioCodec::RawFloat32,
+    }
+}
+
+fn encode_audio_wire_datagram(from_peer_id: &str, packet: &AudioFramePacket) -> Vec<u8> {
+    let peer_bytes = from_peer_id.as_bytes();
+    let peer_len = peer_bytes.len().min(u16::MAX as usize);
+    let mut out = Vec::with_capacity(4 + 2 + peer_len + 8 + 8 + 1 + 2 + 4 + packet.payload.len());
+    out.extend_from_slice(MESH_AUDIO_MAGIC);
+    out.extend_from_slice(&(peer_len as u16).to_be_bytes());
+    out.extend_from_slice(&peer_bytes[..peer_len]);
+    out.extend_from_slice(&packet.sequence.to_be_bytes());
+    out.extend_from_slice(&packet.timestamp_samples.to_be_bytes());
+    out.push(codec_to_u8(packet.codec));
+    out.extend_from_slice(&packet.channels.to_be_bytes());
+    out.extend_from_slice(&(packet.samples_count as u32).to_be_bytes());
+    out.extend_from_slice(&packet.payload);
+    out
+}
+
+fn decode_audio_wire_datagram(bytes: &[u8]) -> Option<(String, AudioFramePacket)> {
+    if bytes.len() < 4 + 2 + 8 + 8 + 1 + 2 + 4 || &bytes[..4] != MESH_AUDIO_MAGIC {
+        return None;
+    }
+    let peer_len = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+    let header_after_peer = 6 + peer_len;
+    if bytes.len() < header_after_peer + 23 {
+        return None;
+    }
+    let peer_id = String::from_utf8_lossy(&bytes[6..header_after_peer]).into_owned();
+    let mut off = header_after_peer;
+    let sequence = u64::from_be_bytes(bytes[off..off + 8].try_into().ok()?);
+    off += 8;
+    let timestamp_samples = u64::from_be_bytes(bytes[off..off + 8].try_into().ok()?);
+    off += 8;
+    let codec = codec_from_u8(bytes[off]);
+    off += 1;
+    let channels = u16::from_be_bytes([bytes[off], bytes[off + 1]]);
+    off += 2;
+    let samples_count = u32::from_be_bytes(bytes[off..off + 4].try_into().ok()?) as usize;
+    off += 4;
+    let payload = bytes[off..].to_vec();
+    Some((
+        peer_id,
+        AudioFramePacket {
+            sequence,
+            timestamp_samples,
+            codec,
+            channels,
+            samples_count,
+            payload,
+        },
+    ))
+}
+
+/// Real non-blocking UDP peer-to-peer transport backing [`WebRtcAudioMesh`].
+pub struct UdpMeshNode {
+    socket: UdpSocket,
+    mesh: WebRtcAudioMesh,
+    peer_addrs: HashMap<String, SocketAddr>,
+}
+
+impl UdpMeshNode {
+    /// Bind a non-blocking UDP socket (e.g. `"127.0.0.1:0"`) and wrap a [`WebRtcAudioMesh`].
+    pub fn bind(bind_addr: &str, local_peer_id: &str, sample_rate: u32) -> Result<Self, String> {
+        let socket = UdpSocket::bind(bind_addr)
+            .map_err(|e| format!("Failed to bind UDP mesh socket on '{}': {}", bind_addr, e))?;
+        socket
+            .set_nonblocking(true)
+            .map_err(|e| format!("Failed to set UDP mesh socket non-blocking: {}", e))?;
+        Ok(Self {
+            socket,
+            mesh: WebRtcAudioMesh::new(local_peer_id, sample_rate),
+            peer_addrs: HashMap::new(),
+        })
+    }
+
+    /// Return the local bound UDP socket address.
+    pub fn local_addr(&self) -> Result<SocketAddr, String> {
+        self.socket
+            .local_addr()
+            .map_err(|e| format!("Failed to inspect local UDP mesh address: {}", e))
+    }
+
+    /// Register a remote peer endpoint address for datagram transmission.
+    pub fn connect_peer(&mut self, peer_id: &str, display_name: &str, addr: SocketAddr) {
+        self.peer_addrs.insert(peer_id.to_string(), addr);
+        self.mesh.add_peer(peer_id, display_name);
+    }
+
+    /// Transmit a signaling envelope (`Offer`, `Answer`, `Candidate`, `Disconnect`) over UDP.
+    pub fn send_signaling(
+        &self,
+        to_peer_id: &str,
+        from_display_name: &str,
+        message: WebRtcSignalingMessage,
+    ) -> Result<usize, String> {
+        let addr = self
+            .peer_addrs
+            .get(to_peer_id)
+            .ok_or_else(|| format!("Unknown UDP mesh peer '{}'", to_peer_id))?;
+        let env = MeshWireDatagram::Signaling {
+            from_peer_id: self.mesh.local_peer_id.clone(),
+            from_display_name: from_display_name.to_string(),
+            message,
+        };
+        let json = serde_json::to_vec(&env)
+            .map_err(|e| format!("Failed to serialize mesh signaling message: {}", e))?;
+        let mut datagram = Vec::with_capacity(4 + json.len());
+        datagram.extend_from_slice(MESH_SIGNAL_MAGIC);
+        datagram.extend_from_slice(&json);
+        self.socket
+            .send_to(&datagram, addr)
+            .map_err(|e| format!("UDP signaling send_to failed: {}", e))
+    }
+
+    /// Broadcast an encoded audio frame packet to all connected peers via UDP.
+    pub fn broadcast_audio_frame(&self, packet: &AudioFramePacket) -> Result<usize, String> {
+        let datagram = encode_audio_wire_datagram(&self.mesh.local_peer_id, packet);
+        let mut total_sent = 0usize;
+        for addr in self.peer_addrs.values() {
+            total_sent += self
+                .socket
+                .send_to(&datagram, addr)
+                .map_err(|e| format!("UDP audio send_to failed: {}", e))?;
+        }
+        Ok(total_sent)
+    }
+
+    /// Drain incoming non-blocking UDP packets into jitter buffers and return signaling events.
+    pub fn poll_network(&mut self) -> Vec<(String, WebRtcSignalingMessage)> {
+        let mut signaling_events = Vec::new();
+        let mut buf = [0u8; 65535];
+
+        loop {
+            match self.socket.recv_from(&mut buf) {
+                Ok((len, src_addr)) => {
+                    let data = &buf[..len];
+                    if data.starts_with(MESH_AUDIO_MAGIC) {
+                        if let Some((peer_id, pkt)) = decode_audio_wire_datagram(data) {
+                            if self.mesh.get_peer_mut(&peer_id).is_none() {
+                                self.mesh.add_peer(&peer_id, &peer_id);
+                            }
+                            self.peer_addrs.entry(peer_id.clone()).or_insert(src_addr);
+                            self.mesh.receive_packet(&peer_id, pkt);
+                        }
+                    } else if data.starts_with(MESH_SIGNAL_MAGIC) {
+                        if let Ok(MeshWireDatagram::Signaling {
+                            from_peer_id,
+                            from_display_name,
+                            message,
+                        }) = serde_json::from_slice::<MeshWireDatagram>(&data[4..])
+                        {
+                            self.peer_addrs.insert(from_peer_id.clone(), src_addr);
+                            if self.mesh.get_peer_mut(&from_peer_id).is_none() {
+                                self.mesh.add_peer(&from_peer_id, &from_display_name);
+                            }
+                            if let WebRtcSignalingMessage::Answer(ref ans) = message {
+                                let _ = self.mesh.handle_sdp_answer(ans);
+                            }
+                            signaling_events.push((from_peer_id, message));
+                        }
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                Err(_) => break,
+            }
+        }
+
+        signaling_events
+    }
+
+    pub fn mesh(&self) -> &WebRtcAudioMesh {
+        &self.mesh
+    }
+
+    pub fn mesh_mut(&mut self) -> &mut WebRtcAudioMesh {
+        &mut self.mesh
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,5 +714,79 @@ mod tests {
 
         assert!(mesh.handle_sdp_answer(&answer).is_ok());
         assert_eq!(mesh.active_codec, AudioCodec::OpusMusic);
+    }
+
+    #[test]
+    fn test_udp_mesh_two_node_loopback_signaling_and_audio_mix() {
+        let mut node_a = UdpMeshNode::bind("127.0.0.1:0", "peer_alpha", 48000).unwrap();
+        let mut node_b = UdpMeshNode::bind("127.0.0.1:0", "peer_beta", 48000).unwrap();
+        let addr_a = node_a.local_addr().unwrap();
+        let addr_b = node_b.local_addr().unwrap();
+
+        node_a.connect_peer("peer_beta", "Beta", addr_b);
+        node_b.connect_peer("peer_alpha", "Alpha", addr_a);
+
+        // Exchange offer over real OS UDP socket
+        let offer = node_a.mesh().create_sdp_offer("jam_01");
+        node_a
+            .send_signaling("peer_beta", "Alpha", WebRtcSignalingMessage::Offer(offer))
+            .unwrap();
+
+        let mut received_offer = false;
+        for _ in 0..25 {
+            let sigs = node_b.poll_network();
+            if sigs.iter().any(|(from, msg)| {
+                from == "peer_alpha" && matches!(msg, WebRtcSignalingMessage::Offer(_))
+            }) {
+                received_offer = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(received_offer, "Expected UDP Offer delivery to peer_beta");
+
+        // Send SDP answer back over UDP
+        node_b
+            .send_signaling(
+                "peer_alpha",
+                "Beta",
+                WebRtcSignalingMessage::Answer(SdpAnswer {
+                    session_id: "jam_01".into(),
+                    sdp: "v=0\r\n".into(),
+                    accepted_codec: AudioCodec::RawFloat32,
+                }),
+            )
+            .unwrap();
+
+        // Stream audio frames from alpha to beta over UDP
+        let pkt = node_a
+            .mesh_mut()
+            .encode_local_block(&[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
+        node_a.broadcast_audio_frame(&pkt).unwrap();
+
+        let mut received_audio = false;
+        for _ in 0..25 {
+            let _ = node_b.poll_network();
+            if node_b
+                .mesh_mut()
+                .get_peer_mut("peer_alpha")
+                .is_some_and(|p| p.jitter_buffer.buffered_packet_count() > 0)
+            {
+                received_audio = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(
+            received_audio,
+            "Expected UDP audio datagram in peer_beta jitter buffer"
+        );
+
+        let mut out_l = [0.0f32; 4];
+        let mut out_r = [0.0f32; 4];
+        node_b
+            .mesh_mut()
+            .mix_peers_into_master(&mut out_l, &mut out_r);
+        assert!(out_l[0] > 0.1 && out_r[0] > 0.1);
     }
 }

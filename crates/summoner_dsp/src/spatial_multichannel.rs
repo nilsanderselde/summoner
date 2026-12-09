@@ -481,8 +481,8 @@ mod tests {
         // Floor level (elevation = 0)
         panner.set_position(45.0, 0.0, 1.0);
         // Height channels [8..12] should have zero/negligible gain
-        for h in 8..12 {
-            assert!(panner.target_gains[h] < 0.05);
+        for &gain in &panner.target_gains[8..12] {
+            assert!(gain < 0.05);
         }
 
         // Elevated to ceiling (elevation = 80 degrees)

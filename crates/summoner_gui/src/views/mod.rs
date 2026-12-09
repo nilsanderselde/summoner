@@ -10,6 +10,7 @@ pub mod atmos_surround_view;
 pub mod auditory_roughness_view;
 pub mod auro3d_spatializer_view;
 pub mod auto_wah_view;
+pub mod automation_lanes;
 pub mod award_winning_gui_view;
 pub mod bbd_chorus_view;
 pub mod bci_eeg_decoder_view;

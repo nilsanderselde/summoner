@@ -11,6 +11,7 @@ jobs:
     name: Build & Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
@@ -33,16 +34,109 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Check Formatting
-        run: cargo fmt --check
+        run: cargo fmt --all -- --check
+
+      - name: Verify DSP Catalog Sync & File Size Limit (<= 1500 lines)
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/sync_dsp_catalog.py --check
+          python3 scripts/check_file_sizes.py
 
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets --features gui -- -D warnings
+        run: cargo clippy --workspace --all-targets --features summon/gui -- -D warnings
 
       - name: Build GUI Release Workspace
-        run: cargo build --workspace --features gui --release
+        run: cargo build --workspace --features summon/gui --release
 
       - name: Run Tests
-        run: cargo test --workspace --all-targets --features gui
+        run: cargo test --workspace --all-targets --features summon/gui --no-fail-fast
+
+      - name: Verify Capabilities Gate (No Simulated Paths)
+        run: cargo run -p summon -- capabilities --deny-simulated
+
+  codeql-analysis:
+    name: CodeQL Security Analysis
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux GUI Dependencies (Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libudev-dev pkg-config
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: 'rust'
+
+      - name: Build Code
+        run: cargo build --workspace
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+  benchmark-regression:
+    name: Benchmark Regression Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Audio Dependencies (Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run DSP Benchmarks
+        run: cargo bench -p summoner_dsp --bench dsp_bench -- --warm-up-time 1 --measurement-time 1 --sample-size 10
+
+  fuzz:
+    name: Fuzz Target Harnesses
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Audio Dependencies (Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+
+      - name: Install Rust Nightly
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify Fuzz Targets Compile
+        run: cargo check --manifest-path fuzz/Cargo.toml
+
+  security-audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Run Cargo Deny Advisories Audit
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
 
   cargo-deny:
     name: Cargo Deny License & Security Audit

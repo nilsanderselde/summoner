@@ -146,12 +146,12 @@ impl WavefrontReflectionView {
 
         // Compute 16 early reflection energy taps with exponential decay and diffusion scattering
         let decay_rate = 0.85 * (1.0 - a * 0.75) * r_factor;
-        for i in 0..16 {
+        for (i, tap) in self.reflection_energy_taps.iter_mut().enumerate().take(16) {
             let t = i as f32;
             let specular = (-0.18 * t * (1.0 + a * 1.5)).exp();
             let diffuse = (s * 0.45 * (-0.08 * t).exp() * (1.0 + neural * 0.25)).clamp(0.0, 0.6);
             let energy = ((specular + diffuse) * decay_rate).clamp(0.01, 1.25);
-            self.reflection_energy_taps[i] = energy;
+            *tap = energy;
         }
     }
 

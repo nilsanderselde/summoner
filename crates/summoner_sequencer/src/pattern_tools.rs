@@ -391,6 +391,10 @@ pub fn detect_chord_name_from_notes(notes: &[f64]) -> String {
     pcs.sort_unstable();
     pcs.dedup();
 
+    if pcs.len() == 1 {
+        return format!("{} (Unison)", note_names[pcs[0] as usize]);
+    }
+
     if pcs.len() == 2 {
         let diff = (pcs[1] - pcs[0]).rem_euclid(12);
         let interval_name = match diff {
@@ -450,7 +454,11 @@ pub fn detect_chord_name_from_notes(notes: &[f64]) -> String {
         }
     }
 
-    format!("Chord({:?})", pcs)
+    let names: Vec<&str> = pcs
+        .iter()
+        .map(|&pc| note_names[pc.rem_euclid(12) as usize])
+        .collect();
+    names.join("-")
 }
 
 #[cfg(test)]
@@ -581,5 +589,17 @@ mod tests {
         assert!(seq_imported.steps.len() >= 2);
         assert_eq!(seq_imported.steps[0].note, 60.0);
         assert_eq!(seq_imported.steps[1].note, 64.0);
+    }
+
+    #[test]
+    fn test_detect_chord_name_unison_and_cluster() {
+        assert_eq!(detect_chord_name_from_notes(&[]), "Silence");
+        assert_eq!(detect_chord_name_from_notes(&[60.0]), "C4");
+        assert_eq!(
+            detect_chord_name_from_notes(&[60.0, 60.0, 72.0]),
+            "C (Unison)"
+        );
+        assert_eq!(detect_chord_name_from_notes(&[60.0, 64.0, 67.0]), "Cmaj");
+        assert_eq!(detect_chord_name_from_notes(&[60.0, 61.0, 66.0]), "C-C#-F#");
     }
 }

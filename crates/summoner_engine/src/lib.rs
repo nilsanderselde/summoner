@@ -16,6 +16,7 @@ pub mod metronome;
 pub mod midi_engine;
 pub mod midi_recorder;
 pub mod recorder;
+pub mod ump_transport;
 pub mod virtual_midi;
 
 pub use audio_engine::{
@@ -41,6 +42,10 @@ pub use midi_recorder::{
 pub use recorder::{
     AudioInputSource, AudioRecorder, LoopRecordSettings, PunchSettings, RecordState,
     RecordedTakeResult,
+};
+pub use ump_transport::{
+    os_native_ump_available, probe_ump_endpoints, TimestampedUmpPacket, UmpEndpointInfo,
+    UmpOutputPort, UmpTransportBackend, UmpTransportBridge,
 };
 pub use virtual_midi::{
     VirtualMidiDirection, VirtualMidiManager, VirtualMidiPort, VirtualMidiPortInfo,

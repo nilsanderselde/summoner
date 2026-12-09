@@ -21,6 +21,9 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::time::Duration;
 
 /// Target render format delivery profiles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -349,6 +352,258 @@ impl CloudRenderFarmCoordinator {
 
         rescheduled_count
     }
+
+    /// Schedule pending work and return the next incomplete stem task assigned to `worker_id`.
+    pub fn next_assigned_task_for_worker(
+        &mut self,
+        worker_id: &str,
+    ) -> Option<(String, StemRenderTask)> {
+        let _ = self.schedule_pending_tasks();
+        for job in self.jobs.values() {
+            for task in &job.stem_tasks {
+                if !task.is_completed && task.assigned_worker_id.as_deref() == Some(worker_id) {
+                    return Some((job.job_id.clone(), task.clone()));
+                }
+            }
+        }
+        None
+    }
+}
+
+const MAX_CLUSTER_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+/// Length-prefixed TCP wire request from a remote render worker to the coordinator.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RenderClusterRequest {
+    RegisterWorker(RenderWorkerNode),
+    Heartbeat {
+        worker_id: String,
+        timestamp: u64,
+    },
+    PollNextTask {
+        worker_id: String,
+    },
+    CompleteTask {
+        job_id: String,
+        task_id: String,
+        output_file_name: String,
+        output_byte_size: usize,
+    },
+}
+
+/// Length-prefixed TCP wire response from the coordinator back to a render worker.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RenderClusterResponse {
+    Ack(bool),
+    AssignedTask(Option<(String, StemRenderTask)>),
+    CompletedManifest(Option<String>),
+    Error(String),
+}
+
+fn write_framed_json<T: Serialize>(stream: &mut TcpStream, msg: &T) -> Result<(), String> {
+    let payload =
+        serde_json::to_vec(msg).map_err(|e| format!("Failed to encode TCP frame: {}", e))?;
+    if payload.len() > MAX_CLUSTER_FRAME_BYTES {
+        return Err("Cluster TCP frame exceeds 16 MiB limit".to_string());
+    }
+    let len_bytes = (payload.len() as u32).to_be_bytes();
+    stream
+        .write_all(&len_bytes)
+        .and_then(|_| stream.write_all(&payload))
+        .and_then(|_| stream.flush())
+        .map_err(|e| format!("Failed to write TCP frame: {}", e))
+}
+
+fn read_framed_json<T: for<'de> Deserialize<'de>>(stream: &mut TcpStream) -> Result<T, String> {
+    let mut len_buf = [0u8; 4];
+    stream
+        .read_exact(&mut len_buf)
+        .map_err(|e| format!("Failed to read TCP frame length: {}", e))?;
+    let frame_len = u32::from_be_bytes(len_buf) as usize;
+    if frame_len == 0 || frame_len > MAX_CLUSTER_FRAME_BYTES {
+        return Err(format!("Invalid cluster TCP frame length {}", frame_len));
+    }
+    let mut body = vec![0u8; frame_len];
+    stream
+        .read_exact(&mut body)
+        .map_err(|e| format!("Failed to read TCP frame payload: {}", e))?;
+    serde_json::from_slice(&body).map_err(|e| format!("Failed to decode TCP frame JSON: {}", e))
+}
+
+/// Real TCP server coordinator accepting length-framed worker RPC connections.
+pub struct CloudRenderTcpServer {
+    listener: TcpListener,
+    coordinator: CloudRenderFarmCoordinator,
+}
+
+impl CloudRenderTcpServer {
+    /// Bind a non-blocking TCP listener (e.g. `"127.0.0.1:0"`) around a render farm coordinator.
+    pub fn bind(bind_addr: &str) -> Result<Self, String> {
+        let listener = TcpListener::bind(bind_addr).map_err(|e| {
+            format!(
+                "Failed to bind CloudRenderTcpServer on '{}': {}",
+                bind_addr, e
+            )
+        })?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|e| format!("Failed to set CloudRenderTcpServer non-blocking: {}", e))?;
+        Ok(Self {
+            listener,
+            coordinator: CloudRenderFarmCoordinator::new(),
+        })
+    }
+
+    pub fn local_addr(&self) -> Result<SocketAddr, String> {
+        self.listener
+            .local_addr()
+            .map_err(|e| format!("Failed to read local TCP address: {}", e))
+    }
+
+    pub fn coordinator(&self) -> &CloudRenderFarmCoordinator {
+        &self.coordinator
+    }
+
+    pub fn coordinator_mut(&mut self) -> &mut CloudRenderFarmCoordinator {
+        &mut self.coordinator
+    }
+
+    /// Poll for one pending TCP worker connection and serve a framed RPC request/response.
+    pub fn accept_and_process_once(&mut self) -> Result<bool, String> {
+        match self.listener.accept() {
+            Ok((mut stream, _peer)) => {
+                stream
+                    .set_nonblocking(false)
+                    .map_err(|e| format!("Failed to set accepted stream blocking: {}", e))?;
+                let timeout = Some(Duration::from_secs(2));
+                let _ = stream.set_read_timeout(timeout);
+                let _ = stream.set_write_timeout(timeout);
+
+                let req: RenderClusterRequest = read_framed_json(&mut stream)?;
+                let resp = match req {
+                    RenderClusterRequest::RegisterWorker(worker) => {
+                        self.coordinator.register_worker(worker);
+                        RenderClusterResponse::Ack(true)
+                    }
+                    RenderClusterRequest::Heartbeat {
+                        worker_id,
+                        timestamp,
+                    } => {
+                        let ok = self.coordinator.record_heartbeat(&worker_id, timestamp);
+                        RenderClusterResponse::Ack(ok)
+                    }
+                    RenderClusterRequest::PollNextTask { worker_id } => {
+                        let next = self.coordinator.next_assigned_task_for_worker(&worker_id);
+                        RenderClusterResponse::AssignedTask(next)
+                    }
+                    RenderClusterRequest::CompleteTask {
+                        job_id,
+                        task_id,
+                        output_file_name,
+                        output_byte_size,
+                    } => match self.coordinator.report_task_completion(
+                        &job_id,
+                        &task_id,
+                        &output_file_name,
+                        output_byte_size,
+                    ) {
+                        Ok(()) => {
+                            let manifest = self
+                                .coordinator
+                                .get_job(&job_id)
+                                .and_then(|j| j.final_delivery_manifest.clone());
+                            RenderClusterResponse::CompletedManifest(manifest)
+                        }
+                        Err(e) => RenderClusterResponse::Error(e),
+                    },
+                };
+                write_framed_json(&mut stream, &resp)?;
+                Ok(true)
+            }
+            Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(false),
+            Err(e) => Err(format!("TCP accept failed: {}", e)),
+        }
+    }
+}
+
+/// Real TCP client connecting a distributed render worker node to a [`CloudRenderTcpServer`].
+pub struct CloudRenderTcpWorkerClient {
+    coordinator_addr: SocketAddr,
+}
+
+impl CloudRenderTcpWorkerClient {
+    pub fn new(coordinator_addr: SocketAddr) -> Self {
+        Self { coordinator_addr }
+    }
+
+    pub fn send_request(
+        &self,
+        req: &RenderClusterRequest,
+    ) -> Result<RenderClusterResponse, String> {
+        let mut stream = TcpStream::connect_timeout(&self.coordinator_addr, Duration::from_secs(2))
+            .map_err(|e| {
+                format!(
+                    "Failed to connect worker client to '{}': {}",
+                    self.coordinator_addr, e
+                )
+            })?;
+        let timeout = Some(Duration::from_secs(2));
+        let _ = stream.set_read_timeout(timeout);
+        let _ = stream.set_write_timeout(timeout);
+        write_framed_json(&mut stream, req)?;
+        read_framed_json(&mut stream)
+    }
+
+    pub fn register(&self, worker: RenderWorkerNode) -> Result<bool, String> {
+        match self.send_request(&RenderClusterRequest::RegisterWorker(worker))? {
+            RenderClusterResponse::Ack(ok) => Ok(ok),
+            RenderClusterResponse::Error(e) => Err(e),
+            _ => Err("Unexpected response to RegisterWorker".to_string()),
+        }
+    }
+
+    pub fn heartbeat(&self, worker_id: &str, timestamp: u64) -> Result<bool, String> {
+        match self.send_request(&RenderClusterRequest::Heartbeat {
+            worker_id: worker_id.to_string(),
+            timestamp,
+        })? {
+            RenderClusterResponse::Ack(ok) => Ok(ok),
+            RenderClusterResponse::Error(e) => Err(e),
+            _ => Err("Unexpected response to Heartbeat".to_string()),
+        }
+    }
+
+    pub fn poll_next_task(
+        &self,
+        worker_id: &str,
+    ) -> Result<Option<(String, StemRenderTask)>, String> {
+        match self.send_request(&RenderClusterRequest::PollNextTask {
+            worker_id: worker_id.to_string(),
+        })? {
+            RenderClusterResponse::AssignedTask(task) => Ok(task),
+            RenderClusterResponse::Error(e) => Err(e),
+            _ => Err("Unexpected response to PollNextTask".to_string()),
+        }
+    }
+
+    pub fn complete_task(
+        &self,
+        job_id: &str,
+        task_id: &str,
+        output_file_name: &str,
+        output_byte_size: usize,
+    ) -> Result<Option<String>, String> {
+        match self.send_request(&RenderClusterRequest::CompleteTask {
+            job_id: job_id.to_string(),
+            task_id: task_id.to_string(),
+            output_file_name: output_file_name.to_string(),
+            output_byte_size,
+        })? {
+            RenderClusterResponse::CompletedManifest(m) => Ok(m),
+            RenderClusterResponse::Error(e) => Err(e),
+            _ => Err("Unexpected response to CompleteTask".to_string()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -463,5 +718,56 @@ mod tests {
         let task = &coordinator.get_job("job_failover").unwrap().stem_tasks[0];
         assert!(task.assigned_worker_id.is_none());
         assert!(!task.is_completed);
+    }
+
+    #[test]
+    fn test_tcp_cloud_render_coordinator_and_worker_end_to_end() {
+        let mut server = CloudRenderTcpServer::bind("127.0.0.1:0").unwrap();
+        let addr = server.local_addr().unwrap();
+
+        let mut job = DistributedRenderJob::new(
+            "job_tcp_01",
+            "TCP Cluster Bounce",
+            RenderTargetFormat::StemsArchiveZip,
+            48000,
+        );
+        job.add_stem_task(1, "Drums", 2, 12.0);
+        job.add_stem_task(2, "Bass", 2, 12.0);
+        server.coordinator_mut().submit_job(job);
+
+        let worker_handle = std::thread::spawn(move || {
+            let client = CloudRenderTcpWorkerClient::new(addr);
+            assert!(client
+                .register(RenderWorkerNode::new("tcp_w1", "localhost", 4))
+                .unwrap());
+            assert!(client.heartbeat("tcp_w1", 1700000005).unwrap());
+
+            let mut final_manifest = None;
+            while let Some((job_id, task)) = client.poll_next_task("tcp_w1").unwrap() {
+                let out_name = format!("{}.wav", task.task_id);
+                final_manifest = client
+                    .complete_task(&job_id, &task.task_id, &out_name, 48000 * 8)
+                    .unwrap();
+            }
+            final_manifest
+        });
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !worker_handle.is_finished() && std::time::Instant::now() < deadline {
+            if !server.accept_and_process_once().unwrap() {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        while server.accept_and_process_once().unwrap() {}
+
+        let manifest = worker_handle
+            .join()
+            .unwrap()
+            .expect("Expected delivery manifest on job completion");
+        assert!(manifest.contains("TCP Cluster Bounce"));
+
+        let stored = server.coordinator().get_job("job_tcp_01").unwrap();
+        assert_eq!(stored.status, RenderJobStatus::Completed);
+        assert_eq!(stored.completion_percentage(), 100.0);
     }
 }

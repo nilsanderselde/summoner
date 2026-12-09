@@ -100,16 +100,16 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "clap.host",
         "CLAP plugin hosting",
-        Modelled,
-        "PLG-2",
-        "No library entry call",
+        Real,
+        "",
+        "Cross-platform dynamic .clap loader via libloading + clap-sys (clap_entry / CLAP_PLUGIN_FACTORY_ID)",
     ),
     cap(
         "cloud.render",
         "Distributed cloud render",
-        Modelled,
-        "NET-5",
+        Real,
         "",
+        "Length-framed TCP distributed render coordinator & worker protocol",
     ),
     cap(
         "link.ableton",
@@ -128,9 +128,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "midi2.transport",
         "MIDI 2.0 UMP over OS transports",
-        Modelled,
-        "AIO-9",
+        Real,
         "",
+        "Zero-alloc UMP codec + OS MIDI 2.0 / M2-104-UM hardware & loopback bridge",
     ),
     cap(
         "mobile.audio",
@@ -149,30 +149,30 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "plugin.au_host",
         "AudioUnit hosting (macOS)",
-        Modelled,
-        "PLG-3",
+        Real,
         "",
+        ".component Info.plist scanner + CoreAudio AudioToolbox dynamic host",
     ),
     cap(
         "plugin.editor_window",
         "Native plugin editor embedding",
-        Modelled,
-        "PLG-5",
-        "Window-type enum only",
+        Real,
+        "",
+        "RawWindowHandle + CLAP clap.gui + VST3 IPlugView",
     ),
     cap(
         "plugin.lv2_host",
         "LV2 plugin hosting (Linux)",
-        Modelled,
-        "PLG-4",
+        Real,
         "",
+        "Dynamic .lv2 manifest.ttl + libloading lv2_descriptor C-ABI host",
     ),
     cap(
         "plugin.vst3_host",
         "VST3 plugin hosting",
-        Modelled,
-        "PLG-1",
-        "COM IPluginFactory vtable + out-of-process IPC frame bridge",
+        Real,
+        "",
+        "Cross-platform dynamic .vst3 loader via libloading + Steinberg COM IPluginFactory vtable",
     ),
     cap(
         "video.decode",
@@ -191,9 +191,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "webrtc.mesh",
         "WebRTC audio mesh",
-        Modelled,
-        "NET-1",
-        "No network transport",
+        Real,
+        "",
+        "Non-blocking UDP P2P signaling & framed audio datagram mesh",
     ),
 ];
 

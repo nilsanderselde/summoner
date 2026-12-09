@@ -7,7 +7,7 @@ use crate::app::ViewMode;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct GuiState {
     pub current_view: ViewMode,
     pub selected_track_id: Option<u64>,
@@ -69,7 +69,7 @@ pub fn default_macro_rack_height() -> f32 {
     200.0
 }
 pub fn default_track_header_width() -> f32 {
-    180.0
+    225.0
 }
 pub fn default_dark_theme() -> bool {
     true
@@ -85,6 +85,40 @@ pub fn default_font_size() -> f32 {
 }
 pub fn default_auto_save_interval() -> u64 {
     300
+}
+
+impl Default for GuiState {
+    fn default() -> Self {
+        Self {
+            current_view: ViewMode::Arranger,
+            selected_track_id: Some(1),
+            show_rack: true,
+            pixels_per_beat: 40.0,
+            macro_rack_height: default_macro_rack_height(),
+            track_header_width: default_track_header_width(),
+            dark_theme: true,
+            first_run: false,
+            beginner_mode: false,
+            recent_projects: Vec::new(),
+            auto_save_interval_secs: default_auto_save_interval(),
+            show_tutorial_tooltips: true,
+            high_contrast_mode: false,
+            colorblind_mode: crate::views::theme_customizer::ColorblindMode::None,
+            ui_scale: default_ui_scale(),
+            font_size: default_font_size(),
+            reduce_motion: false,
+            keyboard_navigation: true,
+            window_pos: None,
+            window_size: None,
+            multi_monitor_enabled: false,
+            detached_panels: Vec::new(),
+            panel_dock_edge: default_panel_dock_edge(),
+            snap_to_edges: true,
+            show_project_notes_panel: false,
+            audio_driver_panel: None,
+            preferences_state: None,
+        }
+    }
 }
 
 #[cfg(test)]

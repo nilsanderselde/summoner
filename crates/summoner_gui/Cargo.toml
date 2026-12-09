@@ -17,6 +17,7 @@ blake3 = { workspace = true }
 hound = "3.5"
 serde = { workspace = true, features = ["derive"] }
 toml = { workspace = true }
+raw-window-handle = "0.6"
 
 [dependencies.egui]
 version = "0.28"

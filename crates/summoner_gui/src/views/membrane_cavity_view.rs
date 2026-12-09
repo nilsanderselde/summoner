@@ -404,7 +404,7 @@ impl MembraneCavityView {
         let ring_col = [50, 70, 100, 255]; // Blue-grey
 
         // Fill BG
-        for chunk in pixels.chunks_exact_mut(4) {
+        for chunk in pixels.as_chunks_mut::<4>().0 {
             chunk.copy_from_slice(&bg);
         }
 

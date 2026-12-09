@@ -100,9 +100,14 @@ impl ToneholeMatrixView {
 
     /// Sets the discrete fingering bitmask (bits 0..5).
     pub fn set_fingering_mask(&mut self, mask: u8) {
-        for i in 0..NUM_TONEHOLES {
+        for (i, open_frac) in self
+            .hole_open_fractions
+            .iter_mut()
+            .enumerate()
+            .take(NUM_TONEHOLES)
+        {
             let closed = (mask & (1 << i)) != 0;
-            self.hole_open_fractions[i] = if closed { 0.0 } else { 1.0 };
+            *open_frac = if closed { 0.0 } else { 1.0 };
         }
         self.update_acoustics();
     }

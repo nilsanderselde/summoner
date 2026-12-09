@@ -170,10 +170,10 @@ impl Nhk222ImmersionView {
 
         // VBAP-like 3-layer spherical distribution across 24 speaker positions
         // Top 9 ch: 0..9
-        for i in 0..9 {
+        for (i, energy) in self.speaker_energies.iter_mut().enumerate().take(9) {
             let spk_az = -180.0 + (i as f32 * 45.0);
             let diff = (az - spk_az).to_radians().cos().max(0.0);
-            self.speaker_energies[i] = (diff * top_weight * dist_att).clamp(0.02, 1.0);
+            *energy = (diff * top_weight * dist_att).clamp(0.02, 1.0);
         }
         // Middle 10 ch: 9..19
         for i in 0..10 {

@@ -348,10 +348,10 @@ impl JawariBridgeView {
         let bar_x_end = 760;
         let bar_w = (bar_x_end - bar_x_start) / 13;
 
-        for i in 0..13 {
+        for (i, &tarab_e) in self.tarab_energy.iter().enumerate() {
             let x0 = bar_x_start + i * bar_w;
             let x1 = x0 + bar_w - 6; // 6pt padding between bars
-            let bar_h = (self.tarab_energy[i] * 320.0) as usize;
+            let bar_h = (tarab_e * 320.0) as usize;
             let y_top = 420usize.saturating_sub(bar_h);
 
             for y in y_top..420 {

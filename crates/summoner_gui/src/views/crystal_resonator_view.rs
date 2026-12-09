@@ -910,8 +910,7 @@ mod tests {
         view.set_material_profile(CrystalMaterialProfile::FranklinQuartzGlass);
         view.update_physics();
 
-        for i in 0..NUM_CRYSTAL_MODES {
-            let (fa, fb) = view.modal_frequencies[i];
+        for &(fa, fb) in view.modal_frequencies.iter().take(NUM_CRYSTAL_MODES) {
             assert!(fb > fa, "Doublet mode B must be higher than mode A");
             let df = fb - fa;
             assert!(

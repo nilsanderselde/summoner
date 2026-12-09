@@ -404,8 +404,8 @@ impl GrandPianoVoice {
 
         // Step hammer dynamics
         let mut avg_string_disp = 0.0;
-        for i in 0..self.num_unisons {
-            avg_string_disp += self.strings[i].loss_filter_state;
+        for s in self.strings.iter().take(self.num_unisons) {
+            avg_string_disp += s.loss_filter_state;
         }
         avg_string_disp = (avg_string_disp / self.num_unisons as f32) * 0.0005;
 

@@ -78,8 +78,8 @@ impl<const CHANNELS: usize, const MAX_FRAMES: usize> FixedAudioBuffer<CHANNELS, 
 
     /// Reset buffer contents to 0.0.
     pub fn clear(&mut self) {
-        for ch in 0..CHANNELS {
-            self.data[ch].fill(0.0);
+        for ch in &mut self.data {
+            ch.fill(0.0);
         }
     }
 

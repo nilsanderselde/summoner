@@ -1,0 +1,417 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+
+use summoner_core::node::NodeEvent;
+use summoner_core::track::ScheduledEvent;
+
+/// Convert a track's sequence, clips, and automation lanes into frame-stamped events
+/// using default 4/4 transport settings.
+#[allow(dead_code)]
+pub(super) fn build_schedule(
+    tc: &summoner_project::schema::TrackConfig,
+    automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
+    sample_rate: u32,
+    bpm: f64,
+) -> Vec<ScheduledEvent> {
+    let transport = summoner_project::schema::TransportConfig {
+        sample_rate,
+        bpm,
+        ..Default::default()
+    };
+    build_schedule_with_transport(tc, automation_lanes, &transport)
+}
+
+pub(super) fn is_mixer_automation_param(param_id: &str) -> bool {
+    param_id.eq_ignore_ascii_case("track.gain")
+        || param_id.eq_ignore_ascii_case("track.pan")
+        || param_id.eq_ignore_ascii_case("send.0")
+        || param_id.eq_ignore_ascii_case("track.send")
+}
+
+fn is_track_scale_automation_param(param_id: &str) -> bool {
+    param_id.eq_ignore_ascii_case("track.root_note") || param_id.eq_ignore_ascii_case("track.scale")
+}
+
+fn scale_name_from_automation_value(val: f32) -> &'static str {
+    match val.round() as i32 {
+        0 => "Major",
+        1 => "Minor",
+        2 => "Dorian",
+        3 => "Phrygian",
+        4 => "Lydian",
+        5 => "Mixolydian",
+        6 => "HarmonicMinor",
+        7 => "MelodicMinor",
+        8 => "PentatonicMajor",
+        9 => "PentatonicMinor",
+        10 => "WholeTone",
+        _ => "Chromatic",
+    }
+}
+
+#[inline]
+pub(super) fn eval_sorted_events_at_frame(
+    events: &[summoner_project::schema::AutomationEventConfig],
+    frame: u64,
+) -> Option<f32> {
+    if events.is_empty() {
+        return None;
+    }
+    if frame <= events[0].frame {
+        return Some(events[0].value);
+    }
+    let last = &events[events.len() - 1];
+    if frame >= last.frame {
+        return Some(last.value);
+    }
+    let idx = events.partition_point(|e| e.frame <= frame);
+    let a = &events[idx - 1];
+    let b = &events[idx];
+    if b.frame <= a.frame {
+        return Some(b.value);
+    }
+    let t = (frame - a.frame) as f32 / (b.frame - a.frame) as f32;
+    Some(a.value + (b.value - a.value) * t)
+}
+
+/// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
+/// applying harmonic scale/chord lock and smooth 64-frame node automation interpolation.
+pub(super) fn build_schedule_with_transport(
+    tc: &summoner_project::schema::TrackConfig,
+    automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
+    transport: &summoner_project::schema::TransportConfig,
+) -> Vec<ScheduledEvent> {
+    let sample_rate = transport.sample_rate;
+    let bpm = transport.bpm;
+    let frames_per_beat = sample_rate as f64 * 60.0 / bpm.max(1.0);
+    let mut events = vec![ScheduledEvent {
+        frame: 0,
+        event: NodeEvent::NoteOff { note: 0 },
+    }];
+    let mut track_root_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
+    let mut track_scale_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
+    if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
+        for lane in automation_lanes.iter().filter(|l| l.track_id == tc.id) {
+            if lane.param_id.eq_ignore_ascii_case("track.root_note") && !lane.events.is_empty() {
+                let mut ev = lane.events.clone();
+                ev.sort_by_key(|e| e.frame);
+                track_root_lane = Some(ev);
+            } else if lane.param_id.eq_ignore_ascii_case("track.scale") && !lane.events.is_empty() {
+                let mut ev = lane.events.clone();
+                ev.sort_by_key(|e| e.frame);
+                track_scale_lane = Some(ev);
+            }
+        }
+    }
+    let mut has_notes = false;
+    for seq in tc.sequence.iter().chain(tc.clips.iter()) {
+        let stretch = if seq.time_stretch > 0.0 {
+            seq.time_stretch
+        } else {
+            1.0
+        };
+        let effective_step_division = seq.step_division * stretch;
+        let total_seq_beats = seq.steps.len() as f64 * effective_step_division;
+
+        for (i, _step) in seq.steps.iter().enumerate() {
+            let logical_step_idx = if seq.is_reversed {
+                seq.steps.len().saturating_sub(1 + i)
+            } else {
+                i
+            };
+            let actual_step = &seq.steps[logical_step_idx];
+
+            if !actual_step.active || actual_step.muted || actual_step.probability <= 0.0 {
+                continue;
+            }
+
+            let rel_step_beat = i as f64 * effective_step_division;
+            if rel_step_beat < seq.trim_start {
+                continue;
+            }
+            if seq.trim_end > seq.trim_start && rel_step_beat >= seq.trim_end {
+                continue;
+            }
+
+            has_notes = true;
+            let raw_base_note = actual_step.note
+                + seq.pitch_offset
+                + actual_step.pitch_offset as f64
+                + tc.midi_transpose as f64;
+
+            let swing_beats = if i % 2 == 1 {
+                (actual_step.swing as f64).clamp(-0.5, 0.5) * effective_step_division
+            } else {
+                0.0
+            };
+            let micro_beats = (actual_step.micro_shift as f64 / 100.0) * effective_step_division;
+            let base_beat = seq.start_beat + rel_step_beat + swing_beats + micro_beats;
+            let ratchet_count = actual_step.ratchet.max(1);
+            let sub_step_beats = effective_step_division / ratchet_count as f64;
+
+            // Fade-in / Fade-out multiplier
+            let mut fade_mult = 1.0f32;
+            if seq.fade_in > 0.0 && rel_step_beat < seq.fade_in {
+                fade_mult *= (rel_step_beat / seq.fade_in) as f32;
+            }
+            if seq.fade_out > 0.0 && total_seq_beats > 0.0 {
+                let dist_from_end = total_seq_beats - rel_step_beat;
+                if dist_from_end < seq.fade_out {
+                    fade_mult *= (dist_from_end / seq.fade_out).max(0.0) as f32;
+                }
+            }
+
+            let vel = (actual_step.velocity * seq.gain as f32 * fade_mult).clamp(0.0, 1.0);
+            for r in 0..ratchet_count {
+                let beat = base_beat + r as f64 * sub_step_beats;
+                let on = (beat * frames_per_beat).round().max(0.0) as u64;
+                let mut pitched = raw_base_note;
+                if tc.follow_chord_track {
+                    pitched += transport.active_chord_offset_at_beat(beat) as f64;
+                }
+                let has_scale_auto = track_root_lane.is_some() || track_scale_lane.is_some();
+                if tc.scale_lock || has_scale_auto {
+                    let (mut key_root, mut scale_name) = if !transport.key_points.is_empty() {
+                        transport.active_key_at_beat(beat)
+                    } else {
+                        (tc.root_note, tc.scale_type.as_str())
+                    };
+                    if let Some(ref evs) = track_root_lane {
+                        if let Some(val) = eval_sorted_events_at_frame(evs, on) {
+                            key_root = (val.round() as i32).rem_euclid(12) as u8;
+                        }
+                    }
+                    if let Some(ref evs) = track_scale_lane {
+                        if let Some(val) = eval_sorted_events_at_frame(evs, on) {
+                            scale_name = scale_name_from_automation_value(val);
+                        }
+                    }
+                    let scale = summoner_harmony::Scale::get_scale_by_name(scale_name);
+                    let tuning = summoner_harmony::EdoTuning::new(
+                        tc.tuning_edo.unwrap_or(12).min(u16::MAX as u32) as u16,
+                        tc.tuning_root_hz.unwrap_or(440.0) as f64,
+                        69.0,
+                    );
+                    pitched = scale.snap_note(pitched, key_root as u16, &tuning);
+                }
+                let note = pitched.round().clamp(0.0, 127.0) as u8;
+                let off = ((beat + (actual_step.gate as f64).clamp(0.01, 1.0) * sub_step_beats)
+                    * frames_per_beat)
+                    .round()
+                    .max(0.0) as u64;
+                events.push(ScheduledEvent {
+                    frame: on,
+                    event: NodeEvent::NoteOn {
+                        note,
+                        velocity: vel,
+                    },
+                });
+                events.push(ScheduledEvent {
+                    frame: off.max(on + 1),
+                    event: NodeEvent::NoteOff { note },
+                });
+            }
+        }
+    }
+    if !has_notes {
+        events.clear();
+    }
+    if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
+        for lane in automation_lanes.iter().filter(|l| {
+            l.track_id == tc.id
+                && !is_mixer_automation_param(&l.param_id)
+                && !is_track_scale_automation_param(&l.param_id)
+        }) {
+            let param_id = match lane.param_id.to_lowercase().as_str() {
+                "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" => 0,
+                "1" | "res" | "resonance" | "pw" | "pulse_width" | "depth" | "mix" | "feedback" => {
+                    1
+                }
+                "2" | "attack" | "damping" | "room_size" => 2,
+                "3" | "decay" => 3,
+                "4" | "sustain" => 4,
+                "5" | "release" => 5,
+                other => other.parse::<u32>().unwrap_or(0),
+            };
+            let mut sorted_events = lane.events.clone();
+            sorted_events.sort_by_key(|e| e.frame);
+            const INTERP_STEP_FRAMES: u64 = 64;
+            for idx in 0..sorted_events.len() {
+                let ev0 = &sorted_events[idx];
+                events.push(ScheduledEvent {
+                    frame: ev0.frame,
+                    event: NodeEvent::SetParam {
+                        id: param_id,
+                        value: ev0.value,
+                    },
+                });
+                if let Some(ev1) = sorted_events.get(idx + 1) {
+                    if ev1.frame > ev0.frame + INTERP_STEP_FRAMES {
+                        let span = (ev1.frame - ev0.frame) as f32;
+                        let mut f = ev0.frame + INTERP_STEP_FRAMES;
+                        while f < ev1.frame {
+                            let t = (f - ev0.frame) as f32 / span;
+                            events.push(ScheduledEvent {
+                                frame: f,
+                                event: NodeEvent::SetParam {
+                                    id: param_id,
+                                    value: ev0.value + (ev1.value - ev0.value) * t,
+                                },
+                            });
+                            f += INTERP_STEP_FRAMES;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    events
+}
+
+pub(super) fn parse_node_port(spec: &str) -> Option<(usize, usize)> {
+    if let Some((node_str, port_str)) = spec.split_once(':') {
+        let n = node_str
+            .trim()
+            .trim_start_matches('n')
+            .parse::<usize>()
+            .ok()?;
+        let p = port_str.trim().parse::<usize>().ok()?;
+        Some((n, p))
+    } else {
+        let n = spec.trim().trim_start_matches('n').parse::<usize>().ok()?;
+        Some((n, 0))
+    }
+}
+
+/// Cached track routing and metadata for the mixer execution graph.
+#[derive(Debug, Clone)]
+pub struct TrackMeta {
+    pub id: u64,
+    pub name: String,
+    pub is_return_track: bool,
+    pub is_bus_track: bool,
+    pub is_vca: bool,
+    pub vca_target_ids: Vec<u64>,
+    pub vca_group: Option<u32>,
+    pub mute_group: Option<u32>,
+    pub solo_safe: bool,
+    pub send_to_master: bool,
+    pub bus_target: Option<String>,
+    pub sidechain_source_track_id: Option<u64>,
+    pub sidechain_audition: bool,
+    pub sends: Vec<summoner_project::schema::TrackSendConfig>,
+    pub legacy_send_level: f32,
+    pub hardware_input_channels: Option<(usize, usize)>,
+    pub hardware_output_channels: Option<(usize, usize)>,
+    pub automation_enabled: bool,
+    pub is_folder_track: bool,
+    pub parent_folder_id: Option<u64>,
+    pub pan_law: summoner_core::panner::PanLaw,
+    pub stereo_width: f32,
+    pub solo_mode: summoner_project::schema::SoloMode,
+}
+
+/// Pre-resolved sidechain dynamic ducking route for zero-allocation RT evaluation (`MIX-2`).
+#[derive(Debug, Clone)]
+pub struct CompiledSidechainRoute {
+    pub source_idx: usize,
+    pub dest_idx: usize,
+    pub dest_node_idx: Option<usize>,
+    pub send_gain: f32,
+    pub is_pre_fader: bool,
+    pub hpf_hz: f32,
+    pub lpf_hz: f32,
+    pub threshold_db: f32,
+    pub ratio: f32,
+    pub attack_ms: f32,
+    pub release_ms: f32,
+    pub env_state: f32,
+    pub hpf_state: f32,
+    pub lpf_state: f32,
+    pub current_gr_db: f32,
+}
+
+/// Pre-decoded, sample-rate-aligned audio clip ready for zero-allocation RT playback.
+#[derive(Clone)]
+pub struct CompiledAudioClip {
+    pub config: summoner_project::audio_clip::AudioClipConfig,
+    pub samples_l: Vec<f32>,
+    pub samples_r: Vec<f32>,
+    pub pre_warped: bool,
+}
+
+pub(super) fn decode_wav_stereo_at_rate(
+    path: &std::path::Path,
+    target_sample_rate: u32,
+) -> Option<(Vec<f32>, Vec<f32>)> {
+    if let Ok(mut reader) = hound::WavReader::open(path) {
+        let spec = reader.spec();
+        let chs = spec.channels.max(1) as usize;
+
+        let interleaved: Vec<f32> = match spec.sample_format {
+            hound::SampleFormat::Float => reader.samples::<f32>().filter_map(|s| s.ok()).collect(),
+            hound::SampleFormat::Int => {
+                let max_val = (1i64 << (spec.bits_per_sample.clamp(1, 32) - 1)) as f32;
+                reader
+                    .samples::<i32>()
+                    .filter_map(|s| s.ok().map(|v| v as f32 / max_val))
+                    .collect()
+            }
+        };
+
+        let frames = interleaved.len() / chs;
+        if frames > 0 {
+            let mut samples_l = Vec::with_capacity(frames);
+            let mut samples_r = Vec::with_capacity(frames);
+            for f in 0..frames {
+                let l = interleaved[f * chs];
+                let r = if chs > 1 { interleaved[f * chs + 1] } else { l };
+                samples_l.push(l);
+                samples_r.push(r);
+            }
+
+            if spec.sample_rate > 0
+                && target_sample_rate > 0
+                && spec.sample_rate != target_sample_rate
+            {
+                return Some(summoner_core::resample::resample_stereo(
+                    &samples_l,
+                    &samples_r,
+                    spec.sample_rate,
+                    target_sample_rate,
+                ));
+            }
+
+            return Some((samples_l, samples_r));
+        }
+    }
+
+    let (interleaved, src_sr, channels) = summoner_project::export::read_audio_file(path).ok()?;
+    let chs = channels.max(1) as usize;
+    let frames = interleaved.len() / chs;
+    if frames == 0 {
+        return None;
+    }
+    let mut samples_l = Vec::with_capacity(frames);
+    let mut samples_r = Vec::with_capacity(frames);
+    for f in 0..frames {
+        let l = interleaved[f * chs];
+        let r = if chs > 1 { interleaved[f * chs + 1] } else { l };
+        samples_l.push(l);
+        samples_r.push(r);
+    }
+    if src_sr > 0 && target_sample_rate > 0 && src_sr != target_sample_rate {
+        return Some(summoner_core::resample::resample_stereo(
+            &samples_l,
+            &samples_r,
+            src_sr,
+            target_sample_rate,
+        ));
+    }
+    Some((samples_l, samples_r))
+}

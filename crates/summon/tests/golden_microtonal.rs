@@ -1,9 +1,8 @@
 // Summoner - Deterministic Golden Microtonal Scale Synthesis & Stress Benchmark Suite
 // Copyright (C) 2026 nilsanderselde - AGPLv3 License
 
+mod golden_common;
 use blake3::Hasher;
-use std::fs;
-use std::path::Path;
 use summoner_core::allocator::AllocGuard;
 use summoner_core::audio::FixedAudioBuffer;
 use summoner_core::node::{AudioNode, GainNode, ProcessContext, SineOscillatorNode};
@@ -15,25 +14,7 @@ const CHANNELS: usize = 2;
 const BLOCK_SIZE: usize = 64;
 
 fn check_or_save_golden(hash_filename: &str, digest: &str) {
-    let golden_dir = Path::new("tests/golden");
-    if !golden_dir.exists() {
-        let _ = fs::create_dir_all(golden_dir);
-    }
-
-    let hash_file = golden_dir.join(hash_filename);
-    if hash_file.exists() {
-        let expected = fs::read_to_string(&hash_file)
-            .expect("Failed to read golden hash")
-            .trim()
-            .to_string();
-        assert_eq!(
-            digest, expected,
-            "Golden microtonal hash mismatch for {}",
-            hash_filename
-        );
-    } else {
-        fs::write(&hash_file, digest).expect("Failed to write golden hash");
-    }
+    golden_common::verify_golden_hash(hash_filename, digest, "Golden microtonal");
 }
 
 #[test]

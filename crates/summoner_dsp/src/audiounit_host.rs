@@ -19,13 +19,14 @@
 //! binding and deterministic CI/cross-platform simulation.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use summoner_core::audio::Sample;
 use summoner_core::node::{AudioNode, ProcessContext};
 use summoner_core::param_bus::ParamId;
 
-use crate::plugin_host::{PluginDescriptor, PluginParamInfo, PluginStateConfig};
+use crate::plugin_host::{PluginDescriptor, PluginFormat, PluginParamInfo, PluginStateConfig};
 use crate::vst3_host::{base64_decode, base64_encode};
 
 // ============================================================================
@@ -72,6 +73,286 @@ impl Default for AudioComponentDescription {
     }
 }
 
+/// Convert a 4-character ASCII FourCC string (e.g. `"aufx"`, `"dlay"`, `"appl"`) to big-endian `OSType`.
+pub fn fourcc_from_str(code: &str) -> Option<OSType> {
+    let bytes = code.as_bytes();
+    if bytes.len() != 4 {
+        return None;
+    }
+    Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn audiounit_category_from_type(component_type: OSType) -> &'static str {
+    match component_type {
+        K_AUDIO_UNIT_TYPE_MUSIC_DEVICE => "Instrument",
+        K_AUDIO_UNIT_TYPE_GENERATOR => "Generator",
+        _ => "AudioUnit Effect",
+    }
+}
+
+/// Parsed `<dict>` entry inside a `.component/Contents/Info.plist` `AudioComponents` array.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioUnitPlistEntry {
+    pub component_desc: AudioComponentDescription,
+    pub vendor: String,
+    pub name: String,
+    pub version: String,
+    pub factory_function: String,
+}
+
+fn extract_plist_tag_value(block: &str, key: &str) -> Option<String> {
+    let key_tag = format!("<key>{}</key>", key);
+    let key_pos = block.find(&key_tag)?;
+    let after_key = block[key_pos + key_tag.len()..].trim_start();
+    let tag_start = after_key.find('<')?;
+    let rest = &after_key[tag_start + 1..];
+    let tag_end = rest.find('>')?;
+    let tag_name = rest[..tag_end].trim();
+    if tag_name.ends_with('/') {
+        return Some(String::new());
+    }
+    let val_start = &rest[tag_end + 1..];
+    let close_tag = format!("</{}>", tag_name);
+    let val_end = val_start.find(&close_tag)?;
+    Some(val_start[..val_end].trim().to_string())
+}
+
+/// Parse `AudioComponents` entries out of an AudioUnit `.component/Contents/Info.plist` XML document.
+pub fn parse_audiounit_info_plist(xml: &str) -> Vec<AudioUnitPlistEntry> {
+    let Some(key_pos) = xml.find("<key>AudioComponents</key>") else {
+        return Vec::new();
+    };
+    let after_key = &xml[key_pos + "<key>AudioComponents</key>".len()..];
+    let Some(arr_start) = after_key.find("<array>") else {
+        return Vec::new();
+    };
+    let after_arr = &after_key[arr_start + "<array>".len()..];
+    let Some(arr_end) = after_arr.find("</array>") else {
+        return Vec::new();
+    };
+    let array_body = &after_arr[..arr_end];
+
+    let mut entries = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(rel_start) = array_body[cursor..].find("<dict>") {
+        let dict_start = cursor + rel_start + "<dict>".len();
+        let Some(rel_end) = array_body[dict_start..].find("</dict>") else {
+            break;
+        };
+        let dict_body = &array_body[dict_start..dict_start + rel_end];
+        cursor = dict_start + rel_end + "</dict>".len();
+
+        let type_code = extract_plist_tag_value(dict_body, "type")
+            .and_then(|s| fourcc_from_str(&s))
+            .unwrap_or(K_AUDIO_UNIT_TYPE_EFFECT);
+        let subtype_code = extract_plist_tag_value(dict_body, "subtype")
+            .and_then(|s| fourcc_from_str(&s))
+            .unwrap_or(0);
+        let manu_code = extract_plist_tag_value(dict_body, "manufacturer")
+            .and_then(|s| fourcc_from_str(&s))
+            .unwrap_or(0);
+
+        let raw_name = extract_plist_tag_value(dict_body, "name").unwrap_or_default();
+        if raw_name.is_empty() && subtype_code == 0 {
+            continue;
+        }
+        let (vendor, name) = if let Some((v, n)) = raw_name.split_once(':') {
+            (v.trim().to_string(), n.trim().to_string())
+        } else {
+            ("ThirdParty".to_string(), raw_name)
+        };
+
+        let version =
+            extract_plist_tag_value(dict_body, "version").unwrap_or_else(|| "1.0".to_string());
+        let factory_function =
+            extract_plist_tag_value(dict_body, "factoryFunction").unwrap_or_default();
+
+        entries.push(AudioUnitPlistEntry {
+            component_desc: AudioComponentDescription {
+                component_type: type_code,
+                component_sub_type: subtype_code,
+                component_manufacturer: manu_code,
+                component_flags: 0,
+                component_flags_mask: 0,
+            },
+            vendor,
+            name,
+            version,
+            factory_function,
+        });
+    }
+
+    entries
+}
+
+/// Scan an AudioUnit `.component` bundle directory (`Contents/Info.plist` + optional binary check).
+pub fn scan_audiounit_bundle(bundle_path: &Path) -> Result<Vec<PluginDescriptor>, String> {
+    let plist_path = bundle_path.join("Contents").join("Info.plist");
+    let xml = std::fs::read_to_string(&plist_path).map_err(|e| {
+        format!(
+            "Failed to read AudioUnit Info.plist at '{}': {}",
+            plist_path.display(),
+            e
+        )
+    })?;
+    let entries = parse_audiounit_info_plist(&xml);
+    if entries.is_empty() {
+        return Err(format!(
+            "AudioUnit Info.plist '{}' contains zero AudioComponents entries",
+            plist_path.display()
+        ));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let macos_dir = bundle_path.join("Contents").join("MacOS");
+        if macos_dir.is_dir() {
+            if let Ok(read_dir) = std::fs::read_dir(&macos_dir) {
+                let first_bin = read_dir.flatten().map(|e| e.path()).find(|p| p.is_file());
+                if let Some(bin_path) = first_bin {
+                    let lib = unsafe { libloading::Library::new(&bin_path) }.map_err(|e| {
+                        format!(
+                            "Failed to load AudioUnit Mach-O binary '{}': {}",
+                            bin_path.display(),
+                            e
+                        )
+                    })?;
+                    for entry in &entries {
+                        if !entry.factory_function.is_empty() {
+                            if let Ok(sym_name) =
+                                std::ffi::CString::new(entry.factory_function.as_str())
+                            {
+                                let _sym: libloading::Symbol<'_, *const std::ffi::c_void> =
+                                    unsafe { lib.get(sym_name.as_bytes_with_nul()) }.map_err(
+                                        |e| {
+                                            format!(
+                                                "Missing AudioUnit factoryFunction '{}' in '{}': {}",
+                                                entry.factory_function,
+                                                bin_path.display(),
+                                                e
+                                            )
+                                        },
+                                    )?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(entries
+        .into_iter()
+        .map(|entry| PluginDescriptor {
+            name: entry.name,
+            vendor: entry.vendor,
+            format: PluginFormat::AudioUnit,
+            path: bundle_path.to_path_buf(),
+            version: entry.version,
+            category: audiounit_category_from_type(entry.component_desc.component_type).into(),
+            num_inputs: if entry.component_desc.component_type == K_AUDIO_UNIT_TYPE_MUSIC_DEVICE {
+                0
+            } else {
+                2
+            },
+            num_outputs: 2,
+        })
+        .collect())
+}
+
+#[cfg(target_os = "macos")]
+struct CoreAudioUnitSession {
+    _toolbox: libloading::Library,
+    instance: *mut std::ffi::c_void,
+    uninitialize_fn: Option<unsafe extern "C" fn(*mut std::ffi::c_void) -> OSStatus>,
+    dispose_fn: unsafe extern "C" fn(*mut std::ffi::c_void) -> OSStatus,
+}
+
+#[cfg(target_os = "macos")]
+unsafe impl Send for CoreAudioUnitSession {}
+#[cfg(target_os = "macos")]
+unsafe impl Sync for CoreAudioUnitSession {}
+
+#[cfg(target_os = "macos")]
+impl Drop for CoreAudioUnitSession {
+    fn drop(&mut self) {
+        if !self.instance.is_null() {
+            unsafe {
+                if let Some(uninit) = self.uninitialize_fn {
+                    let _ = uninit(self.instance);
+                }
+                let _ = (self.dispose_fn)(self.instance);
+            }
+            self.instance = std::ptr::null_mut();
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl CoreAudioUnitSession {
+    fn open(desc: AudioComponentDescription) -> Result<Self, String> {
+        use std::ffi::c_void;
+        type FindNextFn =
+            unsafe extern "C" fn(*mut c_void, *const AudioComponentDescription) -> *mut c_void;
+        type NewInstFn = unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> OSStatus;
+        type DisposeFn = unsafe extern "C" fn(*mut c_void) -> OSStatus;
+        type InitFn = unsafe extern "C" fn(*mut c_void) -> OSStatus;
+
+        let toolbox = unsafe {
+            libloading::Library::new(
+                "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox",
+            )
+        }
+        .map_err(|e| format!("Failed to load AudioToolbox.framework: {}", e))?;
+
+        let find_next: FindNextFn =
+            *unsafe { toolbox.get::<FindNextFn>(b"AudioComponentFindNext\0") }
+                .map_err(|e| format!("Missing AudioComponentFindNext: {}", e))?;
+        let new_inst: NewInstFn =
+            *unsafe { toolbox.get::<NewInstFn>(b"AudioComponentInstanceNew\0") }
+                .map_err(|e| format!("Missing AudioComponentInstanceNew: {}", e))?;
+        let dispose_fn: DisposeFn =
+            *unsafe { toolbox.get::<DisposeFn>(b"AudioComponentInstanceDispose\0") }
+                .map_err(|e| format!("Missing AudioComponentInstanceDispose: {}", e))?;
+        let init_fn: InitFn = *unsafe { toolbox.get::<InitFn>(b"AudioUnitInitialize\0") }
+            .map_err(|e| format!("Missing AudioUnitInitialize: {}", e))?;
+        let uninitialize_fn: Option<InitFn> = Some(
+            *unsafe { toolbox.get::<InitFn>(b"AudioUnitUninitialize\0") }
+                .map_err(|e| format!("Missing AudioUnitUninitialize: {}", e))?,
+        );
+
+        let component = unsafe { find_next(std::ptr::null_mut(), &desc) };
+        if component.is_null() {
+            return Err("No matching AudioComponent found in CoreAudio".to_string());
+        }
+        let mut instance: *mut c_void = std::ptr::null_mut();
+        let err = unsafe { new_inst(component, &mut instance) };
+        if err != NO_ERR || instance.is_null() {
+            return Err(format!(
+                "AudioComponentInstanceNew failed (OSStatus {})",
+                err
+            ));
+        }
+        let init_err = unsafe { init_fn(instance) };
+        if init_err != NO_ERR {
+            unsafe {
+                let _ = dispose_fn(instance);
+            }
+            return Err(format!(
+                "AudioUnitInitialize failed (OSStatus {})",
+                init_err
+            ));
+        }
+
+        Ok(Self {
+            _toolbox: toolbox,
+            instance,
+            uninitialize_fn,
+            dispose_fn,
+        })
+    }
+}
+
 // ============================================================================
 // AudioUnitPluginInstance: Complete AU Host Engine
 // ============================================================================
@@ -89,6 +370,8 @@ pub struct AudioUnitPluginInstance {
     pub bypass: bool,
     pub current_bypass_gain: f32,
     pub class_info_xml: String,
+    #[cfg(target_os = "macos")]
+    _live_session: Option<CoreAudioUnitSession>,
 }
 
 impl AudioUnitPluginInstance {
@@ -139,6 +422,30 @@ impl AudioUnitPluginInstance {
             bypass: false,
             current_bypass_gain: 0.0,
             class_info_xml: String::new(),
+            #[cfg(target_os = "macos")]
+            _live_session: None,
+        }
+    }
+
+    /// Instantiate a registered system AudioUnit via macOS `AudioToolbox.framework`.
+    pub fn open_system_component(
+        component_desc: AudioComponentDescription,
+        descriptor: PluginDescriptor,
+        sample_rate: f64,
+        max_block_size: usize,
+    ) -> Result<Self, String> {
+        #[cfg(target_os = "macos")]
+        {
+            let session = CoreAudioUnitSession::open(component_desc)?;
+            let mut instance = Self::new(descriptor, sample_rate, max_block_size);
+            instance.component_desc = component_desc;
+            instance._live_session = Some(session);
+            Ok(instance)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (component_desc, descriptor, sample_rate, max_block_size);
+            Err("CoreAudio AudioToolbox is only available on macOS".to_string())
         }
     }
 
@@ -327,7 +634,7 @@ mod tests {
         let desc = PluginDescriptor {
             name: "AppleAUMatrixReverb".into(),
             vendor: "Apple".into(),
-            format: PluginFormat::Vst3, // placeholder format
+            format: PluginFormat::AudioUnit,
             path: PathBuf::from("/Library/Audio/Plug-Ins/Components/AUMatrixReverb.component"),
             version: "1.0".into(),
             category: "Reverb".into(),
@@ -364,5 +671,116 @@ mod tests {
         instance2.restore_state(&saved).unwrap();
         assert_eq!(instance2.get_parameter(0), Some(1.25));
         assert_eq!(instance2.get_parameter(1), Some(4500.0));
+    }
+
+    #[test]
+    fn test_parse_audiounit_info_plist_extracts_fourcc_and_factory() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>AudioComponents</key>
+  <array>
+    <dict>
+      <key>manufacturer</key>
+      <string>Smnr</string>
+      <key>type</key>
+      <string>aufx</string>
+      <key>subtype</key>
+      <string>sdel</string>
+      <key>name</key>
+      <string>Summoner: Space Delay</string>
+      <key>version</key>
+      <integer>65536</integer>
+      <key>factoryFunction</key>
+      <string>SummonerSpaceDelayFactory</string>
+    </dict>
+  </array>
+</dict>
+</plist>"#;
+
+        let entries = parse_audiounit_info_plist(xml);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].vendor, "Summoner");
+        assert_eq!(entries[0].name, "Space Delay");
+        assert_eq!(entries[0].version, "65536");
+        assert_eq!(entries[0].factory_function, "SummonerSpaceDelayFactory");
+        assert_eq!(
+            entries[0].component_desc.component_type,
+            K_AUDIO_UNIT_TYPE_EFFECT
+        );
+        assert_eq!(
+            entries[0].component_desc.component_sub_type,
+            fourcc_from_str("sdel").unwrap()
+        );
+        assert_eq!(
+            entries[0].component_desc.component_manufacturer,
+            fourcc_from_str("Smnr").unwrap()
+        );
+    }
+
+    #[test]
+    fn test_scan_audiounit_bundle_valid_and_missing_plist() {
+        let missing = PathBuf::from("nonexistent_au_bundle_xyz.component");
+        assert!(scan_audiounit_bundle(&missing).is_err());
+
+        let temp_bundle = std::env::temp_dir().join("SummonerTestAU.component");
+        let _ = std::fs::remove_dir_all(&temp_bundle);
+        std::fs::create_dir_all(temp_bundle.join("Contents")).unwrap();
+        std::fs::write(
+            temp_bundle.join("Contents").join("Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>AudioComponents</key><array><dict>
+<key>type</key><string>aumu</string>
+<key>subtype</key><string>snt1</string>
+<key>manufacturer</key><string>Smnr</string>
+<key>name</key><string>Summoner: SynthOne</string>
+<key>version</key><string>1.2.0</string>
+<key>factoryFunction</key><string>SynthOneAUFactory</string>
+</dict></array></dict></plist>"#,
+        )
+        .unwrap();
+
+        let scanned = scan_audiounit_bundle(&temp_bundle).unwrap();
+        let _ = std::fs::remove_dir_all(&temp_bundle);
+        assert_eq!(scanned.len(), 1);
+        assert_eq!(scanned[0].format, PluginFormat::AudioUnit);
+        assert_eq!(scanned[0].vendor, "Summoner");
+        assert_eq!(scanned[0].name, "SynthOne");
+        assert_eq!(scanned[0].category, "Instrument");
+        assert_eq!(scanned[0].num_inputs, 0);
+    }
+
+    #[test]
+    fn test_audiounit_process_zero_alloc_under_guard() {
+        use summoner_core::allocator::AllocGuard;
+
+        let desc = PluginDescriptor {
+            name: "ZeroAllocAU".into(),
+            vendor: "Summoner".into(),
+            format: PluginFormat::AudioUnit,
+            path: PathBuf::from("ZeroAllocAU.component"),
+            version: "1.0".into(),
+            category: "AudioUnit Effect".into(),
+            num_inputs: 2,
+            num_outputs: 2,
+        };
+        let mut instance = AudioUnitPluginInstance::new(desc, 48000.0, 64);
+        instance.set_parameter(0, 1.5);
+        let in_l = [0.5f32; 64];
+        let in_r = [-0.25f32; 64];
+        let mut out_l = [0.0f32; 64];
+        let mut out_r = [0.0f32; 64];
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+
+        {
+            let _guard = AllocGuard::new();
+            instance.process(
+                &[&in_l[..], &in_r[..]],
+                &mut [&mut out_l[..], &mut out_r[..]],
+                &ctx,
+            );
+        }
+        assert!((out_l[0] - 0.75).abs() < 1e-6);
+        assert!((out_r[0] - (-0.375)).abs() < 1e-6);
     }
 }

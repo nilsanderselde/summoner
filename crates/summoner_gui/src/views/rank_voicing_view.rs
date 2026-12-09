@@ -182,13 +182,12 @@ impl RankVoicingView {
                 }
             }
             VoicingRankType::Flute4 => {
-                for i in 0..8 {
+                for (i, weight) in self.harmonic_weights.iter_mut().enumerate().take(8) {
                     let harm_idx = i + 1;
                     if harm_idx % 2 == 1 {
-                        self.harmonic_weights[i] =
-                            (0.95 / (harm_idx as f32).powf(1.6)).clamp(0.01, 1.0);
+                        *weight = (0.95 / (harm_idx as f32).powf(1.6)).clamp(0.01, 1.0);
                     } else {
-                        self.harmonic_weights[i] = (0.04 / harm_idx as f32).clamp(0.01, 0.15);
+                        *weight = (0.04 / harm_idx as f32).clamp(0.01, 0.15);
                     }
                 }
             }

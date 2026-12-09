@@ -112,6 +112,56 @@ pub fn default_clap_search_paths() -> Vec<PathBuf> {
     paths
 }
 
+/// Returns default LV2 search directories per OS.
+pub fn default_lv2_search_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(common_files) = std::env::var("CommonProgramFiles") {
+            paths.push(PathBuf::from(common_files).join("LV2"));
+        }
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            paths.push(PathBuf::from(appdata).join("LV2"));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        paths.push(PathBuf::from("/Library/Audio/Plug-Ins/LV2"));
+        if let Ok(home) = std::env::var("HOME") {
+            paths.push(PathBuf::from(home).join("Library/Audio/Plug-Ins/LV2"));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        paths.push(PathBuf::from("/usr/lib/lv2"));
+        paths.push(PathBuf::from("/usr/local/lib/lv2"));
+        if let Ok(home) = std::env::var("HOME") {
+            paths.push(PathBuf::from(home).join(".lv2"));
+        }
+    }
+
+    paths
+}
+
+/// Returns default AudioUnit `.component` search directories on macOS.
+pub fn default_audiounit_search_paths() -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![PathBuf::from("/Library/Audio/Plug-Ins/Components")];
+        if let Ok(home) = std::env::var("HOME") {
+            paths.push(PathBuf::from(home).join("Library/Audio/Plug-Ins/Components"));
+        }
+        paths
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Vec::new()
+    }
+}
+
 // ============================================================================
 // Blacklist Management
 // ============================================================================
@@ -295,6 +345,8 @@ impl PluginProcessSandbox {
         let format = match extension.to_lowercase().as_str() {
             "vst3" => PluginFormat::Vst3,
             "clap" => PluginFormat::Clap,
+            "lv2" => PluginFormat::Lv2,
+            "component" => PluginFormat::AudioUnit,
             _ => PluginFormat::Vst3,
         };
 

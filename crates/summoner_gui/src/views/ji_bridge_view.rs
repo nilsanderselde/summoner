@@ -226,9 +226,13 @@ impl JiBridgeView {
         let lane_h = (c_bottom - c_top) as f32 / NUM_JI_BRIDGES as f32;
         let soundboard_w = (c_right - c_left) as f32;
 
-        for str_idx in 0..NUM_JI_BRIDGES {
+        for (str_idx, &bridge_pos) in self
+            .bridge_positions
+            .iter()
+            .enumerate()
+            .take(NUM_JI_BRIDGES)
+        {
             let str_y = (c_top as f32 + (str_idx as f32 + 0.5) * lane_h) as usize;
-            let bridge_pos = self.bridge_positions[str_idx];
             let bridge_x = c_left + (soundboard_w * bridge_pos) as usize;
 
             // Draw string: Playing segment (Cyan) & Behind-the-bridge (Amber)
@@ -269,10 +273,14 @@ impl JiBridgeView {
         let num_modes = 8;
         let mode_w = (c_right - c_left) / num_modes;
 
-        for mode_idx in 0..num_modes {
+        for (mode_idx, &energy) in self
+            .soundboard_modal_energy
+            .iter()
+            .enumerate()
+            .take(num_modes)
+        {
             let mode_left = c_left + mode_idx * mode_w;
             let mode_right = mode_left + mode_w - 4;
-            let energy = self.soundboard_modal_energy[mode_idx];
             let fill_h = ((bar_y_end - bar_y_start) as f32 * energy) as usize;
 
             for y in bar_y_start..bar_y_end {

@@ -462,7 +462,7 @@ pub fn decode_video_frame_from_container(
     }
 
     let mut rgba_data = Vec::with_capacity(pixels * 4);
-    for rgb in container_bytes[start..end].chunks_exact(3) {
+    for rgb in container_bytes[start..end].as_chunks::<3>().0 {
         rgba_data.push(rgb[0]);
         rgba_data.push(rgb[1]);
         rgba_data.push(rgb[2]);

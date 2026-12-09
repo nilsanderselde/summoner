@@ -792,7 +792,12 @@ pub fn launch(
     project: summoner_project::schema::ProjectConfig,
     param_bus: std::sync::Arc<summoner_core::param_bus::ParamBus>,
 ) {
-    let native_options = eframe::NativeOptions::default();
+    let native_options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([1024.0, 680.0]),
+        ..Default::default()
+    };
     eframe::run_native(
         "Summoner DAW",
         native_options,
@@ -803,4 +808,53 @@ pub fn launch(
         }),
     )
     .unwrap();
+}
+
+/// Launch Summoner DAW in GPU screenshot-tour mode, saving rendered PNGs of key screens
+/// into `out_dir` and closing cleanly when finished.
+#[cfg(feature = "gui")]
+pub fn launch_screenshot_tour(
+    mut project: summoner_project::schema::ProjectConfig,
+    param_bus: std::sync::Arc<summoner_core::param_bus::ParamBus>,
+    out_dir: std::path::PathBuf,
+) -> Result<(), String> {
+    if project.tracks.len() <= 1 {
+        project = summoner_project::create_project_from_template(
+            "Summoner Studio Session",
+            "Synth + Drums",
+        );
+    }
+    if let Some(track) = project.tracks.first_mut() {
+        if let Some(ref mut seq) = track.sequence {
+            let chord = [60.0, 64.0, 67.0, 71.0];
+            for (idx, step) in seq.steps.iter_mut().enumerate() {
+                step.active = true;
+                step.note = chord[idx % chord.len()];
+                step.velocity = 0.85;
+                step.gate = 0.75;
+            }
+        }
+    }
+    let native_options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([1024.0, 680.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Summoner DAW — Visual Tour",
+        native_options,
+        Box::new(|_cc| {
+            let mut app = app::SummonerApp::new(project, param_bus);
+            app.dark_theme = true;
+            app.high_contrast_mode = false;
+            app.show_patch_browser = false;
+            app.track_header_width = 225.0;
+            app.show_first_run_wizard = false;
+            app.show_crash_recovery_dialog = false;
+            app.screenshot_tour = Some(app::screenshot_tour::ScreenshotTourState::new(out_dir));
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| format!("Failed to launch eframe screenshot tour: {}", e))
 }

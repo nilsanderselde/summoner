@@ -943,8 +943,7 @@ impl SimdPolyWavetableOscillator {
         let mut mix_sample = 0.0f32;
 
         // Process in SIMD 4-wide batches
-        let chunks = active_slice.chunks_exact(4);
-        let remainder = chunks.remainder();
+        let (chunks, remainder) = active_slice.as_chunks::<4>();
 
         for chunk in chunks {
             // Pack voice parameters into arrays for SIMD processing

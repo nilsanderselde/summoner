@@ -141,570 +141,651 @@ pub fn show_mixer_impl(
     let mut set_ref_track_id = project.reference_track_id;
     let any_soloed = project.tracks.iter().any(|t| t.soloed);
 
-    egui::ScrollArea::horizontal().show(ui, |ui| {
-        ui.horizontal(|ui| {
-            for track in &mut project.tracks {
-                if !visible_ids.contains(&track.id) {
-                    continue;
-                }
-                let is_selected = selected_track_id.is_some_and(|id| id == track.id);
-                let is_dimmed = any_soloed && !track.soloed && !track.solo_safe;
+    egui::ScrollArea::horizontal()
+        .id_source("mixer_strips_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                for track in &mut project.tracks {
+                    if !visible_ids.contains(&track.id) {
+                        continue;
+                    }
+                    let is_selected = selected_track_id.is_some_and(|id| id == track.id);
+                    let is_dimmed = any_soloed && !track.soloed && !track.solo_safe;
 
-                let bg_color = if is_selected {
-                    egui::Color32::from_rgb(35, 45, 60)
-                } else if is_dimmed {
-                    egui::Color32::from_rgb(18, 18, 22)
-                } else if track.is_bus_track {
-                    egui::Color32::from_rgb(32, 28, 24)
-                } else if track.is_return_track {
-                    egui::Color32::from_rgb(20, 32, 34)
-                } else if track.is_folder_track {
-                    egui::Color32::from_rgb(22, 30, 42)
-                } else if track.is_vca {
-                    egui::Color32::from_rgb(28, 20, 34)
-                } else {
-                    egui::Color32::from_rgb(25, 25, 30)
-                };
+                    let bg_color = if is_selected {
+                        egui::Color32::from_rgb(35, 45, 60)
+                    } else if is_dimmed {
+                        egui::Color32::from_rgb(18, 18, 22)
+                    } else if track.is_bus_track {
+                        egui::Color32::from_rgb(32, 28, 24)
+                    } else if track.is_return_track {
+                        egui::Color32::from_rgb(20, 32, 34)
+                    } else if track.is_folder_track {
+                        egui::Color32::from_rgb(22, 30, 42)
+                    } else if track.is_vca {
+                        egui::Color32::from_rgb(28, 20, 34)
+                    } else {
+                        egui::Color32::from_rgb(25, 25, 30)
+                    };
 
-                egui::Frame::window(ui.style())
-                    .fill(bg_color)
-                    .show(ui, |ui| {
-                        ui.set_width(125.0);
-                        ui.vertical_centered(|ui| {
-                            // Top track color indicator stripe
-                            let (stripe_rect, _) = ui
-                                .allocate_exact_size(egui::vec2(115.0, 4.0), egui::Sense::hover());
-                            ui.painter()
-                                .rect_filled(stripe_rect, 2.0, track_color(track.id));
-
-                            ui.add_space(2.0);
-
-                            // Badges row (BUS, RET, FLD, VCA, SAFE, REF)
-                            ui.horizontal_wrapped(|ui| {
-                                if track.is_bus_track {
-                                    ui.label(
-                                        egui::RichText::new("BUS")
-                                            .size(9.0)
-                                            .color(egui::Color32::from_rgb(255, 180, 40))
-                                            .strong(),
+                    ui.push_id(("mixer_strip", track.id), |ui| {
+                        egui::Frame::window(ui.style())
+                            .fill(bg_color)
+                            .show(ui, |ui| {
+                                ui.set_width(125.0);
+                                ui.vertical_centered(|ui| {
+                                    // Top track color indicator stripe
+                                    let (stripe_rect, _) = ui.allocate_exact_size(
+                                        egui::vec2(115.0, 4.0),
+                                        egui::Sense::hover(),
                                     );
-                                }
-                                if track.is_return_track {
-                                    ui.label(
-                                        egui::RichText::new("RET")
-                                            .size(9.0)
-                                            .color(egui::Color32::from_rgb(40, 220, 200))
-                                            .strong(),
+                                    ui.painter().rect_filled(
+                                        stripe_rect,
+                                        2.0,
+                                        track_color(track.id),
                                     );
-                                }
-                                if track.is_folder_track {
-                                    let fld_lbl = if track.collapsed { "FLD+" } else { "FLD-" };
-                                    if ui
-                                        .button(
-                                            egui::RichText::new(fld_lbl)
-                                                .size(9.0)
-                                                .color(egui::Color32::from_rgb(100, 180, 255))
-                                                .strong(),
-                                        )
-                                        .on_hover_text("Collapse/Expand Folder Stack")
-                                        .clicked()
-                                    {
-                                        track.collapsed = !track.collapsed;
+
+                                    ui.add_space(2.0);
+
+                                    // Badges row (BUS, RET, FLD, VCA, SAFE, REF)
+                                    ui.horizontal_wrapped(|ui| {
+                                        if track.is_bus_track {
+                                            ui.label(
+                                                egui::RichText::new("BUS")
+                                                    .size(9.0)
+                                                    .color(egui::Color32::from_rgb(255, 180, 40))
+                                                    .strong(),
+                                            );
+                                        }
+                                        if track.is_return_track {
+                                            ui.label(
+                                                egui::RichText::new("RET")
+                                                    .size(9.0)
+                                                    .color(egui::Color32::from_rgb(40, 220, 200))
+                                                    .strong(),
+                                            );
+                                        }
+                                        if track.is_folder_track {
+                                            let fld_lbl =
+                                                if track.collapsed { "FLD+" } else { "FLD-" };
+                                            if ui
+                                                .button(
+                                                    egui::RichText::new(fld_lbl)
+                                                        .size(9.0)
+                                                        .color(egui::Color32::from_rgb(
+                                                            100, 180, 255,
+                                                        ))
+                                                        .strong(),
+                                                )
+                                                .on_hover_text("Collapse/Expand Folder Stack")
+                                                .clicked()
+                                            {
+                                                track.collapsed = !track.collapsed;
+                                            }
+                                        }
+                                        if track.is_vca {
+                                            ui.label(
+                                                egui::RichText::new("VCA")
+                                                    .size(9.0)
+                                                    .color(egui::Color32::from_rgb(180, 100, 240))
+                                                    .strong(),
+                                            );
+                                        }
+                                        if track.solo_safe {
+                                            ui.label(
+                                                egui::RichText::new("SAFE")
+                                                    .size(9.0)
+                                                    .color(egui::Color32::from_rgb(100, 255, 120))
+                                                    .strong(),
+                                            );
+                                        }
+                                        let is_ref = set_ref_track_id == Some(track.id);
+                                        if ui
+                                            .selectable_label(
+                                                is_ref,
+                                                egui::RichText::new("REF").size(9.0),
+                                            )
+                                            .on_hover_text("Set as Reference A/B Track")
+                                            .clicked()
+                                        {
+                                            set_ref_track_id =
+                                                if is_ref { None } else { Some(track.id) };
+                                        }
+                                    });
+
+                                    // Track header button
+                                    let head_btn = ui.selectable_label(
+                                        is_selected,
+                                        egui::RichText::new(&track.name).strong().size(13.0),
+                                    );
+                                    if head_btn.clicked() {
+                                        *selected_track_id = Some(track.id);
                                     }
-                                }
-                                if track.is_vca {
-                                    ui.label(
-                                        egui::RichText::new("VCA")
-                                            .size(9.0)
-                                            .color(egui::Color32::from_rgb(180, 100, 240))
-                                            .strong(),
-                                    );
-                                }
-                                if track.solo_safe {
-                                    ui.label(
-                                        egui::RichText::new("SAFE")
-                                            .size(9.0)
-                                            .color(egui::Color32::from_rgb(100, 255, 120))
-                                            .strong(),
-                                    );
-                                }
-                                let is_ref = set_ref_track_id == Some(track.id);
-                                if ui
-                                    .selectable_label(is_ref, egui::RichText::new("REF").size(9.0))
-                                    .on_hover_text("Set as Reference A/B Track")
-                                    .clicked()
-                                {
-                                    set_ref_track_id = if is_ref { None } else { Some(track.id) };
-                                }
-                            });
 
-                            // Track header button
-                            let head_btn = ui.selectable_label(
-                                is_selected,
-                                egui::RichText::new(&track.name).strong().size(13.0),
-                            );
-                            if head_btn.clicked() {
-                                *selected_track_id = Some(track.id);
-                            }
+                                    ui.separator();
 
-                            ui.separator();
+                                    // Mute, Solo, Solo-Safe, Phase Flip, and Solo Mode toggles
+                                    ui.horizontal(|ui| {
+                                        let mut mute = track.muted;
+                                        if ui
+                                            .toggle_value(
+                                                &mut mute,
+                                                egui::RichText::new("M").strong(),
+                                            )
+                                            .changed()
+                                        {
+                                            track.muted = mute;
+                                        }
+                                        let mut solo = track.soloed;
+                                        if ui
+                                            .toggle_value(
+                                                &mut solo,
+                                                egui::RichText::new("S").strong(),
+                                            )
+                                            .changed()
+                                        {
+                                            track.soloed = solo;
+                                        }
+                                        let mut ss = track.solo_safe;
+                                        if ui
+                                            .toggle_value(
+                                                &mut ss,
+                                                egui::RichText::new("SS").size(9.0),
+                                            )
+                                            .on_hover_text(
+                                                "Solo-Safe: unmuted when other tracks are soloed",
+                                            )
+                                            .changed()
+                                        {
+                                            track.solo_safe = ss;
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        let mut pf = track.phase_flip;
+                                        if ui
+                                            .toggle_value(
+                                                &mut pf,
+                                                egui::RichText::new("Ø").size(9.0),
+                                            )
+                                            .on_hover_text("Polarity / Phase Invert")
+                                            .changed()
+                                        {
+                                            track.phase_flip = pf;
+                                        }
+                                        if ui
+                                            .button(
+                                                egui::RichText::new(track.solo_mode.label())
+                                                    .size(9.0),
+                                            )
+                                            .on_hover_text("Cycle Solo Mode (SIP / PFL / AFL)")
+                                            .clicked()
+                                        {
+                                            track.solo_mode = track.solo_mode.next();
+                                        }
+                                    });
 
-                            // Mute, Solo, Solo-Safe, Phase Flip, and Solo Mode toggles
-                            ui.horizontal(|ui| {
-                                let mut mute = track.muted;
-                                if ui
-                                    .toggle_value(&mut mute, egui::RichText::new("M").strong())
-                                    .changed()
-                                {
-                                    track.muted = mute;
-                                }
-                                let mut solo = track.soloed;
-                                if ui
-                                    .toggle_value(&mut solo, egui::RichText::new("S").strong())
-                                    .changed()
-                                {
-                                    track.soloed = solo;
-                                }
-                                let mut ss = track.solo_safe;
-                                if ui
-                                    .toggle_value(&mut ss, egui::RichText::new("SS").size(9.0))
-                                    .on_hover_text(
-                                        "Solo-Safe: unmuted when other tracks are soloed",
-                                    )
-                                    .changed()
-                                {
-                                    track.solo_safe = ss;
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                let mut pf = track.phase_flip;
-                                if ui
-                                    .toggle_value(&mut pf, egui::RichText::new("Ø").size(9.0))
-                                    .on_hover_text("Polarity / Phase Invert")
-                                    .changed()
-                                {
-                                    track.phase_flip = pf;
-                                }
-                                if ui
-                                    .button(egui::RichText::new(track.solo_mode.label()).size(9.0))
-                                    .on_hover_text("Cycle Solo Mode (SIP / PFL / AFL)")
-                                    .clicked()
-                                {
-                                    track.solo_mode = track.solo_mode.next();
-                                }
-                            });
+                                    ui.add_space(2.0);
 
-                            ui.add_space(2.0);
+                                    // Subgroup Bus & Folder Routing Selectors
+                                    if !track.is_bus_track {
+                                        let bus_lbl =
+                                            track.bus_target.as_deref().unwrap_or("Master");
+                                        if ui
+                                            .button(
+                                                egui::RichText::new(format!("Out: {}", bus_lbl))
+                                                    .size(9.0),
+                                            )
+                                            .on_hover_text("Cycle Subgroup Bus / Master Output")
+                                            .clicked()
+                                        {
+                                            let next_bus = if bus_names.is_empty() {
+                                                None
+                                            } else if let Some(ref cur) = track.bus_target {
+                                                let pos = bus_names.iter().position(|b| b == cur);
+                                                pos.and_then(|idx| bus_names.get(idx + 1).cloned())
+                                            } else {
+                                                Some(bus_names[0].clone())
+                                            };
+                                            track.bus_target = next_bus;
+                                        }
+                                    }
+                                    if !track.is_folder_track && !folder_tracks.is_empty() {
+                                        let fld_name = track
+                                            .parent_folder_id
+                                            .and_then(|fid| {
+                                                folder_tracks.iter().find(|(id, _)| *id == fid)
+                                            })
+                                            .map(|(_, n)| n.as_str())
+                                            .unwrap_or("None");
+                                        if ui
+                                            .button(
+                                                egui::RichText::new(format!("Fld: {}", fld_name))
+                                                    .size(9.0),
+                                            )
+                                            .on_hover_text("Assign Parent Folder Stack")
+                                            .clicked()
+                                        {
+                                            let next_f = if let Some(cur) = track.parent_folder_id {
+                                                let pos = folder_tracks
+                                                    .iter()
+                                                    .position(|(id, _)| *id == cur);
+                                                pos.and_then(|idx| {
+                                                    folder_tracks.get(idx + 1).map(|(id, _)| *id)
+                                                })
+                                            } else {
+                                                Some(folder_tracks[0].0)
+                                            };
+                                            track.parent_folder_id = next_f;
+                                        }
+                                    }
 
-                            // Subgroup Bus & Folder Routing Selectors
-                            if !track.is_bus_track {
-                                let bus_lbl = track.bus_target.as_deref().unwrap_or("Master");
-                                if ui
-                                    .button(
-                                        egui::RichText::new(format!("Out: {}", bus_lbl)).size(9.0),
-                                    )
-                                    .on_hover_text("Cycle Subgroup Bus / Master Output")
-                                    .clicked()
-                                {
-                                    let next_bus = if bus_names.is_empty() {
-                                        None
-                                    } else if let Some(ref cur) = track.bus_target {
-                                        let pos = bus_names.iter().position(|b| b == cur);
-                                        pos.and_then(|idx| bus_names.get(idx + 1).cloned())
-                                    } else {
-                                        Some(bus_names[0].clone())
-                                    };
-                                    track.bus_target = next_bus;
-                                }
-                            }
-                            if !track.is_folder_track && !folder_tracks.is_empty() {
-                                let fld_name = track
-                                    .parent_folder_id
-                                    .and_then(|fid| folder_tracks.iter().find(|(id, _)| *id == fid))
-                                    .map(|(_, n)| n.as_str())
-                                    .unwrap_or("None");
-                                if ui
-                                    .button(
-                                        egui::RichText::new(format!("Fld: {}", fld_name)).size(9.0),
-                                    )
-                                    .on_hover_text("Assign Parent Folder Stack")
-                                    .clicked()
-                                {
-                                    let next_f = if let Some(cur) = track.parent_folder_id {
-                                        let pos =
-                                            folder_tracks.iter().position(|(id, _)| *id == cur);
-                                        pos.and_then(|idx| {
-                                            folder_tracks.get(idx + 1).map(|(id, _)| *id)
-                                        })
-                                    } else {
-                                        Some(folder_tracks[0].0)
-                                    };
-                                    track.parent_folder_id = next_f;
-                                }
-                            }
-
-                            // Multi-Send Controls & Pre/Post Toggle
-                            ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new("Sends").size(10.0));
-                                if !return_tracks.is_empty()
-                                    && ui
-                                        .button(egui::RichText::new("+").size(9.0))
-                                        .on_hover_text("Add Aux Send to Return Track")
-                                        .clicked()
-                                {
-                                    if let Some((ret_id, _)) = return_tracks
-                                        .iter()
-                                        .find(|(rid, _)| {
-                                            !track.sends.iter().any(|s| s.target_track_id == *rid)
-                                        })
-                                        .or_else(|| return_tracks.first())
-                                    {
-                                        track.sends.push(
-                                            summoner_project::schema::TrackSendConfig {
-                                                target_track_id: *ret_id,
-                                                amount: 0.25,
-                                                is_pre_fader: false,
-                                                muted: false,
-                                            },
+                                    // Multi-Send Controls & Pre/Post Toggle
+                                    ui.horizontal(|ui| {
+                                        ui.label(egui::RichText::new("Sends").size(10.0));
+                                        if !return_tracks.is_empty()
+                                            && ui
+                                                .button(egui::RichText::new("+").size(9.0))
+                                                .on_hover_text("Add Aux Send to Return Track")
+                                                .clicked()
+                                        {
+                                            if let Some((ret_id, _)) = return_tracks
+                                                .iter()
+                                                .find(|(rid, _)| {
+                                                    !track
+                                                        .sends
+                                                        .iter()
+                                                        .any(|s| s.target_track_id == *rid)
+                                                })
+                                                .or_else(|| return_tracks.first())
+                                            {
+                                                track.sends.push(
+                                                    summoner_project::schema::TrackSendConfig {
+                                                        target_track_id: *ret_id,
+                                                        amount: 0.25,
+                                                        is_pre_fader: false,
+                                                        muted: false,
+                                                    },
+                                                );
+                                            }
+                                        }
+                                    });
+                                    for send in &mut track.sends {
+                                        let tgt_name = return_tracks
+                                            .iter()
+                                            .find(|(id, _)| *id == send.target_track_id)
+                                            .map(|(_, n)| n.as_str())
+                                            .unwrap_or("Ret");
+                                        ui.horizontal(|ui| {
+                                            ui.label(egui::RichText::new(tgt_name).size(8.5));
+                                            let lbl = if send.is_pre_fader { "PRE" } else { "PST" };
+                                            if ui
+                                                .button(egui::RichText::new(lbl).size(8.5))
+                                                .clicked()
+                                            {
+                                                send.is_pre_fader = !send.is_pre_fader;
+                                            }
+                                            ui.toggle_value(
+                                                &mut send.muted,
+                                                egui::RichText::new("M").size(8.5),
+                                            );
+                                        });
+                                        ui.add(
+                                            egui::Slider::new(&mut send.amount, 0.0..=1.0).text(""),
                                         );
                                     }
-                                }
-                            });
-                            for send in &mut track.sends {
-                                let tgt_name = return_tracks
-                                    .iter()
-                                    .find(|(id, _)| *id == send.target_track_id)
-                                    .map(|(_, n)| n.as_str())
-                                    .unwrap_or("Ret");
-                                ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new(tgt_name).size(8.5));
-                                    let lbl = if send.is_pre_fader { "PRE" } else { "PST" };
-                                    if ui.button(egui::RichText::new(lbl).size(8.5)).clicked() {
-                                        send.is_pre_fader = !send.is_pre_fader;
-                                    }
-                                    ui.toggle_value(
-                                        &mut send.muted,
-                                        egui::RichText::new("M").size(8.5),
+                                    ui.add(
+                                        egui::Slider::new(&mut track.send_level, 0.0..=1.0)
+                                            .text(""),
                                     );
+
+                                    ui.add_space(6.0);
+
+                                    // Gain Fader + Vertical VU meter strip with peak hold
+                                    ui.label(egui::RichText::new("Gain").size(11.0));
+                                    ui.horizontal(|ui| {
+                                        let gain_slider =
+                                            egui::Slider::new(&mut track.gain, 0.0..=2.0)
+                                                .orientation(egui::SliderOrientation::Vertical)
+                                                .text("");
+                                        ui.add(gain_slider);
+
+                                        // VU Meter bar beside fader
+                                        let (meter_rect, _) = ui.allocate_exact_size(
+                                            egui::vec2(12.0, 100.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        let painter = ui.painter();
+                                        painter.rect_filled(
+                                            meter_rect,
+                                            2.0,
+                                            egui::Color32::from_rgb(12, 12, 16),
+                                        );
+
+                                        let current_level = if track.muted || is_dimmed {
+                                            0.0f32
+                                        } else {
+                                            (track.gain * 0.65).min(1.0)
+                                        };
+
+                                        if current_level > 0.0 {
+                                            let fill_h = current_level * meter_rect.height();
+                                            let fill_r = egui::Rect::from_min_max(
+                                                egui::pos2(
+                                                    meter_rect.min.x,
+                                                    meter_rect.max.y - fill_h,
+                                                ),
+                                                meter_rect.max,
+                                            );
+                                            let meter_color = if current_level > 0.85 {
+                                                egui::Color32::from_rgb(235, 60, 60)
+                                            } else if current_level > 0.7 {
+                                                egui::Color32::from_rgb(235, 180, 40)
+                                            } else {
+                                                egui::Color32::from_rgb(40, 200, 80)
+                                            };
+                                            painter.rect_filled(fill_r, 1.0, meter_color);
+                                        }
+
+                                        // Peak hold line decaying over time
+                                        let entry = state.peak_holds.entry(track.id).or_insert(0.0);
+                                        if current_level >= *entry {
+                                            *entry = current_level;
+                                        } else {
+                                            *entry = (*entry - 0.01).max(0.0);
+                                        }
+                                        let peak_val = *entry;
+                                        if peak_val > 0.0 {
+                                            let peak_y =
+                                                meter_rect.max.y - peak_val * meter_rect.height();
+                                            painter.line_segment(
+                                                [
+                                                    egui::pos2(meter_rect.min.x, peak_y),
+                                                    egui::pos2(meter_rect.max.x, peak_y),
+                                                ],
+                                                egui::Stroke::new(2.0_f32, egui::Color32::WHITE),
+                                            );
+                                        }
+                                    });
+
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{:.1} dB",
+                                            20.0 * track.gain.max(0.0001).log10()
+                                        ))
+                                        .size(11.0),
+                                    );
+
+                                    ui.add_space(4.0);
+
+                                    // Pan Knob / Slider + Pan Law + Stereo Width
+                                    ui.horizontal(|ui| {
+                                        ui.label(egui::RichText::new("Pan").size(10.0));
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ui
+                                                    .button(
+                                                        egui::RichText::new(format!(
+                                                            "Law: {}",
+                                                            track.pan_law.label()
+                                                        ))
+                                                        .size(8.5),
+                                                    )
+                                                    .on_hover_text("Cycle Stereo Pan Law")
+                                                    .clicked()
+                                                {
+                                                    track.pan_law = track.pan_law.next();
+                                                }
+                                            },
+                                        );
+                                    });
+                                    ui.add(egui::Slider::new(&mut track.pan, -1.0..=1.0).text(""));
+                                    ui.label(egui::RichText::new("Width").size(10.0));
+                                    ui.add(
+                                        egui::Slider::new(&mut track.stereo_width, 0.0..=2.0)
+                                            .text(""),
+                                    );
+
+                                    ui.separator();
+
+                                    // Pro View Launchers
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .button(egui::RichText::new("DAG").size(9.5))
+                                            .on_hover_text("Open Node Graph DAG for this track")
+                                            .clicked()
+                                        {
+                                            state.requested_navigation =
+                                                Some((track.id, "dag".to_string()));
+                                        }
+                                        if ui
+                                            .button(egui::RichText::new("Rack").size(9.5))
+                                            .on_hover_text("Inspect DSP Device Rack for this track")
+                                            .clicked()
+                                        {
+                                            state.requested_navigation =
+                                                Some((track.id, "rack".to_string()));
+                                        }
+                                        if ui
+                                            .button(egui::RichText::new("Auto").size(9.5))
+                                            .on_hover_text("Open Bezier Automation for this track")
+                                            .clicked()
+                                        {
+                                            state.requested_navigation =
+                                                Some((track.id, "auto".to_string()));
+                                        }
+                                    });
+
+                                    ui.add_space(2.0);
+
+                                    // Insert FX Button & count
+                                    if ui.button("+ Insert FX").clicked() {
+                                        state.fx_popup_track_id =
+                                            if state.fx_popup_track_id == Some(track.id) {
+                                                None
+                                            } else {
+                                                Some(track.id)
+                                            };
+                                    }
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{} FX Nodes",
+                                            track.nodes.len()
+                                        ))
+                                        .size(11.0),
+                                    );
+
+                                    ui.separator();
+                                    ui.collapsing("Spectrum", |ui| {
+                                        let dummy_spec = SpectrumAnalyzer::new();
+                                        let spec_ref = spectrum.unwrap_or(&dummy_spec);
+                                        show_spectrum(ui, spec_ref, 115.0, 40.0);
+                                    });
                                 });
-                                ui.add(egui::Slider::new(&mut send.amount, 0.0..=1.0).text(""));
-                            }
-                            ui.add(egui::Slider::new(&mut track.send_level, 0.0..=1.0).text(""));
+                            });
+                    });
 
-                            ui.add_space(6.0);
+                    ui.add_space(4.0);
+                }
 
-                            // Gain Fader + Vertical VU meter strip with peak hold
-                            ui.label(egui::RichText::new("Gain").size(11.0));
-                            ui.horizontal(|ui| {
-                                let gain_slider = egui::Slider::new(&mut track.gain, 0.0..=2.0)
-                                    .orientation(egui::SliderOrientation::Vertical)
-                                    .text("");
-                                ui.add(gain_slider);
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
 
-                                // VU Meter bar beside fader
-                                let (meter_rect, _) = ui.allocate_exact_size(
-                                    egui::vec2(12.0, 100.0),
+                // Master Bus Channel Strip at Right End
+                ui.push_id("mixer_master_strip", |ui| {
+                    egui::Frame::window(ui.style())
+                        .fill(egui::Color32::from_rgb(30, 32, 42))
+                        .stroke(egui::Stroke::new(
+                            1.5_f32,
+                            egui::Color32::from_rgb(255, 180, 40),
+                        ))
+                        .show(ui, |ui| {
+                            ui.set_width(125.0);
+                            ui.vertical_centered(|ui| {
+                                // Master Color Stripe (Gold/Amber)
+                                let (stripe_rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(115.0, 4.0),
                                     egui::Sense::hover(),
                                 );
-                                let painter = ui.painter();
-                                painter.rect_filled(
-                                    meter_rect,
+                                ui.painter().rect_filled(
+                                    stripe_rect,
                                     2.0,
-                                    egui::Color32::from_rgb(12, 12, 16),
-                                );
-
-                                let current_level = if track.muted || is_dimmed {
-                                    0.0f32
-                                } else {
-                                    (track.gain * 0.65).min(1.0)
-                                };
-
-                                if current_level > 0.0 {
-                                    let fill_h = current_level * meter_rect.height();
-                                    let fill_r = egui::Rect::from_min_max(
-                                        egui::pos2(meter_rect.min.x, meter_rect.max.y - fill_h),
-                                        meter_rect.max,
-                                    );
-                                    let meter_color = if current_level > 0.85 {
-                                        egui::Color32::from_rgb(235, 60, 60)
-                                    } else if current_level > 0.7 {
-                                        egui::Color32::from_rgb(235, 180, 40)
-                                    } else {
-                                        egui::Color32::from_rgb(40, 200, 80)
-                                    };
-                                    painter.rect_filled(fill_r, 1.0, meter_color);
-                                }
-
-                                // Peak hold line decaying over time
-                                let entry = state.peak_holds.entry(track.id).or_insert(0.0);
-                                if current_level >= *entry {
-                                    *entry = current_level;
-                                } else {
-                                    *entry = (*entry - 0.01).max(0.0);
-                                }
-                                let peak_val = *entry;
-                                if peak_val > 0.0 {
-                                    let peak_y = meter_rect.max.y - peak_val * meter_rect.height();
-                                    painter.line_segment(
-                                        [
-                                            egui::pos2(meter_rect.min.x, peak_y),
-                                            egui::pos2(meter_rect.max.x, peak_y),
-                                        ],
-                                        egui::Stroke::new(2.0_f32, egui::Color32::WHITE),
-                                    );
-                                }
-                            });
-
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{:.1} dB",
-                                    20.0 * track.gain.max(0.0001).log10()
-                                ))
-                                .size(11.0),
-                            );
-
-                            ui.add_space(4.0);
-
-                            // Pan Knob / Slider + Pan Law + Stereo Width
-                            ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new("Pan").size(10.0));
-                                if ui
-                                    .button(egui::RichText::new(track.pan_law.label()).size(8.5))
-                                    .on_hover_text("Cycle Stereo Pan Law")
-                                    .clicked()
-                                {
-                                    track.pan_law = track.pan_law.next();
-                                }
-                            });
-                            ui.add(egui::Slider::new(&mut track.pan, -1.0..=1.0).text(""));
-                            ui.label(egui::RichText::new("Width").size(10.0));
-                            ui.add(egui::Slider::new(&mut track.stereo_width, 0.0..=2.0).text(""));
-
-                            ui.separator();
-
-                            // Pro View Launchers
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .button(egui::RichText::new("🎛 DAG").size(10.0))
-                                    .on_hover_text("Open Node Graph DAG for this track")
-                                    .clicked()
-                                {
-                                    state.requested_navigation =
-                                        Some((track.id, "dag".to_string()));
-                                }
-                                if ui
-                                    .button(egui::RichText::new("🔬 Rack").size(10.0))
-                                    .on_hover_text("Inspect DSP Device Rack for this track")
-                                    .clicked()
-                                {
-                                    state.requested_navigation =
-                                        Some((track.id, "rack".to_string()));
-                                }
-                                if ui
-                                    .button(egui::RichText::new("📈 Auto").size(10.0))
-                                    .on_hover_text("Open Bezier Automation for this track")
-                                    .clicked()
-                                {
-                                    state.requested_navigation =
-                                        Some((track.id, "auto".to_string()));
-                                }
-                            });
-
-                            ui.add_space(2.0);
-
-                            // Insert FX Button & count
-                            if ui.button("➕ Insert FX").clicked() {
-                                state.fx_popup_track_id =
-                                    if state.fx_popup_track_id == Some(track.id) {
-                                        None
-                                    } else {
-                                        Some(track.id)
-                                    };
-                            }
-                            ui.label(
-                                egui::RichText::new(format!("{} FX Nodes", track.nodes.len()))
-                                    .size(11.0),
-                            );
-
-                            ui.separator();
-                            ui.collapsing("Spectrum", |ui| {
-                                let dummy_spec = SpectrumAnalyzer::new();
-                                let spec_ref = spectrum.unwrap_or(&dummy_spec);
-                                show_spectrum(ui, spec_ref, 115.0, 40.0);
-                            });
-                        });
-                    });
-
-                ui.add_space(4.0);
-            }
-
-            ui.add_space(8.0);
-            ui.separator();
-            ui.add_space(8.0);
-
-            // Master Bus Channel Strip at Right End
-            egui::Frame::window(ui.style())
-                .fill(egui::Color32::from_rgb(30, 32, 42))
-                .stroke(egui::Stroke::new(
-                    1.5_f32,
-                    egui::Color32::from_rgb(255, 180, 40),
-                ))
-                .show(ui, |ui| {
-                    ui.set_width(125.0);
-                    ui.vertical_centered(|ui| {
-                        // Master Color Stripe (Gold/Amber)
-                        let (stripe_rect, _) =
-                            ui.allocate_exact_size(egui::vec2(115.0, 4.0), egui::Sense::hover());
-                        ui.painter().rect_filled(
-                            stripe_rect,
-                            2.0,
-                            egui::Color32::from_rgb(255, 180, 40),
-                        );
-
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new("Master")
-                                .strong()
-                                .size(14.0)
-                                .color(egui::Color32::from_rgb(255, 180, 40)),
-                        );
-                        ui.separator();
-
-                        // Master Mute
-                        let mut m_mute = state.master_muted;
-                        if ui
-                            .toggle_value(&mut m_mute, egui::RichText::new("M").strong())
-                            .changed()
-                        {
-                            state.master_muted = m_mute;
-                        }
-
-                        ui.add_space(18.0);
-
-                        // Master Gain Fader & VU Meter with peak hold
-                        ui.label(egui::RichText::new("Master Gain").size(11.0));
-                        ui.horizontal(|ui| {
-                            let g_slider = egui::Slider::new(&mut state.master_gain, 0.0..=2.0)
-                                .orientation(egui::SliderOrientation::Vertical)
-                                .text("");
-                            if ui.add(g_slider).changed() {
-                                project.transport.master_trim_db =
-                                    20.0 * state.master_gain.max(0.0001).log10();
-                            }
-
-                            let (meter_rect, _) = ui
-                                .allocate_exact_size(egui::vec2(12.0, 100.0), egui::Sense::hover());
-                            let painter = ui.painter();
-                            painter.rect_filled(
-                                meter_rect,
-                                2.0,
-                                egui::Color32::from_rgb(12, 12, 16),
-                            );
-
-                            let m_level = if state.master_muted {
-                                0.0
-                            } else {
-                                (state.master_gain * 0.65).min(1.0)
-                            };
-                            if m_level > 0.0 {
-                                let fill_h = m_level * meter_rect.height();
-                                let fill_r = egui::Rect::from_min_max(
-                                    egui::pos2(meter_rect.min.x, meter_rect.max.y - fill_h),
-                                    meter_rect.max,
-                                );
-                                painter.rect_filled(
-                                    fill_r,
-                                    1.0,
                                     egui::Color32::from_rgb(255, 180, 40),
                                 );
-                            }
 
-                            // Peak hold for master (id 0)
-                            let m_entry = state.peak_holds.entry(0).or_insert(0.0);
-                            if m_level >= *m_entry {
-                                *m_entry = m_level;
-                            } else {
-                                *m_entry = (*m_entry - 0.01).max(0.0);
-                            }
-                            let peak_val = *m_entry;
-                            if peak_val > 0.0 {
-                                let peak_y = meter_rect.max.y - peak_val * meter_rect.height();
-                                painter.line_segment(
-                                    [
-                                        egui::pos2(meter_rect.min.x, peak_y),
-                                        egui::pos2(meter_rect.max.x, peak_y),
-                                    ],
-                                    egui::Stroke::new(2.0_f32, egui::Color32::WHITE),
+                                ui.add_space(4.0);
+                                ui.label(
+                                    egui::RichText::new("Master")
+                                        .strong()
+                                        .size(14.0)
+                                        .color(egui::Color32::from_rgb(255, 180, 40)),
                                 );
-                            }
-                        });
+                                ui.separator();
 
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{:.1} dB",
-                                20.0 * state.master_gain.max(0.0001).log10()
-                            ))
-                            .size(11.0),
-                        );
+                                // Master Mute
+                                let mut m_mute = state.master_muted;
+                                if ui
+                                    .toggle_value(&mut m_mute, egui::RichText::new("M").strong())
+                                    .changed()
+                                {
+                                    state.master_muted = m_mute;
+                                }
 
-                        ui.add_space(4.0);
-                        ui.label(egui::RichText::new("Pan").size(11.0));
-                        ui.add(egui::Slider::new(&mut state.master_pan, -1.0..=1.0).text(""));
+                                ui.add_space(18.0);
 
-                        ui.separator();
-                        // Audio thread metering telemetry
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("LUFS:").size(10.0));
-                            let m_lufs = if state.master_muted {
-                                -70.0
-                            } else {
-                                -23.0 + 20.0 * state.master_gain.max(0.001).log10()
-                            };
-                            ui.label(
-                                egui::RichText::new(format!("{:.1}", m_lufs))
-                                    .strong()
-                                    .size(10.0)
-                                    .color(egui::Color32::from_rgb(255, 200, 80)),
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("TruePk:").size(10.0));
-                            let tp = if state.master_muted {
-                                -120.0
-                            } else {
-                                -1.0 + 20.0 * state.master_gain.max(0.001).log10()
-                            };
-                            let col = if tp > 0.0 {
-                                egui::Color32::from_rgb(255, 60, 60)
-                            } else {
-                                egui::Color32::from_rgb(100, 220, 120)
-                            };
-                            ui.label(
-                                egui::RichText::new(format!("{:.1} dB", tp))
-                                    .strong()
-                                    .size(10.0)
-                                    .color(col),
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Phase:").size(10.0));
-                            ui.label(
-                                egui::RichText::new("+1.00")
-                                    .size(10.0)
-                                    .color(egui::Color32::from_rgb(120, 200, 255)),
-                            );
-                        });
+                                // Master Gain Fader & VU Meter with peak hold
+                                ui.label(egui::RichText::new("Master Gain").size(11.0));
+                                ui.horizontal(|ui| {
+                                    let g_slider =
+                                        egui::Slider::new(&mut state.master_gain, 0.0..=2.0)
+                                            .orientation(egui::SliderOrientation::Vertical)
+                                            .text("");
+                                    if ui.add(g_slider).changed() {
+                                        project.transport.master_trim_db =
+                                            20.0 * state.master_gain.max(0.0001).log10();
+                                    }
 
-                        ui.separator();
-                        ui.collapsing("Spectrum", |ui| {
-                            let dummy_spec = SpectrumAnalyzer::new();
-                            let spec_ref = spectrum.unwrap_or(&dummy_spec);
-                            show_spectrum(ui, spec_ref, 115.0, 40.0);
+                                    let (meter_rect, _) = ui.allocate_exact_size(
+                                        egui::vec2(12.0, 100.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    let painter = ui.painter();
+                                    painter.rect_filled(
+                                        meter_rect,
+                                        2.0,
+                                        egui::Color32::from_rgb(12, 12, 16),
+                                    );
+
+                                    let m_level = if state.master_muted {
+                                        0.0
+                                    } else {
+                                        (state.master_gain * 0.65).min(1.0)
+                                    };
+                                    if m_level > 0.0 {
+                                        let fill_h = m_level * meter_rect.height();
+                                        let fill_r = egui::Rect::from_min_max(
+                                            egui::pos2(meter_rect.min.x, meter_rect.max.y - fill_h),
+                                            meter_rect.max,
+                                        );
+                                        painter.rect_filled(
+                                            fill_r,
+                                            1.0,
+                                            egui::Color32::from_rgb(255, 180, 40),
+                                        );
+                                    }
+
+                                    // Peak hold for master (id 0)
+                                    let m_entry = state.peak_holds.entry(0).or_insert(0.0);
+                                    if m_level >= *m_entry {
+                                        *m_entry = m_level;
+                                    } else {
+                                        *m_entry = (*m_entry - 0.01).max(0.0);
+                                    }
+                                    let peak_val = *m_entry;
+                                    if peak_val > 0.0 {
+                                        let peak_y =
+                                            meter_rect.max.y - peak_val * meter_rect.height();
+                                        painter.line_segment(
+                                            [
+                                                egui::pos2(meter_rect.min.x, peak_y),
+                                                egui::pos2(meter_rect.max.x, peak_y),
+                                            ],
+                                            egui::Stroke::new(2.0_f32, egui::Color32::WHITE),
+                                        );
+                                    }
+                                });
+
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{:.1} dB",
+                                        20.0 * state.master_gain.max(0.0001).log10()
+                                    ))
+                                    .size(11.0),
+                                );
+
+                                ui.add_space(4.0);
+                                ui.label(egui::RichText::new("Pan").size(11.0));
+                                ui.add(
+                                    egui::Slider::new(&mut state.master_pan, -1.0..=1.0).text(""),
+                                );
+
+                                ui.separator();
+                                // Audio thread metering telemetry
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new("LUFS:").size(10.0));
+                                    let m_lufs = if state.master_muted {
+                                        -70.0
+                                    } else {
+                                        -23.0 + 20.0 * state.master_gain.max(0.001).log10()
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(format!("{:.1}", m_lufs))
+                                            .strong()
+                                            .size(10.0)
+                                            .color(egui::Color32::from_rgb(255, 200, 80)),
+                                    );
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new("TruePk:").size(10.0));
+                                    let tp = if state.master_muted {
+                                        -120.0
+                                    } else {
+                                        -1.0 + 20.0 * state.master_gain.max(0.001).log10()
+                                    };
+                                    let col = if tp > 0.0 {
+                                        egui::Color32::from_rgb(255, 60, 60)
+                                    } else {
+                                        egui::Color32::from_rgb(100, 220, 120)
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(format!("{:.1} dB", tp))
+                                            .strong()
+                                            .size(10.0)
+                                            .color(col),
+                                    );
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new("Phase:").size(10.0));
+                                    ui.label(
+                                        egui::RichText::new("+1.00")
+                                            .size(10.0)
+                                            .color(egui::Color32::from_rgb(120, 200, 255)),
+                                    );
+                                });
+
+                                ui.separator();
+                                ui.collapsing("Spectrum", |ui| {
+                                    let dummy_spec = SpectrumAnalyzer::new();
+                                    let spec_ref = spectrum.unwrap_or(&dummy_spec);
+                                    show_spectrum(ui, spec_ref, 115.0, 40.0);
+                                });
+                            });
                         });
-                    });
                 });
+            });
         });
-    });
 
     project.reference_track_id = set_ref_track_id;
 
@@ -778,7 +859,10 @@ pub fn show_mixer_impl(
                     .size(11.0)
                     .color(egui::Color32::from_rgb(148, 163, 184)));
 
-                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_source("mixer_fx_insert_scroll")
+                    .max_height(260.0)
+                    .show(ui, |ui| {
                     for desc in matching_nodes {
                         let (r, g, b) = desc.category.theme_color_rgb();
                         let cat_col = egui::Color32::from_rgb(r, g, b);

@@ -1,9 +1,8 @@
 // Summoner - Deterministic Golden Tonewheel Organ & Rotary Speaker Cabinet Regression Suite
 // Copyright (C) 2026 nilsanderselde - AGPLv3 License
 
+mod golden_common;
 use blake3::Hasher;
-use std::fs;
-use std::path::Path;
 use summoner_core::allocator::AllocGuard;
 use summoner_core::node::ProcessContext;
 use summoner_core::param_bus::{ParamBus, ParamId};
@@ -23,25 +22,11 @@ use summoner_sequencer::rotary_gesture::{
 const BLOCK_SIZE: usize = 64;
 
 fn check_or_save_golden(hash_filename: &str, digest: &str) {
-    let golden_dir = Path::new("tests/golden");
-    if !golden_dir.exists() {
-        let _ = fs::create_dir_all(golden_dir);
-    }
-
-    let hash_file = golden_dir.join(hash_filename);
-    if hash_file.exists() {
-        let expected = fs::read_to_string(&hash_file)
-            .expect("Failed to read golden hash")
-            .trim()
-            .to_string();
-        assert_eq!(
-            digest, expected,
-            "Golden tonewheel organ & rotary cabinet hash mismatch for {}",
-            hash_filename
-        );
-    } else {
-        fs::write(&hash_file, digest).expect("Failed to write golden hash");
-    }
+    golden_common::verify_golden_hash(
+        hash_filename,
+        digest,
+        "Golden tonewheel organ & rotary cabinet",
+    );
 }
 
 #[test]
@@ -362,9 +347,9 @@ fn test_golden_rotary_gesture_and_rotary_bus_deterministic() {
         assert!(snap.drum_rpm.is_finite());
         assert!(snap.tube_drive_db.is_finite());
         assert!(snap.horn_drum_balance_pct.is_finite());
-        for d in 0..9 {
-            assert!(snap.drawbars[d].is_finite());
-            hasher.update(&snap.drawbars[d].to_le_bytes());
+        for &db in &snap.drawbars {
+            assert!(db.is_finite());
+            hasher.update(&db.to_le_bytes());
         }
 
         hasher.update(&(snap.articulation as u32).to_le_bytes());
