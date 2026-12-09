@@ -14,11 +14,12 @@
 //! Interactive master chord-track lane and per-note MPE pitch-curve editor (`V6.4`).
 
 use eframe::egui;
+use summoner_harmony::{find_tuning_preset, list_tuning_presets};
 use summoner_project::harmony_lane::{
     cycle_chord_quality, evaluate_mpe_pitch_curve, format_chord_label, remove_chord_event_at_beat,
     upsert_chord_event, upsert_mpe_pitch_point,
 };
-use summoner_project::schema::{TrackerStepConfig, TransportConfig};
+use summoner_project::schema::{TrackConfig, TrackerStepConfig, TransportConfig};
 
 /// Visual semitone range displayed in the MPE pitch lane (`-12..=+12 st`).
 const MPE_DISPLAY_SEMITONES: f32 = 12.0;
@@ -38,6 +39,139 @@ pub fn y_to_semitones(rect: egui::Rect, y: f32) -> f32 {
     let usable_h = (rect.height() - 8.0).max(4.0);
     let norm = ((rect.bottom() - 4.0 - y) / usable_h).clamp(0.0, 1.0);
     norm * (2.0 * MPE_DISPLAY_SEMITONES) - MPE_DISPLAY_SEMITONES
+}
+
+/// Return human-readable active tuning preset or EDO label for a track (`V8.2`).
+pub fn active_tuning_preset_label(track: &TrackConfig) -> String {
+    if let Some(ref raw) = track.tuning_scl_path {
+        let trimmed = raw.trim();
+        if let Some(preset_id) = trimmed.strip_prefix("preset:") {
+            if let Some(info) = find_tuning_preset(preset_id) {
+                return info.name.to_string();
+            }
+        }
+        if let Some(info) = find_tuning_preset(trimmed) {
+            return info.name.to_string();
+        }
+        if let Some(fname) = std::path::Path::new(trimmed)
+            .file_name()
+            .and_then(|s| s.to_str())
+        {
+            if !fname.is_empty() {
+                return fname.to_string();
+            }
+        }
+    }
+    let edo = track.tuning_edo.unwrap_or(12);
+    if edo == 12 {
+        "12-TET Standard".to_string()
+    } else {
+        format!("{}-EDO", edo)
+    }
+}
+
+/// Apply a built-in Scala/EDO preset to `track`, updating `tuning_scl_path` and `tuning_edo`.
+pub fn apply_tuning_preset_to_track(track: &mut TrackConfig, preset_id: &str) -> bool {
+    let Some(info) = find_tuning_preset(preset_id) else {
+        return false;
+    };
+    track.tuning_scl_path = if info.id == "12-tet" {
+        None
+    } else {
+        Some(format!("preset:{}", info.id))
+    };
+    track.tuning_edo = Some(info.notes_per_period as u32);
+    true
+}
+
+fn render_chord_strip_contents(
+    ui: &mut egui::Ui,
+    transport: &mut TransportConfig,
+    max_beats: f64,
+) -> bool {
+    let mut changed = false;
+    ui.label(
+        egui::RichText::new("Chords:")
+            .strong()
+            .color(egui::Color32::from_rgb(148, 163, 184)),
+    );
+
+    if ui
+        .button(egui::RichText::new("+ Chord").color(egui::Color32::from_rgb(56, 189, 248)))
+        .on_hover_text("Insert a 4-beat chord at the next available bar")
+        .clicked()
+    {
+        let next_beat = transport
+            .chord_track
+            .last()
+            .map(|c| (c.beat + c.duration_beats).min(max_beats))
+            .unwrap_or(0.0);
+        let root = transport.active_key_at_beat(next_beat).0;
+        upsert_chord_event(transport, next_beat, 4.0, root, "Maj");
+        changed = true;
+    }
+
+    let mut cycle_beat: Option<(f64, f64, u8, String)> = None;
+    let mut root_beat: Option<(f64, f64, u8, String)> = None;
+    let mut delete_beat: Option<f64> = None;
+
+    for chord in &transport.chord_track {
+        let label = format_chord_label(chord.root_note, &chord.quality);
+        let pill = ui
+            .button(
+                egui::RichText::new(format!("b{:.0}: {}", chord.beat + 1.0, label))
+                    .color(egui::Color32::from_rgb(241, 245, 249)),
+            )
+            .on_hover_text("Left-click: cycle quality | Right-click: remove chord");
+        if pill.clicked() {
+            cycle_beat = Some((
+                chord.beat,
+                chord.duration_beats,
+                chord.root_note,
+                chord.quality.clone(),
+            ));
+        } else if pill.secondary_clicked() {
+            delete_beat = Some(chord.beat);
+        }
+
+        if ui
+            .small_button("^")
+            .on_hover_text("Step chord root up +1 semitone")
+            .clicked()
+        {
+            root_beat = Some((
+                chord.beat,
+                chord.duration_beats,
+                (chord.root_note + 1) % 12,
+                chord.quality.clone(),
+            ));
+        }
+        if ui
+            .small_button("x")
+            .on_hover_text("Remove chord event")
+            .clicked()
+        {
+            delete_beat = Some(chord.beat);
+        }
+        ui.separator();
+    }
+
+    if let Some((beat, dur, root, quality)) = cycle_beat {
+        let next_q = cycle_chord_quality(&quality);
+        upsert_chord_event(transport, beat, dur, root, next_q);
+        changed = true;
+    }
+    if let Some((beat, dur, next_root, quality)) = root_beat {
+        upsert_chord_event(transport, beat, dur, next_root, &quality);
+        changed = true;
+    }
+    if let Some(beat) = delete_beat {
+        if remove_chord_event_at_beat(transport, beat) {
+            changed = true;
+        }
+    }
+
+    changed
 }
 
 /// Render an interactive master chord-track lane with add, root step, quality cycle, and remove.
@@ -64,88 +198,63 @@ pub fn render_chord_track_lane(
         .show(ui, |ui| {
             ui.set_min_height(24.0);
             ui.horizontal_wrapped(|ui| {
+                changed = render_chord_strip_contents(ui, transport, max_beats);
+            });
+        });
+
+    changed
+}
+
+/// Render combined 1-click Scala/EDO tuning preset selector + interactive Chord Track strip (`V8.2`).
+pub fn render_chord_and_tuning_bar(
+    ui: &mut egui::Ui,
+    transport: &mut TransportConfig,
+    track: &mut TrackConfig,
+    total_beats: f64,
+    beat_width: f32,
+) -> bool {
+    let mut changed = false;
+    let max_beats = total_beats.max(4.0);
+    let _strip_hint = max_beats * beat_width.max(12.0) as f64;
+
+    egui::Frame::none()
+        .fill(egui::Color32::from_rgb(16, 20, 30))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            egui::Color32::from_rgb(45, 55, 72),
+        ))
+        .rounding(4.0)
+        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+        .show(ui, |ui| {
+            ui.set_min_height(24.0);
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    egui::RichText::new("Chords:")
+                    egui::RichText::new("Tuning:")
                         .strong()
                         .color(egui::Color32::from_rgb(148, 163, 184)),
                 );
-
-                if ui
-                    .button(
-                        egui::RichText::new("+ Chord").color(egui::Color32::from_rgb(56, 189, 248)),
-                    )
-                    .on_hover_text("Insert a 4-beat chord at the next available bar")
-                    .clicked()
-                {
-                    let next_beat = transport
-                        .chord_track
-                        .last()
-                        .map(|c| (c.beat + c.duration_beats).min(max_beats))
-                        .unwrap_or(0.0);
-                    let root = transport.active_key_at_beat(next_beat).0;
-                    upsert_chord_event(transport, next_beat, 4.0, root, "Maj");
-                    changed = true;
+                let active_label = active_tuning_preset_label(track);
+                let mut selected_preset_id: Option<&'static str> = None;
+                egui::ComboBox::from_id_source("piano_roll_scl_preset_combo")
+                    .selected_text(active_label)
+                    .show_ui(ui, |ui| {
+                        for preset in list_tuning_presets() {
+                            let is_sel = track
+                                .tuning_scl_path
+                                .as_deref()
+                                .is_some_and(|p| p.strip_prefix("preset:") == Some(preset.id))
+                                || (preset.id == "12-tet" && track.tuning_scl_path.is_none());
+                            if ui.selectable_label(is_sel, preset.name).clicked() {
+                                selected_preset_id = Some(preset.id);
+                            }
+                        }
+                    });
+                if let Some(id) = selected_preset_id {
+                    changed |= apply_tuning_preset_to_track(track, id);
                 }
 
-                let mut cycle_beat: Option<(f64, f64, u8, String)> = None;
-                let mut root_beat: Option<(f64, f64, u8, String)> = None;
-                let mut delete_beat: Option<f64> = None;
-
-                for chord in &transport.chord_track {
-                    let label = format_chord_label(chord.root_note, &chord.quality);
-                    let pill = ui
-                        .button(
-                            egui::RichText::new(format!("b{:.0}: {}", chord.beat + 1.0, label))
-                                .color(egui::Color32::from_rgb(241, 245, 249)),
-                        )
-                        .on_hover_text("Left-click: cycle quality | Right-click: remove chord");
-                    if pill.clicked() {
-                        cycle_beat = Some((
-                            chord.beat,
-                            chord.duration_beats,
-                            chord.root_note,
-                            chord.quality.clone(),
-                        ));
-                    } else if pill.secondary_clicked() {
-                        delete_beat = Some(chord.beat);
-                    }
-
-                    if ui
-                        .small_button("^")
-                        .on_hover_text("Step chord root up +1 semitone")
-                        .clicked()
-                    {
-                        root_beat = Some((
-                            chord.beat,
-                            chord.duration_beats,
-                            (chord.root_note + 1) % 12,
-                            chord.quality.clone(),
-                        ));
-                    }
-                    if ui
-                        .small_button("x")
-                        .on_hover_text("Remove chord event")
-                        .clicked()
-                    {
-                        delete_beat = Some(chord.beat);
-                    }
-                    ui.separator();
-                }
-
-                if let Some((beat, dur, root, quality)) = cycle_beat {
-                    let next_q = cycle_chord_quality(&quality);
-                    upsert_chord_event(transport, beat, dur, root, next_q);
-                    changed = true;
-                }
-                if let Some((beat, dur, next_root, quality)) = root_beat {
-                    upsert_chord_event(transport, beat, dur, next_root, &quality);
-                    changed = true;
-                }
-                if let Some(beat) = delete_beat {
-                    if remove_chord_event_at_beat(transport, beat) {
-                        changed = true;
-                    }
-                }
+                ui.separator();
+                changed |= render_chord_strip_contents(ui, transport, max_beats);
             });
         });
 
@@ -301,9 +410,28 @@ mod tests {
             ..Default::default()
         }];
 
+        let mut track = TrackConfig::default();
+        assert_eq!(active_tuning_preset_label(&track), "12-TET Standard");
+        assert!(apply_tuning_preset_to_track(&mut track, "bohlen-pierce"));
+        assert_eq!(
+            track.tuning_scl_path.as_deref(),
+            Some("preset:bohlen-pierce")
+        );
+        assert_eq!(track.tuning_edo, Some(13));
+        assert_eq!(
+            active_tuning_preset_label(&track),
+            "Bohlen-Pierce 13-Step Tritave"
+        );
+        assert!(apply_tuning_preset_to_track(&mut track, "19-edo"));
+        assert_eq!(track.tuning_edo, Some(19));
+        assert!(apply_tuning_preset_to_track(&mut track, "12-tet"));
+        assert!(track.tuning_scl_path.is_none());
+        assert!(!apply_tuning_preset_to_track(&mut track, "invalid-id"));
+
         let ctx = egui::Context::default();
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
+                let _ = render_chord_and_tuning_bar(ui, &mut transport, &mut track, 16.0, 32.0);
                 let _ = render_chord_track_lane(ui, &mut transport, 16.0, 32.0);
                 let (resp, _) =
                     ui.allocate_painter(egui::vec2(240.0, 60.0), egui::Sense::click_and_drag());

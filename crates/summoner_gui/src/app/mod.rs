@@ -432,27 +432,6 @@ impl SummonerApp {
                     }
                 }
                 ViewMode::PianoRoll(track_id) => {
-                    let chord_beats = self
-                        .project
-                        .tracks
-                        .iter()
-                        .find(|t| t.id == track_id)
-                        .and_then(|t| t.sequence.as_ref())
-                        .map(|s| {
-                            ((s.steps.len() as f64) / (s.step_division / 4.0).max(0.25))
-                                .ceil()
-                                .max(16.0)
-                        })
-                        .unwrap_or(16.0);
-                    let _ = crate::views::piano_roll::harmony_mpe::render_chord_track_lane(
-                        ui,
-                        &mut self.project.transport,
-                        chord_beats,
-                        40.0,
-                    );
-                    ui.add_space(4.0);
-                    let lanes = &self.project.automation_lanes;
-                    let transport = &self.project.transport;
                     if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) {
                         let (steps_len, step_div) = {
                             let sequence = track.sequence.get_or_insert_with(|| {
@@ -489,6 +468,16 @@ impl SummonerApp {
                             / (step_div / 4.0).max(0.25))
                         .ceil()
                         .max(4.0) as usize;
+                        let _ = crate::views::piano_roll::harmony_mpe::render_chord_and_tuning_bar(
+                            ui,
+                            &mut self.project.transport,
+                            track,
+                            total_beats.max(16) as f64,
+                            40.0,
+                        );
+                        ui.add_space(4.0);
+                        let lanes = &self.project.automation_lanes;
+                        let transport = &self.project.transport;
                         self.piano_roll_state.sync_per_beat_scale_automation(
                             lanes,
                             track,
@@ -496,7 +485,7 @@ impl SummonerApp {
                             total_beats,
                         );
                         let tuning = EdoTuning::new(
-                            track.tuning_edo.unwrap_or(12) as u16,
+                            track.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
                             track.tuning_root_hz.unwrap_or(440.0) as f64,
                             69.0,
                         );
