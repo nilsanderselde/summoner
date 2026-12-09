@@ -2,6 +2,14 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [1.4.0] - 2026-12-09
+
+### Interactive Harmony Studio, Spectral Rack & Formant Morph DSP (`V10.1`–`V10.4`)
+- **Piano Roll Voice-Led Progression Generator (`V10.1`)**: Added `apply_generated_progression_to_transport` and a 1-click `Gen Prog` menu (`IDM Modal`, `Dark Techno`, `Neo-Soul`, `Cinematic Dorian`, `Bohlen-Pierce Alien`) directly inside the Piano Roll `Chords:` header bar (`harmony_mpe.rs`, Vision QA `9.8/10`).
+- **Studio GUI Catalog & Device Rack Parity (`V10.2`)**: Registered `SpectralFreezeNode` (`freeze`, `shimmer_semitones`, `blur`, `mix`) across `DspNodeRegistry`, `create_node_ui`, aliases, and browseable inventory (`1869` synced aliases).
+- **Zero-Alloc `FormantMorphFilterNode` DSP (`V10.3`)**: Implemented pre-allocated stereo 3-band parallel biquad vocal-tract vowel morphing resonator (`A-E-I-O-U`, `vowel_morph`, `formant_shift`, `resonance`, `mix`) in `crates/summoner_dsp/src/formant_morph.rs`, wired into `NodeFactory` and Studio Filter/EQ catalog, and verified zero RT allocations under `AllocGuard`.
+- **Modern Inspector Layout Restoration & Polish (`V10.4`)**: Restored vertical `top_down(Align::Min)` layout inheritance in `show_modern_inspector_with_context`, added a compact selected-track device/scale summary badge, balanced `Ratio / Root / Octave` into 3 equal columns, and verified full 3-column studio legibility via Vision QA (`02_modern_studio.png` **PASS 9.7/10**).
+
 ## [1.3.0] - 2026-12-09
 
 ### Voice-Led Harmony CLI, Spectral Freeze DSP & Studio Top Bar Polish (`V9.1`–`V9.3`)
