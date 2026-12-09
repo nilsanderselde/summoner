@@ -162,7 +162,7 @@ pub(super) fn show_rack_chain_and_body(
         let mut module_to_add: Option<String> = None;
         egui::ComboBox::from_id_source("add_device_to_chain_combo")
             .selected_text(
-                RichText::new("➕ Add Device ▾")
+                RichText::new("+ Add Device")
                     .font(FontId::proportional(9.5))
                     .color(Color32::from_rgb(56, 189, 248)),
             )
@@ -748,7 +748,7 @@ pub(super) fn show_rack_chain_and_body(
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(
-                                RichText::new("〰")
+                                RichText::new("~")
                                     .font(FontId::proportional(10.0))
                                     .color(Color32::from_rgb(16, 185, 129)),
                             );
@@ -1070,7 +1070,7 @@ pub(super) fn show_rack_chain_and_body(
                                     .color(Color32::from_rgb(200, 215, 235)),
                             );
                             ui.label(
-                                RichText::new("〰")
+                                RichText::new("~")
                                     .font(FontId::proportional(10.0))
                                     .color(Color32::from_rgb(56, 189, 248)),
                             );

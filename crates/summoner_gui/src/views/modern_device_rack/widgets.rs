@@ -1,6 +1,16 @@
 #[cfg(feature = "gui")]
 use super::*;
 
+/// Compact a dial caption cleanly to avoid horizontal clipping while tooltips keep full names.
+pub(crate) fn compact_dial_label(label: &str) -> String {
+    if label.chars().count() <= 9 {
+        label.to_string()
+    } else {
+        let truncated: String = label.chars().take(8).collect();
+        format!("{}.", truncated.trim_end())
+    }
+}
+
 #[cfg(feature = "gui")]
 pub(super) fn draw_rotary_dial(
     ui: &mut egui::Ui,
@@ -9,7 +19,7 @@ pub(super) fn draw_rotary_dial(
     ring_color: Color32,
     default_val: f32,
 ) -> egui::Response {
-    let size = Vec2::new(38.0, 52.0);
+    let size = Vec2::new(48.0, 52.0);
     let (mut resp, painter) = ui.allocate_painter(size, egui::Sense::click_and_drag());
     let rect = resp.rect;
 
@@ -65,11 +75,12 @@ pub(super) fn draw_rotary_dial(
     painter.line_segment([center, notch_pt], Stroke::new(1.5_f32, Color32::WHITE));
 
     // Label
+    let display_label = compact_dial_label(label);
     painter.text(
         egui::pos2(rect.center().x, rect.top() + 38.0),
         egui::Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(9.0),
+        display_label,
+        FontId::proportional(8.5),
         Color32::from_rgb(148, 163, 184),
     );
 
@@ -140,4 +151,16 @@ pub(super) fn draw_vertical_fader(
     );
 
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compact_dial_label;
+
+    #[test]
+    fn test_compact_dial_label_preserves_short_and_truncates_long() {
+        assert_eq!(compact_dial_label("Rate"), "Rate");
+        assert_eq!(compact_dial_label("Resonance"), "Resonance");
+        assert_eq!(compact_dial_label("Analog Filter Cutoff"), "Analog F.");
+    }
 }

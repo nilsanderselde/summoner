@@ -1103,7 +1103,7 @@ pub fn show_modern_inspector_with_context(
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Add:").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
                 egui::ComboBox::from_id_source("inspector_add_device_combo")
-                    .selected_text(RichText::new("➕ Add Device ▾").font(FontId::proportional(9.5)).color(Color32::from_rgb(56, 189, 248)))
+                    .selected_text(RichText::new("+ Add Device").font(FontId::proportional(9.5)).color(Color32::from_rgb(56, 189, 248)))
                     .show_ui(ui, |ui| {
                         for cat in [
                             crate::dsp_node_ui::DspCategory::Oscillator,

@@ -870,13 +870,13 @@ pub(super) fn show_device_box_header(
             {
                 state.requested_open_multiband_compressor_hud = true;
             }
-            let _ = ui.small_button("✕");
+            let _ = ui.small_button("×");
             egui::Frame::none()
                 .fill(Color32::from_rgb(24, 34, 52))
                 .rounding(Rounding::same(3.0))
                 .inner_margin(egui::Margin::symmetric(6.0, 2.0))
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Zero CLI Left Behind").font(FontId::proportional(9.0)).color(Color32::from_rgb(148, 163, 184)));
+                    ui.label(RichText::new("Studio Rack").font(FontId::proportional(9.0)).color(Color32::from_rgb(148, 163, 184)));
                 });
         });
     });
