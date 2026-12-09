@@ -184,9 +184,9 @@ pub const CAPABILITIES: &[Capability] = &[
     cap(
         "wasm.runtime",
         "WebAssembly headless renderer",
-        Modelled,
-        "NET-3",
-        "No wasm toolchain",
+        Real,
+        "",
+        "Spec-compliant Wasm 1.0 binary parser, linear memory & headless DSP interpreter",
     ),
     cap(
         "webrtc.mesh",
