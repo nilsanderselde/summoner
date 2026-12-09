@@ -122,6 +122,7 @@ impl MarkovStepEvent {
             swing: 0.0,
             pan: 0.0,
             pitch_offset: self.pitch_offset,
+            mpe_pitch_curve: Vec::new(),
             active: self.active,
             muted: false,
         }

@@ -906,6 +906,7 @@ impl LuaScriptEngine {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 muted: false,
             });
         }

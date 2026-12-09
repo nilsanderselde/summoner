@@ -529,6 +529,151 @@ impl StockContentRegistry {
 
         proj
     }
+
+    /// Generate the `v1.1` "19-EDO Microtonal IDM" template with chord-track progression
+    /// and per-note MPE pitch-curve automation glides (`V6.4`).
+    pub fn microtonal_19edo_idm_template() -> ProjectConfig {
+        use crate::harmony_lane::MpePitchPoint;
+        use crate::schema::{
+            ChordEventConfig, KeyPointConfig, NodeConfig, SequenceConfig, TrackerStepConfig,
+        };
+        use std::collections::HashMap;
+
+        let mut proj = ProjectConfig {
+            name: "19-EDO Microtonal IDM".to_string(),
+            transport: TransportConfig {
+                bpm: 144.0,
+                time_signature: "7/8".to_string(),
+                key_points: vec![KeyPointConfig {
+                    beat: 0.0,
+                    root_note: 2, // D Dorian
+                    scale_type: "Dorian".to_string(),
+                }],
+                chord_track: vec![
+                    ChordEventConfig {
+                        beat: 0.0,
+                        duration_beats: 4.0,
+                        root_note: 2,
+                        quality: "min7".to_string(),
+                        bass_note: None,
+                    },
+                    ChordEventConfig {
+                        beat: 4.0,
+                        duration_beats: 4.0,
+                        root_note: 7,
+                        quality: "sus4".to_string(),
+                        bass_note: None,
+                    },
+                    ChordEventConfig {
+                        beat: 8.0,
+                        duration_beats: 4.0,
+                        root_note: 10,
+                        quality: "maj7".to_string(),
+                        bass_note: None,
+                    },
+                    ChordEventConfig {
+                        beat: 12.0,
+                        duration_beats: 4.0,
+                        root_note: 9,
+                        quality: "dom7".to_string(),
+                        bass_note: None,
+                    },
+                ],
+                ..Default::default()
+            },
+            meta: Some(ProjectMetadata {
+                genre: Some("Microtonal IDM".to_string()),
+                bpm: Some(144.0),
+                key: Some("D Dorian (19-EDO)".to_string()),
+                tags: vec![
+                    "19edo".to_string(),
+                    "microtonal".to_string(),
+                    "mpe".to_string(),
+                    "idm".to_string(),
+                ],
+                notes: Some(
+                    "19-EDO harmonic-aware template with master chord progression and expressive MPE pitch glides."
+                        .to_string(),
+                ),
+            }),
+            ..Default::default()
+        };
+
+        proj.tracks.push(TrackConfig {
+            id: 1,
+            name: "19-EDO MPE Lead".to_string(),
+            gain: 0.85,
+            scale_lock: true,
+            follow_chord_track: true,
+            tuning_edo: Some(19),
+            nodes: vec![NodeConfig {
+                kind: "WavetableSynth".to_string(),
+                params: HashMap::new(),
+                plugin_state: None,
+            }],
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 0.5,
+                steps: vec![
+                    TrackerStepConfig {
+                        note: 62.0,
+                        velocity: 0.9,
+                        gate: 0.9,
+                        mpe_pitch_curve: vec![
+                            MpePitchPoint {
+                                time_norm: 0.0,
+                                semitones: -1.5,
+                            },
+                            MpePitchPoint {
+                                time_norm: 0.35,
+                                semitones: 0.0,
+                            },
+                            MpePitchPoint {
+                                time_norm: 1.0,
+                                semitones: 0.5,
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    TrackerStepConfig {
+                        note: 65.0,
+                        velocity: 0.82,
+                        gate: 0.75,
+                        mpe_pitch_curve: vec![
+                            MpePitchPoint {
+                                time_norm: 0.0,
+                                semitones: 0.0,
+                            },
+                            MpePitchPoint {
+                                time_norm: 1.0,
+                                semitones: 2.0,
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        proj.tracks.push(TrackConfig {
+            id: 2,
+            name: "Sub Polyrhythm Bass".to_string(),
+            gain: 0.9,
+            scale_lock: true,
+            follow_chord_track: true,
+            tuning_edo: Some(19),
+            nodes: vec![NodeConfig {
+                kind: "FM2Op".to_string(),
+                params: HashMap::new(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        });
+
+        proj
+    }
 }
 
 #[cfg(test)]
@@ -591,5 +736,25 @@ mod tests {
         assert_eq!(idm.sidechain_routes.len(), 1);
         assert!(idm.tracks[1].scale_lock);
         assert!(idm.tracks[1].follow_chord_track);
+    }
+
+    #[test]
+    fn test_microtonal_19edo_idm_template_and_toml_roundtrip() {
+        let proj = StockContentRegistry::microtonal_19edo_idm_template();
+        assert_eq!(proj.transport.chord_track.len(), 4);
+        assert_eq!(proj.tracks[0].tuning_edo, Some(19));
+        assert!(proj.tracks[0].follow_chord_track);
+        let lead_steps = &proj.tracks[0].sequence.as_ref().unwrap().steps;
+        assert_eq!(lead_steps[0].mpe_pitch_curve.len(), 3);
+
+        let serialized = crate::serialize_project_toml(&proj).expect("serialize 19-EDO template");
+        let parsed = crate::parse_project_toml(&serialized).expect("re-parse 19-EDO template");
+        assert_eq!(parsed.transport.chord_track.len(), 4);
+        assert_eq!(
+            parsed.tracks[0].sequence.as_ref().unwrap().steps[0]
+                .mpe_pitch_curve
+                .len(),
+            3
+        );
     }
 }

@@ -432,6 +432,25 @@ impl SummonerApp {
                     }
                 }
                 ViewMode::PianoRoll(track_id) => {
+                    let chord_beats = self
+                        .project
+                        .tracks
+                        .iter()
+                        .find(|t| t.id == track_id)
+                        .and_then(|t| t.sequence.as_ref())
+                        .map(|s| {
+                            ((s.steps.len() as f64) / (s.step_division / 4.0).max(0.25))
+                                .ceil()
+                                .max(16.0)
+                        })
+                        .unwrap_or(16.0);
+                    let _ = crate::views::piano_roll::harmony_mpe::render_chord_track_lane(
+                        ui,
+                        &mut self.project.transport,
+                        chord_beats,
+                        40.0,
+                    );
+                    ui.add_space(4.0);
                     let lanes = &self.project.automation_lanes;
                     let transport = &self.project.transport;
                     if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) {
@@ -455,6 +474,7 @@ impl SummonerApp {
                                             swing: 0.0,
                                             pan: 0.0,
                                             pitch_offset: 0.0,
+                                            mpe_pitch_curve: Vec::new(),
                                             active: true,
                                             muted: false,
                                         };

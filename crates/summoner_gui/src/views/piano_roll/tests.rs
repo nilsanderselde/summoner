@@ -20,6 +20,7 @@ fn test_piano_roll_renders_without_panic() {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 active: true,
                 muted: false,
             };
@@ -62,6 +63,7 @@ fn test_piano_roll_note_add_delete() {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 active: false,
                 muted: false,
             };
@@ -108,6 +110,7 @@ fn test_piano_roll_velocity_bars_render() {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 active: true,
                 muted: false,
             };
@@ -163,6 +166,7 @@ fn test_pattern_version_history_undo_redo() {
         swing: 0.0,
         pan: 0.0,
         pitch_offset: 0.0,
+        mpe_pitch_curve: Vec::new(),
         active: true,
         muted: false,
     }];
@@ -206,6 +210,7 @@ fn test_arpeggiator_selected_notes() {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 active: true,
                 muted: false,
             },
@@ -219,6 +224,7 @@ fn test_arpeggiator_selected_notes() {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 active: true,
                 muted: false,
             },
@@ -232,6 +238,7 @@ fn test_arpeggiator_selected_notes() {
                 swing: 0.0,
                 pan: 0.0,
                 pitch_offset: 0.0,
+                mpe_pitch_curve: Vec::new(),
                 active: true,
                 muted: false,
             },

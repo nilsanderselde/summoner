@@ -491,6 +491,11 @@ pub fn show_piano_roll(
         );
         ui.selectable_value(&mut state.bottom_lane_mode, BottomLaneMode::Sustain, "Sus");
         ui.selectable_value(&mut state.bottom_lane_mode, BottomLaneMode::Timbre, "Tbr");
+        ui.selectable_value(
+            &mut state.bottom_lane_mode,
+            BottomLaneMode::MpePitch,
+            "MPE Pitch",
+        );
     });
 
     if state.show_euclidean_popup {
@@ -1118,13 +1123,14 @@ pub fn show_piano_roll(
                 BottomLaneMode::Expression => "CC11 Expression",
                 BottomLaneMode::Sustain => "CC64 Sustain",
                 BottomLaneMode::Timbre => "CC74 Timbre / Slide",
+                BottomLaneMode::MpePitch => "MPE Per-Note Pitch Glide (+/-12 st)",
             };
             ui.label(format!(
                 "📊 Lane: {} (Click/Drag = Edit | Shift+Drag = Ramp | Alt+Drag = Prob Ramp)",
                 lane_name
             ));
 
-            // Bottom Lane Panel below piano roll canvas (Task D2)
+            // Bottom Lane Panel below piano roll canvas (Task D2 + V6.4 MPE Pitch)
             let velocity_panel_height = 60.0;
             let (vel_response, vel_painter) = ui.allocate_painter(
                 egui::vec2(canvas_width, velocity_panel_height),
@@ -1136,97 +1142,116 @@ pub fn show_piano_roll(
             let roll_left = vel_rect.left() + strip_width;
             let step_width_px = sequence.step_division as f32 * beat_width;
 
-            let mut active_ramp_end: Option<(usize, f32)> = None;
-
-            for (i, step) in sequence.steps.iter_mut().enumerate() {
-                let bar_x = roll_left + (i as f32 * step_width_px);
-                let bar_w = (step_width_px - 2.0).max(4.0);
-
-                let current_val = match state.bottom_lane_mode {
-                    BottomLaneMode::Velocity => step.velocity,
-                    BottomLaneMode::Pan => (step.pan + 1.0) * 0.5,
-                    _ => step.velocity,
-                };
-
-                let bar_h = (current_val * (velocity_panel_height - 10.0))
-                    .clamp(2.0, velocity_panel_height - 10.0);
-                let bar_rect = egui::Rect::from_min_size(
-                    egui::pos2(bar_x, vel_rect.bottom() - 5.0 - bar_h),
-                    egui::vec2(bar_w, bar_h),
+            if state.bottom_lane_mode == BottomLaneMode::MpePitch {
+                let mpe_rect = egui::Rect::from_min_max(
+                    egui::pos2(roll_left, vel_rect.top()),
+                    vel_rect.right_bottom(),
                 );
-
-                let bar_color = if !step.active {
-                    egui::Color32::from_gray(60)
-                } else {
-                    match state.bottom_lane_mode {
-                        BottomLaneMode::Velocity => egui::Color32::from_rgb(46, 204, 113),
-                        BottomLaneMode::ModWheel => egui::Color32::from_rgb(52, 152, 219),
-                        BottomLaneMode::Volume => egui::Color32::from_rgb(241, 196, 15),
-                        BottomLaneMode::Pan => egui::Color32::from_rgb(230, 126, 34),
-                        BottomLaneMode::Expression => egui::Color32::from_rgb(155, 89, 182),
-                        BottomLaneMode::Sustain => egui::Color32::from_rgb(26, 188, 156),
-                        BottomLaneMode::Timbre => egui::Color32::from_rgb(231, 76, 60),
-                    }
-                };
-                vel_painter.rect_filled(bar_rect, 2.0, bar_color);
-
-                // Drag/Click on velocity panel to adjust velocity or start ramp
-                let bar_col_rect = egui::Rect::from_min_size(
-                    egui::pos2(bar_x, vel_rect.top()),
-                    egui::vec2(bar_w, velocity_panel_height),
+                let _ = harmony_mpe::render_mpe_pitch_lane(
+                    ui,
+                    &mut sequence.steps,
+                    mpe_rect,
+                    step_width_px,
                 );
-                let bar_interact = ui.interact(
-                    bar_col_rect,
-                    ui.id().with(("vel_bar", i)),
-                    egui::Sense::click_and_drag(),
-                );
+            } else {
+                let mut active_ramp_end: Option<(usize, f32)> = None;
 
-                if bar_interact.drag_started() {
-                    let is_shift = ui.input(|inp| inp.modifiers.shift);
-                    let is_alt = ui.input(|inp| inp.modifiers.alt);
-                    if is_shift || is_alt {
-                        state.drag_ramp_start = Some((i, step.velocity, step.probability));
-                    }
-                }
+                for (i, step) in sequence.steps.iter_mut().enumerate() {
+                    let bar_x = roll_left + (i as f32 * step_width_px);
+                    let bar_w = (step_width_px - 2.0).max(4.0);
 
-                if bar_interact.clicked() || bar_interact.dragged() {
-                    if let Some(pos) = ui.input(|inp| inp.pointer.interact_pos()) {
-                        let new_val = ((vel_rect.bottom() - 5.0 - pos.y)
-                            / (velocity_panel_height - 10.0))
-                            .clamp(0.0, 1.0);
-                        if ui.input(|inp| inp.modifiers.alt) {
-                            step.probability = new_val;
-                        } else if !ui.input(|inp| inp.modifiers.shift) {
-                            match state.bottom_lane_mode {
-                                BottomLaneMode::Velocity => step.velocity = new_val,
-                                BottomLaneMode::Pan => step.pan = new_val * 2.0 - 1.0,
-                                _ => step.velocity = new_val,
+                    let current_val = match state.bottom_lane_mode {
+                        BottomLaneMode::Velocity => step.velocity,
+                        BottomLaneMode::Pan => (step.pan + 1.0) * 0.5,
+                        _ => step.velocity,
+                    };
+
+                    let bar_h = (current_val * (velocity_panel_height - 10.0))
+                        .clamp(2.0, velocity_panel_height - 10.0);
+                    let bar_rect = egui::Rect::from_min_size(
+                        egui::pos2(bar_x, vel_rect.bottom() - 5.0 - bar_h),
+                        egui::vec2(bar_w, bar_h),
+                    );
+
+                    let bar_color = if !step.active {
+                        egui::Color32::from_gray(60)
+                    } else {
+                        match state.bottom_lane_mode {
+                            BottomLaneMode::Velocity => egui::Color32::from_rgb(46, 204, 113),
+                            BottomLaneMode::ModWheel => egui::Color32::from_rgb(52, 152, 219),
+                            BottomLaneMode::Volume => egui::Color32::from_rgb(241, 196, 15),
+                            BottomLaneMode::Pan => egui::Color32::from_rgb(230, 126, 34),
+                            BottomLaneMode::Expression => egui::Color32::from_rgb(155, 89, 182),
+                            BottomLaneMode::Sustain => egui::Color32::from_rgb(26, 188, 156),
+                            BottomLaneMode::Timbre | BottomLaneMode::MpePitch => {
+                                egui::Color32::from_rgb(231, 76, 60)
                             }
-                        } else {
-                            active_ramp_end = Some((i, new_val));
+                        }
+                    };
+                    vel_painter.rect_filled(bar_rect, 2.0, bar_color);
+
+                    // Drag/Click on velocity panel to adjust velocity or start ramp
+                    let bar_col_rect = egui::Rect::from_min_size(
+                        egui::pos2(bar_x, vel_rect.top()),
+                        egui::vec2(bar_w, velocity_panel_height),
+                    );
+                    let bar_interact = ui.interact(
+                        bar_col_rect,
+                        ui.id().with(("vel_bar", i)),
+                        egui::Sense::click_and_drag(),
+                    );
+
+                    if bar_interact.drag_started() {
+                        let is_shift = ui.input(|inp| inp.modifiers.shift);
+                        let is_alt = ui.input(|inp| inp.modifiers.alt);
+                        if is_shift || is_alt {
+                            state.drag_ramp_start = Some((i, step.velocity, step.probability));
+                        }
+                    }
+
+                    if bar_interact.clicked() || bar_interact.dragged() {
+                        if let Some(pos) = ui.input(|inp| inp.pointer.interact_pos()) {
+                            let new_val = ((vel_rect.bottom() - 5.0 - pos.y)
+                                / (velocity_panel_height - 10.0))
+                                .clamp(0.0, 1.0);
+                            if ui.input(|inp| inp.modifiers.alt) {
+                                step.probability = new_val;
+                            } else if !ui.input(|inp| inp.modifiers.shift) {
+                                match state.bottom_lane_mode {
+                                    BottomLaneMode::Velocity => step.velocity = new_val,
+                                    BottomLaneMode::Pan => step.pan = new_val * 2.0 - 1.0,
+                                    _ => step.velocity = new_val,
+                                }
+                            } else {
+                                active_ramp_end = Some((i, new_val));
+                            }
                         }
                     }
                 }
-            }
 
-            // Apply Shift+Drag velocity ramp or Alt+Drag probability ramp
-            if let (Some((start_i, start_v, start_p)), Some((end_i, end_val))) =
-                (state.drag_ramp_start, active_ramp_end)
-            {
-                let is_alt = ui.input(|inp| inp.modifiers.alt);
-                let (min_i, max_i) = (start_i.min(end_i), start_i.max(end_i));
-                let count = (max_i - min_i).max(1);
-                for (offset, step) in sequence.steps[min_i..=max_i].iter_mut().enumerate() {
-                    let t = offset as f32 / count as f32;
-                    let initial = if is_alt { start_p } else { start_v };
-                    let ramp_val = initial + t * (end_val - initial);
-                    if is_alt {
-                        step.probability = ramp_val.clamp(0.0, 1.0);
-                    } else {
-                        match state.bottom_lane_mode {
-                            BottomLaneMode::Velocity => step.velocity = ramp_val.clamp(0.0, 1.0),
-                            BottomLaneMode::Pan => step.pan = ramp_val.clamp(0.0, 1.0) * 2.0 - 1.0,
-                            _ => step.velocity = ramp_val.clamp(0.0, 1.0),
+                // Apply Shift+Drag velocity ramp or Alt+Drag probability ramp
+                if let (Some((start_i, start_v, start_p)), Some((end_i, end_val))) =
+                    (state.drag_ramp_start, active_ramp_end)
+                {
+                    let is_alt = ui.input(|inp| inp.modifiers.alt);
+                    let (min_i, max_i) = (start_i.min(end_i), start_i.max(end_i));
+                    let count = (max_i - min_i).max(1);
+                    for (offset, step) in sequence.steps[min_i..=max_i].iter_mut().enumerate() {
+                        let t = offset as f32 / count as f32;
+                        let initial = if is_alt { start_p } else { start_v };
+                        let ramp_val = initial + t * (end_val - initial);
+                        if is_alt {
+                            step.probability = ramp_val.clamp(0.0, 1.0);
+                        } else {
+                            match state.bottom_lane_mode {
+                                BottomLaneMode::Velocity => {
+                                    step.velocity = ramp_val.clamp(0.0, 1.0)
+                                }
+                                BottomLaneMode::Pan => {
+                                    step.pan = ramp_val.clamp(0.0, 1.0) * 2.0 - 1.0
+                                }
+                                _ => step.velocity = ramp_val.clamp(0.0, 1.0),
+                            }
                         }
                     }
                 }

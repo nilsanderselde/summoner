@@ -21,6 +21,7 @@ pub enum BottomLaneMode {
     Expression,
     Sustain,
     Timbre,
+    MpePitch,
 }
 
 /// Musical scale types for background grid highlighting (Task D2).
@@ -637,6 +638,7 @@ pub fn drum_pad_name(pitch: usize) -> &'static str {
     }
 }
 
+pub mod harmony_mpe;
 mod render;
 pub use render::show_piano_roll;
 

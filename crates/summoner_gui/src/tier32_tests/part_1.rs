@@ -186,6 +186,7 @@ fn test_step610_to_step615_step_grid_mute_prob_ratchet_microshift() {
         swing: 0.1,
         pan: 0.0,
         pitch_offset: 0.0,
+        mpe_pitch_curve: Vec::new(),
         active: true,
         muted: false,
     };

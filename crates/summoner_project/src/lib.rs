@@ -36,6 +36,7 @@ pub mod e2ee_relay;
 pub mod enterprise_qa;
 pub mod export;
 pub mod git_dag;
+pub mod harmony_lane;
 pub mod i18n;
 pub mod loudness_norm;
 pub mod media_export;
@@ -82,6 +83,7 @@ pub use device_package::*;
 pub use e2ee_relay::*;
 pub use enterprise_qa::*;
 pub use export::*;
+pub use harmony_lane::*;
 pub use i18n::*;
 pub use loudness_norm::*;
 pub use media_export::*;
@@ -354,6 +356,7 @@ mod tests {
                     swing: 0.0,
                     pan: 0.0,
                     pitch_offset: 0.0,
+                    mpe_pitch_curve: Vec::new(),
                     active: true,
                     muted: false,
                 },
@@ -367,6 +370,7 @@ mod tests {
                     swing: 0.0,
                     pan: 0.0,
                     pitch_offset: 0.0,
+                    mpe_pitch_curve: Vec::new(),
                     active: true,
                     muted: false,
                 },
@@ -380,6 +384,7 @@ mod tests {
                     swing: 0.0,
                     pan: 0.0,
                     pitch_offset: 0.0,
+                    mpe_pitch_curve: Vec::new(),
                     active: true,
                     muted: false,
                 },

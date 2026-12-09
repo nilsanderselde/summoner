@@ -1241,6 +1241,8 @@ pub struct TrackerStepConfig {
     pub pan: f32,
     #[serde(default)]
     pub pitch_offset: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mpe_pitch_curve: Vec<crate::harmony_lane::MpePitchPoint>,
     #[serde(default = "default_active")]
     pub active: bool,
     #[serde(default)]
@@ -1259,6 +1261,7 @@ impl Default for TrackerStepConfig {
             swing: 0.0,
             pan: 0.0,
             pitch_offset: 0.0,
+            mpe_pitch_curve: Vec::new(),
             active: true,
             muted: false,
         }
