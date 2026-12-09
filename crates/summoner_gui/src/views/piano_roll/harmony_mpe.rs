@@ -14,7 +14,9 @@
 //! Interactive master chord-track lane and per-note MPE pitch-curve editor (`V6.4`).
 
 use eframe::egui;
-use summoner_harmony::{find_tuning_preset, list_tuning_presets};
+use summoner_harmony::{
+    find_tuning_preset, generate_voice_led_progression, list_tuning_presets, ProgressionStyle,
+};
 use summoner_project::harmony_lane::{
     cycle_chord_quality, evaluate_mpe_pitch_curve, format_chord_label, remove_chord_event_at_beat,
     upsert_chord_event, upsert_mpe_pitch_point,
@@ -84,6 +86,28 @@ pub fn apply_tuning_preset_to_track(track: &mut TrackConfig, preset_id: &str) ->
     true
 }
 
+/// Populate `transport.chord_track` with a deterministic voice-led progression (`V10.1`).
+pub fn apply_generated_progression_to_transport(
+    transport: &mut TransportConfig,
+    style: ProgressionStyle,
+    bars: usize,
+    seed: u64,
+) -> usize {
+    let tonic = transport.active_key_at_beat(0.0).0 % 12;
+    let steps = generate_voice_led_progression(style, tonic, bars, seed);
+    transport.chord_track.clear();
+    for step in &steps {
+        upsert_chord_event(
+            transport,
+            step.beat,
+            step.duration_beats,
+            step.root_note,
+            &step.quality,
+        );
+    }
+    steps.len()
+}
+
 fn render_chord_strip_contents(
     ui: &mut egui::Ui,
     transport: &mut TransportConfig,
@@ -110,6 +134,35 @@ fn render_chord_strip_contents(
         upsert_chord_event(transport, next_beat, 4.0, root, "Maj");
         changed = true;
     }
+
+    let gen_resp = ui.menu_button(
+        egui::RichText::new("Gen Prog").color(egui::Color32::from_rgb(168, 85, 247)),
+        |ui| {
+            let styles = [
+                ("IDM Modal (4 bars)", ProgressionStyle::IdmModal),
+                ("Dark Techno (4 bars)", ProgressionStyle::DarkTechno),
+                ("Neo-Soul (4 bars)", ProgressionStyle::NeoSoul),
+                (
+                    "Cinematic Dorian (4 bars)",
+                    ProgressionStyle::CinematicDorian,
+                ),
+                (
+                    "Bohlen-Pierce Alien (4 bars)",
+                    ProgressionStyle::BohlenPierceAlien,
+                ),
+            ];
+            for (label, style) in styles {
+                if ui.button(label).clicked() {
+                    apply_generated_progression_to_transport(transport, style, 4, 42);
+                    changed = true;
+                    ui.close_menu();
+                }
+            }
+        },
+    );
+    gen_resp
+        .response
+        .on_hover_text("Generate a voice-led 4-bar chord progression");
 
     let mut cycle_beat: Option<(f64, f64, u8, String)> = None;
     let mut root_beat: Option<(f64, f64, u8, String)> = None;
@@ -438,5 +491,33 @@ mod tests {
                 let _ = render_mpe_pitch_lane(ui, &mut steps, resp.rect, 24.0);
             });
         });
+    }
+
+    #[test]
+    fn test_v10_1_apply_generated_progression_populates_chord_track() {
+        let mut transport = TransportConfig::default();
+        let count = apply_generated_progression_to_transport(
+            &mut transport,
+            ProgressionStyle::IdmModal,
+            4,
+            42,
+        );
+        assert_eq!(count, 4);
+        assert_eq!(transport.chord_track.len(), 4);
+        for (idx, chord) in transport.chord_track.iter().enumerate() {
+            assert!((chord.beat - (idx as f64) * 4.0).abs() < 1e-6);
+            assert!((chord.duration_beats - 4.0).abs() < 1e-6);
+            assert!(!chord.quality.is_empty());
+        }
+
+        let switched = apply_generated_progression_to_transport(
+            &mut transport,
+            ProgressionStyle::DarkTechno,
+            4,
+            42,
+        );
+        assert_eq!(switched, 4);
+        assert_eq!(transport.chord_track.len(), 4);
+        assert_eq!(transport.chord_track[0].quality, "min");
     }
 }
