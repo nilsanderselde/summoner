@@ -1078,6 +1078,62 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 }
             }
         }
+        "generate-template" => {
+            let (template_id, output_path) = match crate::parse_generate_template_args(args) {
+                Ok(v) => v,
+                Err(msg) => {
+                    eprintln!("{}", msg);
+                    process::exit(1);
+                }
+            };
+            let proj = match template_id.as_str() {
+                "19edo-idm" => summoner_project::stock_content::StockContentRegistry::microtonal_19edo_idm_template(),
+                "idm-crown-jewel" => {
+                    summoner_project::stock_content::StockContentRegistry::demo_idm_crown_jewel()
+                }
+                "synthwave" => {
+                    summoner_project::stock_content::StockContentRegistry::demo_synthwave_sunset()
+                }
+                _ => {
+                    eprintln!(
+                        "Unknown template '{}'. Valid templates: 19edo-idm, idm-crown-jewel, synthwave",
+                        template_id
+                    );
+                    process::exit(1);
+                }
+            };
+            let toml_text = match summoner_project::serialize_project_toml(&proj) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("Failed to serialize template '{}': {}", template_id, e);
+                    process::exit(1);
+                }
+            };
+            if let Some(parent) = output_path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    if let Err(e) = fs::create_dir_all(parent) {
+                        eprintln!("Failed to create output directory: {}", e);
+                        process::exit(1);
+                    }
+                }
+            }
+            if let Err(e) = fs::write(&output_path, toml_text) {
+                eprintln!(
+                    "Failed to write template to '{}': {}",
+                    output_path.display(),
+                    e
+                );
+                process::exit(1);
+            }
+            println!(
+                "Generated template '{}' -> {} (tracks={}, bpm={:.1}, chords={})",
+                template_id,
+                output_path.display(),
+                proj.tracks.len(),
+                proj.transport.bpm,
+                proj.transport.chord_track.len()
+            );
+        }
 
         _ => return false,
     }

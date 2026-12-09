@@ -75,6 +75,7 @@ pub(crate) fn print_usage() {
     println!("  summon soak [--tracks N] [--blocks B] [--block-size S] [--json]");
     println!("  summon latency-probe [--sample-rate N] [--block-size S] [--budget-ms M] [--json]");
     println!("  summon tuning-info [--preset NAME | --edo N] [--ref-hz 440.0] [--list] [--json]");
+    println!("  summon generate-template <19edo-idm|idm-crown-jewel|synthwave> [OUTPUT_TOML]");
     println!("  summon-build-pi-img [OUTPUT_DIR] [--target pi5|pizero2w]");
 }
 
@@ -316,6 +317,24 @@ pub fn parse_tuning_info_args(args: &[String]) -> (Option<String>, Option<u16>, 
     }
 
     (preset, edo, ref_hz, list_presets, json_output)
+}
+
+/// Helper to parse CLI arguments for `summon generate-template`.
+pub fn parse_generate_template_args(args: &[String]) -> Result<(String, PathBuf), String> {
+    let template_id = args
+        .get(2)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            "Usage: summon generate-template <19edo-idm|idm-crown-jewel|synthwave> [OUTPUT_TOML]"
+                .to_string()
+        })?;
+    let output_path = args
+        .get(3)
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(format!("{}.toml", template_id)));
+    Ok((template_id, output_path))
 }
 
 #[cfg(test)]

@@ -323,3 +323,77 @@ fn test_v7_3_tuning_info_args_and_presets() {
     assert_eq!(report.notes_per_period, 12);
     assert_eq!(report.sample_notes.len(), 13);
 }
+
+#[test]
+fn test_v8_3_generate_template_and_offline_render_audible() {
+    assert!(
+        crate::parse_generate_template_args(&["summon".into(), "generate-template".into()])
+            .is_err()
+    );
+    let (id_default, path_default) = crate::parse_generate_template_args(&[
+        "summon".into(),
+        "generate-template".into(),
+        "19edo-idm".into(),
+    ])
+    .unwrap();
+    assert_eq!(id_default, "19edo-idm");
+    assert_eq!(path_default, PathBuf::from("19edo-idm.toml"));
+
+    let (id_explicit, path_explicit) = crate::parse_generate_template_args(&[
+        "summon".into(),
+        "generate-template".into(),
+        "Synthwave".into(),
+        "out/custom.toml".into(),
+    ])
+    .unwrap();
+    assert_eq!(id_explicit, "synthwave");
+    assert_eq!(path_explicit, PathBuf::from("out/custom.toml"));
+
+    let tmp_dir = std::env::temp_dir().join("summoner_v8_3_templates");
+    let _ = std::fs::create_dir_all(&tmp_dir);
+
+    for (name, proj) in [
+        (
+            "19edo_idm",
+            summoner_project::stock_content::StockContentRegistry::microtonal_19edo_idm_template(),
+        ),
+        (
+            "idm_crown_jewel",
+            summoner_project::stock_content::StockContentRegistry::demo_idm_crown_jewel(),
+        ),
+    ] {
+        let toml_path = tmp_dir.join(format!("{}.toml", name));
+        let serialized =
+            summoner_project::serialize_project_toml(&proj).expect("serialize template");
+        std::fs::write(&toml_path, serialized).expect("write temp template");
+
+        let read_back = std::fs::read_to_string(&toml_path).expect("read temp template");
+        let parsed = summoner_project::parse_project_toml(&read_back).expect("parse template");
+
+        let mut runner = summoner_engine::graph::GraphRunner::new(&parsed);
+        let mut rendered_l = Vec::with_capacity(22_050);
+        let mut block_l = vec![0.0f32; 256];
+        let mut block_r = vec![0.0f32; 256];
+        for b in 0..86 {
+            block_l.fill(0.0);
+            block_r.fill(0.0);
+            let ctx = summoner_core::node::ProcessContext::new(
+                parsed.transport.sample_rate,
+                parsed.transport.bpm,
+                (b * 256) as u64,
+            );
+            runner.process_block(256, &ctx, &mut [&mut block_l[..], &mut block_r[..]]);
+            rendered_l.extend_from_slice(&block_l);
+        }
+        assert!(rendered_l.iter().all(|s| s.is_finite()));
+        let peak = rendered_l.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+        assert!(
+            peak > 0.01,
+            "Template '{}' should render audible audio, peak={}",
+            name,
+            peak
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

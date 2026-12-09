@@ -444,7 +444,7 @@ impl StockContentRegistry {
             name: "Kick & Glitch Kit".to_string(),
             gain: 0.9,
             nodes: vec![NodeConfig {
-                kind: "DrumMachine".to_string(),
+                kind: "DrumMachineDevice".to_string(),
                 params: HashMap::new(),
                 plugin_state: None,
             }],
@@ -478,7 +478,7 @@ impl StockContentRegistry {
             scale_lock: true,
             follow_chord_track: true,
             nodes: vec![NodeConfig {
-                kind: "DailySubtractiveSynth".to_string(),
+                kind: "AetherSynth".to_string(),
                 params: HashMap::new(),
                 plugin_state: None,
             }],
@@ -505,7 +505,7 @@ impl StockContentRegistry {
             scale_lock: true,
             follow_chord_track: true,
             nodes: vec![NodeConfig {
-                kind: "FM2Op".to_string(),
+                kind: "FmOperatorPair".to_string(),
                 params: HashMap::new(),
                 plugin_state: None,
             }],
@@ -607,7 +607,7 @@ impl StockContentRegistry {
             follow_chord_track: true,
             tuning_edo: Some(19),
             nodes: vec![NodeConfig {
-                kind: "WavetableSynth".to_string(),
+                kind: "OscWavetable".to_string(),
                 params: HashMap::new(),
                 plugin_state: None,
             }],
@@ -665,7 +665,7 @@ impl StockContentRegistry {
             follow_chord_track: true,
             tuning_edo: Some(19),
             nodes: vec![NodeConfig {
-                kind: "FM2Op".to_string(),
+                kind: "FmOperatorPair".to_string(),
                 params: HashMap::new(),
                 plugin_state: None,
             }],
