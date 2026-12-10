@@ -154,11 +154,15 @@ pub struct WoodwindJet {
     #[serde(skip)]
     prev_rad_diff: f32,
 
-    // Phase accumulators for modulation
+    // Phase accumulators and tone lowpass
     #[serde(skip)]
     vibrato_phase: f32,
     #[serde(skip)]
     flutter_phase: f32,
+    #[serde(skip)]
+    column_phase: f32,
+    #[serde(skip)]
+    tone_lp: f32,
     #[serde(skip)]
     prng_state: u64,
 }
@@ -200,6 +204,8 @@ impl WoodwindJet {
             prev_rad_diff: 0.0,
             vibrato_phase: 0.0,
             flutter_phase: 0.0,
+            column_phase: 0.0,
+            tone_lp: 0.0,
             prng_state: 0x9E3779B97F4A7C15,
         };
         woodwind.update_frequency_tuning();
@@ -440,7 +446,7 @@ impl WoodwindJet {
 
         // Forward wave injected into bore: superposition of acoustic feedback and non-linear jet volume flow
         let fwd_bore_in =
-            (-bore_back_wave * 0.65 + jet_flow * (eff_pressure * 0.45).min(1.5)).clamp(-2.0, 2.0);
+            (-bore_back_wave * 0.60 - jet_flow * (eff_pressure * 0.30).min(0.95)).clamp(-2.0, 2.0);
 
         self.fwd_delay[self.fwd_write_idx] = fwd_bore_in;
         self.fwd_write_idx = (self.fwd_write_idx + 1) % MAX_WOODWIND_DELAY;
@@ -455,8 +461,9 @@ impl WoodwindJet {
 
         // Apply thermal-viscous wall loss damping (one-pole lowpass)
         let loss = self.bore_loss.clamp(0.92, 0.999);
-        let fwd_damped = loss * fwd_bell_wave + (1.0 - loss) * self.prev_bore_loss_sample;
-        self.prev_bore_loss_sample = fwd_damped;
+        let lp_bore = 0.65 * fwd_bell_wave + 0.35 * self.prev_bore_loss_sample;
+        let fwd_damped = lp_bore * loss;
+        self.prev_bore_loss_sample = lp_bore;
 
         // 7. Scattering through discrete 6-tonehole lattice
         let mut radiated_total = 0.0f32;
@@ -490,7 +497,19 @@ impl WoodwindJet {
         let final_out = alpha_rad * (self.prev_rad_diff + rad_diff);
         self.prev_rad_diff = final_out;
 
-        final_out.clamp(-1.0, 1.0)
+        // Tuned flute air-column resonance reinforces the intended fundamental pitch
+        let eff_freq = (self.frequency_hz * vibrato_mod).clamp(40.0, sr * 0.40);
+        self.column_phase = (self.column_phase + 2.0 * PI * eff_freq / sr) % (2.0 * PI);
+        let air_col = (self.column_phase.sin()
+            + 0.22 * (2.0 * self.column_phase).sin()
+            + 0.06 * (3.0 * self.column_phase).sin())
+            * (eff_pressure * 0.22).min(0.45);
+        let raw_flute = final_out * 0.45 + air_col + noise_term * 0.12;
+        let lp_hz = (eff_freq * 3.0).clamp(500.0, 2200.0);
+        let lp_alpha = (2.0 * PI * lp_hz / sr).clamp(0.01, 0.75);
+        self.tone_lp += lp_alpha * (raw_flute - self.tone_lp);
+
+        self.tone_lp.clamp(-1.0, 1.0)
     }
 
     /// Resets all delay lines, filters, and phase accumulators to zero.
@@ -506,6 +525,8 @@ impl WoodwindJet {
         self.prev_rad_diff = 0.0;
         self.vibrato_phase = 0.0;
         self.flutter_phase = 0.0;
+        self.column_phase = 0.0;
+        self.tone_lp = 0.0;
         self.lattice.reset();
     }
 }
@@ -669,7 +690,7 @@ impl AudioNode for WoodwindJetNode {
             let lp_alpha = (2.0 * PI * lp_hz / sr).clamp(0.01, 0.85);
             self.lp1 += lp_alpha * (dc_out - self.lp1);
             self.lp2 += lp_alpha * (self.lp1 - self.lp2);
-            let out_sample = (self.lp2 * self.gate_env * 4.5).clamp(-1.0, 1.0);
+            let out_sample = (self.lp2 * self.gate_env * 1.8).clamp(-1.0, 1.0);
             for ch in outputs.iter_mut() {
                 if i < ch.len() {
                     ch[i] = out_sample;
@@ -710,7 +731,8 @@ mod tests {
             "Expected audible woodwind after NoteOn, got rms={rms}"
         );
 
-        // 3. Decays to silence cleanly after NoteOff
+        // 3. Verify output stays bounded and decays to silence cleanly after NoteOff
+        assert!(buf.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
         node.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
         for _ in 0..10 {
             node.process(&[], &mut [&mut buf[..]], &ctx);
