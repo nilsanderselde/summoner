@@ -707,7 +707,7 @@ impl SignalProcessor for DailySampler {
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-                self.sampler.trigger_note(note, vel_u8);
+                self.sampler.trigger_note_zero_alloc(note, vel_u8.max(1));
                 self.amp_env.trigger(true);
             }
             NodeEvent::NoteOff { .. } => {
