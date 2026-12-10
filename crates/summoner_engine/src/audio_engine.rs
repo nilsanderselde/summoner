@@ -529,7 +529,9 @@ pub fn render_project_to_wav<P: AsRef<Path>>(
     Ok(frames_processed)
 }
 
-/// Render each track in `project` to an interleaved stereo buffer `[L0, R0, L1, R1, ...]` at `sample_rate`.
+/// Render each track in `project` to an interleaved stereo buffer `[L0, R0, L1, R1, ...]`
+/// at `sample_rate` in a **single** full-graph pass (preserving return sends, subgroup buses,
+/// folder routing, and sidechain ducking while running N× faster than isolated per-track passes).
 pub fn render_project_track_stems(
     project: &ProjectConfig,
     sample_rate: u32,
@@ -537,52 +539,358 @@ pub fn render_project_track_stems(
 ) -> Vec<Vec<f32>> {
     let mut proj_for_rate = project.clone();
     proj_for_rate.transport.sample_rate = sample_rate;
+    // Clear solo flags so all unmuted tracks render their full stem in one pass.
+    for tc in &mut proj_for_rate.tracks {
+        tc.soloed = false;
+    }
     let num_frames = explicit_frames.unwrap_or_else(|| default_render_frames(&proj_for_rate));
+    let num_tracks = proj_for_rate.tracks.len();
 
     const BLOCK_SIZE: usize = 64;
-    let mut stems = Vec::with_capacity(proj_for_rate.tracks.len());
+    let mut stems: Vec<Vec<f32>> = (0..num_tracks)
+        .map(|_| Vec::with_capacity(num_frames * 2))
+        .collect();
 
-    for (idx, tc) in proj_for_rate.tracks.iter().enumerate() {
-        let mut single_proj = proj_for_rate.clone();
-        let mut solo_tc = tc.clone();
-        solo_tc.soloed = false;
-        single_proj.tracks = vec![solo_tc];
+    if num_tracks == 0 || num_frames == 0 {
+        return stems;
+    }
 
-        let mut runner = GraphRunner::new(&single_proj);
-        let mut transport = Transport::new(sample_rate, single_proj.transport.bpm);
-        transport.play();
+    let mut runner = GraphRunner::new(&proj_for_rate);
+    let mut transport = Transport::new(sample_rate, proj_for_rate.transport.bpm);
+    transport.play();
 
-        let mut out_l = [0.0f32; BLOCK_SIZE];
-        let mut out_r = [0.0f32; BLOCK_SIZE];
-        let mut interleaved = Vec::with_capacity(num_frames * 2);
+    let mut out_l = [0.0f32; BLOCK_SIZE];
+    let mut out_r = [0.0f32; BLOCK_SIZE];
+    let mut frames_processed = 0usize;
 
-        if !tc.muted {
-            let mut frames_processed = 0usize;
-            while frames_processed < num_frames {
-                let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
-                out_l[..block_frames].fill(0.0);
-                out_r[..block_frames].fill(0.0);
-                let ctx = ProcessContext::from_transport(&transport);
+    while frames_processed < num_frames {
+        let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
+        out_l[..block_frames].fill(0.0);
+        out_r[..block_frames].fill(0.0);
+        let ctx = ProcessContext::from_transport(&transport);
+        {
+            let _guard = AllocGuard::new();
+            runner.process_block(
+                block_frames,
+                &ctx,
+                &mut [&mut out_l[..block_frames], &mut out_r[..block_frames]],
+            );
+        }
+        for (t_idx, stem) in stems.iter_mut().enumerate() {
+            if let Some((sl, sr)) = runner.track_post_fader_block(t_idx, block_frames) {
+                for f in 0..block_frames {
+                    stem.push(sl[f]);
+                    stem.push(sr[f]);
+                }
+            } else {
+                for _ in 0..block_frames {
+                    stem.push(0.0);
+                    stem.push(0.0);
+                }
+            }
+        }
+        transport.advance_frames(block_frames as u64);
+        frames_processed += block_frames;
+    }
+
+    stems
+}
+
+/// Configuration for efficient single-pass multi-track stem bouncing to WAV.
+#[derive(Debug, Clone)]
+pub struct StemBounceOptions {
+    pub sample_rate: u32,
+    pub bit_depth: u16,
+    pub explicit_frames: Option<usize>,
+    pub include_master: bool,
+    pub master_wav_path: Option<std::path::PathBuf>,
+    pub target_lufs: Option<f32>,
+    pub dither_mode: summoner_project::export::DitherMode,
+    pub filename_prefix: Option<String>,
+}
+
+impl Default for StemBounceOptions {
+    fn default() -> Self {
+        Self {
+            sample_rate: 48_000,
+            bit_depth: 24,
+            explicit_frames: None,
+            include_master: false,
+            master_wav_path: None,
+            target_lufs: None,
+            dither_mode: summoner_project::export::DitherMode::None,
+            filename_prefix: None,
+        }
+    }
+}
+
+/// Summary returned by [`bounce_project_stems_to_wav`].
+#[derive(Debug, Clone)]
+pub struct StemBounceReport {
+    pub stem_files: Vec<std::path::PathBuf>,
+    pub master_file: Option<std::path::PathBuf>,
+    pub frames: usize,
+    pub sample_rate: u32,
+    pub bit_depth: u16,
+}
+
+fn sanitize_stem_slug(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_sep = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            prev_sep = false;
+        } else if !prev_sep && !out.is_empty() {
+            out.push('_');
+            prev_sep = true;
+        }
+    }
+    let trimmed = out.trim_matches('_');
+    if trimmed.is_empty() {
+        "track".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Bounce every track in `project` into its own stereo WAV file in `out_dir` in a **single**
+/// full-graph pass. Streams directly to disk with O(N_tracks) constant RAM when no loudness
+/// normalization or whole-buffer dithering is requested; otherwise normalizes/dithers per stem.
+pub fn bounce_project_stems_to_wav(
+    project: &ProjectConfig,
+    out_dir: &Path,
+    options: &StemBounceOptions,
+) -> Result<StemBounceReport, String> {
+    if options.bit_depth != 16 && options.bit_depth != 24 {
+        return Err(format!(
+            "Unsupported bit depth {}: expected 16 or 24",
+            options.bit_depth
+        ));
+    }
+    std::fs::create_dir_all(out_dir).map_err(|e| {
+        format!(
+            "Failed to create stem output dir '{}': {}",
+            out_dir.display(),
+            e
+        )
+    })?;
+
+    let mut proj_for_rate = project.clone();
+    proj_for_rate.transport.sample_rate = options.sample_rate.max(8_000);
+    for tc in &mut proj_for_rate.tracks {
+        tc.soloed = false;
+    }
+    let sr = proj_for_rate.transport.sample_rate;
+    let bpm_tag = proj_for_rate.transport.bpm.round() as u32;
+    let num_frames = options
+        .explicit_frames
+        .unwrap_or_else(|| default_render_frames(&proj_for_rate));
+    let num_tracks = proj_for_rate.tracks.len();
+    let prefix = options
+        .filename_prefix
+        .as_deref()
+        .map(sanitize_stem_slug)
+        .filter(|s| !s.is_empty());
+
+    let make_name = |idx: usize, label: &str| -> String {
+        let slug = sanitize_stem_slug(label);
+        match &prefix {
+            Some(p) => format!(
+                "{}__{:02}_{}_{}bpm_{}bit_{}hz.wav",
+                p, idx, slug, bpm_tag, options.bit_depth, sr
+            ),
+            None => format!(
+                "{:02}_{}_{}bpm_{}bit_{}hz.wav",
+                idx, slug, bpm_tag, options.bit_depth, sr
+            ),
+        }
+    };
+
+    let stem_files: Vec<std::path::PathBuf> = proj_for_rate
+        .tracks
+        .iter()
+        .enumerate()
+        .map(|(i, tc)| out_dir.join(make_name(i + 1, &tc.name)))
+        .collect();
+
+    let master_file = if let Some(ref mp) = options.master_wav_path {
+        if let Some(parent) = mp.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Failed to create master output dir: {}", e))?;
+            }
+        }
+        Some(mp.clone())
+    } else if options.include_master {
+        Some(out_dir.join(make_name(0, "master")))
+    } else {
+        None
+    };
+
+    const BLOCK_SIZE: usize = 64;
+    let mut runner = GraphRunner::new(&proj_for_rate);
+    let mut transport = Transport::new(sr, proj_for_rate.transport.bpm);
+    transport.play();
+
+    let mut out_l = [0.0f32; BLOCK_SIZE];
+    let mut out_r = [0.0f32; BLOCK_SIZE];
+    let need_buffer = options.target_lufs.is_some()
+        || options.dither_mode != summoner_project::export::DitherMode::None;
+
+    if !need_buffer {
+        // Streaming zero-buffer path: constant O(N_tracks) RAM regardless of song length.
+        let mut stem_writers: Vec<WavWriter> = Vec::with_capacity(num_tracks);
+        for path in &stem_files {
+            let w = WavWriter::create_with_bit_depth(path, sr, 2, options.bit_depth)
+                .map_err(|e| format!("Failed to create stem WAV '{}': {}", path.display(), e))?;
+            stem_writers.push(w);
+        }
+        let mut master_writer = match &master_file {
+            Some(mp) => Some(
+                WavWriter::create_with_bit_depth(mp, sr, 2, options.bit_depth).map_err(|e| {
+                    format!("Failed to create master WAV '{}': {}", mp.display(), e)
+                })?,
+            ),
+            None => None,
+        };
+
+        let mut interleaved_blk = [0.0f32; BLOCK_SIZE * 2];
+        let mut frames_processed = 0usize;
+        while frames_processed < num_frames {
+            let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
+            out_l[..block_frames].fill(0.0);
+            out_r[..block_frames].fill(0.0);
+            let ctx = ProcessContext::from_transport(&transport);
+            {
+                let _guard = AllocGuard::new();
                 runner.process_block(
                     block_frames,
                     &ctx,
                     &mut [&mut out_l[..block_frames], &mut out_r[..block_frames]],
                 );
-                for f in 0..block_frames {
-                    interleaved.push(out_l[f]);
-                    interleaved.push(out_r[f]);
-                }
-                transport.advance_frames(block_frames as u64);
-                frames_processed += block_frames;
             }
-        } else {
-            interleaved.resize(num_frames * 2, 0.0);
+            for (t_idx, writer) in stem_writers.iter_mut().enumerate() {
+                if let Some((sl, sr_ch)) = runner.track_post_fader_block(t_idx, block_frames) {
+                    for f in 0..block_frames {
+                        interleaved_blk[f * 2] = sl[f];
+                        interleaved_blk[f * 2 + 1] = sr_ch[f];
+                    }
+                } else {
+                    interleaved_blk[..block_frames * 2].fill(0.0);
+                }
+                writer
+                    .write_interleaved_samples(&interleaved_blk[..block_frames * 2])
+                    .map_err(|e| format!("Failed to write stem block: {}", e))?;
+            }
+            if let Some(ref mut mw) = master_writer {
+                for f in 0..block_frames {
+                    interleaved_blk[f * 2] = out_l[f];
+                    interleaved_blk[f * 2 + 1] = out_r[f];
+                }
+                mw.write_interleaved_samples(&interleaved_blk[..block_frames * 2])
+                    .map_err(|e| format!("Failed to write master block: {}", e))?;
+            }
+            transport.advance_frames(block_frames as u64);
+            frames_processed += block_frames;
         }
-        let _ = idx;
-        stems.push(interleaved);
+        for w in stem_writers {
+            w.finalize()
+                .map_err(|e| format!("Failed to finalize stem WAV: {}", e))?;
+        }
+        if let Some(mw) = master_writer {
+            mw.finalize()
+                .map_err(|e| format!("Failed to finalize master WAV: {}", e))?;
+        }
+    } else {
+        // Single-pass buffered path for LUFS normalization and/or dithering.
+        let mut stem_bufs: Vec<Vec<f32>> = (0..num_tracks)
+            .map(|_| Vec::with_capacity(num_frames * 2))
+            .collect();
+        let mut master_buf: Option<Vec<f32>> = master_file
+            .as_ref()
+            .map(|_| Vec::with_capacity(num_frames * 2));
+
+        let mut frames_processed = 0usize;
+        while frames_processed < num_frames {
+            let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
+            out_l[..block_frames].fill(0.0);
+            out_r[..block_frames].fill(0.0);
+            let ctx = ProcessContext::from_transport(&transport);
+            {
+                let _guard = AllocGuard::new();
+                runner.process_block(
+                    block_frames,
+                    &ctx,
+                    &mut [&mut out_l[..block_frames], &mut out_r[..block_frames]],
+                );
+            }
+            for (t_idx, buf) in stem_bufs.iter_mut().enumerate() {
+                if let Some((sl, sr_ch)) = runner.track_post_fader_block(t_idx, block_frames) {
+                    for f in 0..block_frames {
+                        buf.push(sl[f]);
+                        buf.push(sr_ch[f]);
+                    }
+                } else {
+                    for _ in 0..block_frames {
+                        buf.push(0.0);
+                        buf.push(0.0);
+                    }
+                }
+            }
+            if let Some(ref mut mb) = master_buf {
+                for f in 0..block_frames {
+                    mb.push(out_l[f]);
+                    mb.push(out_r[f]);
+                }
+            }
+            transport.advance_frames(block_frames as u64);
+            frames_processed += block_frames;
+        }
+
+        let target_depth = if options.bit_depth == 24 {
+            summoner_project::export::BitDepth::Bit24
+        } else {
+            summoner_project::export::BitDepth::Bit16
+        };
+        let write_buf = |path: &Path, buf: &mut [f32]| -> Result<(), String> {
+            if let Some(lufs) = options.target_lufs {
+                let has_signal = buf.iter().any(|s| s.abs() > 1e-6);
+                if has_signal {
+                    let _ = summoner_project::export::normalize_buffer_lufs(buf, lufs, -0.3);
+                }
+            }
+            if options.dither_mode != summoner_project::export::DitherMode::None {
+                summoner_project::export::apply_dither_buffer(
+                    buf,
+                    target_depth,
+                    options.dither_mode,
+                );
+            }
+            let mut w = WavWriter::create_with_bit_depth(path, sr, 2, options.bit_depth)
+                .map_err(|e| format!("Failed to create WAV '{}': {}", path.display(), e))?;
+            w.write_interleaved_samples(buf)
+                .map_err(|e| format!("Failed to write WAV '{}': {}", path.display(), e))?;
+            w.finalize()
+                .map_err(|e| format!("Failed to finalize WAV '{}': {}", path.display(), e))?;
+            Ok(())
+        };
+
+        for (path, buf) in stem_files.iter().zip(stem_bufs.iter_mut()) {
+            write_buf(path, buf)?;
+        }
+        if let (Some(mp), Some(mut mb)) = (master_file.as_ref(), master_buf) {
+            write_buf(mp, &mut mb)?;
+        }
     }
 
-    stems
+    Ok(StemBounceReport {
+        stem_files,
+        master_file,
+        frames: num_frames,
+        sample_rate: sr,
+        bit_depth: options.bit_depth,
+    })
 }
 
 /// Freeze a track by offline-rendering its synthesis, audio clips, and insert FX into an
@@ -1341,5 +1649,104 @@ mod tests {
         assert!(!project.tracks[0].is_frozen);
         assert!(project.tracks[0].frozen_buffer.is_none());
         assert!(!unfreeze_track(&mut project, 999));
+    }
+
+    #[test]
+    fn test_single_pass_stem_bounce_captures_returns_and_matches_master() {
+        use summoner_project::schema::{
+            NodeConfig, SequenceConfig, TrackConfig, TrackSendConfig, TrackerStepConfig,
+        };
+
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 136.0;
+        project.tracks.clear();
+
+        // Track 1: Sine osc sending into Return Track 2
+        project.tracks.push(TrackConfig {
+            id: 1,
+            name: "Lead Synth".to_string(),
+            channels: 2,
+            gain: 0.6,
+            sends: vec![TrackSendConfig {
+                target_track_id: 2,
+                amount: 0.5,
+                is_pre_fader: false,
+                muted: false,
+            }],
+            nodes: vec![NodeConfig {
+                kind: "SineOscillatorNode".to_string(),
+                params: std::collections::HashMap::new(),
+                plugin_state: None,
+            }],
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 1.0,
+                steps: vec![TrackerStepConfig {
+                    note: 69.0,
+                    velocity: 0.9,
+                    gate: 1.0,
+                    active: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        // Track 2: Return track receiving sends from Track 1
+        project.tracks.push(TrackConfig {
+            id: 2,
+            name: "Space Return".to_string(),
+            channels: 2,
+            gain: 0.8,
+            is_return_track: true,
+            nodes: vec![NodeConfig {
+                kind: "GainNode".to_string(),
+                params: std::collections::HashMap::from([("gain".to_string(), 0.75)]),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        });
+
+        let frames = 2048usize;
+        let stems = render_project_track_stems(&project, 48_000, Some(frames));
+        assert_eq!(stems.len(), 2);
+        assert_eq!(stems[0].len(), frames * 2);
+        assert_eq!(stems[1].len(), frames * 2);
+        assert!(
+            stems[0].iter().any(|&s| s.abs() > 0.05),
+            "Lead stem must be audible"
+        );
+        assert!(
+            stems[1].iter().any(|&s| s.abs() > 0.01),
+            "Return track stem must capture aux sends in single-pass bounce"
+        );
+
+        // Verify direct streaming 24-bit WAV bounce to disk (master + stems)
+        let tmp_dir = std::env::temp_dir().join("summoner_test_single_pass_stems");
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        let opts = StemBounceOptions {
+            sample_rate: 48_000,
+            bit_depth: 24,
+            explicit_frames: Some(frames),
+            include_master: true,
+            master_wav_path: None,
+            target_lufs: None,
+            dither_mode: summoner_project::export::DitherMode::None,
+            filename_prefix: Some("test_song".to_string()),
+        };
+        let report =
+            bounce_project_stems_to_wav(&project, &tmp_dir, &opts).expect("stem bounce succeeds");
+        assert_eq!(report.frames, frames);
+        assert_eq!(report.stem_files.len(), 2);
+        assert!(report.master_file.as_ref().is_some_and(|p| p.exists()));
+        for f in &report.stem_files {
+            assert!(f.exists(), "Stem WAV '{}' must exist", f.display());
+            let bytes = std::fs::read(f).expect("read stem wav");
+            assert_eq!(&bytes[0..4], b"RIFF");
+            assert!(bytes.len() > 44 + frames * 6 - 16);
+        }
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

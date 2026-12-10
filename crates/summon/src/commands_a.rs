@@ -633,6 +633,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             let mut bit_depth: u16 = 16;
             let mut target_lufs: Option<f32> = None;
             let mut dither_mode = summoner_project::export::DitherMode::None;
+            let mut stems_dir: Option<String> = None;
 
             let mut i = 4;
             while i < args.len() {
@@ -666,6 +667,12 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 } else if args[i] == "--dither" && i + 1 < args.len() {
                     dither_mode = args[i + 1].parse().unwrap_or_default();
                     i += 2;
+                } else if args[i] == "--stems" && i + 1 < args.len() {
+                    stems_dir = Some(args[i + 1].clone());
+                    i += 2;
+                } else if let Some(dir) = args[i].strip_prefix("--stems=") {
+                    stems_dir = Some(dir.to_string());
+                    i += 1;
                 } else {
                     i += 1;
                 }
@@ -687,6 +694,51 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 project.transport.sample_rate = sr;
             }
             let render_sample_rate = project.transport.sample_rate;
+
+            if let Some(ref sdir) = stems_dir {
+                let prefix = resolved_proj_path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_string());
+                let opts = summoner_engine::StemBounceOptions {
+                    sample_rate: render_sample_rate,
+                    bit_depth,
+                    explicit_frames,
+                    include_master: true,
+                    master_wav_path: Some(std::path::PathBuf::from(out_wav_path)),
+                    target_lufs,
+                    dither_mode,
+                    filename_prefix: prefix,
+                };
+                println!(
+                    "Rendering master '{}' + {} stems -> '{}' ({} Hz, {}-bit PCM, single-pass)",
+                    out_wav_path,
+                    project.tracks.len(),
+                    sdir,
+                    render_sample_rate,
+                    bit_depth
+                );
+                match summoner_engine::bounce_project_stems_to_wav(&project, Path::new(sdir), &opts)
+                {
+                    Ok(report) => {
+                        println!(
+                            "Successfully bounced {} frames ({} Hz, {}-bit PCM): master + {} stems",
+                            report.frames,
+                            report.sample_rate,
+                            report.bit_depth,
+                            report.stem_files.len()
+                        );
+                        for f in &report.stem_files {
+                            println!("  - {}", f.display());
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Stem bounce failed: {}", e);
+                        process::exit(1);
+                    }
+                }
+                return true;
+            }
 
             let num_frames =
                 explicit_frames.unwrap_or_else(|| audio_engine::default_render_frames(&project));

@@ -249,16 +249,25 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             let out_dir = args.get(3).map(|s| s.as_str()).unwrap_or("stems");
 
             let mut chosen_preset_name = "CD Quality WAV Stems".to_string();
+            let mut preset_explicit = false;
             let mut custom_pattern: Option<String> = None;
             let mut custom_format: Option<String> = None;
+            let mut explicit_sample_rate: Option<u32> = None;
+            let mut explicit_bit_depth: Option<u16> = None;
+            let mut explicit_frames: Option<usize> = None;
+            let mut target_lufs: Option<f32> = None;
+            let mut dither_mode = summoner_project::export::DitherMode::None;
+            let mut include_master = false;
 
             let mut idx = 4;
             while idx < args.len() {
                 if args[idx].starts_with("--preset=") {
                     chosen_preset_name = args[idx].trim_start_matches("--preset=").to_string();
+                    preset_explicit = true;
                 } else if args[idx] == "--preset" {
                     if let Some(val) = args.get(idx + 1) {
                         chosen_preset_name = val.clone();
+                        preset_explicit = true;
                         idx += 1;
                     }
                 } else if args[idx].starts_with("--pattern=") {
@@ -275,14 +284,42 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                         custom_format = Some(val.clone());
                         idx += 1;
                     }
+                } else if args[idx] == "--sample-rate" && idx + 1 < args.len() {
+                    if let Ok(sr) = args[idx + 1].parse::<u32>() {
+                        if sr >= 8_000 {
+                            explicit_sample_rate = Some(sr);
+                        }
+                    }
+                    idx += 1;
+                } else if args[idx] == "--bit-depth" && idx + 1 < args.len() {
+                    match args[idx + 1].as_str() {
+                        "16" => explicit_bit_depth = Some(16),
+                        "24" => explicit_bit_depth = Some(24),
+                        other => {
+                            eprintln!("Unsupported --bit-depth '{}': expected 16 or 24", other);
+                            process::exit(1);
+                        }
+                    }
+                    idx += 1;
+                } else if args[idx] == "--frames" && idx + 1 < args.len() {
+                    if let Ok(n) = args[idx + 1].parse::<usize>() {
+                        explicit_frames = Some(n);
+                    }
+                    idx += 1;
+                } else if args[idx] == "--normalize-lufs" && idx + 1 < args.len() {
+                    if let Ok(lufs) = args[idx + 1].parse::<f32>() {
+                        target_lufs = Some(lufs);
+                    }
+                    idx += 1;
+                } else if args[idx] == "--dither" && idx + 1 < args.len() {
+                    dither_mode = args[idx + 1].parse().unwrap_or_default();
+                    idx += 1;
+                } else if args[idx] == "--include-master" {
+                    include_master = true;
                 }
                 idx += 1;
             }
 
-            println!(
-                "Exporting stems from '{}' to '{}' using preset '{}'...",
-                path_str, out_dir, chosen_preset_name
-            );
             if !Path::new(path_str).exists() {
                 eprintln!("Error: Project file '{}' not found.", path_str);
                 process::exit(1);
@@ -304,6 +341,70 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 }
             };
 
+            let use_direct_wav_bounce = !preset_explicit
+                && custom_pattern.is_none()
+                && custom_format
+                    .as_deref()
+                    .map(|f| f.eq_ignore_ascii_case("wav"))
+                    .unwrap_or(true);
+
+            if use_direct_wav_bounce {
+                let sr = explicit_sample_rate.unwrap_or(project.transport.sample_rate);
+                let bd = explicit_bit_depth.unwrap_or(24);
+                let prefix = Path::new(path_str)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_string());
+                let opts = summoner_engine::StemBounceOptions {
+                    sample_rate: sr,
+                    bit_depth: bd,
+                    explicit_frames,
+                    include_master,
+                    master_wav_path: None,
+                    target_lufs,
+                    dither_mode,
+                    filename_prefix: prefix,
+                };
+                println!(
+                    "Bouncing {} stems from '{}' -> '{}' ({} Hz, {}-bit PCM, single-pass)...",
+                    project.tracks.len(),
+                    path_str,
+                    out_dir,
+                    sr,
+                    bd
+                );
+                match summoner_engine::bounce_project_stems_to_wav(
+                    &project,
+                    Path::new(out_dir),
+                    &opts,
+                ) {
+                    Ok(report) => {
+                        println!("Stem export finished successfully!");
+                        println!(
+                            "  Format: WAV ({}-bit / {} Hz)",
+                            report.bit_depth, report.sample_rate
+                        );
+                        println!("  Frames: {}", report.frames);
+                        println!("  Total stems exported: {}", report.stem_files.len());
+                        if let Some(ref mf) = report.master_file {
+                            println!("  - {} (master)", mf.display());
+                        }
+                        for file in &report.stem_files {
+                            println!("  - {}", file.display());
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Stem export failed: {}", e);
+                        process::exit(1);
+                    }
+                }
+                return true;
+            }
+
+            println!(
+                "Exporting stems from '{}' to '{}' using preset '{}'...",
+                path_str, out_dir, chosen_preset_name
+            );
             let mut preset = manager
                 .get_preset(&chosen_preset_name)
                 .cloned()
@@ -316,11 +417,14 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     preset.format = fmt;
                 }
             }
+            if let Some(sr) = explicit_sample_rate {
+                preset.settings.sample_rate = sr;
+            }
 
             let rendered_stems = summoner_engine::render_project_track_stems(
                 &project,
                 preset.settings.sample_rate,
-                None,
+                explicit_frames,
             );
             match manager.export_stems(&preset, &project, Path::new(out_dir), Some(&rendered_stems))
             {

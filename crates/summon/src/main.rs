@@ -31,7 +31,7 @@ pub(crate) fn print_usage() {
     println!("Usage:");
     println!("  summon init [PATH]");
     println!("  summon render-stub [PROJECT_PATH] [--frames N]");
-    println!("  summon render-wav [PROJECT_PATH] [OUTPUT_WAV_PATH] [--frames N] [--normalize-lufs LUFS] [--dither none|tpdf|shaped]");
+    println!("  summon render-wav [PROJECT_PATH] [OUTPUT_WAV_PATH] [--frames N] [--sample-rate HZ] [--bit-depth 16|24] [--normalize-lufs LUFS] [--dither none|tpdf|shaped] [--stems DIR]");
     println!("  summon render-batch [MANIFEST_PATH]");
     println!("  summon patch-export [PROJECT_PATH]");
     println!("  summon patch-export-clap [PROJECT_PATH] [OUTPUT_DIR]");
@@ -59,7 +59,7 @@ pub(crate) fn print_usage() {
     println!("  summon bake-presets [PRESET_DIR]");
     println!("  summon normalize-project [PROJECT_PATH]");
     println!("  summon migrate [PROJECT_PATH]");
-    println!("  summon export-stems [PROJECT_PATH] [OUTPUT_DIR]");
+    println!("  summon export-stems [PROJECT_PATH] [OUTPUT_DIR] [--bit-depth 16|24] [--sample-rate HZ] [--frames N] [--normalize-lufs LUFS] [--dither none|tpdf|shaped] [--include-master]");
     println!("  summon humanize [PROJECT_PATH] [TRACK_ID]");
     println!("  summon thin-automation [PROJECT_PATH]");
     println!("  summon list-devices");

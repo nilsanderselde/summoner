@@ -54,6 +54,7 @@ pub struct GraphRunner {
     scratch_r: Box<[f32; MAX_RUNNER_BLOCK_SIZE]>,
     track_buffers: Vec<[Box<[f32; MAX_RUNNER_BLOCK_SIZE]>; 2]>,
     track_in_buffers: Vec<[Box<[f32; MAX_RUNNER_BLOCK_SIZE]>; 2]>,
+    track_post_fader_buffers: Vec<[Box<[f32; MAX_RUNNER_BLOCK_SIZE]>; 2]>,
 }
 
 impl GraphRunner {
@@ -194,6 +195,7 @@ impl GraphRunner {
 
         let mut track_buffers = Vec::with_capacity(project.tracks.len());
         let mut track_in_buffers = Vec::with_capacity(project.tracks.len());
+        let mut track_post_fader_buffers = Vec::with_capacity(project.tracks.len());
         let mut track_audio_clips = Vec::with_capacity(project.tracks.len());
         let mut frozen_buffers = Vec::with_capacity(project.tracks.len());
         let mut track_mixer_lanes = Vec::with_capacity(project.tracks.len());
@@ -203,6 +205,10 @@ impl GraphRunner {
                 Box::new([0.0f32; MAX_RUNNER_BLOCK_SIZE]),
             ]);
             track_in_buffers.push([
+                Box::new([0.0f32; MAX_RUNNER_BLOCK_SIZE]),
+                Box::new([0.0f32; MAX_RUNNER_BLOCK_SIZE]),
+            ]);
+            track_post_fader_buffers.push([
                 Box::new([0.0f32; MAX_RUNNER_BLOCK_SIZE]),
                 Box::new([0.0f32; MAX_RUNNER_BLOCK_SIZE]),
             ]);
@@ -410,7 +416,21 @@ impl GraphRunner {
             scratch_r: Box::new([0.0f32; MAX_RUNNER_BLOCK_SIZE]),
             track_buffers,
             track_in_buffers,
+            track_post_fader_buffers,
         }
+    }
+
+    /// Returns the post-fader, post-pan, post-sidechain stereo block `(left, right)`
+    /// captured for `track_idx` during the most recent `process_block` call (zero-alloc).
+    pub fn track_post_fader_block(
+        &self,
+        track_idx: usize,
+        block_size: usize,
+    ) -> Option<(&[f32], &[f32])> {
+        let len = block_size.min(MAX_RUNNER_BLOCK_SIZE);
+        self.track_post_fader_buffers
+            .get(track_idx)
+            .map(|buf| (&buf[0][..len], &buf[1][..len]))
     }
 
     pub fn process_block(
@@ -592,6 +612,10 @@ impl GraphRunner {
         for tib in self.track_in_buffers.iter_mut() {
             tib[0][..block_size].fill(0.0);
             tib[1][..block_size].fill(0.0);
+        }
+        for tpf in self.track_post_fader_buffers.iter_mut() {
+            tpf[0][..block_size].fill(0.0);
+            tpf[1][..block_size].fill(0.0);
         }
 
         let any_soloed = self.tracks.iter().any(|t| t.soloed);
@@ -1015,12 +1039,13 @@ impl GraphRunner {
                 let left_gain = effective_gain * pan_l;
                 let right_gain = effective_gain * pan_r;
 
-                // Per-track post-fader channel-strip telemetry (MIX-5)
-                if let Some(tm) = self.track_telemetry.get_mut(track_idx) {
-                    let mut max_l = 0.0f32;
-                    let mut max_r = 0.0f32;
-                    let mut sum_sq_l = 0.0f32;
-                    let mut sum_sq_r = 0.0f32;
+                // Per-track post-fader channel-strip telemetry (MIX-5) & single-pass stem capture
+                let pf_buf = self.track_post_fader_buffers.get_mut(track_idx);
+                let mut max_l = 0.0f32;
+                let mut max_r = 0.0f32;
+                let mut sum_sq_l = 0.0f32;
+                let mut sum_sq_r = 0.0f32;
+                if let Some(pf) = pf_buf {
                     for i in 0..block_size {
                         let sl = self.scratch_l[i] * left_gain;
                         let sr = if track.channels <= 1 {
@@ -1028,11 +1053,15 @@ impl GraphRunner {
                         } else {
                             self.scratch_r[i] * right_gain
                         };
+                        pf[0][i] = sl;
+                        pf[1][i] = sr;
                         max_l = max_l.max(sl.abs());
                         max_r = max_r.max(sr.abs());
                         sum_sq_l += sl * sl;
                         sum_sq_r += sr * sr;
                     }
+                }
+                if let Some(tm) = self.track_telemetry.get_mut(track_idx) {
                     let inv_n = 1.0 / (block_size.max(1) as f32);
                     let rms_l = (sum_sq_l * inv_n).sqrt();
                     let rms_r = (sum_sq_r * inv_n).sqrt();

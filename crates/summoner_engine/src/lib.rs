@@ -21,10 +21,11 @@ pub mod ump_transport;
 pub mod virtual_midi;
 
 pub use audio_engine::{
-    backend_to_host_id, default_render_frames, freeze_track_in_place, host_id_to_backend,
-    render_project_to_wav, render_project_track_stems, run_live, spawn_live_engine,
-    spawn_live_engine_with_settings, unfreeze_track, AudioDeviceInfo, AudioDeviceManager,
-    AudioEngineSettings, EngineCommand, LiveEngineHandle, ParamUpdate,
+    backend_to_host_id, bounce_project_stems_to_wav, default_render_frames, freeze_track_in_place,
+    host_id_to_backend, render_project_to_wav, render_project_track_stems, run_live,
+    spawn_live_engine, spawn_live_engine_with_settings, unfreeze_track, AudioDeviceInfo,
+    AudioDeviceManager, AudioEngineSettings, EngineCommand, LiveEngineHandle, ParamUpdate,
+    StemBounceOptions, StemBounceReport,
 };
 pub use ble_midi_transport::{
     os_ble_midi_available, probe_ble_midi_endpoints, BleMidiEndpointInfo, BleMidiGattSender,
