@@ -26,6 +26,8 @@ pub struct KarplusStrongString {
     delay_length: usize,
     feedback_decay: Sample,
     prev_filter_sample: Sample,
+    dc_x1: Sample,
+    dc_y1: Sample,
 }
 
 impl KarplusStrongString {
@@ -38,6 +40,8 @@ impl KarplusStrongString {
             delay_length,
             feedback_decay: feedback_decay.clamp(0.0, 0.999),
             prev_filter_sample: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -66,7 +70,9 @@ impl KarplusStrongString {
             *s -= mean;
         }
         self.write_pos = 0;
-        self.prev_filter_sample = 0.0;
+        self.prev_filter_sample = self.delay_line[len - 1];
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 
     /// Compute next output sample from string waveguide model.
@@ -82,6 +88,9 @@ impl KarplusStrongString {
         self.delay_line[self.write_pos] = new_sample;
         self.write_pos = (self.write_pos + 1) % self.delay_length;
 
-        delayed
+        let dc = delayed - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = delayed;
+        self.dc_y1 = dc;
+        dc
     }
 }

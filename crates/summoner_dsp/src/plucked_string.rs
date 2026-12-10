@@ -392,7 +392,7 @@ impl CommutedPluckedString {
             .clamp(4.0, (MAX_PLUCKED_DELAY - 8) as f32) as usize;
         let beta_clamped = beta.clamp(0.10, 0.90);
         let noise_amt = ((1.0 - hard) * 0.15 + hard * 0.35).clamp(0.05, 0.50);
-        let scale = vel * amp.clamp(0.5, 1.5) * 0.45;
+        let scale = vel * amp.clamp(0.5, 1.5) * 0.85;
         let mut seed: u32 = 0x9E37_79B9;
         let mut sum = 0.0f32;
         for k in 1..=period {
@@ -532,8 +532,8 @@ impl CommutedPluckedString {
         let loop_gain_v = self.compute_loop_gain(f0_vert);
         let loop_gain_h = self.compute_loop_gain(f0_horiz);
 
-        let damp_coeff_v = (0.14 + 0.55 * self.palm_mute).clamp(0.08, 0.95);
-        let damp_coeff_h = (0.22 + 0.55 * self.palm_mute).clamp(0.08, 0.95);
+        let damp_coeff_v = (0.08 + 0.60 * self.palm_mute).clamp(0.05, 0.95);
+        let damp_coeff_h = (0.14 + 0.60 * self.palm_mute).clamp(0.05, 0.95);
 
         // Phase inversion -1.0 at rigid bridge boundary
         let reflected_v = -coupled_v * loop_gain_v;

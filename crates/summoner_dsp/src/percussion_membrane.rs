@@ -558,7 +558,7 @@ impl PercussionMembrane {
         let dc = raw - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = raw;
         self.dc_y1 = dc;
-        (dc * 0.38).clamp(-1.0, 1.0)
+        (dc * 0.16).clamp(-1.0, 1.0)
     }
 }
 
