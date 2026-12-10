@@ -691,4 +691,36 @@ mod tests {
             max_diff / peak
         );
     }
+
+    #[test]
+    fn test_koto_pluck_decays_passively() {
+        let mut koto = Koto::new(48000);
+        koto.note_on(67, 0.90);
+
+        let mut early_rms_sq = 0.0f32;
+        for _ in 0..4800 {
+            let (l, r) = koto.process_stereo_frame();
+            let m = 0.5 * (l + r);
+            early_rms_sq += m * m;
+        }
+        let early_rms = (early_rms_sq / 4800.0).sqrt();
+        assert!(early_rms > 0.01, "Early Koto pluck too quiet: {early_rms}");
+
+        // Advance to 2.0 seconds total and verify passive energy decay below -30 dB relative to early attack
+        for _ in 0..(48000 * 2 - 9600) {
+            let _ = koto.process_stereo_frame();
+        }
+        let mut late_rms_sq = 0.0f32;
+        for _ in 0..4800 {
+            let (l, r) = koto.process_stereo_frame();
+            let m = 0.5 * (l + r);
+            late_rms_sq += m * m;
+        }
+        let late_rms = (late_rms_sq / 4800.0).sqrt();
+        let decay_db = 20.0 * (late_rms.max(1e-12) / early_rms.max(1e-12)).log10();
+        assert!(
+            decay_db < -30.0,
+            "Koto pluck must decay by at least 30 dB in 2s, got decay_db={decay_db} (early={early_rms}, late={late_rms})"
+        );
+    }
 }

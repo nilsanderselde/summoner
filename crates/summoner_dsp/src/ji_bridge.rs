@@ -283,11 +283,13 @@ impl JiBridgeJunction {
         let filtered_playing = 0.85 * incident_playing + 0.15 * self.prev_sample;
         self.prev_sample = incident_playing;
 
-        // Reflection is inverting (fixed boundary with small transmission)
-        let reflected_playing =
-            -self.reflection * filtered_playing + self.transmission * incident_behind;
-        let transmitted_behind =
-            self.transmission * filtered_playing - self.reflection * 0.95 * incident_behind;
+        // Reflection is inverting (fixed boundary with small transmission); enforce passivity
+        let sum = self.reflection + self.transmission;
+        let scale = if sum > 0.992 { 0.992 / sum } else { 1.0 };
+        let r = self.reflection * scale;
+        let t = self.transmission * scale;
+        let reflected_playing = -r * filtered_playing + t * incident_behind;
+        let transmitted_behind = t * filtered_playing - r * 0.95 * incident_behind;
         let body_excitation =
             self.body_coupling * (incident_playing.abs() + incident_behind.abs() * 0.5);
 

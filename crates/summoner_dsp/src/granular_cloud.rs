@@ -267,6 +267,8 @@ impl GranularCloudNode {
         node.record_live_input = false;
         node.density = 42.0;
         node.grain_duration_ms = 85.0;
+        node.midi_active = true;
+        node.gate_open = false;
         node.gate_env = 0.0;
         node
     }
@@ -634,7 +636,7 @@ impl AudioNode for GranularCloudNode {
                 self.midi_active = true;
                 self.gate_open = true;
                 // Fallback source root is A4 (MIDI 69, 440 Hz)
-                self.pitch_semitones = (note as f32 - 69.0).clamp(-24.0, 24.0);
+                self.pitch_semitones = (note as f32 - 69.0).clamp(-36.0, 24.0);
                 self.trigger_accumulator = 1.0;
                 self.spawn_grain();
             }

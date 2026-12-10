@@ -15,7 +15,7 @@ use crate::traits::SignalProcessor;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 use summoner_core::audio::Sample;
-use summoner_core::node::{AudioNode, ProcessContext};
+use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
 
 /// Maximum delay line capacity in samples (~20 Hz at 192 kHz).
 pub const MAX_WOODWIND_DELAY: usize = 8192;
@@ -547,12 +547,31 @@ impl SignalProcessor for WoodwindJet {
 #[derive(Debug)]
 pub struct WoodwindJetNode {
     pub woodwind: WoodwindJet,
+    midi_gated: bool,
+    gate_open: bool,
+    gate_env: f32,
+    was_silent: bool,
 }
 
 impl WoodwindJetNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             woodwind: WoodwindJet::new(sample_rate),
+            midi_gated: false,
+            gate_open: true,
+            gate_env: 1.0,
+            was_silent: false,
+        }
+    }
+
+    /// Creates a MIDI-gated `WoodwindJetNode` that stays silent until `NoteOn` arrives.
+    pub fn new_midi(sample_rate: u32) -> Self {
+        Self {
+            woodwind: WoodwindJet::new(sample_rate),
+            midi_gated: true,
+            gate_open: false,
+            gate_env: 0.0,
+            was_silent: true,
         }
     }
 }
@@ -562,12 +581,118 @@ impl AudioNode for WoodwindJetNode {
         "WoodwindJetNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                self.midi_gated = true;
+                self.gate_open = true;
+                let vel = velocity.clamp(0.0, 1.0);
+                self.woodwind.set_frequency(ctx.note_to_hz(note as i32));
+                self.woodwind.set_blowing_pressure(0.6 + vel * 1.4);
+                self.woodwind.tongue_articulation(vel);
+            }
+            NodeEvent::NoteOff { .. } if self.midi_gated => {
+                self.gate_open = false;
+            }
+            _ => {}
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
-        self.woodwind.process_block(inputs, outputs, ctx);
+        if outputs.is_empty() {
+            return;
+        }
+        if !self.midi_gated {
+            self.woodwind.process_block(inputs, outputs, ctx);
+            return;
+        }
+
+        let num_samples = outputs[0].len();
+        let sr = ctx.sample_rate.max(8000) as f32;
+        let atk_inc = 1.0 / (0.015 * sr);
+        let rel_inc = 1.0 / (0.040 * sr);
+
+        for i in 0..num_samples {
+            if self.gate_open {
+                self.gate_env = (self.gate_env + atk_inc).min(1.0);
+            } else {
+                self.gate_env = (self.gate_env - rel_inc).max(0.0);
+            }
+
+            if self.gate_env <= 0.0 && !self.gate_open {
+                if !self.was_silent {
+                    self.woodwind.reset();
+                    self.was_silent = true;
+                }
+                for ch in outputs.iter_mut() {
+                    if i < ch.len() {
+                        ch[i] = 0.0;
+                    }
+                }
+                continue;
+            }
+
+            self.was_silent = false;
+            let excitation = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+                inputs[0][i]
+            } else {
+                0.0
+            };
+            let out_sample =
+                (self.woodwind.process_sample(excitation) * self.gate_env).clamp(-1.0, 1.0);
+            for ch in outputs.iter_mut() {
+                if i < ch.len() {
+                    ch[i] = out_sample;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_woodwind_jet_midi_gating_and_release() {
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut node = WoodwindJetNode::new_midi(48000);
+        let mut buf = vec![0.0f32; 512];
+
+        // 1. Silent before NoteOn
+        node.process(&[], &mut [&mut buf[..]], &ctx);
+        assert!(buf.iter().all(|&s| s == 0.0));
+
+        // 2. Audible after NoteOn
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 69,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        for _ in 0..8 {
+            node.process(&[], &mut [&mut buf[..]], &ctx);
+        }
+        let rms: f32 = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt();
+        assert!(
+            rms > 0.005,
+            "Expected audible woodwind after NoteOn, got rms={rms}"
+        );
+
+        // 3. Decays to silence cleanly after NoteOff
+        node.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
+        for _ in 0..10 {
+            node.process(&[], &mut [&mut buf[..]], &ctx);
+        }
+        assert!(
+            buf.iter().all(|&s| s.abs() < 1e-6),
+            "Expected silence after NoteOff release"
+        );
     }
 }

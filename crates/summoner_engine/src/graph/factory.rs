@@ -968,7 +968,9 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "WoodwindJet",
         aliases: &["WoodwindJetNode", "WoodwindJetModel", "TurkishNeyModel"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::WoodwindJetNode::new(sample_rate)),
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::WoodwindJetNode::new_midi(sample_rate))
+        },
     },
     NodeRegistration {
         canonical: "GlottalPulse",
