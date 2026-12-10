@@ -551,6 +551,10 @@ pub struct WoodwindJetNode {
     gate_open: bool,
     gate_env: f32,
     was_silent: bool,
+    lp1: f32,
+    lp2: f32,
+    dc_x1: f32,
+    dc_y1: f32,
 }
 
 impl WoodwindJetNode {
@@ -561,6 +565,10 @@ impl WoodwindJetNode {
             gate_open: true,
             gate_env: 1.0,
             was_silent: false,
+            lp1: 0.0,
+            lp2: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -572,6 +580,10 @@ impl WoodwindJetNode {
             gate_open: false,
             gate_env: 0.0,
             was_silent: true,
+            lp1: 0.0,
+            lp2: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 }
@@ -588,7 +600,7 @@ impl AudioNode for WoodwindJetNode {
                 self.gate_open = true;
                 let vel = velocity.clamp(0.0, 1.0);
                 self.woodwind.set_frequency(ctx.note_to_hz(note as i32));
-                self.woodwind.set_blowing_pressure(0.6 + vel * 1.4);
+                self.woodwind.set_blowing_pressure(0.35 + vel * 0.50);
                 self.woodwind.tongue_articulation(vel);
             }
             NodeEvent::NoteOff { .. } if self.midi_gated => {
@@ -627,6 +639,10 @@ impl AudioNode for WoodwindJetNode {
             if self.gate_env <= 0.0 && !self.gate_open {
                 if !self.was_silent {
                     self.woodwind.reset();
+                    self.lp1 = 0.0;
+                    self.lp2 = 0.0;
+                    self.dc_x1 = 0.0;
+                    self.dc_y1 = 0.0;
                     self.was_silent = true;
                 }
                 for ch in outputs.iter_mut() {
@@ -643,8 +659,15 @@ impl AudioNode for WoodwindJetNode {
             } else {
                 0.0
             };
-            let out_sample =
-                (self.woodwind.process_sample(excitation) * self.gate_env).clamp(-1.0, 1.0);
+            let raw = self.woodwind.process_sample(excitation);
+            let dc_out = raw - self.dc_x1 + 0.995 * self.dc_y1;
+            self.dc_x1 = raw;
+            self.dc_y1 = dc_out;
+            let lp_hz = (self.woodwind.frequency_hz * 3.0).clamp(400.0, 1800.0);
+            let lp_alpha = (2.0 * PI * lp_hz / sr).clamp(0.01, 0.85);
+            self.lp1 += lp_alpha * (dc_out - self.lp1);
+            self.lp2 += lp_alpha * (self.lp1 - self.lp2);
+            let out_sample = (self.lp2 * self.gate_env * 2.2).clamp(-1.0, 1.0);
             for ch in outputs.iter_mut() {
                 if i < ch.len() {
                     ch[i] = out_sample;

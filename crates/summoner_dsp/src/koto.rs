@@ -206,7 +206,7 @@ impl KotoStringVoice {
             behind_delay_samples: 50.0,
             ji_junction: JiBridgeJunction::new(bridge_profile, bridge_pos),
             dispersion: KotoDispersionFilter::new(-0.15),
-            loop_damping: 0.992,
+            loop_damping: 0.996,
             filter_prev: 0.0,
             pluck_phase: 0.0,
             pluck_duration: 0.002, // 2 ms snap
@@ -408,7 +408,7 @@ impl Koto {
             tuning_schema: schema,
             root_freq_hz: root_hz,
             sample_rate,
-            master_gain: 0.90,
+            master_gain: 1.8,
             body_coupling_gain: bgain,
             behind_bridge_bleed: bleed,
             strings,

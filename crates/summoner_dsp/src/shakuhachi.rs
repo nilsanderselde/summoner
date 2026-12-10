@@ -200,6 +200,10 @@ pub struct ShakuhachiVoice {
     pub envelope: f32,
     pub env_target: f32,
     pub env_rate: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl Default for ShakuhachiVoice {
@@ -232,6 +236,8 @@ impl ShakuhachiVoice {
             envelope: 0.0,
             env_target: 0.0,
             env_rate: 0.005,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -243,6 +249,8 @@ impl ShakuhachiVoice {
         self.bore_delay_bwd.fill(0.0);
         self.bore_write_pos = 0;
         self.bell_filter_state = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
         self.air_reed.reset();
     }
 
@@ -373,8 +381,11 @@ impl ShakuhachiVoice {
         let radiated_bell = (fwd_wave_at_bell - bwd_wave_in) * 0.5;
         let radiated_mouth = excitation * 0.35;
         let total_output = (radiated_bell + radiated_mouth) * self.envelope;
+        let dc_out = total_output - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = total_output;
+        self.dc_y1 = dc_out;
 
-        total_output.clamp(-1.0, 1.0)
+        (dc_out * 1.4).clamp(-1.0, 1.0)
     }
 }
 
