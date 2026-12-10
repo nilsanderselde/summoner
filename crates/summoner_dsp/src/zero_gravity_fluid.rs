@@ -25,6 +25,8 @@ pub struct NavierStokesFluidNode {
     velocity_y: [f32; GRID_CELLS],
     velocity_z: [f32; GRID_CELLS],
     phase: f32,
+    dc_x1: f32,
+    dc_y1: f32,
 }
 
 impl NavierStokesFluidNode {
@@ -38,6 +40,8 @@ impl NavierStokesFluidNode {
             velocity_y: [0.0; GRID_CELLS],
             velocity_z: [0.0; GRID_CELLS],
             phase: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -107,7 +111,11 @@ impl AudioNode for NavierStokesFluidNode {
             if self.phase > 2.0 * PI {
                 self.phase -= 2.0 * PI;
             }
-            let out_sample = (self.net_pressure() * 2.0 + in_sample * 0.5).tanh();
+            let raw = (self.net_pressure() * 2.0 + in_sample * 0.5).tanh();
+            let dc = raw - self.dc_x1 + 0.995 * self.dc_y1;
+            self.dc_x1 = raw;
+            self.dc_y1 = dc;
+            let out_sample = dc.clamp(-1.0, 1.0);
             for out_ch in output.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = out_sample;

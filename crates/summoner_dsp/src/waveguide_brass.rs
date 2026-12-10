@@ -124,6 +124,10 @@ pub struct WaveguideBrass {
     flow_dc_avg: f32,
     #[serde(skip)]
     lip_phase: f32,
+    #[serde(skip)]
+    out_dc_x1: f32,
+    #[serde(skip)]
+    out_dc_y1: f32,
 }
 
 impl Default for WaveguideBrass {
@@ -162,6 +166,8 @@ impl WaveguideBrass {
             back_dc_y1: 0.0,
             flow_dc_avg: 0.0,
             lip_phase: 0.0,
+            out_dc_x1: 0.0,
+            out_dc_y1: 0.0,
         };
         brass.horn.set_preset(instrument.horn_preset());
         brass
@@ -226,6 +232,8 @@ impl WaveguideBrass {
         self.back_dc_y1 = 0.0;
         self.flow_dc_avg = 0.0;
         self.lip_phase = 0.0;
+        self.out_dc_x1 = 0.0;
+        self.out_dc_y1 = 0.0;
         self.horn.reset();
     }
 
@@ -391,8 +399,11 @@ impl WaveguideBrass {
         self.rev_delay[self.rev_write_idx] = reflected_wave;
         self.rev_write_idx = (self.rev_write_idx + 1) % MAX_BRASS_DELAY;
 
-        // Output sample soft-clamped to [-1.0, 1.0]
-        radiated_out.clamp(-1.0, 1.0)
+        // Output sample DC-blocked and soft-clamped to [-1.0, 1.0]
+        let dc_out = radiated_out - self.out_dc_x1 + 0.995 * self.out_dc_y1;
+        self.out_dc_x1 = radiated_out;
+        self.out_dc_y1 = dc_out;
+        dc_out.clamp(-1.0, 1.0)
     }
 }
 

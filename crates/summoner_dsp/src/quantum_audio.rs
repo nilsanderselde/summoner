@@ -445,7 +445,7 @@ impl SubHarmonicQuantumTunnelingFilter {
             let sub_harmonic = (self.phase).sin();
 
             // Zero zero-crossing step distortion via continuous transmission probability amplitude
-            output[i] = s * transmission + sub_harmonic * (1.0 - transmission) * 0.3;
+            output[i] = s * transmission + sub_harmonic * (1.0 - transmission) * 0.3 * energy;
         }
     }
 }
@@ -464,9 +464,12 @@ impl AudioNode for SubHarmonicQuantumTunnelingFilter {
         if input.is_empty() || output.is_empty() {
             return;
         }
-        let in_buf = input[0];
-        let out_buf = &mut output[0];
-        self.process_block(in_buf, out_buf);
+        let (first, rest) = output.split_at_mut(1);
+        self.process_block(input[0], first[0]);
+        for ch in rest.iter_mut() {
+            let n = ch.len().min(first[0].len());
+            ch[..n].copy_from_slice(&first[0][..n]);
+        }
     }
 }
 
@@ -537,7 +540,12 @@ impl AudioNode for RelativisticDopplerShiftNode {
         if input.is_empty() || output.is_empty() {
             return;
         }
-        self.process_block(input[0], output[0]);
+        let (first, rest) = output.split_at_mut(1);
+        self.process_block(input[0], first[0]);
+        for ch in rest.iter_mut() {
+            let n = ch.len().min(first[0].len());
+            ch[..n].copy_from_slice(&first[0][..n]);
+        }
     }
 }
 
@@ -593,7 +601,12 @@ impl AudioNode for StochasticQuantumDecoherenceNoise {
         if input.is_empty() || output.is_empty() {
             return;
         }
-        self.process_block(input[0], output[0]);
+        let (first, rest) = output.split_at_mut(1);
+        self.process_block(input[0], first[0]);
+        for ch in rest.iter_mut() {
+            let n = ch.len().min(first[0].len());
+            ch[..n].copy_from_slice(&first[0][..n]);
+        }
     }
 }
 
@@ -607,6 +620,8 @@ pub struct HyperbolicReverbNode {
     ir_buffer: Vec<f32>,
     delay_line: Vec<f32>,
     write_head: usize,
+    dc_x1: f32,
+    dc_y1: f32,
 }
 
 impl HyperbolicReverbNode {
@@ -628,6 +643,8 @@ impl HyperbolicReverbNode {
             ir_buffer: ir,
             delay_line: vec![0.0; length_samples],
             write_head: 0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -647,7 +664,11 @@ impl HyperbolicReverbNode {
                 acc += self.delay_line[idx] * self.ir_buffer[j];
             }
 
-            output[i] = input[i] * 0.7 + acc * 0.3;
+            let raw = input[i] * 0.7 + acc * 0.3;
+            let dc = raw - self.dc_x1 + 0.995 * self.dc_y1;
+            self.dc_x1 = raw;
+            self.dc_y1 = dc;
+            output[i] = dc.clamp(-1.0, 1.0);
             self.write_head = (self.write_head + 1) % ir_len;
         }
     }
@@ -667,7 +688,12 @@ impl AudioNode for HyperbolicReverbNode {
         if input.is_empty() || output.is_empty() {
             return;
         }
-        self.process_block(input[0], output[0]);
+        let (first, rest) = output.split_at_mut(1);
+        self.process_block(input[0], first[0]);
+        for ch in rest.iter_mut() {
+            let n = ch.len().min(first[0].len());
+            ch[..n].copy_from_slice(&first[0][..n]);
+        }
     }
 }
 
