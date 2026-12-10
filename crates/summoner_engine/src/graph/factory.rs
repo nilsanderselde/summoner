@@ -953,7 +953,9 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "VocalTract",
         aliases: &["VocalTractNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::VocalTractNode::new(sample_rate)),
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::VocalTractNode::new_midi(sample_rate))
+        },
     },
     NodeRegistration {
         canonical: "WaveguideBrass",

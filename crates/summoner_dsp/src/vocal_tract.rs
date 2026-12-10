@@ -228,6 +228,10 @@ fn default_nasal_cylinders() -> [f32; NUM_NASAL_CYLINDERS] {
     [0.0; NUM_NASAL_CYLINDERS]
 }
 
+fn default_internal_glottis_gain() -> f32 {
+    0.4
+}
+
 /// 1D 44-Cylinder FDTD Acoustic Vocal Tract Modeler.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VocalTract {
@@ -276,6 +280,9 @@ pub struct VocalTract {
     prev_lip_out: f32,
     #[serde(skip)]
     prev_nose_out: f32,
+    /// Scale of internal glottal source when operating standalone.
+    #[serde(skip, default = "default_internal_glottis_gain")]
+    pub internal_glottis_gain: f32,
 }
 
 impl Default for VocalTract {
@@ -316,6 +323,7 @@ impl VocalTract {
             next_nasal_rev: [0.0; NUM_NASAL_CYLINDERS],
             prev_lip_out: 0.0,
             prev_nose_out: 0.0,
+            internal_glottis_gain: default_internal_glottis_gain(),
         }
     }
 
@@ -382,8 +390,12 @@ impl VocalTract {
         let wall_loss = 0.994f32;
 
         // 1. Compute glottal pulse excitation source
-        let glottal_ex = self.glottis.process_sample();
-        let total_excitation = (glottal_ex * 0.4 + external_excitation).clamp(-2.0, 2.0);
+        let glottal_ex = if self.internal_glottis_gain > 1e-6 {
+            self.glottis.process_sample() * self.internal_glottis_gain
+        } else {
+            0.0
+        };
+        let total_excitation = (glottal_ex + external_excitation).clamp(-2.0, 2.0);
 
         // 2. Glottal boundary condition at cylinder 0 (reflection + source injection)
         let r_glottis = 0.65f32;
@@ -502,12 +514,39 @@ impl SignalProcessor for VocalTract {
 #[derive(Debug)]
 pub struct VocalTractNode {
     pub tract: VocalTract,
+    midi_gated: bool,
+    gate: bool,
+    active_note: Option<u8>,
+    amp_env: f32,
+    velocity: f32,
+    was_silent: bool,
 }
 
 impl VocalTractNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             tract: VocalTract::new(sample_rate),
+            midi_gated: false,
+            gate: true,
+            active_note: None,
+            amp_env: 1.0,
+            velocity: 1.0,
+            was_silent: false,
+        }
+    }
+
+    /// Creates a MIDI-gated `VocalTractNode` (silent until `NoteOn` or upstream audio input).
+    pub fn new_midi(sample_rate: u32) -> Self {
+        let mut tract = VocalTract::new(sample_rate);
+        tract.internal_glottis_gain = 0.0;
+        Self {
+            tract,
+            midi_gated: true,
+            gate: false,
+            active_note: None,
+            amp_env: 0.0,
+            velocity: 0.0,
+            was_silent: true,
         }
     }
 }
@@ -517,13 +556,89 @@ impl AudioNode for VocalTractNode {
         "VocalTractNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.tract.glottis.set_frequency(hz);
+                self.gate = true;
+                self.active_note = Some(note);
+                self.velocity = velocity.clamp(0.15, 1.0);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.gate = false;
+                    self.active_note = None;
+                }
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
-        self.tract.process_block(inputs, outputs, ctx);
+        if !self.midi_gated {
+            self.tract.process_block(inputs, outputs, ctx);
+            return;
+        }
+        if outputs.is_empty() {
+            return;
+        }
+
+        let num_samples = outputs[0].len();
+        let sr = (ctx.sample_rate as f32).max(8000.0);
+        self.tract.sample_rate = ctx.sample_rate.max(8000);
+        let atk = 1.0 - (-1.0 / (0.015 * sr)).exp();
+        let rel = 1.0 - (-1.0 / (0.045 * sr)).exp();
+
+        let has_ext = !inputs.is_empty() && inputs[0].iter().any(|s| s.abs() > 1e-6);
+
+        for i in 0..num_samples {
+            let target = if self.gate { self.velocity } else { 0.0 };
+            let coeff = if self.gate { atk } else { rel };
+            self.amp_env += (target - self.amp_env) * coeff;
+
+            if has_ext {
+                self.was_silent = false;
+                self.tract.internal_glottis_gain = 0.0;
+                let ext_in = if i < inputs[0].len() {
+                    inputs[0][i]
+                } else {
+                    0.0
+                };
+                let out_sample = (self.tract.process_sample(ext_in) * 0.75).clamp(-1.0, 1.0);
+                for ch in outputs.iter_mut() {
+                    if i < ch.len() {
+                        ch[i] = out_sample;
+                    }
+                }
+            } else if self.amp_env > 1e-6 || self.gate {
+                self.was_silent = false;
+                self.tract.internal_glottis_gain = 0.4 * self.amp_env;
+                let out_sample = self.tract.process_sample(0.0).clamp(-1.0, 1.0);
+                for ch in outputs.iter_mut() {
+                    if i < ch.len() {
+                        ch[i] = out_sample;
+                    }
+                }
+            } else {
+                if !self.was_silent {
+                    self.tract.reset();
+                    self.tract.internal_glottis_gain = 0.0;
+                    self.was_silent = true;
+                }
+                for ch in outputs.iter_mut() {
+                    if i < ch.len() {
+                        ch[i] = 0.0;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -594,5 +709,42 @@ mod tests {
 
         assert!(out_l.iter().all(|s| s.is_finite()));
         assert!(out_l.iter().any(|s| *s != 0.0));
+    }
+
+    #[test]
+    fn test_vocal_tract_node_midi_gating_no_idle_drone() {
+        let mut node = VocalTractNode::new_midi(48000);
+        let ctx = ProcessContext::from_transport(&Transport::new(48000, 120.0));
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+
+        // 1. Silent before NoteOn
+        node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        assert!(out_l.iter().all(|&s| s == 0.0));
+
+        // 2. Audible after NoteOn
+        node.handle_event(
+            &summoner_core::node::NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.85,
+            },
+            &ctx,
+        );
+        for _ in 0..8 {
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        }
+        assert!(out_l.iter().all(|s| s.is_finite()));
+        let rms: f32 = (out_l.iter().map(|s| s * s).sum::<f32>() / out_l.len() as f32).sqrt();
+        assert!(rms > 0.005, "Expected audible vocal tract after NoteOn");
+
+        // 3. Decays to exact silence after NoteOff
+        node.handle_event(&summoner_core::node::NodeEvent::NoteOff { note: 60 }, &ctx);
+        for _ in 0..64 {
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        }
+        assert!(
+            out_l.iter().all(|&s| s == 0.0),
+            "Expected clean silence after NoteOff release"
+        );
     }
 }
