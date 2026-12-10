@@ -725,6 +725,15 @@ impl AudioNode for ConcertGrandPianoNode {
         "ConcertGrandPianoNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => self.piano.note_on(note, velocity),
+            NodeEvent::NoteOff { note } => self.piano.note_off(note),
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],

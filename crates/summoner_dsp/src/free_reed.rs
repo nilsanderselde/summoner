@@ -565,6 +565,15 @@ impl AudioNode for FreeReedNode {
         "FreeReedNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => self.free_reed.note_on(note, velocity),
+            NodeEvent::NoteOff { note } => self.free_reed.note_off(note),
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],

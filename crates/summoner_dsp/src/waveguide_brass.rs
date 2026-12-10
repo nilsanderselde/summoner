@@ -398,12 +398,24 @@ impl SignalProcessor for WaveguideBrass {
 #[derive(Debug)]
 pub struct WaveguideBrassNode {
     pub brass: WaveguideBrass,
+    active_note: Option<u8>,
+    gate: bool,
+    target_pressure: f32,
+    current_pressure: f32,
+    amp_env: f32,
 }
 
 impl WaveguideBrassNode {
     pub fn new(sample_rate: u32) -> Self {
+        let mut brass = WaveguideBrass::new(sample_rate);
+        brass.set_blowing_pressure(0.0);
         Self {
-            brass: WaveguideBrass::new(sample_rate),
+            brass,
+            active_note: None,
+            gate: false,
+            target_pressure: 0.0,
+            current_pressure: 0.0,
+            amp_env: 0.0,
         }
     }
 }
@@ -413,8 +425,81 @@ impl AudioNode for WaveguideBrassNode {
         "WaveguideBrassNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let vel = velocity.clamp(0.0, 1.0);
+                if vel <= 0.001 {
+                    if self.active_note == Some(note) {
+                        self.gate = false;
+                        self.target_pressure = 0.0;
+                    }
+                    return;
+                }
+                let freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.brass.set_frequency(freq);
+                self.target_pressure = (0.55 + vel * 0.60).clamp(0.0, 1.25);
+                self.active_note = Some(note);
+                self.gate = true;
+                self.brass.tongue_articulation(vel);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.gate = false;
+                    self.target_pressure = 0.0;
+                }
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.target_pressure = value.clamp(0.0, 1.5);
+                self.brass.set_blowing_pressure(self.target_pressure);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.brass.set_lip_tension(value);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.brass.set_slide(value);
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
-        self.brass.process_block(input, output, ctx);
+        if output.is_empty() {
+            return;
+        }
+        let frames = output[0].len();
+        if !self.gate && self.amp_env < 1e-5 && self.current_pressure < 1e-5 {
+            for ch in output.iter_mut() {
+                ch.fill(0.0);
+            }
+            return;
+        }
+
+        let sr = ctx.sample_rate.max(8000) as f32;
+        self.brass.sample_rate = ctx.sample_rate.max(8000);
+        let atk_coeff = 1.0 - (-1.0 / (0.010 * sr)).exp();
+        let rel_coeff = 1.0 - (-1.0 / (0.055 * sr)).exp();
+
+        for i in 0..frames {
+            let coeff = if self.gate { atk_coeff } else { rel_coeff };
+            self.current_pressure += (self.target_pressure - self.current_pressure) * coeff;
+            let env_target = if self.gate { 1.0 } else { 0.0 };
+            self.amp_env += (env_target - self.amp_env) * coeff;
+            self.brass.blowing_pressure = self.current_pressure;
+
+            let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
+                input[0][i]
+            } else {
+                0.0
+            };
+            let out_sample = self.brass.process_sample(excitation) * self.amp_env;
+            for ch in output.iter_mut() {
+                if i < ch.len() {
+                    ch[i] = out_sample;
+                }
+            }
+        }
     }
 }
 
@@ -481,5 +566,54 @@ mod tests {
 
         assert!(out_l.iter().all(|s| s.is_finite()));
         assert!(out_l.iter().all(|s| (-1.0..=1.0).contains(s)));
+    }
+
+    #[test]
+    fn test_waveguide_brass_node_event_gating_and_release() {
+        use summoner_core::node::NodeEvent;
+        let mut node = WaveguideBrassNode::new(48000);
+        let transport = Transport::new(48000, 120.0);
+        let ctx = ProcessContext::from_transport(&transport);
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        // 1. Silent before NoteOn (no constant idle drone)
+        node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        assert!(
+            out_l.iter().all(|&s| s.abs() < 1e-6),
+            "WaveguideBrassNode must be silent before NoteOn"
+        );
+
+        // 2. Audible oscillation on NoteOn under AllocGuard
+        {
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 69,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            let mut max_amp = 0.0f32;
+            for _ in 0..32 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+                for &s in &out_l {
+                    assert!(s.is_finite());
+                    max_amp = max_amp.max(s.abs());
+                }
+            }
+            assert!(max_amp > 0.02, "WaveguideBrassNode should sound on NoteOn");
+
+            // 3. Clean release after NoteOff (no hanging drone)
+            node.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
+            for _ in 0..120 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            }
+            let tail_max = out_l.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+            assert!(
+                tail_max < 1e-3,
+                "WaveguideBrassNode must release cleanly after NoteOff, got {tail_max}"
+            );
+        }
     }
 }

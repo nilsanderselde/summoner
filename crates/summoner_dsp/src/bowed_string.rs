@@ -462,12 +462,24 @@ impl SignalProcessor for BowedString {
 #[derive(Debug)]
 pub struct BowedStringNode {
     pub bowed_string: BowedString,
+    active_note: Option<u8>,
+    gate: bool,
+    target_bow_vel: f32,
+    current_bow_vel: f32,
+    amp_env: f32,
 }
 
 impl BowedStringNode {
     pub fn new(sample_rate: u32) -> Self {
+        let mut bowed_string = BowedString::new(sample_rate);
+        bowed_string.set_bow_velocity(0.0);
         Self {
-            bowed_string: BowedString::new(sample_rate),
+            bowed_string,
+            active_note: None,
+            gate: false,
+            target_bow_vel: 0.0,
+            current_bow_vel: 0.0,
+            amp_env: 0.0,
         }
     }
 }
@@ -477,8 +489,79 @@ impl AudioNode for BowedStringNode {
         "BowedStringNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let vel = velocity.clamp(0.0, 1.0);
+                if vel <= 0.001 {
+                    if self.active_note == Some(note) {
+                        self.gate = false;
+                        self.target_bow_vel = 0.0;
+                    }
+                    return;
+                }
+                let freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.bowed_string.set_frequency(freq);
+                self.target_bow_vel = (0.18 + vel * 0.42).clamp(0.0, 1.2);
+                self.active_note = Some(note);
+                self.gate = true;
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.gate = false;
+                    self.target_bow_vel = 0.0;
+                }
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.bowed_string.set_bow_force(value);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.bowed_string.set_bow_position(value);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.bowed_string.vibrato_depth = value.clamp(0.0, 2.0);
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
-        self.bowed_string.process_block(input, output, ctx);
+        if output.is_empty() {
+            return;
+        }
+        let frames = output[0].len();
+        if !self.gate && self.amp_env < 1e-5 && self.current_bow_vel < 1e-5 {
+            for ch in output.iter_mut() {
+                ch.fill(0.0);
+            }
+            return;
+        }
+
+        let sr = ctx.sample_rate.max(8000) as f32;
+        self.bowed_string.sample_rate = ctx.sample_rate.max(8000);
+        let atk_coeff = 1.0 - (-1.0 / (0.025 * sr)).exp();
+        let rel_coeff = 1.0 - (-1.0 / (0.090 * sr)).exp();
+
+        for i in 0..frames {
+            let coeff = if self.gate { atk_coeff } else { rel_coeff };
+            self.current_bow_vel += (self.target_bow_vel - self.current_bow_vel) * coeff;
+            let env_target = if self.gate { 1.0 } else { 0.0 };
+            self.amp_env += (env_target - self.amp_env) * coeff;
+            self.bowed_string.bow_velocity = self.current_bow_vel;
+
+            let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
+                input[0][i]
+            } else {
+                0.0
+            };
+            let out_sample = self.bowed_string.process_sample(excitation) * self.amp_env;
+            for ch in output.iter_mut() {
+                if i < ch.len() {
+                    ch[i] = out_sample;
+                }
+            }
+        }
     }
 }
 
@@ -521,6 +604,53 @@ mod tests {
         let _guard = AllocGuard::new();
         for _ in 0..10 {
             synth.process_block(&in_slices, &mut out_slices, &ctx);
+        }
+    }
+
+    #[test]
+    fn test_bowed_string_node_event_gating_and_release() {
+        use summoner_core::node::NodeEvent;
+        let mut node = BowedStringNode::new(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        // Silent before NoteOn
+        node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        assert!(
+            out_l.iter().all(|&s| s.abs() < 1e-6),
+            "BowedStringNode must be silent before NoteOn"
+        );
+
+        // Audible on NoteOn & clean release on NoteOff under AllocGuard
+        {
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 69,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            let mut max_amp = 0.0f32;
+            for _ in 0..40 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+                for &s in &out_l {
+                    assert!(s.is_finite());
+                    max_amp = max_amp.max(s.abs());
+                }
+            }
+            assert!(max_amp > 0.01, "BowedStringNode should sound on NoteOn");
+
+            node.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
+            for _ in 0..160 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            }
+            let tail_max = out_l.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+            assert!(
+                tail_max < 1e-3,
+                "BowedStringNode must release cleanly after NoteOff, got {tail_max}"
+            );
         }
     }
 }

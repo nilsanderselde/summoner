@@ -196,9 +196,11 @@ impl SitarStringWaveguide {
         // Dynamic pitch shortening from curved Jawari obstacle contact
         let eff_delay = (nominal_delay_samples * (1.0 - shortening_ratio)).max(2.0);
 
-        // Reflection at bridge: inverted sign with loop loss and Jawari contact restoring force
-        let jawari_feedback = jawari_force * 0.05;
-        let reflected = -(dispersed * self.loop_gain) + jawari_feedback;
+        // Passive reflection at curved Jawari bridge: strictly energy-bounded so contact
+        // produces characteristic asymmetric buzz harmonics without runaway self-oscillation.
+        let max_amp = dispersed.abs() * self.loop_gain;
+        let jawari_buzz = (jawari_force * 0.015).tanh() * max_amp * 0.18;
+        let reflected = (-(dispersed * self.loop_gain) + jawari_buzz).clamp(-max_amp, max_amp);
 
         // One-pole lowpass loss filter
         let alpha = self.loss_cutoff_coeff.clamp(0.05, 0.95);
@@ -705,5 +707,37 @@ mod tests {
         }
 
         assert!(out_l.iter().any(|s| s.abs() > 0.0));
+    }
+
+    #[test]
+    fn test_sitar_passive_decay_no_runaway() {
+        let sample_rate = 48000;
+        let mut sitar = Sitar::new(sample_rate);
+        sitar.note_on(64, 0.90);
+
+        let mut early_sq = 0.0f32;
+        for _ in 0..4800 {
+            let (l, r) = sitar.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            early_sq += 0.5 * (l * l + r * r);
+        }
+        let early_rms = (early_sq / 4800.0).sqrt();
+        assert!(early_rms > 0.005, "Sitar should produce audible pluck");
+
+        sitar.note_off(64);
+        for _ in 0..48000 {
+            let _ = sitar.process_sample();
+        }
+        let mut late_sq = 0.0f32;
+        for _ in 0..4800 {
+            let (l, r) = sitar.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            late_sq += 0.5 * (l * l + r * r);
+        }
+        let late_rms = (late_sq / 4800.0).sqrt();
+        assert!(
+            late_rms < early_rms * 0.35,
+            "Sitar must decay passively without runaway oscillation (early={early_rms}, late={late_rms})"
+        );
     }
 }
