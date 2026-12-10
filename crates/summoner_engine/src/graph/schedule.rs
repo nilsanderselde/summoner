@@ -410,8 +410,8 @@ pub struct CompiledSidechainRoute {
 #[derive(Clone)]
 pub struct CompiledAudioClip {
     pub config: summoner_project::audio_clip::AudioClipConfig,
-    pub samples_l: Vec<f32>,
-    pub samples_r: Vec<f32>,
+    pub samples_l: std::sync::Arc<Vec<f32>>,
+    pub samples_r: std::sync::Arc<Vec<f32>>,
     pub pre_warped: bool,
 }
 

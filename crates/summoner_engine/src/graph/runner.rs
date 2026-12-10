@@ -58,8 +58,13 @@ pub struct GraphRunner {
 
 impl GraphRunner {
     pub fn new(project: &ProjectConfig) -> Self {
+        type DecodedStereoPair = (std::sync::Arc<Vec<f32>>, std::sync::Arc<Vec<f32>>);
         let mut tracks = Vec::new();
         let mut track_meta = Vec::new();
+        let mut decoded_wav_cache: std::collections::HashMap<
+            std::path::PathBuf,
+            DecodedStereoPair,
+        > = std::collections::HashMap::new();
         for tc in &project.tracks {
             let mut track = Track::new(tc.id, tc.name.clone(), tc.channels);
             track.gain = tc.gain;
@@ -229,9 +234,18 @@ impl GraphRunner {
                 if let Some(p_str) = resolved_path {
                     let path = std::path::Path::new(p_str);
                     if path.exists() {
-                        if let Some((samples_l, samples_r)) =
+                        let cached = if let Some(pair) = decoded_wav_cache.get(path) {
+                            Some(pair.clone())
+                        } else if let Some((sl, sr)) =
                             decode_wav_stereo_at_rate(path, project.transport.sample_rate)
                         {
+                            let pair = (std::sync::Arc::new(sl), std::sync::Arc::new(sr));
+                            decoded_wav_cache.insert(path.to_path_buf(), pair.clone());
+                            Some(pair)
+                        } else {
+                            None
+                        };
+                        if let Some((samples_l, samples_r)) = cached {
                             let mut effective_pitch_semitones = clip.pitch_shift_semitones as f32;
                             if clip.harmonize_to_project_scale && !samples_l.is_empty() {
                                 let (key_root, _) = if !project.transport.key_points.is_empty() {
@@ -314,15 +328,15 @@ impl GraphRunner {
                                 let (wl, wr) = engine.warp_stereo(src_l, src_r, target_len);
                                 compiled_clips.push(CompiledAudioClip {
                                     config: clip.clone(),
-                                    samples_l: wl,
-                                    samples_r: wr,
+                                    samples_l: std::sync::Arc::new(wl),
+                                    samples_r: std::sync::Arc::new(wr),
                                     pre_warped: true,
                                 });
                             } else {
                                 compiled_clips.push(CompiledAudioClip {
                                     config: clip.clone(),
-                                    samples_l,
-                                    samples_r,
+                                    samples_l: std::sync::Arc::clone(&samples_l),
+                                    samples_r: std::sync::Arc::clone(&samples_r),
                                     pre_warped: false,
                                 });
                             }
