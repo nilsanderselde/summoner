@@ -170,6 +170,12 @@ pub struct KotoStringVoice {
     pluck_duration: f32,
     pluck_velocity: f32,
     pluck_active: bool,
+    #[serde(skip, default = "default_koto_prng")]
+    prng_state: u32,
+}
+
+fn default_koto_prng() -> u32 {
+    0x5A17_9C3B
 }
 
 impl KotoStringVoice {
@@ -206,6 +212,7 @@ impl KotoStringVoice {
             pluck_duration: 0.002, // 2 ms snap
             pluck_velocity: 0.0,
             pluck_active: false,
+            prng_state: 0x5A17_9C3B ^ ((string_index as u32).wrapping_mul(0x9E37_79B9) | 1),
         };
         voice.recalculate_delays(sample_rate);
         voice
@@ -231,7 +238,7 @@ impl KotoStringVoice {
     pub fn pluck(&mut self, velocity: f32, sample_rate: u32) {
         self.pluck_velocity = velocity.clamp(0.01, 1.0);
         self.pluck_phase = 0.0;
-        self.pluck_duration = (0.003 - 0.0015 * velocity).max(0.0005) * sample_rate as f32;
+        self.pluck_duration = (0.0012 - 0.0005 * velocity).max(0.00045) * sample_rate as f32;
         self.pluck_active = true;
         self.is_sounding = true;
         self.amplitude_envelope = velocity;
@@ -264,15 +271,30 @@ impl KotoStringVoice {
             return (0.0, 0.0);
         }
 
-        // Tsume pick snap excitation
+        // Tsume pick snap excitation: crisp asymmetric pick release + broadband noise burst
         let mut pluck_impulse = 0.0;
         if self.pluck_active {
             self.pluck_phase += 1.0;
-            let norm_t = self.pluck_phase / self.pluck_duration;
+            let norm_t = self.pluck_phase / self.pluck_duration.max(1.0);
             if norm_t <= 1.0 {
-                // Non-linear tsume slip curve: sharp rise, exponential snap release
-                let snap = (norm_t * std::f32::consts::PI).sin();
-                pluck_impulse = self.pluck_velocity * snap * 1.5;
+                // Fast rise (first 20%), exponential release with broadband pick brightness
+                let env = if norm_t < 0.2 {
+                    norm_t / 0.2
+                } else {
+                    (1.0 - (norm_t - 0.2) / 0.8).powi(2)
+                };
+                let mut x = self.prng_state;
+                if x == 0 {
+                    x = 0x5A17_9C3B;
+                }
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                self.prng_state = x;
+                let noise = ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0;
+                let pick_body = (norm_t * std::f32::consts::PI).sin();
+                let bright = 0.35 + 0.45 * self.pluck_velocity;
+                pluck_impulse = self.pluck_velocity * (0.55 * pick_body + bright * noise * env);
             } else {
                 self.pluck_active = false;
             }
@@ -298,8 +320,8 @@ impl KotoStringVoice {
         // Apply inharmonic dispersion filter
         let dispersed_playing = self.dispersion.step(refl_playing);
 
-        // Apply frequency-dependent loop damping
-        let damped_playing = 0.7 * dispersed_playing + 0.3 * self.filter_prev;
+        // Apply frequency-dependent loop damping (keep upper harmonics shimmering)
+        let damped_playing = 0.84 * dispersed_playing + 0.16 * self.filter_prev;
         self.filter_prev = dispersed_playing;
         let next_playing =
             (damped_playing * self.loop_damping + pluck_impulse + sympathetic_excitation * 0.05)
@@ -638,6 +660,35 @@ mod tests {
         assert!(
             bent_freq > base_freq,
             "Oshi-Ite press must increase string frequency"
+        );
+    }
+
+    #[test]
+    fn test_koto_harmonic_richness_not_pure_sine() {
+        let mut koto = Koto::new(48000);
+        koto.note_on(62, 0.90);
+
+        let mut max_diff = 0.0f32;
+        let mut peak = 0.0f32;
+        let mut prev = 0.0f32;
+        for i in 0..2048 {
+            let (l, r) = koto.process_stereo_frame();
+            let mono = 0.5 * (l + r);
+            peak = peak.max(mono.abs());
+            if i > 0 {
+                max_diff = max_diff.max((mono - prev).abs());
+            }
+            prev = mono;
+        }
+        assert!(
+            peak > 0.05,
+            "Koto must produce strong pluck peak, got {peak}"
+        );
+        // Slope/peak ratio for 293 Hz pure sine at 48 kHz is ~0.038; rich plucked timbre has sharp initial transient
+        assert!(
+            max_diff / peak > 0.08,
+            "Koto pluck should preserve crisp upper-harmonic transient, ratio={}",
+            max_diff / peak
         );
     }
 }

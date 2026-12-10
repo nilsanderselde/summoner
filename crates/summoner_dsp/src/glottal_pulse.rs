@@ -330,12 +330,38 @@ impl SignalProcessor for GlottalPulse {
 #[derive(Debug)]
 pub struct GlottalPulseNode {
     pub pulse: GlottalPulse,
+    midi_gated: bool,
+    gate: bool,
+    active_note: Option<u8>,
+    amp_env: f32,
+    velocity: f32,
 }
 
 impl GlottalPulseNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             pulse: GlottalPulse::new(sample_rate),
+            midi_gated: false,
+            gate: true,
+            active_note: None,
+            amp_env: 1.0,
+            velocity: 1.0,
+        }
+    }
+
+    /// Creates a MIDI-gated instrument instance for DAW playback (silent until NoteOn).
+    pub fn new_instrument(sample_rate: u32) -> Self {
+        let mut pulse = GlottalPulse::new(sample_rate);
+        pulse.jitter = 0.003;
+        pulse.aspiration_level = 0.012;
+        pulse.shimmer = 0.015;
+        Self {
+            pulse,
+            midi_gated: true,
+            gate: false,
+            active_note: None,
+            amp_env: 0.0,
+            velocity: 0.0,
         }
     }
 }
@@ -345,13 +371,62 @@ impl AudioNode for GlottalPulseNode {
         "GlottalPulseNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.pulse.set_frequency(hz);
+                self.midi_gated = true;
+                self.gate = true;
+                self.active_note = Some(note);
+                self.velocity = velocity.clamp(0.15, 1.0);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.gate = false;
+                    self.active_note = None;
+                }
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
-        inputs: &[&[Sample]],
+        _inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
-        self.pulse.process_block(inputs, outputs, ctx);
+        if outputs.is_empty() {
+            return;
+        }
+        let num_samples = outputs[0].len();
+        let sr = (ctx.sample_rate as f32).max(8000.0);
+        self.pulse.sample_rate = ctx.sample_rate.max(8000);
+        let atk = 1.0 - (-1.0 / (0.010 * sr)).exp();
+        let rel = 1.0 - (-1.0 / (0.035 * sr)).exp();
+
+        for i in 0..num_samples {
+            let env_gain = if self.midi_gated {
+                let target = if self.gate { self.velocity } else { 0.0 };
+                let coeff = if self.gate { atk } else { rel };
+                self.amp_env += (target - self.amp_env) * coeff;
+                self.amp_env
+            } else {
+                1.0
+            };
+            let sample = if env_gain > 1e-6 {
+                self.pulse.process_sample() * env_gain
+            } else {
+                0.0
+            };
+            for ch in outputs.iter_mut() {
+                if i < ch.len() {
+                    ch[i] = sample;
+                }
+            }
+        }
     }
 }
 
@@ -422,5 +497,48 @@ mod tests {
 
         assert!(out_l.iter().all(|s| s.is_finite()));
         assert!(out_l.iter().any(|s| *s != 0.0));
+    }
+
+    #[test]
+    fn test_glottal_pulse_node_midi_gating_and_pitch() {
+        use summoner_core::node::NodeEvent;
+        let mut node = GlottalPulseNode::new_instrument(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        assert!(out_l.iter().all(|&s| s.abs() < 1e-6));
+
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 69,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        assert!((node.pulse.frequency_hz - 440.0).abs() < 1e-2);
+
+        let mut peak = 0.0f32;
+        for _ in 0..10 {
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            for &s in &out_l {
+                peak = peak.max(s.abs());
+            }
+        }
+        assert!(
+            peak > 0.1,
+            "GlottalPulseNode must sound on NoteOn, got {peak}"
+        );
+
+        node.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
+        for _ in 0..80 {
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        }
+        let tail = out_l.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+        assert!(
+            tail < 1e-3,
+            "GlottalPulseNode must release on NoteOff, got {tail}"
+        );
     }
 }

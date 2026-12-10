@@ -932,7 +932,9 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "HurdyGurdy",
         aliases: &["HurdyGurdyNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::HurdyGurdy::new(sample_rate)),
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::HurdyGurdy::new_instrument(sample_rate))
+        },
     },
     NodeRegistration {
         canonical: "GlassArmonica",
@@ -967,7 +969,9 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "GlottalPulse",
         aliases: &["GlottalPulseNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::GlottalPulseNode::new(sample_rate)),
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::GlottalPulseNode::new_instrument(sample_rate))
+        },
     },
     NodeRegistration {
         canonical: "PercussionMembrane",

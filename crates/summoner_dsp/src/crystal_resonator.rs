@@ -213,6 +213,13 @@ pub struct CrystalResonator {
     /// Mallet strike contact state.
     pub mallet_velocity: f32,
     pub mallet_phase: f32,
+
+    #[serde(skip)]
+    rub_phase: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl Default for CrystalResonator {
@@ -224,6 +231,10 @@ impl Default for CrystalResonator {
 impl CrystalResonator {
     pub fn new(root_freq_hz: f32, sample_rate: u32) -> Self {
         let profile = CrystalMaterialProfile::PureQuartzCrystal;
+        let exciter = WetStickSlipExciter {
+            normal_force_n: 0.0,
+            ..Default::default()
+        };
         let mut resonator = Self {
             profile,
             sample_rate,
@@ -232,13 +243,16 @@ impl CrystalResonator {
             water_fill_level: 0.0,
             master_gain: 0.90,
             q_scale: 1.0,
-            exciter: WetStickSlipExciter::default(),
+            exciter,
             modes: [CrystalModalFilter::new(432.0, 2000.0, 1.0, sample_rate); NUM_CRYSTAL_MODES],
             modal_gains: [1.0, 0.95, 0.45, 0.40, 0.22, 0.15, 0.08, 0.05],
             rim_displacement: 0.0,
             rim_velocity: 0.0,
             mallet_velocity: 0.0,
             mallet_phase: 0.0,
+            rub_phase: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         };
         resonator.recalculate_modes();
         resonator
@@ -335,13 +349,23 @@ impl CrystalResonator {
     pub fn process_sample(&mut self) -> (f32, f32, f32) {
         let dt = 1.0 / (self.sample_rate as f32).max(1000.0);
 
-        // 1. Compute stick-slip friction excitation
+        // 1. Compute stick-slip friction excitation amplitude (AC-coupled at modal resonance frequency)
         let friction_force = self.exciter.compute_friction_force(self.rim_velocity, dt);
+        let rub_exc = if self.exciter.wand_speed_rad_s > 0.01 && self.exciter.normal_force_n > 0.02
+        {
+            let omega = 2.0 * PI * self.active_freq_hz * dt;
+            self.rub_phase = (self.rub_phase + omega) % (2.0 * PI);
+            // Smooth linear-scale stick-slip excitation sized for high-Q crystal modes (never hard-clips)
+            let wave = self.rub_phase.sin();
+            wave * friction_force.abs() * 0.007
+        } else {
+            0.0
+        };
 
-        // 2. Compute mallet strike impulse with felt compression damping
+        // 2. Compute mallet strike impulse with felt compression damping (bipolar AC pulse)
         let mut mallet_force = 0.0f32;
         if self.mallet_phase > 0.0 {
-            mallet_force = self.mallet_velocity * (self.mallet_phase * PI).sin().max(0.0) * 6.0;
+            mallet_force = self.mallet_velocity * (2.0 * PI * self.mallet_phase).sin() * 0.45;
             self.mallet_phase -= dt * 350.0; // ~3ms impulse duration
             if self.mallet_phase <= 0.0 {
                 self.mallet_phase = 0.0;
@@ -350,19 +374,24 @@ impl CrystalResonator {
         }
 
         // 3. Drive modal resonator bank
-        let total_excitation = friction_force * 0.15 + mallet_force * 0.40;
+        let total_excitation = rub_exc + mallet_force * 0.35;
         let mut modal_sum = 0.0f32;
 
         for mode in self.modes.iter_mut() {
             modal_sum += mode.step(total_excitation);
         }
 
-        // 4. Update rim kinematic state
+        // 4. Soft-limit + DC block so sustained resonance stays symmetrically centered at 0V
+        let soft = (modal_sum * self.master_gain).tanh() * 0.85;
+        let dc_filtered = soft - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = soft;
+        self.dc_y1 = dc_filtered;
+
         let prev_disp = self.rim_displacement;
-        self.rim_displacement = modal_sum;
+        self.rim_displacement = dc_filtered;
         self.rim_velocity = (self.rim_displacement - prev_disp) / dt.max(1e-6) * 0.001;
 
-        let out_sample = (modal_sum * self.master_gain).clamp(-1.0, 1.0);
+        let out_sample = dc_filtered.clamp(-1.0, 1.0);
         (out_sample, self.rim_displacement, friction_force)
     }
 
@@ -375,6 +404,9 @@ impl CrystalResonator {
         self.rim_velocity = 0.0;
         self.mallet_velocity = 0.0;
         self.mallet_phase = 0.0;
+        self.rub_phase = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 }
 

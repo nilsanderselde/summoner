@@ -60,6 +60,25 @@ impl SpectrogramImage {
         }
     }
 
+    /// Create a default harmonic diamond-wave emblem so SpectrogramArt renders audibly without an external file.
+    pub fn default_watermark(width: usize, height: usize) -> Self {
+        let w = width.max(4);
+        let h = height.max(4);
+        let mut img = Self::new(w, h);
+        for x in 0..w {
+            let phase = (x as f32 / w as f32) * 2.0 * PI;
+            // Two intertwining sinusoidal trajectories in the audible lower-mid/upper-mid bands
+            let row_a = ((0.62 + 0.14 * phase.sin()) * (h - 1) as f32).round() as usize;
+            let row_b = ((0.44 - 0.12 * phase.sin()) * (h - 1) as f32).round() as usize;
+            // Subtle fifth / harmonic carrier bar near bottom-mid
+            let row_c = ((0.78 + 0.04 * (2.0 * phase).cos()) * (h - 1) as f32).round() as usize;
+            img.set_pixel(x, row_a.min(h - 1), 220, 220, 220);
+            img.set_pixel(x, row_b.min(h - 1), 160, 160, 160);
+            img.set_pixel(x, row_c.min(h - 1), 190, 190, 190);
+        }
+        img
+    }
+
     /// Load or parse image from file header/data (PNG, JPG, BMP raster representation).
     pub fn from_raster_bytes(width: usize, height: usize, pixels: Vec<u8>) -> Result<Self, String> {
         if pixels.len() < width * height * 3 {
@@ -278,6 +297,12 @@ pub struct SpectrogramArtNode {
     pub engine: SpectrogramArtEngine,
     pub image: SpectrogramImage,
     pub phase_accumulator: Vec<f32>,
+    midi_gated: bool,
+    gate: bool,
+    active_note: Option<u8>,
+    amp_env: f32,
+    velocity: f32,
+    pitch_scale: f32,
 }
 
 impl SpectrogramArtNode {
@@ -287,6 +312,28 @@ impl SpectrogramArtNode {
             engine: SpectrogramArtEngine::new(config),
             image,
             phase_accumulator: vec![0.0; num_osc],
+            midi_gated: false,
+            gate: true,
+            active_note: None,
+            amp_env: 1.0,
+            velocity: 1.0,
+            pitch_scale: 1.0,
+        }
+    }
+
+    /// Creates a MIDI-gated SpectrogramArtNode (silent until NoteOn, tracks MIDI pitch relative to C4).
+    pub fn new_midi(config: SpectrogramArtConfig, image: SpectrogramImage) -> Self {
+        let num_osc = config.num_oscillators;
+        Self {
+            engine: SpectrogramArtEngine::new(config),
+            image,
+            phase_accumulator: vec![0.0; num_osc],
+            midi_gated: true,
+            gate: false,
+            active_note: None,
+            amp_env: 0.0,
+            velocity: 0.0,
+            pitch_scale: 1.0,
         }
     }
 }
@@ -296,13 +343,36 @@ impl AudioNode for SpectrogramArtNode {
         "SpectrogramArtNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                self.pitch_scale = 2.0f32.powf((note as f32 - 60.0) / 12.0).clamp(0.25, 4.0);
+                self.midi_gated = true;
+                self.gate = true;
+                self.active_note = Some(note);
+                self.velocity = velocity.clamp(0.15, 1.0);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.gate = false;
+                    self.active_note = None;
+                }
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         _inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
-        let sample_rate = ctx.sample_rate as f32;
+        if outputs.is_empty() {
+            return;
+        }
+        let sample_rate = (ctx.sample_rate as f32).max(8000.0);
         let num_samples = outputs[0].len();
         let num_osc = self
             .engine
@@ -310,30 +380,48 @@ impl AudioNode for SpectrogramArtNode {
             .num_oscillators
             .min(self.image.height)
             .max(1);
+        let atk = 1.0 - (-1.0 / (0.015 * sample_rate)).exp();
+        let rel = 1.0 - (-1.0 / (0.060 * sample_rate)).exp();
 
         for i in 0..num_samples {
-            let mut sample_out = 0.0f32;
-            let current_x =
-                ((ctx.frame_position + i as u64) as usize / 512) % self.image.width.max(1);
+            let env_gain = if self.midi_gated {
+                let target = if self.gate { self.velocity } else { 0.0 };
+                let coeff = if self.gate { atk } else { rel };
+                self.amp_env += (target - self.amp_env) * coeff;
+                self.amp_env
+            } else {
+                1.0
+            };
 
-            for osc_idx in 0..num_osc {
-                let y = osc_idx * self.image.height / num_osc;
-                let freq = self.engine.map_y_to_freq(y, self.image.height);
-                let (r, g, b) = self.image.get_pixel(current_x, y);
-                let amp = self.engine.pixel_to_amplitude(r, g, b);
+            let scaled = if env_gain > 1e-6 {
+                let mut sample_out = 0.0f32;
+                let current_x =
+                    ((ctx.frame_position + i as u64) as usize / 512) % self.image.width.max(1);
 
-                if amp > 0.001 {
-                    self.phase_accumulator[osc_idx] += 2.0 * PI * freq / sample_rate;
-                    if self.phase_accumulator[osc_idx] >= 2.0 * PI {
-                        self.phase_accumulator[osc_idx] -= 2.0 * PI;
+                for osc_idx in 0..num_osc {
+                    let y = osc_idx * self.image.height / num_osc;
+                    let freq = (self.engine.map_y_to_freq(y, self.image.height) * self.pitch_scale)
+                        .min(sample_rate * 0.45);
+                    let (r, g, b) = self.image.get_pixel(current_x, y);
+                    let amp = self.engine.pixel_to_amplitude(r, g, b);
+
+                    if amp > 0.001 {
+                        self.phase_accumulator[osc_idx] += 2.0 * PI * freq / sample_rate;
+                        if self.phase_accumulator[osc_idx] >= 2.0 * PI {
+                            self.phase_accumulator[osc_idx] -= 2.0 * PI;
+                        }
+                        sample_out += amp * self.phase_accumulator[osc_idx].sin();
                     }
-                    sample_out += amp * self.phase_accumulator[osc_idx].sin();
                 }
-            }
 
-            let scaled = (sample_out / (num_osc as f32).sqrt()).clamp(-1.0, 1.0);
+                ((sample_out / (num_osc as f32).sqrt()) * env_gain * 0.85).clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
             for ch in outputs.iter_mut() {
-                ch[i] = scaled;
+                if i < ch.len() {
+                    ch[i] = scaled;
+                }
             }
         }
     }
@@ -636,5 +724,39 @@ mod tests {
 
         node.set_morph_factor(0.8);
         assert_eq!(node.morph_factor, 0.8);
+    }
+
+    #[test]
+    fn test_spectrogram_art_default_watermark_midi_audible() {
+        use summoner_core::node::NodeEvent;
+        let image = SpectrogramImage::default_watermark(32, 16);
+        let mut node = SpectrogramArtNode::new_midi(SpectrogramArtConfig::default(), image);
+        let ctx = ProcessContext::from_transport(&Transport::new(48000, 120.0));
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        // Idle silent
+        node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        assert!(out_l.iter().all(|&s| s.abs() < 1e-6));
+
+        // NoteOn -> non-silent harmonic watermark
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        let mut peak = 0.0f32;
+        for _ in 0..15 {
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            for &s in &out_l {
+                peak = peak.max(s.abs());
+            }
+        }
+        assert!(
+            peak > 0.05,
+            "SpectrogramArtNode with default watermark must sound on NoteOn, got {peak}"
+        );
     }
 }

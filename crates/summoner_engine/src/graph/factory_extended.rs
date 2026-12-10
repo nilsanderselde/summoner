@@ -111,8 +111,8 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&v) = config.params.get("max_freq") {
                 art_cfg.max_freq_hz = v.clamp(200.0, 20000.0);
             }
-            let image = summoner_dsp::spectrogram_art::SpectrogramImage::new(32, 16);
-            Box::new(summoner_dsp::spectrogram_art::SpectrogramArtNode::new(
+            let image = summoner_dsp::spectrogram_art::SpectrogramImage::default_watermark(32, 16);
+            Box::new(summoner_dsp::spectrogram_art::SpectrogramArtNode::new_midi(
                 art_cfg, image,
             ))
         },
@@ -123,8 +123,8 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         create: |config, _sample_rate| {
             let morph_cfg = summoner_dsp::spectrogram_art::SpectralMorphConfig::default();
             let morph = *config.params.get("morph").unwrap_or(&0.5);
-            let img_a = summoner_dsp::spectrogram_art::SpectrogramImage::new(32, 16);
-            let img_b = summoner_dsp::spectrogram_art::SpectrogramImage::new(32, 16);
+            let img_a = summoner_dsp::spectrogram_art::SpectrogramImage::default_watermark(32, 16);
+            let img_b = summoner_dsp::spectrogram_art::SpectrogramImage::default_watermark(32, 16);
             Box::new(summoner_dsp::spectrogram_art::SpectrogramArtMorphNode::new(
                 morph_cfg, img_a, img_b, morph,
             ))
@@ -223,11 +223,13 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         create: |config, sample_rate| {
             let carrier = *config.params.get("carrier_freq").unwrap_or(&200.0);
             let beat = *config.params.get("beat_freq").unwrap_or(&10.0);
-            Box::new(summoner_dsp::neuro_synthesis::BinauralEntrainmentGen::new(
-                carrier,
-                beat,
-                sample_rate,
-            ))
+            Box::new(
+                summoner_dsp::neuro_synthesis::BinauralEntrainmentGen::new_midi(
+                    carrier,
+                    beat,
+                    sample_rate,
+                ),
+            )
         },
     },
     NodeRegistration {
@@ -250,7 +252,10 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
                 .or_else(|| config.params.get("frequency"))
                 .unwrap_or(&220.0);
             Box::new(
-                summoner_dsp::quantum_audio::QuantumStateVectorOscillator::new(freq, sample_rate),
+                summoner_dsp::quantum_audio::QuantumStateVectorOscillator::new_midi(
+                    freq,
+                    sample_rate,
+                ),
             )
         },
     },

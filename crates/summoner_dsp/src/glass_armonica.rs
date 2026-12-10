@@ -121,6 +121,7 @@ impl GlassArmonicaBowl {
         let mut resonator = CrystalResonator::new(freq_hz, sample_rate);
         resonator.set_profile(CrystalMaterialProfile::FranklinQuartzGlass);
         resonator.exciter.rim_radius_m = radius_m;
+        resonator.exciter.normal_force_n = 0.0;
 
         Self {
             bowl_index,
@@ -574,5 +575,37 @@ mod tests {
         armonica.note_off(67);
         assert!(!armonica.bowls[0].is_touched);
         assert!(!armonica.bowls[7].is_touched);
+    }
+
+    #[test]
+    fn test_glass_armonica_dc_centered_and_audible_level() {
+        let mut armonica = GlassArmonica::new(48000);
+        armonica.set_spindle_speed(3.0 * PI);
+        armonica.note_on(67, 0.85);
+
+        let warmup = 4800;
+        let n = 48000;
+        let mut sum_l = 0.0f64;
+        let mut sum_r = 0.0f64;
+        let mut peak = 0.0f32;
+        for i in 0..(warmup + n) {
+            let (l, r) = armonica.process_stereo_frame();
+            assert!(l.is_finite() && r.is_finite());
+            if i >= warmup {
+                sum_l += l as f64;
+                sum_r += r as f64;
+            }
+            peak = peak.max(l.abs()).max(r.abs());
+        }
+        let mean_l = (sum_l / n as f64).abs();
+        let mean_r = (sum_r / n as f64).abs();
+        assert!(
+            peak > 0.10,
+            "GlassArmonica should produce luminous audible output (> 0.10), got {peak}"
+        );
+        assert!(
+            mean_l < 1e-3 && mean_r < 1e-3,
+            "GlassArmonica DC offset must be near zero, got L={mean_l}, R={mean_r}"
+        );
     }
 }

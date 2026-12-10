@@ -189,6 +189,12 @@ pub struct BowedString {
     nut_damping_state: f32,
     #[serde(skip)]
     vibrato_phase: f32,
+    #[serde(skip)]
+    output_lp_state: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl Default for BowedString {
@@ -232,6 +238,9 @@ impl BowedString {
             bridge_damping_state: 0.0,
             nut_damping_state: 0.0,
             vibrato_phase: 0.0,
+            output_lp_state: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         };
         bowed.friction_model.set_rosin(instrument.default_rosin());
         bowed
@@ -296,6 +305,9 @@ impl BowedString {
         self.bridge_damping_state = 0.0;
         self.nut_damping_state = 0.0;
         self.vibrato_phase = 0.0;
+        self.output_lp_state = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
         self.friction_model.reset();
         for mode in &mut self.body_modes {
             mode.reset();
@@ -375,7 +387,7 @@ impl BowedString {
         let nut_loss = 0.998;
         let nut_wave_reflected = -nut_loss * nut_wave_raw;
         // Mild nut damping lowpass
-        self.nut_damping_state = 0.85 * nut_wave_reflected + 0.15 * self.nut_damping_state;
+        self.nut_damping_state = 0.72 * nut_wave_reflected + 0.28 * self.nut_damping_state;
         let v_in_nut = self.nut_damping_state;
 
         // 2. Read wave returning from bridge section (reflected with phase inversion -1.0 and bridge damping)
@@ -385,7 +397,7 @@ impl BowedString {
         let bridge_wave_reflected = -bridge_loss * bridge_wave_raw;
 
         // String bridge termination loss filter (frequency dependent damping)
-        let damp_coeff = (0.20 + 0.50 * self.string_damping).clamp(0.05, 0.90);
+        let damp_coeff = (0.38 + 0.44 * self.string_damping).clamp(0.25, 0.88);
         self.bridge_damping_state =
             (1.0 - damp_coeff) * bridge_wave_reflected + damp_coeff * self.bridge_damping_state;
         let v_in_bridge = self.bridge_damping_state;
@@ -407,8 +419,7 @@ impl BowedString {
         self.bridge_write_idx = (self.bridge_write_idx + 1) % MAX_BOWED_DELAY;
 
         // 6. Bridge force transmitted into acoustic body: F_bridge = 2 * Z_0 * v_bridge
-        let bridge_driving_force =
-            2.0 * self.friction_model.params.string_impedance * friction_res.out_bridge;
+        let bridge_driving_force = 2.0 * self.friction_model.params.string_impedance * v_in_bridge;
 
         // 7. Process through 5-mode acoustic body resonator bank
         let mut body_output = 0.0f32;
@@ -416,12 +427,18 @@ impl BowedString {
             body_output += mode.step(bridge_driving_force);
         }
 
-        // 8. Mix raw string velocity with body resonance
-        let dry_sample = friction_res.string_velocity * 0.65;
+        // 8. Mix smooth bridge velocity with body resonance, then warm LP + DC block
+        let smooth_bridge = v_in_bridge * 0.55;
         let mix = self.body_mix.clamp(0.0, 1.0);
-        let final_out = (1.0 - mix) * dry_sample + mix * body_output * 0.45;
+        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.65;
+        let lp_alpha =
+            (2.0 * PI * 3200.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.05, 0.45);
+        self.output_lp_state += lp_alpha * (blended - self.output_lp_state);
+        let dc_out = self.output_lp_state - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = self.output_lp_state;
+        self.dc_y1 = dc_out;
 
-        final_out.clamp(-1.0, 1.0)
+        dc_out.clamp(-1.0, 1.0)
     }
 }
 
@@ -652,5 +669,23 @@ mod tests {
                 "BowedStringNode must release cleanly after NoteOff, got {tail_max}"
             );
         }
+    }
+
+    #[test]
+    fn test_bowed_string_low_dc_and_smooth_output() {
+        let mut synth = BowedString::new(48000);
+        synth.set_frequency(293.66);
+        synth.set_bow_velocity(0.45);
+        synth.set_bow_force(1.4);
+
+        let mut sum = 0.0f64;
+        let n = 4800;
+        for _ in 0..n {
+            let s = synth.process_sample(0.0);
+            assert!(s.is_finite() && (-1.0..=1.0).contains(&s));
+            sum += s as f64;
+        }
+        let mean = (sum / n as f64).abs();
+        assert!(mean < 0.01, "BowedString DC offset too high: {mean}");
     }
 }

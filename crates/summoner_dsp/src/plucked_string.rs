@@ -605,12 +605,14 @@ impl SignalProcessor for CommutedPluckedString {
 #[derive(Debug)]
 pub struct CommutedPluckedStringNode {
     pub plucked_string: CommutedPluckedString,
+    active_note: Option<u8>,
 }
 
 impl CommutedPluckedStringNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             plucked_string: CommutedPluckedString::new(sample_rate),
+            active_note: None,
         }
     }
 }
@@ -618,6 +620,26 @@ impl CommutedPluckedStringNode {
 impl AudioNode for CommutedPluckedStringNode {
     fn name(&self) -> &str {
         "CommutedPluckedStringNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.plucked_string.set_frequency(hz);
+                let vel = velocity.clamp(0.15, 1.0);
+                let brightness = (0.45 + 0.45 * vel).clamp(0.1, 0.95);
+                self.plucked_string.trigger_pluck(vel, brightness);
+                self.active_note = Some(note);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.active_note = None;
+                }
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
     }
 
     fn process(
@@ -674,5 +696,36 @@ mod tests {
         for _ in 0..10 {
             synth.process_block(&[&in_buf[..]], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         }
+    }
+
+    #[test]
+    fn test_commuted_plucked_string_node_note_on_produces_audio() {
+        use summoner_core::node::NodeEvent;
+        let mut node = CommutedPluckedStringNode::new(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        let _guard = AllocGuard::new();
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 62,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+
+        let mut peak = 0.0f32;
+        for _ in 0..20 {
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            for &s in &out_l {
+                assert!(s.is_finite());
+                peak = peak.max(s.abs());
+            }
+        }
+        assert!(
+            peak > 0.05,
+            "CommutedPluckedStringNode must sound after NoteOn, got peak {peak}"
+        );
     }
 }

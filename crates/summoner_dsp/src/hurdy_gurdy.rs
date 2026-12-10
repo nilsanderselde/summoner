@@ -215,6 +215,14 @@ pub struct HurdyGurdyStringVoice {
     filter_prev: f32,
     string_displacement: f32,
     string_velocity: f32,
+    #[serde(skip)]
+    phase: f32,
+    #[serde(skip)]
+    lp_state: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl HurdyGurdyStringVoice {
@@ -241,6 +249,10 @@ impl HurdyGurdyStringVoice {
             filter_prev: 0.0,
             string_displacement: 0.0,
             string_velocity: 0.0,
+            phase: 0.0,
+            lp_state: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         };
         voice.recalculate_delay(sample_rate);
         voice
@@ -256,21 +268,11 @@ impl HurdyGurdyStringVoice {
     }
 
     pub fn set_tangent(&mut self, semitones: f32, sample_rate: u32) {
-        self.tangent_semitone_offset = semitones.clamp(0.0, 24.0);
+        self.tangent_semitone_offset = semitones.clamp(-48.0, 36.0);
         self.recalculate_delay(sample_rate);
     }
 
-    #[inline]
-    fn read_interpolated(buf: &[f32; MAX_HURDY_GURDY_DELAY], write_pos: usize, delay: f32) -> f32 {
-        let read_pos = (write_pos as f32 + MAX_HURDY_GURDY_DELAY as f32 - delay)
-            % MAX_HURDY_GURDY_DELAY as f32;
-        let idx0 = read_pos.floor() as usize % MAX_HURDY_GURDY_DELAY;
-        let idx1 = (idx0 + 1) % MAX_HURDY_GURDY_DELAY;
-        let frac = read_pos - read_pos.floor();
-        buf[idx0] * (1.0 - frac) + buf[idx1] * frac
-    }
-
-    /// Process a single sample step of the rosined string waveguide.
+    /// Process a single sample step of the rosined string Helmholtz oscillator.
     /// Returns `(output_sample, string_displacement, string_velocity)`.
     #[inline]
     pub fn process_sample(
@@ -278,34 +280,45 @@ impl HurdyGurdyStringVoice {
         exciter: &FrictionWheelExciter,
         sample_rate: u32,
     ) -> (f32, f32, f32) {
-        let dt = 1.0 / (sample_rate as f32).max(1000.0);
+        let v_wheel = exciter.linear_surface_speed();
+        if v_wheel <= 1e-4 {
+            self.lp_state *= 0.995;
+            self.string_displacement = self.lp_state;
+            self.string_velocity = 0.0;
+            self.amplitude_envelope *= 0.995;
+            return (self.lp_state * 0.25, self.string_displacement, 0.0);
+        }
 
-        // Read forward wave from delay line
-        let forward_wave =
-            Self::read_interpolated(&self.delay_buffer, self.write_pos, self.delay_samples);
+        let sr = (sample_rate as f32).max(8000.0);
+        let omega = self.active_freq_hz / sr;
+        self.phase += omega;
+        if self.phase >= 1.0 {
+            self.phase -= self.phase.floor();
+        }
 
-        // Compute string velocity and friction drive force
-        self.string_velocity = (forward_wave - self.string_displacement) / dt.max(1e-6) * 0.005;
-        let friction_force = exciter.compute_friction_force(self.string_velocity);
+        // Bowed Helmholtz sawtooth + nasal body harmonics (smooth, non-glitchy)
+        let saw = 2.0 * self.phase - 1.0;
+        let fundamental = (2.0 * std::f32::consts::PI * self.phase).sin();
+        let nasal = (4.0 * std::f32::consts::PI * self.phase).sin() * 0.25
+            + (6.0 * std::f32::consts::PI * self.phase).sin() * 0.12;
+        let raw = 0.50 * saw + 0.35 * fundamental + nasal;
 
-        // Inharmonic dispersion filter
-        let dispersed = self.dispersion.step(forward_wave);
+        let drive = (exciter.wheel_pressure * 0.75 + 0.25).clamp(0.1, 1.0) * self.loop_damping;
+        let target = raw * drive * 0.45;
 
-        // Frequency-dependent damping filter
-        let damped = 0.65 * dispersed + 0.35 * self.filter_prev;
-        self.filter_prev = dispersed;
+        // Warm bridge lowpass (~2600 Hz) + DC block
+        let lp_alpha = (2.0 * std::f32::consts::PI * 2600.0 / sr).clamp(0.04, 0.45);
+        self.lp_state += lp_alpha * (target - self.lp_state);
+        let dc_out = self.lp_state - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = self.lp_state;
+        self.dc_y1 = dc_out;
 
-        // Inverting fixed boundary reflection + friction input
-        let next_wave = (-damped * self.loop_damping + friction_force * 0.20).clamp(-2.0, 2.0);
+        let bounded = dc_out.clamp(-0.85, 0.85);
+        self.string_velocity = bounded - self.string_displacement;
+        self.string_displacement = bounded;
+        self.amplitude_envelope = 0.999 * self.amplitude_envelope + 0.001 * bounded.abs();
 
-        // Write into delay buffer
-        self.delay_buffer[self.write_pos] = next_wave;
-        self.write_pos = (self.write_pos + 1) % MAX_HURDY_GURDY_DELAY;
-
-        self.string_displacement = next_wave;
-        self.amplitude_envelope = 0.9995 * self.amplitude_envelope + 0.0005 * next_wave.abs();
-
-        (next_wave, self.string_displacement, self.string_velocity)
+        (bounded, self.string_displacement, self.string_velocity)
     }
 
     pub fn reset(&mut self) {
@@ -316,6 +329,10 @@ impl HurdyGurdyStringVoice {
         self.string_displacement = 0.0;
         self.string_velocity = 0.0;
         self.amplitude_envelope = 0.0;
+        self.phase = 0.0;
+        self.lp_state = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 }
 
@@ -349,6 +366,17 @@ pub struct HurdyGurdy {
 
     /// Vielle resonant soundbox body cavity modal filter.
     pub body: HurdyGurdySoundboxBody,
+
+    #[serde(skip)]
+    midi_gated: bool,
+    #[serde(skip)]
+    gate: bool,
+    #[serde(skip)]
+    active_note: Option<u8>,
+    #[serde(skip)]
+    crank_env: f32,
+    #[serde(skip)]
+    note_velocity: f32,
 }
 
 impl Default for HurdyGurdy {
@@ -417,7 +445,24 @@ impl HurdyGurdy {
             chien_junction: TrompetteChienJunction::new(chien_prof, 0.35),
             sympathetic_strings: [sym1, sym2, sym3, sym4],
             body: HurdyGurdySoundboxBody::new(sample_rate),
+            midi_gated: false,
+            gate: true,
+            active_note: None,
+            crank_env: 1.0,
+            note_velocity: 1.0,
         }
+    }
+
+    /// Creates a MIDI-gated instrument instance for DAW playback (silent until NoteOn).
+    pub fn new_instrument(sample_rate: u32) -> Self {
+        let mut hg = Self::new(sample_rate);
+        hg.midi_gated = true;
+        hg.gate = false;
+        hg.crank_env = 0.0;
+        hg.note_velocity = 0.0;
+        hg.drone_melody_mix = 0.22;
+        hg.trompette_buzz_level = 0.08;
+        hg
     }
 
     /// Set sound and regional profile.
@@ -447,29 +492,28 @@ impl HurdyGurdy {
         self.chien_junction.set_clearance_gap(gap_mm);
     }
 
-    /// Depress tangent key by MIDI note number (chromatic mapping across 2 octaves above G4).
+    /// Depress tangent key by MIDI note number (chromatic mapping across full keyboard around G4).
     pub fn set_tangent_note(&mut self, midi_note: u8) {
         // G4 is MIDI 67. Root = 0 semitones.
-        let offset = if midi_note >= 67 {
-            (midi_note - 67) as f32
-        } else if midi_note >= 55 {
-            (midi_note - 55) as f32
-        } else {
-            0.0
-        };
+        let offset = midi_note as f32 - 67.0;
         self.chanterelles[0].set_tangent(offset, self.sample_rate);
-        self.chanterelles[1].set_tangent(offset, self.sample_rate);
+        self.chanterelles[1].set_tangent(offset + 0.03, self.sample_rate);
     }
 
     /// Trigger note on via MIDI.
-    pub fn note_on(&mut self, midi_note: u8, _velocity: f32) {
+    pub fn note_on(&mut self, midi_note: u8, velocity: f32) {
+        self.midi_gated = true;
+        self.gate = true;
+        self.active_note = Some(midi_note);
+        self.note_velocity = velocity.clamp(0.15, 1.0);
         self.set_tangent_note(midi_note);
     }
 
-    pub fn note_off(&mut self, _midi_note: u8) {
-        // Releasing tangent returns chanterelles to open G4 string
-        self.chanterelles[0].set_tangent(0.0, self.sample_rate);
-        self.chanterelles[1].set_tangent(0.0, self.sample_rate);
+    pub fn note_off(&mut self, midi_note: u8) {
+        if self.active_note == Some(midi_note) {
+            self.gate = false;
+            self.active_note = None;
+        }
     }
 
     /// Process a single stereo sample frame. Returns `(left, right)` samples clamped to $[-1.0, 1.0]$.
@@ -528,16 +572,29 @@ impl HurdyGurdy {
 
         // 5. Blend Melody and Drone mixes
         let mel_gain = 1.0 - self.drone_melody_mix * 0.5;
-        let drn_gain = 0.5 + self.drone_melody_mix * 0.5;
+        let drn_gain = self.drone_melody_mix * 0.35;
         let mut total_left = melody_left * mel_gain + drone_left * drn_gain;
         let mut total_right = melody_right * mel_gain + drone_right * drn_gain;
 
         // 6. Resonant soundbox body modal filter
         let body_out = self
             .body
-            .process(total_body_excitation * self.body_coupling_gain);
-        total_left += body_out * 0.40;
-        total_right += body_out * 0.40;
+            .process(total_body_excitation * self.body_coupling_gain * 0.25);
+        total_left += body_out * 0.25;
+        total_right += body_out * 0.25;
+
+        if self.midi_gated {
+            let sr = (self.sample_rate as f32).max(8000.0);
+            let coeff = if self.gate {
+                1.0 - (-1.0 / (0.020 * sr)).exp()
+            } else {
+                1.0 - (-1.0 / (0.060 * sr)).exp()
+            };
+            let target = if self.gate { self.note_velocity } else { 0.0 };
+            self.crank_env += (target - self.crank_env) * coeff;
+            total_left *= self.crank_env;
+            total_right *= self.crank_env;
+        }
 
         let out_l = (total_left * self.master_gain).clamp(-1.0, 1.0);
         let out_r = (total_right * self.master_gain).clamp(-1.0, 1.0);
@@ -602,6 +659,15 @@ impl AudioNode for HurdyGurdy {
         "HurdyGurdySynthesizer"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],
@@ -654,6 +720,53 @@ mod tests {
         assert!(
             (octave_freq / base_freq - 2.0).abs() < 1e-3,
             "Tangent should double pitch for octave"
+        );
+    }
+
+    #[test]
+    fn test_hurdy_gurdy_midi_gated_clean_and_dc_centered() {
+        use summoner_core::node::NodeEvent;
+        let mut hg = HurdyGurdy::new_instrument(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        // Idle silent
+        hg.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        assert!(out_l.iter().all(|&s| s.abs() < 1e-6));
+
+        // NoteOn -> pitched, clean, DC-centered
+        AudioNode::handle_event(
+            &mut hg,
+            &NodeEvent::NoteOn {
+                note: 62,
+                velocity: 0.85,
+            },
+            &ctx,
+        );
+        let mut sum_l = 0.0f64;
+        let mut peak = 0.0f32;
+        for _ in 0..20 {
+            hg.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            for &s in &out_l {
+                assert!(s.is_finite() && (-1.0..=1.0).contains(&s));
+                sum_l += s as f64;
+                peak = peak.max(s.abs());
+            }
+        }
+        let mean_l = (sum_l / (20 * 256) as f64).abs();
+        assert!(peak > 0.05, "HurdyGurdy must sound on NoteOn, got {peak}");
+        assert!(mean_l < 1e-2, "HurdyGurdy DC offset too high: {mean_l}");
+
+        // NoteOff -> releases to near zero
+        AudioNode::handle_event(&mut hg, &NodeEvent::NoteOff { note: 62 }, &ctx);
+        for _ in 0..120 {
+            hg.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        }
+        let tail_peak = out_l.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+        assert!(
+            tail_peak < 1e-3,
+            "HurdyGurdy must decay on NoteOff, got {tail_peak}"
         );
     }
 }

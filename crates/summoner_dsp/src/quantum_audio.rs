@@ -90,6 +90,11 @@ pub struct QuantumStateVectorOscillator {
     pub frequency: f32,
     pub sample_rate: u32,
     phase: f32,
+    midi_gated: bool,
+    gate: bool,
+    active_note: Option<u8>,
+    amp_env: f32,
+    velocity: f32,
 }
 
 impl QuantumStateVectorOscillator {
@@ -101,6 +106,28 @@ impl QuantumStateVectorOscillator {
             frequency,
             sample_rate,
             phase: 0.0,
+            midi_gated: false,
+            gate: true,
+            active_note: None,
+            amp_env: 1.0,
+            velocity: 1.0,
+        }
+    }
+
+    /// Creates a MIDI-gated quantum state oscillator (silent until NoteOn, tracks MIDI pitch).
+    pub fn new_midi(frequency: f32, sample_rate: u32) -> Self {
+        let inv_sqrt2 = 1.0 / 2.0f32.sqrt();
+        Self {
+            alpha: Complex32::new(inv_sqrt2, 0.0),
+            beta: Complex32::new(inv_sqrt2, 0.0),
+            frequency,
+            sample_rate,
+            phase: 0.0,
+            midi_gated: true,
+            gate: false,
+            active_note: None,
+            amp_env: 0.0,
+            velocity: 0.0,
         }
     }
 
@@ -150,18 +177,56 @@ impl AudioNode for QuantumStateVectorOscillator {
         "QuantumStateVectorOscillator"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                self.frequency = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.midi_gated = true;
+                self.gate = true;
+                self.active_note = Some(note);
+                self.velocity = velocity.clamp(0.15, 1.0);
+                self.apply_phase_shift(0.20);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) {
+                    self.gate = false;
+                    self.active_note = None;
+                }
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         _input: &[&[Sample]],
         output: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if output.is_empty() {
             return;
         }
         let num_samples = output[0].len();
+        let sr = (ctx.sample_rate as f32).max(8000.0);
+        self.sample_rate = ctx.sample_rate.max(8000);
+        let atk = 1.0 - (-1.0 / (0.008 * sr)).exp();
+        let rel = 1.0 - (-1.0 / (0.045 * sr)).exp();
+
         for i in 0..num_samples {
-            let sample = self.process_sample();
+            let env_gain = if self.midi_gated {
+                let target = if self.gate { self.velocity } else { 0.0 };
+                let coeff = if self.gate { atk } else { rel };
+                self.amp_env += (target - self.amp_env) * coeff;
+                self.amp_env
+            } else {
+                1.0
+            };
+            let sample = if env_gain > 1e-6 {
+                self.process_sample() * env_gain
+            } else {
+                0.0
+            };
             for ch in output.iter_mut() {
                 if i < ch.len() {
                     ch[i] = sample;
@@ -1128,5 +1193,47 @@ mod tests {
         }
         filter.process_block(&in_buf, &mut out_buf);
         assert!(out_buf.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn test_quantum_state_oscillator_midi_pitch_and_gating() {
+        use summoner_core::node::NodeEvent;
+        let mut osc = QuantumStateVectorOscillator::new_midi(440.0, 48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut out_l = [0.0f32; 256];
+
+        osc.process(&[], &mut [&mut out_l[..]], &ctx);
+        assert!(out_l.iter().all(|&s| s.abs() < 1e-6));
+
+        osc.handle_event(
+            &NodeEvent::NoteOn {
+                note: 64,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        assert!((osc.frequency - 329.6276).abs() < 0.05);
+
+        let mut peak = 0.0f32;
+        for _ in 0..10 {
+            osc.process(&[], &mut [&mut out_l[..]], &ctx);
+            for &s in &out_l {
+                peak = peak.max(s.abs());
+            }
+        }
+        assert!(
+            peak > 0.1,
+            "QuantumStateVectorOscillator must sound on NoteOn, got {peak}"
+        );
+
+        osc.handle_event(&NodeEvent::NoteOff { note: 64 }, &ctx);
+        for _ in 0..120 {
+            osc.process(&[], &mut [&mut out_l[..]], &ctx);
+        }
+        let tail = out_l.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+        assert!(
+            tail < 1e-3,
+            "QuantumStateVectorOscillator must release on NoteOff, got {tail}"
+        );
     }
 }
