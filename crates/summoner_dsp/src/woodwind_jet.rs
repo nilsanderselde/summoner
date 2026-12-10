@@ -599,8 +599,10 @@ impl AudioNode for WoodwindJetNode {
                 self.midi_gated = true;
                 self.gate_open = true;
                 let vel = velocity.clamp(0.0, 1.0);
+                self.woodwind.set_fingering_mask(0b111_111);
                 self.woodwind.set_frequency(ctx.note_to_hz(note as i32));
-                self.woodwind.set_blowing_pressure(0.35 + vel * 0.50);
+                self.woodwind.set_blowing_pressure(0.85 + vel * 0.45);
+                self.woodwind.set_breath_noise(0.12);
                 self.woodwind.tongue_articulation(vel);
             }
             NodeEvent::NoteOff { .. } if self.midi_gated => {
@@ -663,11 +665,11 @@ impl AudioNode for WoodwindJetNode {
             let dc_out = raw - self.dc_x1 + 0.995 * self.dc_y1;
             self.dc_x1 = raw;
             self.dc_y1 = dc_out;
-            let lp_hz = (self.woodwind.frequency_hz * 3.0).clamp(400.0, 1800.0);
+            let lp_hz = (self.woodwind.frequency_hz * 2.5).clamp(350.0, 1400.0);
             let lp_alpha = (2.0 * PI * lp_hz / sr).clamp(0.01, 0.85);
             self.lp1 += lp_alpha * (dc_out - self.lp1);
             self.lp2 += lp_alpha * (self.lp1 - self.lp2);
-            let out_sample = (self.lp2 * self.gate_env * 2.2).clamp(-1.0, 1.0);
+            let out_sample = (self.lp2 * self.gate_env * 4.5).clamp(-1.0, 1.0);
             for ch in outputs.iter_mut() {
                 if i < ch.len() {
                     ch[i] = out_sample;

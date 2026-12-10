@@ -408,7 +408,7 @@ impl Koto {
             tuning_schema: schema,
             root_freq_hz: root_hz,
             sample_rate,
-            master_gain: 1.8,
+            master_gain: 6.5,
             body_coupling_gain: bgain,
             behind_bridge_bleed: bleed,
             strings,

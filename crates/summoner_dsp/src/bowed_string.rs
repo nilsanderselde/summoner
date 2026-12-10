@@ -428,11 +428,11 @@ impl BowedString {
         }
 
         // 8. Mix smooth bridge velocity with body resonance, then warm LP + DC block
-        let smooth_bridge = v_in_bridge * 0.55;
+        let smooth_bridge = v_in_bridge * 0.35;
         let mix = self.body_mix.clamp(0.0, 1.0);
-        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.65;
+        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.75;
         let lp_alpha =
-            (2.0 * PI * 3200.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.05, 0.45);
+            (2.0 * PI * 1350.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.03, 0.35);
         self.output_lp_state += lp_alpha * (blended - self.output_lp_state);
         let dc_out = self.output_lp_state - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = self.output_lp_state;

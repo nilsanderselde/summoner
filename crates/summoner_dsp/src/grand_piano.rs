@@ -521,7 +521,7 @@ impl ConcertGrandPiano {
             una_corda_pedal: 0.0,
             sostenuto_pedal: false,
             sostenuto_latch_keys: [false; TOTAL_PIANO_KEYS],
-            master_gain: 5.0,
+            master_gain: 14.0,
             unison_detune_cents: 0.75,
             string_inharmonicity_b: b,
             sample_rate,
@@ -655,8 +655,8 @@ impl ConcertGrandPiano {
         let (sb_l, sb_r) = self.soundboard.process_bridge_force(transmitted_force);
 
         let gain = self.master_gain;
-        let out_l = (sb_l * gain * 0.8 + total_bridge_force * 0.55).clamp(-1.0, 1.0);
-        let out_r = (sb_r * gain * 0.8 + total_bridge_force * 0.55).clamp(-1.0, 1.0);
+        let out_l = (sb_l * gain * 0.8 + total_bridge_force * 1.2).clamp(-1.0, 1.0);
+        let out_r = (sb_r * gain * 0.8 + total_bridge_force * 1.2).clamp(-1.0, 1.0);
 
         (out_l, out_r)
     }

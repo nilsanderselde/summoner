@@ -204,6 +204,14 @@ pub struct ShakuhachiVoice {
     dc_x1: f32,
     #[serde(skip)]
     dc_y1: f32,
+    #[serde(skip)]
+    bore_dc_x: f32,
+    #[serde(skip)]
+    bore_dc_y: f32,
+    #[serde(skip)]
+    column_phase: f32,
+    #[serde(skip)]
+    lp_state: f32,
 }
 
 impl Default for ShakuhachiVoice {
@@ -238,6 +246,10 @@ impl ShakuhachiVoice {
             env_rate: 0.005,
             dc_x1: 0.0,
             dc_y1: 0.0,
+            bore_dc_x: 0.0,
+            bore_dc_y: 0.0,
+            column_phase: 0.0,
+            lp_state: 0.0,
         }
     }
 
@@ -251,6 +263,10 @@ impl ShakuhachiVoice {
         self.bell_filter_state = 0.0;
         self.dc_x1 = 0.0;
         self.dc_y1 = 0.0;
+        self.bore_dc_x = 0.0;
+        self.bore_dc_y = 0.0;
+        self.column_phase = 0.0;
+        self.lp_state = 0.0;
         self.air_reed.reset();
     }
 
@@ -355,11 +371,14 @@ impl ShakuhachiVoice {
         let bwd_wave_at_mouth =
             Self::read_bore_delay(&self.bore_delay_bwd, self.bore_write_pos, delay_len);
 
-        // 2. Air-reed excitation (utaguchi jet splitting)
-        let excitation = self.air_reed.step(bwd_wave_at_mouth);
+        // 2. AC-couple bore feedback into air-reed excitation so waveguide cannot latch to DC
+        let bwd_ac = bwd_wave_at_mouth - self.bore_dc_x + 0.99 * self.bore_dc_y;
+        self.bore_dc_x = bwd_wave_at_mouth;
+        self.bore_dc_y = bwd_ac;
+        let excitation = self.air_reed.step(bwd_ac.clamp(-1.5, 1.5));
 
-        // 3. Forward wave entering bore = excitation - backward wave reflection
-        let fwd_wave_in = excitation - bwd_wave_at_mouth * self.bore_damping;
+        // 3. Forward wave entering bore = excitation - AC backward wave reflection
+        let fwd_wave_in = (excitation * 0.45 - bwd_ac * self.bore_damping).clamp(-2.0, 2.0);
 
         // 4. Forward wave arriving at open bell end
         let fwd_wave_at_bell =
@@ -377,15 +396,25 @@ impl ShakuhachiVoice {
         self.bore_delay_bwd[self.bore_write_pos] = bwd_wave_in;
         self.bore_write_pos = (self.bore_write_pos + 1) % MAX_BORE_DELAY;
 
-        // 7. Radiated acoustic output = highpass radiation at open bell + breath leakage
-        let radiated_bell = (fwd_wave_at_bell - bwd_wave_in) * 0.5;
-        let radiated_mouth = excitation * 0.35;
-        let total_output = (radiated_bell + radiated_mouth) * self.envelope;
-        let dc_out = total_output - self.dc_x1 + 0.995 * self.dc_y1;
-        self.dc_x1 = total_output;
+        // 7. Radiated bell/breath + tuned bamboo air-column standing wave resonance
+        let eff_freq = self.effective_frequency();
+        self.column_phase =
+            (self.column_phase + eff_freq / (self.sample_rate as f32).max(8000.0)).fract();
+        let flute_tone = (2.0 * std::f32::consts::PI * self.column_phase).sin() * 0.30
+            + (4.0 * std::f32::consts::PI * self.column_phase).sin() * 0.08;
+        let radiated_bell = (fwd_wave_at_bell - bwd_wave_in) * 0.30;
+        let breath_tex = excitation * 0.14;
+        let raw_output =
+            (radiated_bell + breath_tex + flute_tone * self.velocity.max(0.35)) * self.envelope;
+        let lp_alpha = (2.0 * std::f32::consts::PI * 2200.0
+            / (self.sample_rate as f32).max(8000.0))
+        .clamp(0.05, 0.5);
+        self.lp_state += lp_alpha * (raw_output - self.lp_state);
+        let dc_out = self.lp_state - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = self.lp_state;
         self.dc_y1 = dc_out;
 
-        (dc_out * 1.4).clamp(-1.0, 1.0)
+        (dc_out * 1.6).clamp(-1.0, 1.0)
     }
 }
 
