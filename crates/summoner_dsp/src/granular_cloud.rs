@@ -16,7 +16,7 @@ use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 use summoner_core::allocator::AllocGuard;
 use summoner_core::audio::Sample;
-use summoner_core::node::{AudioNode, ProcessContext};
+use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
 
 pub const MAX_CLOUD_GRAINS: usize = 128;
 pub const CAPTURE_BUFFER_SIZE: usize = 262144; // ~5.46 seconds @ 48kHz
@@ -189,6 +189,10 @@ pub struct GranularCloudNode {
     // Internal State
     trigger_accumulator: f32,
     prng_state: u64,
+    has_internal_source: bool,
+    midi_active: bool,
+    gate_open: bool,
+    gate_env: f32,
 }
 
 impl std::fmt::Debug for GranularCloudNode {
@@ -236,7 +240,35 @@ impl GranularCloudNode {
             freeze: false,
             trigger_accumulator: 0.0,
             prng_state: 0x9E3779B97F4A7C15,
+            has_internal_source: false,
+            midi_active: false,
+            gate_open: false,
+            gate_env: 1.0,
         }
+    }
+
+    /// Creates a `GranularCloudNode` pre-seeded with a rich 440 Hz internal cloud texture
+    /// and smooth MIDI gate envelope so it works both as a live effect and standalone cloud synth.
+    pub fn new_with_fallback(sample_rate: u32) -> Self {
+        let mut node = Self::new(sample_rate);
+        let sr = node.sample_rate as f32;
+        let root_hz = 440.0_f32;
+        for (i, slot) in node.live_capture_buffer.iter_mut().enumerate() {
+            let t = i as f32 / sr;
+            let phase = t * root_hz;
+            let shimmer = 0.5 + 0.5 * (TAU * 0.35 * t).sin();
+            let s = 0.50 * (TAU * phase).sin()
+                + 0.28 * (TAU * phase * 2.0).sin()
+                + (0.14 + 0.12 * shimmer) * (TAU * phase * 3.0).sin()
+                + 0.08 * (TAU * phase * 4.0).sin();
+            *slot = (s * 0.45).clamp(-1.0, 1.0);
+        }
+        node.has_internal_source = true;
+        node.record_live_input = false;
+        node.density = 42.0;
+        node.grain_duration_ms = 85.0;
+        node.gate_env = 0.0;
+        node
     }
 
     /// Loads an external audio sample buffer for granular synthesis.
@@ -462,8 +494,18 @@ impl SignalProcessor for GranularCloudNode {
         let is_stereo_out = outputs.len() >= 2;
 
         let trigger_step = self.density / sample_rate as f32;
+        let atk_inc = 1.0 / (0.015 * sample_rate as f32);
+        let rel_inc = 1.0 / (0.045 * sample_rate as f32);
 
         for i in 0..num_samples {
+            if self.midi_active {
+                if self.gate_open {
+                    self.gate_env = (self.gate_env + atk_inc).min(1.0);
+                } else {
+                    self.gate_env = (self.gate_env - rel_inc).max(0.0);
+                }
+            }
+
             // 1. Capture incoming audio into circular buffer
             let in_l = if has_input && i < inputs[0].len() {
                 inputs[0][i]
@@ -477,7 +519,7 @@ impl SignalProcessor for GranularCloudNode {
             };
             let mono_in = (in_l + in_r) * 0.5;
 
-            if self.record_live_input {
+            if self.record_live_input || (self.has_internal_source && mono_in.abs() > 1e-6) {
                 let write_idx = self.capture_write_pos;
                 // Add input with feedback from previous cloud output
                 let captured_val = mono_in.clamp(-2.0, 2.0);
@@ -486,7 +528,7 @@ impl SignalProcessor for GranularCloudNode {
             }
 
             // 2. Grain trigger accumulator
-            if !self.freeze && self.density > 0.0 {
+            if !self.freeze && self.density > 0.0 && (!self.midi_active || self.gate_open) {
                 self.trigger_accumulator += trigger_step;
                 while self.trigger_accumulator >= 1.0 {
                     self.trigger_accumulator -= 1.0;
@@ -553,8 +595,13 @@ impl SignalProcessor for GranularCloudNode {
             }
 
             // 5. Dry / Wet blending, gain, and [-1.0, 1.0] clamping
-            let wet_l = grain_out_l * self.gain;
-            let wet_r = grain_out_r * self.gain;
+            let env_scale = if self.midi_active {
+                self.gate_env * 0.55
+            } else {
+                1.0
+            };
+            let wet_l = grain_out_l * self.gain * env_scale;
+            let wet_r = grain_out_r * self.gain * env_scale;
 
             let final_l = in_l * (1.0 - self.dry_wet) + wet_l * self.dry_wet;
             let final_r = in_r * (1.0 - self.dry_wet) + wet_r * self.dry_wet;
@@ -579,6 +626,23 @@ impl AudioNode for GranularCloudNode {
         ctx: &ProcessContext,
     ) {
         self.process_block(inputs, outputs, ctx);
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        match *event {
+            NodeEvent::NoteOn { note, .. } => {
+                self.midi_active = true;
+                self.gate_open = true;
+                // Fallback source root is A4 (MIDI 69, 440 Hz)
+                self.pitch_semitones = (note as f32 - 69.0).clamp(-24.0, 24.0);
+                self.trigger_accumulator = 1.0;
+                self.spawn_grain();
+            }
+            NodeEvent::NoteOff { .. } if self.midi_active => {
+                self.gate_open = false;
+            }
+            _ => {}
+        }
     }
 }
 

@@ -452,6 +452,12 @@ pub struct TineResonator {
     pub is_active: bool,
     pub key_held: bool,
     pub note_number: u8,
+    #[serde(skip, default = "default_tine_onset_env")]
+    onset_env: f32,
+}
+
+fn default_tine_onset_env() -> f32 {
+    1.0
 }
 
 impl Default for TineResonator {
@@ -481,6 +487,7 @@ impl TineResonator {
             is_active: false,
             key_held: false,
             note_number: 60,
+            onset_env: 1.0,
         };
 
         resonator.set_frequency(frequency);
@@ -532,6 +539,7 @@ impl TineResonator {
         self.set_frequency(freq);
         self.is_active = true;
         self.key_held = true;
+        self.onset_env = 0.0;
         self.hammer.strike(velocity, hardness, self.sample_rate);
     }
 
@@ -608,7 +616,12 @@ impl TineResonator {
             self.is_active = false;
         }
 
-        final_audio
+        let atk_inc = 1.0 / (0.0035 * self.sample_rate.max(8000) as f32);
+        if self.onset_env < 1.0 {
+            self.onset_env = (self.onset_env + atk_inc).min(1.0);
+        }
+
+        final_audio * self.onset_env
     }
 
     /// Resets all delay lines, filters, and state variables to silence.

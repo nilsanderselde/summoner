@@ -369,17 +369,75 @@ pub fn load_bank_buffers(bank: &mut MultiSampleBank, base_path: &std::path::Path
 }
 
 /// A Sampler node that plays back a loaded single `SampleBuffer`.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SamplerNode {
     buffer: Option<Arc<SampleBuffer>>,
     playback_position: f64,
     playback_rate: f64,
     playing: bool,
+    loop_enabled: bool,
+    env_gain: f32,
+    releasing: bool,
+    attack_inc: f32,
+    release_inc: f32,
+}
+
+impl Default for SamplerNode {
+    fn default() -> Self {
+        Self {
+            buffer: None,
+            playback_position: 0.0,
+            playback_rate: 1.0,
+            playing: false,
+            loop_enabled: false,
+            env_gain: 1.0,
+            releasing: false,
+            attack_inc: 1.0,
+            release_inc: 1.0,
+        }
+    }
 }
 
 impl SamplerNode {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates a `SamplerNode` preloaded with a clickless-looping built-in warm harmonic tone
+    /// centered at MIDI note 60 (C4) and smooth anti-click onset/release envelopes.
+    pub fn new_with_fallback(sample_rate: u32) -> Self {
+        let sr = sample_rate.max(8000);
+        let root_hz = 261.6256_f32;
+        let min_frames = (sr as f32 * 0.5).round() as usize;
+        let period = (sr as f32 / root_hz).max(8.0);
+        let cycles = (min_frames as f32 / period).round().max(1.0);
+        let total_frames = (cycles * period).round().max(64.0) as usize;
+
+        let mut data = Vec::with_capacity(total_frames);
+        for i in 0..total_frames {
+            let phase = (i as f32 / sr as f32) * root_hz;
+            let mut samp = 0.0f32;
+            for h in 1..=6usize {
+                let h_f = h as f32;
+                let amp = 0.55f32.powf(h_f - 1.0) / h_f;
+                samp += (2.0 * std::f32::consts::PI * phase * h_f).sin() * amp;
+            }
+            data.push((samp * 0.48).clamp(-1.0, 1.0));
+        }
+
+        let atk_samples = (sr as f32 * 0.005).max(1.0);
+        let rel_samples = (sr as f32 * 0.015).max(1.0);
+        Self {
+            buffer: Some(Arc::new(SampleBuffer::new(data, sr, 1))),
+            playback_position: 0.0,
+            playback_rate: 1.0,
+            playing: false,
+            loop_enabled: true,
+            env_gain: 0.0,
+            releasing: false,
+            attack_inc: 1.0 / atk_samples,
+            release_inc: 1.0 / rel_samples,
+        }
     }
 
     pub fn set_buffer(&mut self, buffer: Arc<SampleBuffer>) {
@@ -391,16 +449,24 @@ impl SamplerNode {
         self.playback_rate = rate;
         self.playback_position = 0.0;
         self.playing = true;
+        self.releasing = false;
+        self.env_gain = if self.attack_inc < 1.0 { 0.0 } else { 1.0 };
     }
 
     pub fn trigger_pitch(&mut self, semitones: f64) {
         self.playback_rate = 2.0f64.powf(semitones / 12.0);
         self.playback_position = 0.0;
         self.playing = true;
+        self.releasing = false;
+        self.env_gain = if self.attack_inc < 1.0 { 0.0 } else { 1.0 };
     }
 
     pub fn stop(&mut self) {
-        self.playing = false;
+        if self.release_inc < 1.0 && self.playing {
+            self.releasing = true;
+        } else {
+            self.playing = false;
+        }
     }
 }
 
@@ -438,27 +504,64 @@ impl SignalProcessor for SamplerNode {
         let block_size = outputs[0].len();
 
         if let Some(buf) = &self.buffer {
-            if self.playing {
-                let channels = outputs.len().min(buf.channels);
-                let total_frames = buf.data.len() / buf.channels;
+            if self.playing && !buf.data.is_empty() {
+                let total_frames = buf.data.len() / buf.channels.max(1);
+                if total_frames == 0 {
+                    for out in outputs.iter_mut() {
+                        out.fill(0.0);
+                    }
+                    return;
+                }
 
                 for i in 0..block_size {
+                    if self.releasing {
+                        self.env_gain = (self.env_gain - self.release_inc).max(0.0);
+                        if self.env_gain <= 0.0 {
+                            self.playing = false;
+                            self.releasing = false;
+                            for ch in outputs.iter_mut() {
+                                ch[i..block_size].fill(0.0);
+                            }
+                            break;
+                        }
+                    } else if self.env_gain < 1.0 {
+                        self.env_gain = (self.env_gain + self.attack_inc).min(1.0);
+                    }
+
+                    if self.loop_enabled && self.playback_position >= total_frames as f64 {
+                        self.playback_position %= total_frames as f64;
+                    }
+
                     let pos_floor = self.playback_position.floor() as usize;
                     let frac = (self.playback_position - pos_floor as f64) as f32;
 
                     if pos_floor >= total_frames {
                         self.playing = false;
-                        for ch in 0..outputs.len() {
-                            outputs[ch][i..block_size].fill(0.0);
+                        for ch in outputs.iter_mut() {
+                            ch[i..block_size].fill(0.0);
                         }
                         break;
                     }
 
-                    let next_pos = (pos_floor + 1).min(total_frames - 1);
-                    for ch in 0..channels {
-                        let s0 = buf.data[pos_floor * buf.channels + ch];
-                        let s1 = buf.data[next_pos * buf.channels + ch];
-                        outputs[ch][i] = s0 + frac * (s1 - s0);
+                    let next_pos = if self.loop_enabled {
+                        (pos_floor + 1) % total_frames
+                    } else {
+                        (pos_floor + 1).min(total_frames - 1)
+                    };
+                    if buf.channels == 1 {
+                        let s0 = buf.data[pos_floor];
+                        let s1 = buf.data[next_pos];
+                        let s = (s0 + frac * (s1 - s0)) * self.env_gain;
+                        for ch in outputs.iter_mut() {
+                            ch[i] = s;
+                        }
+                    } else {
+                        for (ch_idx, out_ch) in outputs.iter_mut().enumerate() {
+                            let src_ch = ch_idx.min(buf.channels - 1);
+                            let s0 = buf.data[pos_floor * buf.channels + src_ch];
+                            let s1 = buf.data[next_pos * buf.channels + src_ch];
+                            out_ch[i] = (s0 + frac * (s1 - s0)) * self.env_gain;
+                        }
                     }
 
                     self.playback_position += self.playback_rate;

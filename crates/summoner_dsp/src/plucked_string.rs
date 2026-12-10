@@ -562,7 +562,7 @@ impl CommutedPluckedString {
         // 10. Dry / Wet Soundboard Mix
         let dry_string = (dc_v + dc_h * 0.7) * 0.5;
         let mix = self.soundboard_mix.clamp(0.0, 1.0);
-        let out_sample = (1.0 - mix) * dry_string + mix * body_radiated * 0.5;
+        let out_sample = ((1.0 - mix) * dry_string + mix * body_radiated * 0.5) * 2.0;
 
         out_sample.clamp(-1.0, 1.0)
     }

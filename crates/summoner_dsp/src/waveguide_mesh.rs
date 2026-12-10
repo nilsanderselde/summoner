@@ -302,12 +302,18 @@ impl SignalProcessor for WaveguideMesh2D {
 #[derive(Debug)]
 pub struct WaveguideMeshNode {
     pub mesh: WaveguideMesh2D,
+    strike_phase: f32,
+    strike_amp: f32,
+    striking: bool,
 }
 
 impl WaveguideMeshNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             mesh: WaveguideMesh2D::new(sample_rate),
+            strike_phase: 0.0,
+            strike_amp: 0.0,
+            striking: false,
         }
     }
 }
@@ -317,8 +323,49 @@ impl AudioNode for WaveguideMeshNode {
         "WaveguideMeshNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        if let NodeEvent::NoteOn { note, velocity } = *event {
+            let norm = ((note as f32 - 36.0) / 48.0).clamp(0.0, 1.0);
+            self.mesh.courant = 0.22 + norm * 0.44;
+            self.strike_phase = 0.0;
+            self.strike_amp = velocity.clamp(0.15, 1.0) * 0.55;
+            self.striking = true;
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
-        self.mesh.process_block(input, output, ctx);
+        if output.is_empty() {
+            return;
+        }
+        let sr = (ctx.sample_rate as f32).max(8000.0);
+        self.mesh.sample_rate = ctx.sample_rate.max(8000);
+        let strike_step = 1.0 / (0.003 * sr);
+        let num_samples = output[0].len();
+
+        for i in 0..num_samples {
+            let ext = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
+                input[0][i]
+            } else {
+                0.0
+            };
+            let strike_exc = if self.striking {
+                let env = (self.strike_phase * std::f32::consts::PI).sin().max(0.0);
+                self.strike_phase += strike_step;
+                if self.strike_phase >= 1.0 {
+                    self.striking = false;
+                }
+                env * self.strike_amp
+            } else {
+                0.0
+            };
+            let out_sample = self.mesh.process_sample(ext + strike_exc);
+            for ch in output.iter_mut() {
+                if i < ch.len() {
+                    ch[i] = out_sample;
+                }
+            }
+        }
     }
 }
 

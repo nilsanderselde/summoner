@@ -310,7 +310,11 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SamplerNode",
         aliases: &[],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(SamplerNode::new())),
+        create: |_config, sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(SamplerNode::new_with_fallback(
+                sample_rate,
+            )))
+        },
     },
     NodeRegistration {
         canonical: "GainNode",
@@ -400,9 +404,9 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "GranularSynthNode",
         aliases: &[],
         create: |_config, sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(GranularSynthNode::new(
-                sample_rate,
-            )))
+            Box::new(ProcessorNodeAdapter::new(
+                GranularSynthNode::new_with_fallback(sample_rate),
+            ))
         },
     },
     NodeRegistration {
@@ -1070,27 +1074,33 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "DailySampler",
         aliases: &[],
-        create: |_config, _sample_rate| {
+        create: |_config, sample_rate| {
+            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
+            bank.ensure_default_fallback(sample_rate);
             Box::new(ProcessorNodeAdapter::new(summoner_dsp::DailySampler::new(
-                summoner_dsp::sampler::MultiSampleBank::new(),
+                bank,
             )))
         },
     },
     NodeRegistration {
         canonical: "StreamingSamplerNode",
         aliases: &[],
-        create: |_config, _sample_rate| {
+        create: |_config, sample_rate| {
+            let mut bank = summoner_dsp::StreamingSampleBank::new();
+            bank.ensure_default_fallback(sample_rate);
             Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::StreamingSamplerNode::new(std::sync::Arc::new(
-                    summoner_dsp::StreamingSampleBank::new(),
-                )),
+                summoner_dsp::StreamingSamplerNode::new(std::sync::Arc::new(bank)),
             ))
         },
     },
     NodeRegistration {
         canonical: "GranularCloudNode",
         aliases: &[],
-        create: |_config, sample_rate| Box::new(summoner_dsp::GranularCloudNode::new(sample_rate)),
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::GranularCloudNode::new_with_fallback(
+                sample_rate,
+            ))
+        },
     },
     NodeRegistration {
         canonical: "AutoWah",

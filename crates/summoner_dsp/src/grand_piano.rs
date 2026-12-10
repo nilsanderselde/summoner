@@ -521,7 +521,7 @@ impl ConcertGrandPiano {
             una_corda_pedal: 0.0,
             sostenuto_pedal: false,
             sostenuto_latch_keys: [false; TOTAL_PIANO_KEYS],
-            master_gain: 0.85,
+            master_gain: 1.7,
             unison_detune_cents: 0.75,
             string_inharmonicity_b: b,
             sample_rate,

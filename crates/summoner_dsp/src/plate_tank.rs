@@ -381,6 +381,13 @@ impl AudioNode for PlateTankNode {
         "PlateTankNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        if let NodeEvent::NoteOn { velocity, .. } = *event {
+            self.plate.trigger_impulse(velocity.clamp(0.15, 1.0));
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],

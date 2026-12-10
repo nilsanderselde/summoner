@@ -998,7 +998,7 @@ impl AudioNode for VocoderNode {
                     self.env[src_idx]
                 };
                 let car_bp = self.car_bands[b].process_bandpass(carrier);
-                wet += car_bp * gain * 3.2;
+                wet += car_bp * gain * 12.0;
             }
 
             // High-pass sibilance consonant detection + LFSR crisp noise injection

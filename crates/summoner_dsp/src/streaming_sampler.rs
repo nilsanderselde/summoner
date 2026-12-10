@@ -121,6 +121,8 @@ pub struct StreamingVoice {
     pub stream_buffer: Vec<Sample>,
     pub stream_start_frame: usize,
     pub is_eof: bool,
+    pub releasing: bool,
+    pub env_gain: f32,
 }
 
 impl StreamingVoice {
@@ -137,6 +139,8 @@ impl StreamingVoice {
             stream_buffer: Vec::with_capacity(32768),
             stream_start_frame: 0,
             is_eof: false,
+            releasing: false,
+            env_gain: 0.0,
         }
     }
 
@@ -147,6 +151,8 @@ impl StreamingVoice {
         self.stream_start_frame = 0;
         self.requested_disk_pos = 0;
         self.is_eof = false;
+        self.releasing = false;
+        self.env_gain = 0.0;
     }
 }
 
@@ -163,6 +169,57 @@ impl StreamingSampleBank {
 
     pub fn add_region(&mut self, region: StreamingSampleRegion) {
         self.regions.push(region);
+    }
+
+    /// Populates a zero-disk-I/O in-RAM keyzone bank covering MIDI notes `0..=127` when empty.
+    pub fn ensure_default_fallback(&mut self, sample_rate: u32) {
+        if !self.regions.is_empty() {
+            return;
+        }
+        let sr = sample_rate.max(8000);
+        let zones: [(u8, u8, u8, f32, usize, &str); 4] = [
+            (0, 47, 36, 0.35, 3, "builtin_dfd_bass"),
+            (48, 71, 60, 0.55, 5, "builtin_dfd_piano"),
+            (72, 95, 84, 0.70, 7, "builtin_dfd_lead"),
+            (96, 127, 108, 0.45, 4, "builtin_dfd_crystal"),
+        ];
+
+        for (lokey, hikey, root, brightness, harmonics, label) in zones {
+            let root_hz = 440.0 * 2.0f32.powf((root as f32 - 69.0) / 12.0);
+            let min_frames = (sr as f32 * 0.25).round() as usize;
+            let period = (sr as f32 / root_hz).max(8.0);
+            let cycles = ((min_frames as f32) / period).round().max(1.0);
+            let total_frames = (cycles * period).round().max(64.0) as usize;
+
+            let mut prebuffer = Vec::with_capacity(total_frames);
+            for i in 0..total_frames {
+                let phase = (i as f32 / sr as f32) * root_hz;
+                let mut samp = 0.0f32;
+                for h in 1..=harmonics {
+                    let h_f = h as f32;
+                    let amp = brightness.powf(h_f - 1.0) / h_f;
+                    samp += (2.0 * std::f32::consts::PI * phase * h_f).sin() * amp;
+                }
+                prebuffer.push((samp * 0.45).clamp(-1.0, 1.0));
+            }
+
+            let mut region = StreamingSampleRegion::new(
+                label,
+                lokey,
+                hikey,
+                root,
+                0,
+                127,
+                total_frames,
+                sr,
+                1,
+                prebuffer,
+            );
+            region.loop_mode = LoopMode::LoopContinuous;
+            region.loop_start = 0;
+            region.loop_end = total_frames;
+            self.add_region(region);
+        }
     }
 
     pub fn find_region(&self, note: u8, velocity: u8) -> Option<(usize, &StreamingSampleRegion)> {
@@ -236,6 +293,8 @@ impl StreamingSamplerNode {
             v.stream_start_frame = region.prebuffer_frames;
             v.requested_disk_pos = region.prebuffer_frames;
             v.is_eof = false;
+            v.releasing = false;
+            v.env_gain = 0.0;
 
             // Immediately request initial streaming chunk from disk
             if region.total_frames > region.prebuffer_frames {
@@ -252,11 +311,11 @@ impl StreamingSamplerNode {
         }
     }
 
-    /// Stops any voice playing the given note.
+    /// Initiates smooth release fade on any active voice playing the given note.
     pub fn stop_note(&mut self, note: u8) {
         for v in &mut self.voices {
             if v.active && v.note == note {
-                v.reset();
+                v.releasing = true;
             }
         }
     }
@@ -313,6 +372,9 @@ impl SignalProcessor for StreamingSamplerNode {
 
         let num_frames = outputs[0].len();
         let num_channels = outputs.len();
+        let sr = _ctx.sample_rate.max(8000) as f32;
+        let attack_inc = 1.0 / (0.004 * sr);
+        let release_inc = 1.0 / (0.015 * sr);
 
         for voice in &mut self.voices {
             if !voice.active {
@@ -332,7 +394,27 @@ impl SignalProcessor for StreamingSamplerNode {
                 continue;
             }
 
+            let can_loop_prebuffer = region.loop_mode == LoopMode::LoopContinuous
+                && region.loop_end > region.loop_start
+                && region.loop_end <= region.prebuffer_frames;
+            let loop_len_f = (region.loop_end.saturating_sub(region.loop_start)).max(1) as f64;
+
             for i in 0..num_frames {
+                if voice.releasing {
+                    voice.env_gain = (voice.env_gain - release_inc).max(0.0);
+                    if voice.env_gain <= 0.0 {
+                        voice.reset();
+                        break;
+                    }
+                } else if voice.env_gain < 1.0 {
+                    voice.env_gain = (voice.env_gain + attack_inc).min(1.0);
+                }
+
+                if can_loop_prebuffer && voice.playback_pos >= region.loop_end as f64 {
+                    voice.playback_pos = region.loop_start as f64
+                        + ((voice.playback_pos - region.loop_start as f64) % loop_len_f);
+                }
+
                 let current_frame = voice.playback_pos.floor() as usize;
                 let frac = (voice.playback_pos - current_frame as f64) as f32;
 
@@ -345,8 +427,12 @@ impl SignalProcessor for StreamingSamplerNode {
                 let (s0_l, s1_l, s0_r, s1_r) = if current_frame < region.prebuffer_frames {
                     // Prebuffer playback (in RAM)
                     let p_pos = current_frame * region.channels;
-                    let p_next =
-                        ((current_frame + 1).min(region.prebuffer_frames - 1)) * region.channels;
+                    let next_frame = if can_loop_prebuffer && current_frame + 1 >= region.loop_end {
+                        region.loop_start
+                    } else {
+                        (current_frame + 1).min(region.prebuffer_frames - 1)
+                    };
+                    let p_next = next_frame * region.channels;
 
                     let s0_l = region.prebuffer.get(p_pos).copied().unwrap_or(0.0);
                     let s1_l = region.prebuffer.get(p_next).copied().unwrap_or(s0_l);
@@ -382,8 +468,9 @@ impl SignalProcessor for StreamingSamplerNode {
                     (s0_l, s1_l, s0_r, s1_r)
                 };
 
-                let sample_l = (s0_l + frac * (s1_l - s0_l)) * voice.velocity;
-                let sample_r = (s0_r + frac * (s1_r - s0_r)) * voice.velocity;
+                let amp = voice.velocity * voice.env_gain;
+                let sample_l = (s0_l + frac * (s1_l - s0_l)) * amp;
+                let sample_r = (s0_r + frac * (s1_r - s0_r)) * amp;
 
                 outputs[0][i] += sample_l;
                 if num_channels > 1 {

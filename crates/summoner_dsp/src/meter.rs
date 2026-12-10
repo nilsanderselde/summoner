@@ -44,7 +44,7 @@ impl SignalProcessor for LufsMeterNode {
     fn process_block(
         &mut self,
         input: &[&[Sample]],
-        _output: &mut [&mut [Sample]],
+        output: &mut [&mut [Sample]],
         _ctx: &ProcessContext,
     ) {
         if input.is_empty() {
@@ -59,6 +59,15 @@ impl SignalProcessor for LufsMeterNode {
             if x.abs() > max_peak {
                 max_peak = x.abs();
             }
+        }
+        for (ch_idx, out_ch) in output.iter_mut().enumerate() {
+            let src = if ch_idx < input.len() {
+                input[ch_idx]
+            } else {
+                input[0]
+            };
+            let n = src.len().min(out_ch.len());
+            out_ch[..n].copy_from_slice(&src[..n]);
         }
         self.peak = max_peak;
         let mean_sq = (sum_sq / num_samples as f32).max(1e-12);

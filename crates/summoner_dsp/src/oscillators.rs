@@ -39,6 +39,8 @@ pub struct OscSaw {
     pub frequency: f32,
     pub phase: f32,
     pub amplitude: f32,
+    smoothed_amp: f32,
+    has_processed: bool,
 }
 
 impl OscSaw {
@@ -47,6 +49,8 @@ impl OscSaw {
             frequency,
             phase: 0.0,
             amplitude: 1.0,
+            smoothed_amp: 1.0,
+            has_processed: false,
         }
     }
 
@@ -75,10 +79,18 @@ impl SignalProcessor for OscSaw {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
                 self.trigger(note, ctx);
                 self.amplitude = velocity;
             }
-            NodeEvent::NoteOff { .. } => self.amplitude = 0.0,
+            NodeEvent::NoteOff { .. } => {
+                self.amplitude = 0.0;
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => self.frequency = value,
             NodeEvent::SetParam { .. } => {}
         }
@@ -110,13 +122,24 @@ impl SignalProcessor for OscSaw {
                 }
             }
         }
-        if self.amplitude != 1.0 {
-            for out_ch in outputs.iter_mut() {
-                for s in out_ch.iter_mut() {
-                    *s *= self.amplitude;
+        if (self.smoothed_amp - self.amplitude).abs() > 1e-6 || self.amplitude != 1.0 {
+            let num_samples = outputs[0].len();
+            let slew = 1.0 / (0.0035 * ctx.sample_rate.max(8000) as f32);
+            for i in 0..num_samples {
+                let diff = self.amplitude - self.smoothed_amp;
+                if diff.abs() <= slew {
+                    self.smoothed_amp = self.amplitude;
+                } else {
+                    self.smoothed_amp += slew.copysign(diff);
+                }
+                for out_ch in outputs.iter_mut() {
+                    if i < out_ch.len() {
+                        out_ch[i] *= self.smoothed_amp;
+                    }
                 }
             }
         }
+        self.has_processed = true;
     }
 }
 
@@ -201,6 +224,8 @@ pub struct OscPulse {
     pub pulse_width: f32,
     pub phase: f32,
     pub amplitude: f32,
+    smoothed_amp: f32,
+    has_processed: bool,
 }
 
 impl OscPulse {
@@ -210,6 +235,8 @@ impl OscPulse {
             pulse_width: pulse_width.clamp(0.01, 0.99),
             phase: 0.0,
             amplitude: 1.0,
+            smoothed_amp: 1.0,
+            has_processed: false,
         }
     }
 
@@ -243,10 +270,18 @@ impl SignalProcessor for OscPulse {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
                 self.trigger(note, ctx);
                 self.amplitude = velocity;
             }
-            NodeEvent::NoteOff { .. } => self.amplitude = 0.0,
+            NodeEvent::NoteOff { .. } => {
+                self.amplitude = 0.0;
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => self.frequency = value,
             NodeEvent::SetParam { id: 1, value } => self.pulse_width = value.clamp(0.01, 0.99),
             NodeEvent::SetParam { .. } => {}
@@ -264,14 +299,22 @@ impl SignalProcessor for OscPulse {
         }
 
         let num_samples = outputs[0].len();
+        let slew = 1.0 / (0.0035 * ctx.sample_rate.max(8000) as f32);
         for i in 0..num_samples {
-            let val = self.process_sample(ctx.sample_rate) * self.amplitude;
+            let diff = self.amplitude - self.smoothed_amp;
+            if diff.abs() <= slew {
+                self.smoothed_amp = self.amplitude;
+            } else {
+                self.smoothed_amp += slew.copysign(diff);
+            }
+            let val = self.process_sample(ctx.sample_rate) * self.smoothed_amp;
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = val;
                 }
             }
         }
+        self.has_processed = true;
     }
 }
 
@@ -282,6 +325,8 @@ pub struct OscSine {
     pub phase: f32,
     /// Gate/level; open (1.0) by default so a bare oscillator still sounds.
     pub amplitude: f32,
+    smoothed_amp: f32,
+    has_processed: bool,
 }
 
 impl OscSine {
@@ -290,6 +335,8 @@ impl OscSine {
             frequency,
             phase: 0.0,
             amplitude: 1.0,
+            smoothed_amp: 1.0,
+            has_processed: false,
         }
     }
 
@@ -317,10 +364,18 @@ impl SignalProcessor for OscSine {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
                 self.trigger(note, ctx);
                 self.amplitude = velocity;
             }
-            NodeEvent::NoteOff { .. } => self.amplitude = 0.0,
+            NodeEvent::NoteOff { .. } => {
+                self.amplitude = 0.0;
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => self.frequency = value,
             NodeEvent::SetParam { .. } => {}
         }
@@ -337,20 +392,28 @@ impl SignalProcessor for OscSine {
         }
 
         let num_samples = outputs[0].len();
+        let slew = 1.0 / (0.0035 * ctx.sample_rate.max(8000) as f32);
         for i in 0..num_samples {
+            let diff = self.amplitude - self.smoothed_amp;
+            if diff.abs() <= slew {
+                self.smoothed_amp = self.amplitude;
+            } else {
+                self.smoothed_amp += slew.copysign(diff);
+            }
             let pm_offset = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i] * TAU
             } else {
                 0.0
             };
 
-            let val = self.process_sample(ctx.sample_rate, pm_offset) * self.amplitude;
+            let val = self.process_sample(ctx.sample_rate, pm_offset) * self.smoothed_amp;
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = val;
                 }
             }
         }
+        self.has_processed = true;
     }
 }
 
@@ -361,6 +424,8 @@ pub struct OscTriangle {
     pub phase: f32,
     pub state: f32,
     pub amplitude: f32,
+    smoothed_amp: f32,
+    has_processed: bool,
 }
 
 impl OscTriangle {
@@ -370,6 +435,8 @@ impl OscTriangle {
             phase: 0.0,
             state: 0.0,
             amplitude: 1.0,
+            smoothed_amp: 1.0,
+            has_processed: false,
         }
     }
 
@@ -404,10 +471,18 @@ impl SignalProcessor for OscTriangle {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
                 self.trigger(note, ctx);
                 self.amplitude = velocity;
             }
-            NodeEvent::NoteOff { .. } => self.amplitude = 0.0,
+            NodeEvent::NoteOff { .. } => {
+                self.amplitude = 0.0;
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => self.frequency = value,
             NodeEvent::SetParam { .. } => {}
         }
@@ -424,14 +499,22 @@ impl SignalProcessor for OscTriangle {
         }
 
         let num_samples = outputs[0].len();
+        let slew = 1.0 / (0.0035 * ctx.sample_rate.max(8000) as f32);
         for i in 0..num_samples {
-            let val = self.process_sample(ctx.sample_rate) * self.amplitude;
+            let diff = self.amplitude - self.smoothed_amp;
+            if diff.abs() <= slew {
+                self.smoothed_amp = self.amplitude;
+            } else {
+                self.smoothed_amp += slew.copysign(diff);
+            }
+            let val = self.process_sample(ctx.sample_rate) * self.smoothed_amp;
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = val;
                 }
             }
         }
+        self.has_processed = true;
     }
 }
 
@@ -549,6 +632,8 @@ pub struct OscWavetable {
     pub table2: Option<std::sync::Arc<[f32; WAVETABLE_SIZE]>>,
     pub morph: f32,
     pub amplitude: f32,
+    smoothed_amp: f32,
+    has_processed: bool,
 }
 
 impl OscWavetable {
@@ -560,6 +645,8 @@ impl OscWavetable {
             table2: None,
             morph: 0.0,
             amplitude: 1.0,
+            smoothed_amp: 1.0,
+            has_processed: false,
         }
     }
 
@@ -643,10 +730,18 @@ impl SignalProcessor for OscWavetable {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
                 self.trigger(note, ctx);
                 self.amplitude = velocity;
             }
-            NodeEvent::NoteOff { .. } => self.amplitude = 0.0,
+            NodeEvent::NoteOff { .. } => {
+                self.amplitude = 0.0;
+                if !self.has_processed {
+                    self.smoothed_amp = 0.0;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => self.frequency = value,
             NodeEvent::SetParam { id: 1, value } => self.morph = value.clamp(0.0, 1.0),
             NodeEvent::SetParam { .. } => {}
@@ -663,14 +758,22 @@ impl SignalProcessor for OscWavetable {
             return;
         }
         let num_samples = outputs[0].len();
+        let slew = 1.0 / (0.0035 * ctx.sample_rate.max(8000) as f32);
         for i in 0..num_samples {
-            let val = self.process_sample(ctx.sample_rate) * self.amplitude;
+            let diff = self.amplitude - self.smoothed_amp;
+            if diff.abs() <= slew {
+                self.smoothed_amp = self.amplitude;
+            } else {
+                self.smoothed_amp += slew.copysign(diff);
+            }
+            let val = self.process_sample(ctx.sample_rate) * self.smoothed_amp;
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = val;
                 }
             }
         }
+        self.has_processed = true;
     }
 }
 
@@ -1251,12 +1354,13 @@ mod tests {
         pulse.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
         tri.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
 
-        let mut buf = [0.0f32; 128];
+        // Allow 3.5 ms (168 samples @ 48kHz) anti-click release slew to settle cleanly to 0.0
+        let mut buf = [0.0f32; 512];
         saw.process_block(&[], &mut [&mut buf[..]], &ctx);
-        assert!(buf.iter().all(|&s| s == 0.0));
+        assert!(buf[256..].iter().all(|&s| s == 0.0));
         pulse.process_block(&[], &mut [&mut buf[..]], &ctx);
-        assert!(buf.iter().all(|&s| s == 0.0));
+        assert!(buf[256..].iter().all(|&s| s == 0.0));
         tri.process_block(&[], &mut [&mut buf[..]], &ctx);
-        assert!(buf.iter().all(|&s| s == 0.0));
+        assert!(buf[256..].iter().all(|&s| s == 0.0));
     }
 }

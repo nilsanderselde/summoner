@@ -176,7 +176,7 @@ impl ModalSynthesisEngine {
     pub fn trigger_strike(&mut self, velocity: f32) {
         self.is_excited = true;
         let hardness = self.mallet_hardness.clamp(0.05, 1.0);
-        let amp = velocity.clamp(0.0, 1.0) * hardness;
+        let amp = velocity.clamp(0.0, 1.0) * hardness * 160.0;
 
         for (i, res) in self
             .resonators
@@ -229,7 +229,7 @@ impl ModalSynthesisEngine {
         }
         self.bow_phase *= 0.95; // Damp bow velocity feedback
 
-        (total_output * 0.5).clamp(-1.0, 1.0)
+        (total_output * 2.5).clamp(-1.0, 1.0)
     }
 
     /// Resets all modal filter states.

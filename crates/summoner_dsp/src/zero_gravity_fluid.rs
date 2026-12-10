@@ -5,7 +5,7 @@
 
 use std::f32::consts::PI;
 use summoner_core::audio::Sample;
-use summoner_core::node::{AudioNode, ProcessContext};
+use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
 
 // -----------------------------------------------------------------------------
 // Step 1201: Navier-Stokes 3D Fluid Dynamics Pressure Solver Node
@@ -111,11 +111,11 @@ impl AudioNode for NavierStokesFluidNode {
             if self.phase > 2.0 * PI {
                 self.phase -= 2.0 * PI;
             }
-            let raw = (self.net_pressure() * 2.0 + in_sample * 0.5).tanh();
-            let dc = raw - self.dc_x1 + 0.995 * self.dc_y1;
-            self.dc_x1 = raw;
-            self.dc_y1 = dc;
-            let out_sample = dc.clamp(-1.0, 1.0);
+            let fluid = (self.net_pressure() * 2.0).tanh();
+            let fluid_dc = fluid - self.dc_x1 + 0.995 * self.dc_y1;
+            self.dc_x1 = fluid;
+            self.dc_y1 = fluid_dc;
+            let out_sample = (fluid_dc * 0.35 + in_sample * 0.80).clamp(-1.0, 1.0);
             for out_ch in output.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = out_sample;
@@ -220,6 +220,11 @@ pub struct PlasmaArcSynthesizerNode {
     spark_phase: f32,
     decay_envelope: f32,
     lfsr: u32,
+    midi_gated: bool,
+    gate_open: bool,
+    gate_env: f32,
+    spark_attack: f32,
+    hum_phase: f32,
 }
 
 impl PlasmaArcSynthesizerNode {
@@ -231,7 +236,21 @@ impl PlasmaArcSynthesizerNode {
             spark_phase: 0.0,
             decay_envelope: 0.0,
             lfsr: 0xDEADBEEF,
+            midi_gated: false,
+            gate_open: true,
+            gate_env: 1.0,
+            spark_attack: 1.0,
+            hum_phase: 0.0,
         }
+    }
+
+    /// Creates a MIDI-gated `PlasmaArcSynthesizerNode` with smooth gate/spark attack envelopes.
+    pub fn new_midi(breakdown_voltage_kv: f32, spark_rate_hz: f32) -> Self {
+        let mut node = Self::new(breakdown_voltage_kv, spark_rate_hz);
+        node.midi_gated = true;
+        node.gate_open = false;
+        node.gate_env = 0.0;
+        node
     }
 
     fn next_rand(&mut self) -> f32 {
@@ -247,6 +266,22 @@ impl AudioNode for PlasmaArcSynthesizerNode {
         "PlasmaArcSynthesizerNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                self.midi_gated = true;
+                self.gate_open = true;
+                self.spark_rate_hz = ctx.note_to_hz(note as i32).clamp(20.0, 2000.0);
+                self.breakdown_voltage_kv = (velocity * 25.0).clamp(5.0, 40.0);
+                self.spark_phase = 1.0;
+            }
+            NodeEvent::NoteOff { .. } if self.midi_gated => {
+                self.gate_open = false;
+            }
+            _ => {}
+        }
+    }
+
     fn process(
         &mut self,
         _input: &[&[Sample]],
@@ -256,22 +291,38 @@ impl AudioNode for PlasmaArcSynthesizerNode {
         if output.is_empty() {
             return;
         }
-        let sample_rate = ctx.sample_rate as f32;
+        let sample_rate = ctx.sample_rate.max(8000) as f32;
         let num_samples = output[0].len();
+        let atk_inc = 1.0 / (0.006 * sample_rate);
+        let rel_inc = 1.0 / (0.025 * sample_rate);
+        let spark_atk_inc = 1.0 / (0.0015 * sample_rate);
 
         for i in 0..num_samples {
+            if self.midi_gated {
+                if self.gate_open {
+                    self.gate_env = (self.gate_env + atk_inc).min(1.0);
+                } else {
+                    self.gate_env = (self.gate_env - rel_inc).max(0.0);
+                }
+            }
+
             self.spark_phase += self.spark_rate_hz / sample_rate;
             if self.spark_phase >= 1.0 {
                 self.spark_phase -= 1.0;
                 self.decay_envelope = (self.breakdown_voltage_kv / 10.0).clamp(0.2, 1.0);
+                self.spark_attack = 0.0;
+            }
+            if self.spark_attack < 1.0 {
+                self.spark_attack = (self.spark_attack + spark_atk_inc).min(1.0);
             }
 
-            let spark_noise = self.next_rand() * self.decay_envelope;
+            let spark_noise = self.next_rand() * self.decay_envelope * self.spark_attack;
             self.decay_envelope *= 0.992; // exponential decay transient
 
-            let thermal_hum =
-                (2.0 * PI * 120.0 * (i as f32) / sample_rate).sin() * 0.05 * self.plasma_heat;
-            let out_sample = (spark_noise + thermal_hum).clamp(-1.0, 1.0);
+            self.hum_phase = (self.hum_phase + 2.0 * PI * 120.0 / sample_rate) % (2.0 * PI);
+            let thermal_hum = self.hum_phase.sin() * 0.05 * self.plasma_heat;
+            let env_scale = if self.midi_gated { self.gate_env } else { 1.0 };
+            let out_sample = ((spark_noise + thermal_hum) * env_scale).clamp(-1.0, 1.0);
 
             for out_ch in output.iter_mut() {
                 if i < out_ch.len() {

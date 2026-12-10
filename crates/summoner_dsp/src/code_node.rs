@@ -354,6 +354,11 @@ pub struct GenCodeNode {
     vars: [f32; 8],
     noise_seed: u32,
     code_source: String,
+    fallback_phase: f32,
+    fallback_freq: f32,
+    fallback_env: f32,
+    fallback_gate: bool,
+    fallback_vel: f32,
 }
 
 impl Default for GenCodeNode {
@@ -373,6 +378,11 @@ impl GenCodeNode {
             vars: [0.0; 8],
             noise_seed: 0x12345678,
             code_source: String::new(),
+            fallback_phase: 0.0,
+            fallback_freq: 261.6256,
+            fallback_env: 0.0,
+            fallback_gate: false,
+            fallback_vel: 0.0,
         }
     }
 
@@ -597,14 +607,35 @@ impl SignalProcessor for GenCodeNode {
         let in_right = if inputs.len() > 1 { inputs[1] } else { in_left };
 
         let has_two_outputs = outputs.len() >= 2;
+        let sr = _ctx.sample_rate.max(8000) as f32;
+        let atk_inc = 1.0 / (0.005 * sr);
+        let rel_inc = 1.0 / (0.020 * sr);
+        let use_fallback_voice =
+            self.code_source.is_empty() && (self.fallback_gate || self.fallback_env > 1e-5);
 
         for i in 0..num_frames {
-            let l_in = if i < in_left.len() { in_left[i] } else { 0.0 };
-            let r_in = if i < in_right.len() {
+            let mut l_in = if i < in_left.len() { in_left[i] } else { 0.0 };
+            let mut r_in = if i < in_right.len() {
                 in_right[i]
             } else {
                 l_in
             };
+
+            if use_fallback_voice {
+                if self.fallback_gate {
+                    self.fallback_env = (self.fallback_env + atk_inc).min(1.0);
+                } else {
+                    self.fallback_env = (self.fallback_env - rel_inc).max(0.0);
+                }
+                let two_pi = std::f32::consts::TAU;
+                let osc = (two_pi * self.fallback_phase).sin() * 0.65
+                    + (two_pi * self.fallback_phase * 2.0).sin() * 0.25
+                    + (two_pi * self.fallback_phase * 3.0).sin() * 0.12;
+                let note_sig = osc * self.fallback_env * self.fallback_vel * 0.35;
+                self.fallback_phase = (self.fallback_phase + self.fallback_freq / sr).fract();
+                l_in += note_sig;
+                r_in += note_sig;
+            }
 
             let (out_l, out_r) = self.process_stereo(l_in, r_in);
 
@@ -630,7 +661,19 @@ impl AudioNode for GenCodeNode {
         self.process_block(inputs, outputs, ctx);
     }
 
-    fn handle_event(&mut self, _event: &NodeEvent, _ctx: &ProcessContext) {}
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                self.fallback_freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.fallback_gate = true;
+                self.fallback_vel = velocity.clamp(0.0, 1.0);
+            }
+            NodeEvent::NoteOff { .. } => {
+                self.fallback_gate = false;
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]

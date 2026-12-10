@@ -142,7 +142,8 @@ mod voice_tests {
         v.process(&[], &mut [&mut buf[..]], &ctx);
         assert!(buf.iter().any(|s| s.abs() > 0.1));
         v.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
-        v.process(&[], &mut [&mut buf[..]], &ctx);
-        assert!(buf.iter().all(|s| *s == 0.0));
+        let mut release_buf = vec![0.0f32; 512];
+        v.process(&[], &mut [&mut release_buf[..]], &ctx);
+        assert!(release_buf[256..].iter().all(|s| *s == 0.0));
     }
 }

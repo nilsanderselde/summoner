@@ -460,7 +460,7 @@ impl Sitar {
             meend_semitones: 0.0,
             root_freq_hz: root_hz,
             body_resonance_gain: body_gain,
-            master_gain: 0.85,
+            master_gain: 1.7,
             sample_rate,
         }
     }

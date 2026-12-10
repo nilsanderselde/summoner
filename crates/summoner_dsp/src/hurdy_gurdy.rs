@@ -434,7 +434,7 @@ impl HurdyGurdy {
         Self {
             profile,
             sample_rate,
-            master_gain: 0.90,
+            master_gain: 1.8,
             drone_melody_mix: drone_mix,
             trompette_buzz_level: buzz_lvl,
             body_coupling_gain: 0.85,

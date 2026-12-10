@@ -85,15 +85,96 @@ impl SignalProcessor for RingModulator {
 
 pub struct FrequencyShifter {
     pub freq: f32,
+    phase: f32,
+    // 4-stage Niemitalo quadrature Hilbert allpass delay states (2nd-order: x1,x2,y1,y2) per branch, stereo
+    ap_x1: [[f32; 8]; 2],
+    ap_x2: [[f32; 8]; 2],
+    ap_y1: [[f32; 8]; 2],
+    ap_y2: [[f32; 8]; 2],
 }
 impl FrequencyShifter {
     pub fn new() -> Self {
-        Self { freq: 100.0 }
+        Self {
+            freq: 24.0,
+            phase: 0.0,
+            ap_x1: [[0.0; 8]; 2],
+            ap_x2: [[0.0; 8]; 2],
+            ap_y1: [[0.0; 8]; 2],
+            ap_y2: [[0.0; 8]; 2],
+        }
+    }
+
+    #[inline]
+    fn hilbert_quadrature(&mut self, ch: usize, x: f32) -> (f32, f32) {
+        const COEFFS: [f32; 8] = [
+            0.6923878, 0.93606543, 0.98822952, 0.99874884, // Branch I (0..4)
+            0.40219211, 0.85617108, 0.97229095, 0.99528848, // Branch Q (4..8)
+        ];
+        let mut sig_i = x;
+        for s in 0..4 {
+            let a = COEFFS[s];
+            let y = a * a * (sig_i - self.ap_y2[ch][s]) + self.ap_x2[ch][s];
+            self.ap_x2[ch][s] = self.ap_x1[ch][s];
+            self.ap_x1[ch][s] = sig_i;
+            self.ap_y2[ch][s] = self.ap_y1[ch][s];
+            self.ap_y1[ch][s] = y;
+            sig_i = y;
+        }
+        let mut sig_q = x;
+        for s in 4..8 {
+            let a = COEFFS[s];
+            let y = a * a * (sig_q - self.ap_y2[ch][s]) + self.ap_x2[ch][s];
+            self.ap_x2[ch][s] = self.ap_x1[ch][s];
+            self.ap_x1[ch][s] = sig_q;
+            self.ap_y2[ch][s] = self.ap_y1[ch][s];
+            self.ap_y1[ch][s] = y;
+            sig_q = y;
+        }
+        (sig_i, sig_q)
     }
 }
 impl SignalProcessor for FrequencyShifter {
     fn name(&self) -> &str {
         "FrequencyShifter"
     }
-    fn process_block(&mut self, _i: &[&[Sample]], _o: &mut [&mut [Sample]], _c: &ProcessContext) {}
+    fn process_block(
+        &mut self,
+        input: &[&[Sample]],
+        output: &mut [&mut [Sample]],
+        ctx: &ProcessContext,
+    ) {
+        if input.is_empty() || output.is_empty() {
+            return;
+        }
+        let sr = (ctx.sample_rate as f32).max(8000.0);
+        let num_samples = input[0].len().min(output[0].len());
+        let phase_inc = (2.0 * std::f32::consts::PI * self.freq) / sr;
+        let ch_count = output.len();
+
+        for i in 0..num_samples {
+            let c = self.phase.cos();
+            let s = self.phase.sin();
+            self.phase = (self.phase + phase_inc).rem_euclid(2.0 * std::f32::consts::PI);
+
+            let in_l = input[0][i];
+            let in_r = if input.len() > 1 && i < input[1].len() {
+                input[1][i]
+            } else {
+                in_l
+            };
+            let (il, ql) = self.hilbert_quadrature(0, in_l);
+            let shifted_l = (il * c - ql * s).clamp(-1.0, 1.0);
+            output[0][i] = shifted_l;
+
+            if ch_count > 1 && i < output[1].len() {
+                let (ir, qr) = self.hilbert_quadrature(1, in_r);
+                output[1][i] = (ir * c - qr * s).clamp(-1.0, 1.0);
+            }
+            for ch in 2..ch_count {
+                if i < output[ch].len() {
+                    output[ch][i] = shifted_l;
+                }
+            }
+        }
+    }
 }

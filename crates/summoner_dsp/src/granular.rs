@@ -29,6 +29,9 @@ pub struct GranularSynthNode {
     pub grains: [Grain; MAX_GRAINS],
     pub trigger_timer: f32,
     seed: u64,
+    midi_gated: bool,
+    gate_env: f32,
+    releasing: bool,
 }
 
 impl GranularSynthNode {
@@ -45,7 +48,41 @@ impl GranularSynthNode {
             grains: [Grain::default(); MAX_GRAINS],
             trigger_timer: f32::MAX,
             seed: 0xDEADBEEF12345678,
+            midi_gated: false,
+            gate_env: 1.0,
+            releasing: false,
         }
+    }
+
+    /// Creates a `GranularSynthNode` pre-loaded with a built-in 440 Hz harmonic granular texture
+    /// and smooth MIDI gate envelope so it plays immediately on `NoteOn` with zero external assets.
+    pub fn new_with_fallback(sample_rate: u32) -> Self {
+        let sr = sample_rate.max(8000);
+        let len = sr as usize * 2;
+        let root_hz = 440.0_f32;
+        let mut data = Vec::with_capacity(len);
+        for i in 0..len {
+            let t = i as f32 / sr as f32;
+            let phase = t * root_hz;
+            // Harmonic pad shimmer with gentle slow timbre drift across the buffer
+            let shimmer = 0.5 + 0.5 * (TAU * 0.5 * t).sin();
+            let s = 0.55 * (TAU * phase).sin()
+                + 0.25 * (TAU * phase * 2.0).sin()
+                + (0.12 + 0.12 * shimmer) * (TAU * phase * 3.0).sin()
+                + 0.08 * shimmer * (TAU * phase * 4.0).sin();
+            data.push((s * 0.5).clamp(-1.0, 1.0));
+        }
+
+        let mut node = Self::new(sr);
+        node.buffer = Arc::new(SampleBuffer::new(data, sr, 1));
+        node.grain_size_ms = 75.0;
+        node.density = 36.0;
+        node.spray = 0.35;
+        node.pitch_track_mode = true;
+        node.midi_gated = true;
+        node.gate_env = 0.0;
+        node.trigger_timer = f32::MAX;
+        node
     }
 
     pub fn load_buffer(&mut self, sample_buffer: Arc<SampleBuffer>) {
@@ -117,9 +154,17 @@ impl SignalProcessor for GranularSynthNode {
             NodeEvent::NoteOn { note, .. } => {
                 self.pitch_track_mode = true;
                 self.set_midi_note(note);
+                self.releasing = false;
+                if self.midi_gated {
+                    self.trigger_timer = f32::MAX;
+                }
                 self.spawn_grain();
             }
-            NodeEvent::NoteOff { .. } => {}
+            NodeEvent::NoteOff { .. } => {
+                if self.midi_gated {
+                    self.releasing = true;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => {
                 self.grain_size_ms = value.clamp(5.0, 1000.0);
             }
@@ -159,27 +204,53 @@ impl SignalProcessor for GranularSynthNode {
             f32::MAX
         };
 
+        let atk_inc = 1.0 / (0.012 * sample_rate as f32);
+        let rel_inc = 1.0 / (0.035 * sample_rate as f32);
+
         for i in 0..num_samples {
+            if self.midi_gated {
+                if self.releasing {
+                    self.gate_env = (self.gate_env - rel_inc).max(0.0);
+                } else {
+                    self.gate_env = (self.gate_env + atk_inc).min(1.0);
+                }
+                if self.gate_env <= 0.0 {
+                    for out_ch in outputs.iter_mut() {
+                        if i < out_ch.len() {
+                            out_ch[i] = 0.0;
+                        }
+                    }
+                    continue;
+                }
+            }
+
             // Trigger check
-            self.trigger_timer += 1.0;
-            if self.trigger_timer >= trigger_interval {
-                self.trigger_timer = 0.0;
-                self.spawn_grain();
+            if !self.midi_gated || !self.releasing {
+                self.trigger_timer += 1.0;
+                if self.trigger_timer >= trigger_interval {
+                    self.trigger_timer = 0.0;
+                    self.spawn_grain();
+                }
             }
 
             let mut mixed_sample = 0.0f32;
+            let buf_len = self.buffer.data.len();
 
             for grain in self.grains.iter_mut().filter(|g| g.active) {
                 let current_buf_idx = grain.start_pos + grain.play_head * grain.pitch_ratio;
-                let buf_len = self.buffer.data.len();
 
-                if current_buf_idx < (buf_len as f32 - 1.0)
-                    && grain.play_head < grain.duration_samples
+                if grain.play_head < grain.duration_samples
+                    && (self.midi_gated || current_buf_idx < (buf_len as f32 - 1.0))
                 {
-                    let idx_floor = current_buf_idx.floor() as usize;
-                    let frac = current_buf_idx - idx_floor as f32;
+                    let wrapped_idx = if self.midi_gated && buf_len > 1 {
+                        current_buf_idx % ((buf_len - 1) as f32)
+                    } else {
+                        current_buf_idx
+                    };
+                    let idx_floor = (wrapped_idx.floor() as usize).min(buf_len - 1);
+                    let frac = wrapped_idx - idx_floor as f32;
                     let s0 = self.buffer.data[idx_floor];
-                    let s1 = self.buffer.data[(idx_floor + 1).min(buf_len - 1)];
+                    let s1 = self.buffer.data[(idx_floor + 1) % buf_len];
                     let raw_sample = s0 + frac * (s1 - s0);
 
                     // Hann window
@@ -193,9 +264,15 @@ impl SignalProcessor for GranularSynthNode {
                 }
             }
 
+            let final_sample = if self.midi_gated {
+                (mixed_sample * 0.45 * self.gate_env).clamp(-1.0, 1.0)
+            } else {
+                mixed_sample
+            };
+
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
-                    out_ch[i] = mixed_sample;
+                    out_ch[i] = final_sample;
                 }
             }
         }

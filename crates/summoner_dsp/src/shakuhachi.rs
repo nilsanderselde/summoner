@@ -604,6 +604,15 @@ impl AudioNode for Shakuhachi {
         "Shakuhachi"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],

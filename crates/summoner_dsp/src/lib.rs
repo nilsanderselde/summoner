@@ -293,13 +293,17 @@ use summoner_core::node::{AudioNode, ProcessContext};
 #[derive(Debug)]
 pub struct PluckedStringNode {
     pub string: KarplusStrongString,
+    onset_env: f32,
 }
 
 impl PluckedStringNode {
     pub fn new(frequency: f32, sample_rate: u32) -> Self {
         let mut string = KarplusStrongString::new(frequency, sample_rate, 0.99);
         string.pluck(1.0);
-        Self { string }
+        Self {
+            string,
+            onset_env: 1.0,
+        }
     }
 }
 
@@ -319,6 +323,7 @@ impl AudioNode for PluckedStringNode {
                 };
                 self.string.set_frequency(ctx.note_to_hz(note as i32), sr);
                 self.string.pluck(velocity.clamp(0.0, 1.0));
+                self.onset_env = 0.0;
             }
             NodeEvent::NoteOff { .. } => {}
             NodeEvent::SetParam { id: 0, value } => {
@@ -344,8 +349,13 @@ impl AudioNode for PluckedStringNode {
         }
 
         let num_samples = output[0].len();
+        let sr = _ctx.sample_rate.max(8000) as f32;
+        let atk_inc = 1.0 / (0.0035 * sr);
         for i in 0..num_samples {
-            let sample = self.string.process_sample();
+            if self.onset_env < 1.0 {
+                self.onset_env = (self.onset_env + atk_inc).min(1.0);
+            }
+            let sample = self.string.process_sample() * self.onset_env;
             for out_ch in output.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = sample;

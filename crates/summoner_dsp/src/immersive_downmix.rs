@@ -240,31 +240,31 @@ impl DownmixMatrixNode {
         }
 
         match (self.input_format, self.output_format) {
-            (SpatialOutputFormat::DolbyAtmos7_1_4, SpatialOutputFormat::Stereo) => {
-                if inputs.len() >= 12 && outputs.len() >= 2 {
-                    self.downmixer
-                        .fold_7_1_4_to_stereo(&inputs[..12], &mut outputs[..2]);
-                }
+            (SpatialOutputFormat::DolbyAtmos7_1_4, SpatialOutputFormat::Stereo)
+                if inputs.len() >= 12 && outputs.len() >= 2 =>
+            {
+                self.downmixer
+                    .fold_7_1_4_to_stereo(&inputs[..12], &mut outputs[..2]);
             }
-            (SpatialOutputFormat::Surround7_1, SpatialOutputFormat::Surround5_1) => {
-                if inputs.len() >= 8 && outputs.len() >= 6 {
-                    self.downmixer
-                        .fold_7_1_to_5_1(&inputs[..8], &mut outputs[..6]);
-                }
+            (SpatialOutputFormat::Surround7_1, SpatialOutputFormat::Surround5_1)
+                if inputs.len() >= 8 && outputs.len() >= 6 =>
+            {
+                self.downmixer
+                    .fold_7_1_to_5_1(&inputs[..8], &mut outputs[..6]);
             }
-            (SpatialOutputFormat::Surround5_1, SpatialOutputFormat::Stereo) => {
-                if inputs.len() >= 6 && outputs.len() >= 2 {
-                    self.downmixer
-                        .fold_5_1_to_stereo(&inputs[..6], &mut outputs[..2]);
-                }
+            (SpatialOutputFormat::Surround5_1, SpatialOutputFormat::Stereo)
+                if inputs.len() >= 6 && outputs.len() >= 2 =>
+            {
+                self.downmixer
+                    .fold_5_1_to_stereo(&inputs[..6], &mut outputs[..2]);
             }
-            (SpatialOutputFormat::DolbyAtmos7_1_4, SpatialOutputFormat::Surround5_1) => {
-                if inputs.len() >= 12 && outputs.len() >= 6 {
-                    let mut tmp_8ch = [0.0f32; 8];
-                    self.downmixer
-                        .fold_7_1_4_to_7_1(&inputs[..12], &mut tmp_8ch);
-                    self.downmixer.fold_7_1_to_5_1(&tmp_8ch, &mut outputs[..6]);
-                }
+            (SpatialOutputFormat::DolbyAtmos7_1_4, SpatialOutputFormat::Surround5_1)
+                if inputs.len() >= 12 && outputs.len() >= 6 =>
+            {
+                let mut tmp_8ch = [0.0f32; 8];
+                self.downmixer
+                    .fold_7_1_4_to_7_1(&inputs[..12], &mut tmp_8ch);
+                self.downmixer.fold_7_1_to_5_1(&tmp_8ch, &mut outputs[..6]);
             }
             _ => {
                 let count = inputs.len().min(outputs.len());

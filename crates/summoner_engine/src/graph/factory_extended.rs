@@ -343,7 +343,7 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         create: |config, _sample_rate| {
             let kv = *config.params.get("breakdown_voltage_kv").unwrap_or(&15.0);
             let rate = *config.params.get("spark_rate_hz").unwrap_or(&120.0);
-            Box::new(summoner_dsp::zero_gravity_fluid::PlasmaArcSynthesizerNode::new(kv, rate))
+            Box::new(summoner_dsp::zero_gravity_fluid::PlasmaArcSynthesizerNode::new_midi(kv, rate))
         },
     },
     NodeRegistration {

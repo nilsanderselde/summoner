@@ -396,6 +396,22 @@ impl SignalProcessor for MultichannelSpatialPannerNode {
                 if outputs.len() > 1 {
                     outputs[1][i] = out_r;
                 }
+            } else if outputs.len() == 2 && self.format != SpatialOutputFormat::Stereo {
+                // Fold multichannel spatial gains cleanly to stereo (center/height split + L/R)
+                let center_fold = self.current_gains[2] * 0.70710677;
+                let rear_l = self.current_gains[4]
+                    + self.current_gains[6]
+                    + self.current_gains[8]
+                    + self.current_gains[10];
+                let rear_r = self.current_gains[5]
+                    + self.current_gains[7]
+                    + self.current_gains[9]
+                    + self.current_gains[11];
+                let lfe_fold = self.lfe_filter_state * self.current_gains[3] * 0.5;
+                outputs[0][i] =
+                    source_mono * (self.current_gains[0] + center_fold + rear_l * 0.7) + lfe_fold;
+                outputs[1][i] =
+                    source_mono * (self.current_gains[1] + center_fold + rear_r * 0.7) + lfe_fold;
             } else {
                 for (ch, out_ch) in outputs.iter_mut().enumerate().take(num_out_channels) {
                     if (self.format == SpatialOutputFormat::Surround5_1

@@ -357,6 +357,10 @@ fn default_clav_buffer() -> [f32; MAX_CLAV_DELAY] {
     [0.0; MAX_CLAV_DELAY]
 }
 
+fn default_clav_onset_env() -> f32 {
+    1.0
+}
+
 /// A single physical Clavinet voice channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClavinetVoice {
@@ -387,6 +391,8 @@ pub struct ClavinetVoice {
     pub is_active: bool,
     pub key_held: bool,
     pub note_number: u8,
+    #[serde(skip, default = "default_clav_onset_env")]
+    onset_env: f32,
 }
 
 impl Default for ClavinetVoice {
@@ -416,6 +422,7 @@ impl ClavinetVoice {
             is_active: false,
             key_held: false,
             note_number: 60,
+            onset_env: 1.0,
         };
         voice.set_frequency(frequency);
         voice
@@ -435,6 +442,7 @@ impl ClavinetVoice {
         self.set_frequency(freq);
         self.is_active = true;
         self.key_held = true;
+        self.onset_env = 0.0;
         self.anvil.strike(velocity, hardness, self.sample_rate);
     }
 
@@ -517,7 +525,15 @@ impl ClavinetVoice {
             self.is_active = false;
         }
 
-        (neck_sample + thud, bridge_sample + thud)
+        let atk_inc = 1.0 / (0.0035 * self.sample_rate.max(8000) as f32);
+        if self.onset_env < 1.0 {
+            self.onset_env = (self.onset_env + atk_inc).min(1.0);
+        }
+
+        (
+            (neck_sample + thud) * self.onset_env,
+            (bridge_sample + thud) * self.onset_env,
+        )
     }
 
     /// Resets voice to silence.
