@@ -385,20 +385,39 @@ impl CommutedPluckedString {
         self.hammer_hardness = hard;
         self.hammer_strike.trigger(vel, hard);
 
-        // Inject initial spatial excitation comb burst directly into waveguide delay lines
+        // Inject deterministic zero-mean triangular pluck + brightness noise behind write_idx
         let (beta, amp) = self.hammer_strike.spatial_comb_coefficients();
-        let total_period = self.sample_rate as f32 / self.frequency_hz.max(20.0);
-        let strike_idx = (total_period * beta).clamp(1.0, (MAX_PLUCKED_DELAY - 4) as f32) as usize;
-
-        let strike_impulse = vel * amp * 0.85;
-        let w_idx_v = self.write_idx_vert;
-        let w_idx_h = self.write_idx_horiz;
-
-        let target_v = (w_idx_v + strike_idx) % MAX_PLUCKED_DELAY;
-        let target_h = (w_idx_h + strike_idx) % MAX_PLUCKED_DELAY;
-
-        self.delay_vert[target_v] += strike_impulse * 0.80;
-        self.delay_horiz[target_h] += strike_impulse * 0.60;
+        let period = (self.sample_rate as f32 / self.frequency_hz.max(20.0))
+            .round()
+            .clamp(4.0, (MAX_PLUCKED_DELAY - 8) as f32) as usize;
+        let beta_clamped = beta.clamp(0.10, 0.90);
+        let noise_amt = ((1.0 - hard) * 0.15 + hard * 0.35).clamp(0.05, 0.50);
+        let scale = vel * amp.clamp(0.5, 1.5) * 0.45;
+        let mut seed: u32 = 0x9E37_79B9;
+        let mut sum = 0.0f32;
+        for k in 1..=period {
+            seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+            let noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
+            let t = (k - 1) as f32 / period as f32;
+            let tri = if t < beta_clamped {
+                t / beta_clamped
+            } else {
+                (1.0 - t) / (1.0 - beta_clamped)
+            };
+            let shape = (tri * 2.0 - 1.0) * (1.0 - noise_amt) + noise * noise_amt;
+            sum += shape;
+            let idx_v = (self.write_idx_vert + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
+            let idx_h = (self.write_idx_horiz + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
+            self.delay_vert[idx_v] += shape * scale * 0.85;
+            self.delay_horiz[idx_h] += shape * scale * 0.60;
+        }
+        let dc_bias = (sum / period as f32) * scale;
+        for k in 1..=period {
+            let idx_v = (self.write_idx_vert + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
+            let idx_h = (self.write_idx_horiz + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
+            self.delay_vert[idx_v] -= dc_bias * 0.85;
+            self.delay_horiz[idx_h] -= dc_bias * 0.60;
+        }
     }
 
     /// Resets all delay lines, filters, and hammer states.
@@ -513,8 +532,8 @@ impl CommutedPluckedString {
         let loop_gain_v = self.compute_loop_gain(f0_vert);
         let loop_gain_h = self.compute_loop_gain(f0_horiz);
 
-        let damp_coeff_v = (0.25 + 0.50 * self.palm_mute).clamp(0.10, 0.95);
-        let damp_coeff_h = (0.35 + 0.50 * self.palm_mute).clamp(0.10, 0.95);
+        let damp_coeff_v = (0.14 + 0.55 * self.palm_mute).clamp(0.08, 0.95);
+        let damp_coeff_h = (0.22 + 0.55 * self.palm_mute).clamp(0.08, 0.95);
 
         // Phase inversion -1.0 at rigid bridge boundary
         let reflected_v = -coupled_v * loop_gain_v;

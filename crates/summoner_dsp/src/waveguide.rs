@@ -47,14 +47,23 @@ impl KarplusStrongString {
         self.delay_length = length.clamp(2, MAX_DELAY_SAMPLES - 1);
     }
 
-    /// Pluck string by filling delay buffer with noise burst.
+    /// Pluck string by filling delay buffer with zero-mean fundamental + deterministic pick noise.
     pub fn pluck(&mut self, amplitude: Sample) {
-        // Deterministic noise fill using simple LCG to avoid rand crate dependencies
+        let len = self.delay_length.max(2);
         let mut seed: u32 = 0x12345678;
-        for i in 0..self.delay_length {
+        let mut sum = 0.0f32;
+        for i in 0..len {
             seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
-            let val = ((seed >> 16) & 0x7FFF) as f32 / 32768.0;
-            self.delay_line[i] = (val * 2.0 - 1.0) * amplitude;
+            let noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
+            let phase = (i as f32 / len as f32) * std::f32::consts::TAU;
+            let fund = (phase.sin() + 0.35 * (2.0 * phase).sin()) * 0.72;
+            let s = (0.65 * fund + 0.35 * noise) * amplitude;
+            self.delay_line[i] = s;
+            sum += s;
+        }
+        let mean = sum / len as f32;
+        for s in &mut self.delay_line[..len] {
+            *s -= mean;
         }
         self.write_pos = 0;
         self.prev_filter_sample = 0.0;

@@ -359,6 +359,10 @@ pub struct PercussionMembrane {
     mallet_pulse_duration: f32,
     mallet_pulse_amp: f32,
     is_striking: bool,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl PercussionMembrane {
@@ -395,6 +399,8 @@ impl PercussionMembrane {
             mallet_pulse_duration: 0.003,
             mallet_pulse_amp: 0.0,
             is_striking: false,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         };
 
         if snare > 0.0 {
@@ -509,6 +515,8 @@ impl PercussionMembrane {
         self.snare_rattle.reset();
         self.pitch_env_amplitude = 0.0;
         self.is_striking = false;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 
     /// Processes a single sample through the membrane percussion model.
@@ -546,8 +554,11 @@ impl PercussionMembrane {
         // 4. Snare rattle buzz contribution
         let snare_out = self.snare_rattle.step();
 
-        let out_sample = modal_sum + snare_out;
-        out_sample.clamp(-1.0, 1.0)
+        let raw = modal_sum + snare_out;
+        let dc = raw - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = raw;
+        self.dc_y1 = dc;
+        (dc * 0.38).clamp(-1.0, 1.0)
     }
 }
 
@@ -592,9 +603,9 @@ pub struct PercussionMembraneNode {
 
 impl PercussionMembraneNode {
     pub fn new(sample_rate: u32) -> Self {
-        Self {
-            membrane: PercussionMembrane::new(sample_rate),
-        }
+        let mut membrane = PercussionMembrane::new(sample_rate);
+        membrane.set_instrument(MembraneInstrumentProfile::BongosCongas);
+        Self { membrane }
     }
 }
 
@@ -606,7 +617,11 @@ impl AudioNode for PercussionMembraneNode {
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         if let NodeEvent::NoteOn { note, velocity } = *event {
-            let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+            let hz = (440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)).clamp(55.0, 600.0);
+            for m in &mut self.membrane.modes {
+                m.y1 *= 0.35;
+                m.y2 *= 0.35;
+            }
             self.membrane.set_frequency(hz);
             self.membrane
                 .trigger_strike(velocity.clamp(0.15, 1.0), 0.45, 0.25);
