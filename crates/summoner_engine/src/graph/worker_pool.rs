@@ -110,6 +110,14 @@ impl RtWorkerPool {
             let st = Arc::clone(&state);
             let builder = thread::Builder::new().name(format!("summoner-rt-worker-{}", worker_idx));
             if let Ok(handle) = builder.spawn(move || {
+                // Pre-warm per-thread ArcSwap TLS before entering AllocGuard blocks.
+                summoner_core::graph::warmup_thread_local();
+                struct WorkerDoneGuard<'a>(&'a AtomicUsize);
+                impl Drop for WorkerDoneGuard<'_> {
+                    fn drop(&mut self) {
+                        self.0.fetch_add(1, Ordering::Release);
+                    }
+                }
                 let mut seen_gen = 0usize;
                 loop {
                     let mut gen = st.generation.load(Ordering::Acquire);
@@ -131,6 +139,7 @@ impl RtWorkerPool {
                         break;
                     }
 
+                    let _done_guard = WorkerDoneGuard(&st.completed_workers);
                     let fn_ptr = st.task_fn.load(Ordering::Acquire);
                     let ctx_ptr = st.task_ctx.load(Ordering::Acquire);
                     if !fn_ptr.is_null() && !ctx_ptr.is_null() {
@@ -143,7 +152,6 @@ impl RtWorkerPool {
                         }
                         st.worker_batches_executed.fetch_add(1, Ordering::Relaxed);
                     }
-                    st.completed_workers.fetch_add(1, Ordering::Release);
                 }
             }) {
                 handles.push(handle);

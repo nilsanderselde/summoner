@@ -33,6 +33,13 @@ pub struct Edge {
     pub to_port: usize,
 }
 
+/// Pre-warm per-thread lock-free `ArcSwap` debt storage on OS threads before entering an
+/// `AllocGuard` real-time block so first-time `NodeGraph::process` calls never touch the heap.
+pub fn warmup_thread_local() {
+    let dummy = ArcSwap::from_pointee(());
+    let _ = dummy.load();
+}
+
 /// Compiled execution schedule representation for lock-free double-buffered hot-swapping.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GraphSchedule {

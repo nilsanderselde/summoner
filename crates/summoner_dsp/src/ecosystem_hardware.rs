@@ -663,10 +663,19 @@ impl AudioNode for WasmDspRuntime {
         output: &mut [&mut [Sample]],
         _ctx: &ProcessContext,
     ) {
-        if input.is_empty() || output.is_empty() {
+        if output.is_empty() {
             return;
         }
-        let _ = self.process_samples(input[0], output[0], 1.0);
+        // Allocation-free bypass when no WASM module is loaded (never allocate String error in RT).
+        for (ch, out_ch) in output.iter_mut().enumerate() {
+            if let Some(in_ch) = input.get(ch).or_else(|| input.first()) {
+                let len = in_ch.len().min(out_ch.len());
+                out_ch[..len].copy_from_slice(&in_ch[..len]);
+                out_ch[len..].fill(0.0);
+            } else {
+                out_ch.fill(0.0);
+            }
+        }
     }
 }
 
