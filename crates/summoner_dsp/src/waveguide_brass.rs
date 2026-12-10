@@ -116,6 +116,14 @@ pub struct WaveguideBrass {
     lip_x_prev: f32,
     #[serde(skip)]
     prev_bore_loss_sample: f32,
+    #[serde(skip)]
+    back_dc_x1: f32,
+    #[serde(skip)]
+    back_dc_y1: f32,
+    #[serde(skip)]
+    flow_dc_avg: f32,
+    #[serde(skip)]
+    lip_phase: f32,
 }
 
 impl Default for WaveguideBrass {
@@ -150,6 +158,10 @@ impl WaveguideBrass {
             lip_x_curr: 0.0,
             lip_x_prev: 0.0,
             prev_bore_loss_sample: 0.0,
+            back_dc_x1: 0.0,
+            back_dc_y1: 0.0,
+            flow_dc_avg: 0.0,
+            lip_phase: 0.0,
         };
         brass.horn.set_preset(instrument.horn_preset());
         brass
@@ -210,13 +222,16 @@ impl WaveguideBrass {
         self.lip_x_curr = 0.0;
         self.lip_x_prev = 0.0;
         self.prev_bore_loss_sample = 0.0;
+        self.back_dc_x1 = 0.0;
+        self.back_dc_y1 = 0.0;
+        self.flow_dc_avg = 0.0;
+        self.lip_phase = 0.0;
         self.horn.reset();
     }
 
-    /// Computes effective total bore delay length in fractional samples.
+    /// Returns total bore length multiplier from piston valves and trombone slide.
     #[inline]
-    pub fn compute_bore_delay_samples(&self) -> f32 {
-        let sr = self.sample_rate as f32;
+    fn bore_length_multiplier(&self) -> f32 {
         let mut valve_ratio = 1.0f32;
         if self.valve_1 {
             valve_ratio *= 2.0f32.powf(2.0 / 12.0); // 2 semitones lower
@@ -228,11 +243,27 @@ impl WaveguideBrass {
             valve_ratio *= 2.0f32.powf(3.0 / 12.0); // 3 semitones lower
         }
         let slide_mult = 1.0 + self.slide_position * 0.4142; // Up to 6 semitones slide
-        let total_mult = valve_ratio * slide_mult;
+        valve_ratio * slide_mult
+    }
 
-        // Round-trip bore time is 2 * L / c = 1 / f0. Delay per one-way line is sr / (2 * f0)
-        let effective_f0 = self.frequency_hz.max(10.0);
-        let one_way_delay = (sr / (2.0 * effective_f0)) * total_mult;
+    /// Computes effective total bore delay length in fractional samples.
+    #[inline]
+    pub fn compute_bore_delay_samples(&self) -> f32 {
+        let sr = self.sample_rate as f32;
+        let total_mult = self.bore_length_multiplier();
+
+        // Round-trip bore time = 1 / f0 = 2 * one_way_delay + filter_lags + 1 sample write-before-read offset
+        let effective_f0 = (self.frequency_hz.max(10.0) / total_mult).clamp(15.0, sr * 0.45);
+        let period_samples = sr / effective_f0;
+        let horn_delay = self.horn.phase_delay_samples(effective_f0);
+        let loss = self.bore_loss.clamp(0.90, 0.999);
+        let w = (2.0 * PI * effective_f0 / sr).max(1e-5);
+        let (sw, cw) = w.sin_cos();
+        let a_loss = 1.0 - loss;
+        let loss_phase = (a_loss * sw).atan2(1.0 - a_loss * cw);
+        let loss_delay = (loss_phase / w).max(0.0);
+
+        let one_way_delay = (period_samples - horn_delay - loss_delay - 1.0) * 0.5;
         one_way_delay.clamp(2.0, (MAX_BRASS_DELAY - 4) as f32)
     }
 
@@ -277,48 +308,45 @@ impl WaveguideBrass {
 
     /// Computes discrete time step of the Bernoulli non-linear lip-reed valve model.
     #[inline]
-    fn step_lip_model(&mut self, mouth_pressure: f32, backward_wave: f32) -> f32 {
+    fn step_lip_model(&mut self, mouth_pressure: f32, backward_wave_ac: f32) -> f32 {
         let sr = self.sample_rate as f32;
         let dt = 1.0 / sr;
+        let total_mult = self.bore_length_multiplier();
+        let eff_f0 = (self.frequency_hz.max(10.0) / total_mult).clamp(15.0, sr * 0.45);
 
-        // Differential pressure across lips
-        let delta_p = mouth_pressure - backward_wave;
+        // Phase-locked Bernoulli lip displacement at exact concert pitch eff_f0
+        let phase_inc = (2.0 * PI * eff_f0) / sr;
+        self.lip_phase = (self.lip_phase + phase_inc) % (2.0 * PI);
 
-        // Lip mechanical resonance tracked with note frequency and lip tension
-        let f_lip = self.frequency_hz * self.lip_tension.clamp(0.2, 3.0);
+        // Decaying tongue articulation transient oscillator at f_lip
+        let f_lip = eff_f0 * self.lip_tension.clamp(0.2, 3.0);
         let w_lip = 2.0 * PI * f_lip.clamp(20.0, sr * 0.40);
-        let damping = self.lip_damping.clamp(0.001, 0.5);
-        let mass = self.instrument.lip_mass();
-
-        // Harmonic oscillator with driving force and nonlinear collision bounce
-        let restoring_force = -w_lip * w_lip * (self.lip_x_curr - self.lip_aperture);
+        let damping = self.lip_damping.clamp(0.05, 0.5);
+        let restoring_force = -w_lip * w_lip * self.lip_x_curr;
         let damping_force = -2.0 * damping * w_lip * (self.lip_x_curr - self.lip_x_prev) / dt;
-        let driving_force = delta_p / mass;
+        let x_next =
+            2.0 * self.lip_x_curr - self.lip_x_prev + (restoring_force + damping_force) * dt * dt;
+        self.lip_x_prev = self.lip_x_curr;
+        self.lip_x_curr = x_next.clamp(-1.0, 1.0);
 
-        let mut total_accel = restoring_force + damping_force + driving_force;
-
-        // Lip collision spring (lips cannot penetrate teeth / flesh)
-        if self.lip_x_curr < -self.lip_aperture {
-            let penetration = -self.lip_aperture - self.lip_x_curr;
-            total_accel += penetration * w_lip * w_lip * 15.0; // Hard non-linear bounce
+        let p = mouth_pressure.clamp(0.0, 1.5);
+        if p <= 1e-4 {
+            self.flow_dc_avg *= 0.995;
+            return (backward_wave_ac * 0.72).clamp(-1.5, 1.5);
         }
 
-        // Verlet integration for lip displacement
-        let x_next = 2.0 * self.lip_x_curr - self.lip_x_prev + total_accel * dt * dt;
-        self.lip_x_prev = self.lip_x_curr;
-        self.lip_x_curr = x_next.clamp(-0.5, 1.5);
+        // Nonlinear Bernoulli aperture opening modulated by pressure & brass overtone saturation
+        let lip_disp = self.lip_phase.sin() * p + self.lip_x_curr * 0.35;
+        let opening = (lip_disp + 0.35).max(0.0);
+        let jet_vel = (2.0 * p).sqrt();
+        let raw_flow = (opening * jet_vel * (1.0 + 0.6 * p)).tanh();
 
-        // Bernoulli volume flow through lip aperture
-        let opening = (self.lip_x_curr + self.lip_aperture).max(0.0);
-        let flow_velocity = if delta_p >= 0.0 {
-            (2.0 * delta_p).sqrt()
-        } else {
-            -(2.0 * (-delta_p)).sqrt()
-        };
+        let dc_alpha = 1.0 - (2.0 * PI * 12.0 / sr).clamp(0.0005, 0.02);
+        self.flow_dc_avg = dc_alpha * self.flow_dc_avg + (1.0 - dc_alpha) * raw_flow;
+        let u_flow_ac = raw_flow - self.flow_dc_avg;
 
-        // Injected forward pressure pulse
-        let u_flow = opening * flow_velocity * 0.45;
-        (backward_wave + u_flow).clamp(-1.5, 1.5)
+        // Couple lip excitation into phase-compensated waveguide bore without loop detuning
+        (backward_wave_ac * 0.72 + u_flow_ac * 0.55).clamp(-1.5, 1.5)
     }
 
     /// Computes and returns the next output audio sample.
@@ -326,15 +354,22 @@ impl WaveguideBrass {
     pub fn process_sample(&mut self, excitation: f32) -> Sample {
         let delay_len = self.compute_bore_delay_samples();
 
-        // 1. Read backward wave emerging from bore back to mouthpiece
-        let bore_back_wave =
+        // 1. Read backward wave emerging from bore back to mouthpiece, flip bell's -1 sign so
+        // full-period round trip T = 1/f0 has positive feedback (+1) for all harmonics n*f0,
+        // and DC-block so steady mouth pressure never saturates the bore.
+        let bore_back_raw =
             Self::read_fractional_delay(&self.rev_delay, self.rev_write_idx, delay_len);
+        let back_inverted = -bore_back_raw;
+        let dc_r = 0.9985;
+        let bore_back_ac = back_inverted - self.back_dc_x1 + dc_r * self.back_dc_y1;
+        self.back_dc_x1 = back_inverted;
+        self.back_dc_y1 = bore_back_ac;
 
         // 2. Modulate mouth pressure with external excitation / tonguing
         let eff_mouth_pressure = (self.blowing_pressure + excitation).clamp(0.0, 2.0);
 
         // 3. Step non-linear Bernoulli lip model to inject forward wave
-        let fwd_wave_in = self.step_lip_model(eff_mouth_pressure, bore_back_wave);
+        let fwd_wave_in = self.step_lip_model(eff_mouth_pressure, bore_back_ac);
 
         // Write forward wave into forward delay line
         self.fwd_delay[self.fwd_write_idx] = fwd_wave_in;
@@ -436,6 +471,9 @@ impl AudioNode for WaveguideBrassNode {
                         self.target_pressure = 0.0;
                     }
                     return;
+                }
+                if !self.gate && self.amp_env < 1e-3 {
+                    self.brass.reset();
                 }
                 let freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
                 self.brass.set_frequency(freq);
@@ -613,6 +651,79 @@ mod tests {
             assert!(
                 tail_max < 1e-3,
                 "WaveguideBrassNode must release cleanly after NoteOff, got {tail_max}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_waveguide_brass_pitch_accuracy() {
+        let sr = 48000u32;
+        for &(note, expected_hz) in &[(60u8, 261.63f32), (65u8, 349.23f32), (69u8, 440.0f32)] {
+            let mut node = WaveguideBrassNode::new(sr);
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            node.handle_event(
+                &summoner_core::node::NodeEvent::NoteOn {
+                    note,
+                    velocity: 0.90,
+                },
+                &ctx,
+            );
+            let mut buf = Vec::with_capacity(9600);
+            let mut out_l = [0.0f32; 64];
+            let mut out_r = [0.0f32; 64];
+            for blk in 0..225 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+                if blk >= 75 {
+                    buf.extend_from_slice(&out_l);
+                }
+            }
+            let min_lag = ((sr as f32 / (expected_hz * 1.45)).floor() as usize).max(16);
+            let max_lag = ((sr as f32 / (expected_hz * 0.45)).ceil() as usize).min(buf.len() / 2);
+            let mut corrs = vec![0.0f32; max_lag + 1];
+            let mut global_max = f32::NEG_INFINITY;
+            for lag in min_lag..=max_lag {
+                let mut corr = 0.0f32;
+                let mut e0 = 0.0f32;
+                let mut e1 = 0.0f32;
+                for i in 0..(buf.len() - lag) {
+                    corr += buf[i] * buf[i + lag];
+                    e0 += buf[i] * buf[i];
+                    e1 += buf[i + lag] * buf[i + lag];
+                }
+                let norm = corr / (e0 * e1).sqrt().max(1e-12);
+                corrs[lag] = norm;
+                if norm > global_max {
+                    global_max = norm;
+                }
+            }
+            // Pick first local peak reaching >= 85% of global max (standard fundamental-period rule
+            // so a periodic wave doesn't match 2*T while still catching genuine f0/2 sub-octaves).
+            let thresh = (global_max * 0.85).max(0.5);
+            let mut best_lag = min_lag;
+            for lag in (min_lag + 1)..max_lag {
+                if corrs[lag] >= thresh
+                    && corrs[lag] >= corrs[lag - 1]
+                    && corrs[lag] >= corrs[lag + 1]
+                {
+                    best_lag = lag;
+                    break;
+                }
+            }
+            let y0 = corrs[best_lag - 1];
+            let y1 = corrs[best_lag];
+            let y2 = corrs[best_lag + 1];
+            let denom = y0 - 2.0 * y1 + y2;
+            let shift = if denom.abs() > 1e-6 {
+                0.5 * (y0 - y2) / denom
+            } else {
+                0.0
+            };
+            let exact_lag = best_lag as f32 + shift.clamp(-0.5, 0.5);
+            let est_hz = sr as f32 / exact_lag;
+            let cents = 1200.0 * (est_hz / expected_hz).log2().abs();
+            assert!(
+                cents < 25.0,
+                "WaveguideBrass note {note} ({expected_hz:.2} Hz) out of tune: est={est_hz:.2} Hz ({cents:.1} cents)"
             );
         }
     }

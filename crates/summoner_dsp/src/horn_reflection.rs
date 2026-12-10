@@ -356,6 +356,26 @@ impl HornReflectionFilter {
         (reflected.clamp(-1.0, 1.0), muted_out.clamp(-1.0, 1.0))
     }
 
+    /// Computes exact phase delay in samples of the negated reflection response `-H_refl(z)`
+    /// at `freq_hz`, allowing bore delay lines to lock onto exact concert pitch `freq_hz`.
+    pub fn phase_delay_samples(&self, freq_hz: f32) -> f32 {
+        let sr = self.sample_rate.max(8000) as f32;
+        let w = (2.0 * PI * freq_hz.clamp(20.0, sr * 0.45) / sr).max(1e-5);
+        let (sw, cw) = w.sin_cos();
+        let (s2w, c2w) = (2.0 * w).sin_cos();
+
+        // Negate numerator because open-end bell reflection has an explicit -1 sign flip
+        let num_re = -self.r_b0 - self.r_b1 * cw - self.r_b2 * c2w;
+        let num_im = self.r_b1 * sw + self.r_b2 * s2w;
+        let den_re = 1.0 + self.r_a1 * cw + self.r_a2 * c2w;
+        let den_im = -(self.r_a1 * sw + self.r_a2 * s2w);
+
+        let re = num_re * den_re + num_im * den_im;
+        let im = num_im * den_re - num_re * den_im;
+        let phase = im.atan2(re);
+        (-phase / w).max(0.0)
+    }
+
     /// Computes theoretical reflection magnitude |R(f)| at frequency `freq_hz`.
     pub fn compute_reflection_coefficient(&self, freq_hz: f32) -> f32 {
         let f = freq_hz.max(10.0);

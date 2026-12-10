@@ -165,7 +165,7 @@ impl FreeReedOscillator {
         }
 
         // Aeroelastic flow coupling: asymmetry between push and pull stroke
-        let geom_asymmetry = if is_push { 1.0 } else { 0.96 };
+        let geom_asymmetry = if is_push { 1.0 } else { 0.92 };
         let driving_force = (abs_p / 400.0).clamp(0.0, 3.0) * geom_asymmetry;
 
         // 2nd-order non-linear Duffing aeroelastic oscillator approximation:
@@ -184,16 +184,17 @@ impl FreeReedOscillator {
         self.displacement += self.velocity * dt;
         self.displacement = self.displacement.clamp(-1.8, 1.8);
 
-        // Bernoulli volume flow detachment through slot:
-        // Slot clearance h0 ~ 0.05, flow detached when displacement exceeds clearance
-        let clearance_h0 = 0.06;
-        let open_fraction = (self.displacement.abs() - clearance_h0).max(0.02);
+        // Asymmetric half-wave free-reed Bernoulli slot flow: preserves fundamental pitch
+        // (unlike full-wave abs) while generating warm accordion reed overtones and radiated edge.
+        let clearance_h0 = 0.05;
+        let pos_open = (self.displacement - clearance_h0).max(0.0);
+        let neg_open = (self.displacement + clearance_h0).min(0.0) * 0.25;
         let jet_velocity = (2.0 * abs_p / 1.204).sqrt(); // Air density rho = 1.204 kg/m^3
-        let instant_flow = open_fraction * jet_velocity * if is_push { 1.0 } else { -1.0 };
+        let instant_flow = (pos_open + neg_open) * jet_velocity * if is_push { 1.0 } else { -1.0 };
 
-        // Acoustic pressure radiated is proportional to time derivative of volume flow
-        let acoustic_out = (instant_flow - self.prev_flow) * 0.015;
+        let flow_deriv = instant_flow - self.prev_flow;
         self.prev_flow = instant_flow;
+        let acoustic_out = (instant_flow * 0.018 + flow_deriv * 0.035).tanh() * 0.80;
 
         acoustic_out.clamp(-2.0, 2.0)
     }
@@ -682,5 +683,48 @@ mod tests {
         for _ in 0..10 {
             reed.process_block(&in_dummy, &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         }
+    }
+
+    #[test]
+    fn test_free_reed_audible_sustain_and_pitch() {
+        let sr = 48000u32;
+        let mut reed = FreeReed::new(sr);
+        reed.set_profile(FreeReedProfile::FrenchMusetteAccordion);
+        reed.note_on(69, 0.90); // A4 = 440 Hz
+
+        // Skip 50ms attack transient, measure 100ms sustain window
+        let mut buf = Vec::with_capacity(4800);
+        for i in 0..7200 {
+            let (l, _) = reed.process_sample();
+            if i >= 2400 {
+                buf.push(l);
+            }
+        }
+        let rms = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt();
+        assert!(
+            rms > 0.08,
+            "FreeReed sustained accordion note should be strong and singing, got rms={rms:.4}"
+        );
+
+        // Estimate fundamental pitch via normalized autocorrelation around 440 Hz (lag ~109 samples)
+        let target_lag = (sr as f32 / 440.0).round() as usize;
+        let mut best_lag = target_lag;
+        let mut best_corr = f32::NEG_INFINITY;
+        for lag in 80usize..=150 {
+            let mut sum = 0.0f32;
+            for i in 0..(buf.len() - lag) {
+                sum += buf[i] * buf[i + lag];
+            }
+            if sum > best_corr {
+                best_corr = sum;
+                best_lag = lag;
+            }
+        }
+        let est_hz = sr as f32 / best_lag as f32;
+        let cents = 1200.0 * (est_hz / 440.0).log2().abs();
+        assert!(
+            cents < 25.0,
+            "FreeReed fundamental must lock near 440 Hz without octave jump (est={est_hz:.1} Hz, err={cents:.1} cents)"
+        );
     }
 }
