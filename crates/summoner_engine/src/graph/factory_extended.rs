@@ -1,0 +1,510 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+
+//! Extended `NodeFactory` registrations for all additional `summoner_dsp` `AudioNode`s:
+//! `ai_mixing`, `spectrogram_art`, `neuro_synthesis`, `quantum_audio`,
+//! `zero_gravity_fluid`, `control_io`, and `ecosystem_hardware`.
+
+use super::factory::NodeRegistration;
+
+pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
+    // =========================================================================
+    // AI / Neural Mixing Nodes (7)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "SpectralNeuralResynthesizerNode",
+        aliases: &["SpectralNeuralResynthesizer"],
+        create: |config, _sample_rate| {
+            let timbre = match config.params.get("timbre").copied().unwrap_or(0.0).round() as i32 {
+                1 => summoner_dsp::ai_mixing::TargetTimbre::Brass,
+                2 => summoner_dsp::ai_mixing::TargetTimbre::Flute,
+                3 => summoner_dsp::ai_mixing::TargetTimbre::AnalogSynth,
+                _ => summoner_dsp::ai_mixing::TargetTimbre::Violin,
+            };
+            let morph = *config.params.get("morph").unwrap_or(&0.5);
+            Box::new(summoner_dsp::ai_mixing::SpectralNeuralResynthesizerNode::new(timbre, morph))
+        },
+    },
+    NodeRegistration {
+        canonical: "VocalPitchFormantCorrectorNode",
+        aliases: &["VocalPitchFormantCorrector"],
+        create: |config, _sample_rate| {
+            let speed = *config.params.get("speed").unwrap_or(&0.65);
+            let formant = *config.params.get("formant_shift").unwrap_or(&0.0);
+            Box::new(
+                summoner_dsp::ai_mixing::VocalPitchFormantCorrectorNode::new(
+                    vec![0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0],
+                    speed,
+                    formant,
+                ),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuralAudioRepairNode",
+        aliases: &["NeuralAudioRepair"],
+        create: |config, _sample_rate| {
+            let thresh = *config.params.get("click_threshold").unwrap_or(&0.25);
+            Box::new(summoner_dsp::ai_mixing::NeuralAudioRepairNode::new(thresh))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuralHarmonicExciterNode",
+        aliases: &["NeuralHarmonicExciter"],
+        create: |config, _sample_rate| {
+            let drive = *config.params.get("drive").unwrap_or(&1.5);
+            let mix = *config.params.get("mix").unwrap_or(&0.35);
+            Box::new(summoner_dsp::ai_mixing::NeuralHarmonicExciterNode::new(
+                drive, mix,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AutomatedDynamicEqNode",
+        aliases: &["AutomatedDynamicEq"],
+        create: |config, _sample_rate| {
+            let freq = *config.params.get("freq").unwrap_or(&1000.0);
+            let max_cut = *config.params.get("max_cut_db").unwrap_or(&-6.0);
+            let thresh = *config.params.get("threshold").unwrap_or(&0.25);
+            Box::new(summoner_dsp::ai_mixing::AutomatedDynamicEqNode::new(
+                freq, max_cut, thresh,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuralTransientShaperNode",
+        aliases: &["NeuralTransientShaper"],
+        create: |config, _sample_rate| {
+            let attack = *config.params.get("attack_gain").unwrap_or(&1.2);
+            let sustain = *config.params.get("sustain_gain").unwrap_or(&1.0);
+            Box::new(summoner_dsp::ai_mixing::NeuralTransientShaperNode::new(
+                attack, sustain,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuralBassGeneratorNode",
+        aliases: &["NeuralBassGenerator"],
+        create: |config, _sample_rate| {
+            let sub_mix = *config.params.get("sub_octave_mix").unwrap_or(&0.4);
+            Box::new(summoner_dsp::ai_mixing::NeuralBassGeneratorNode::new(
+                sub_mix,
+            ))
+        },
+    },
+    // =========================================================================
+    // Spectrogram Art Nodes (2)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "SpectrogramArtNode",
+        aliases: &["SpectrogramArt"],
+        create: |config, _sample_rate| {
+            let mut art_cfg = summoner_dsp::spectrogram_art::SpectrogramArtConfig::default();
+            if let Some(&v) = config.params.get("min_freq") {
+                art_cfg.min_freq_hz = v.clamp(20.0, 2000.0);
+            }
+            if let Some(&v) = config.params.get("max_freq") {
+                art_cfg.max_freq_hz = v.clamp(200.0, 20000.0);
+            }
+            let image = summoner_dsp::spectrogram_art::SpectrogramImage::new(32, 16);
+            Box::new(summoner_dsp::spectrogram_art::SpectrogramArtNode::new(
+                art_cfg, image,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "SpectrogramArtMorphNode",
+        aliases: &["SpectrogramArtMorph"],
+        create: |config, _sample_rate| {
+            let morph_cfg = summoner_dsp::spectrogram_art::SpectralMorphConfig::default();
+            let morph = *config.params.get("morph").unwrap_or(&0.5);
+            let img_a = summoner_dsp::spectrogram_art::SpectrogramImage::new(32, 16);
+            let img_b = summoner_dsp::spectrogram_art::SpectrogramImage::new(32, 16);
+            Box::new(summoner_dsp::spectrogram_art::SpectrogramArtMorphNode::new(
+                morph_cfg, img_a, img_b, morph,
+            ))
+        },
+    },
+    // =========================================================================
+    // Neuro-Synthesis Nodes (9)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "BciEegDecoderNode",
+        aliases: &["BciEegDecoder"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::neuro_synthesis::BciEegDecoderNode::new(
+                sample_rate,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AuditoryCortexIrSynthesizer",
+        aliases: &["AuditoryCortexIr"],
+        create: |config, sample_rate| {
+            let delay_ms = *config.params.get("delay_ms").unwrap_or(&18.0);
+            let feedback = *config.params.get("feedback").unwrap_or(&0.45);
+            Box::new(
+                summoner_dsp::neuro_synthesis::AuditoryCortexIrSynthesizer::new(
+                    sample_rate,
+                    delay_ms,
+                    feedback,
+                ),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "HolographicSpatializer",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let x = *config.params.get("x").unwrap_or(&0.0);
+            let y = *config.params.get("y").unwrap_or(&1.0);
+            let z = *config.params.get("z").unwrap_or(&0.0);
+            Box::new(summoner_dsp::neuro_synthesis::HolographicSpatializer::new(
+                x, y, z,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuroFeedbackOscillator",
+        aliases: &[],
+        create: |config, sample_rate| {
+            let freq = *config
+                .params
+                .get("freq")
+                .or_else(|| config.params.get("frequency"))
+                .unwrap_or(&220.0);
+            Box::new(summoner_dsp::neuro_synthesis::NeuroFeedbackOscillator::new(
+                freq,
+                sample_rate,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AcousticHologramFilter",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let speakers = (*config.params.get("num_speakers").unwrap_or(&8.0))
+                .round()
+                .clamp(2.0, 32.0) as usize;
+            Box::new(summoner_dsp::neuro_synthesis::AcousticHologramFilter::new(
+                speakers,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuroFatigueDetector",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::neuro_synthesis::NeuroFatigueDetector::new(
+                sample_rate,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AudiogramLoudnessModel",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let low = *config.params.get("loss_low").unwrap_or(&0.0);
+            let mid = *config.params.get("loss_mid").unwrap_or(&0.0);
+            let high = *config.params.get("loss_high").unwrap_or(&0.0);
+            Box::new(summoner_dsp::neuro_synthesis::AudiogramLoudnessModel::new(
+                low, mid, high,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "BinauralEntrainmentGen",
+        aliases: &["BinauralEntrainment"],
+        create: |config, sample_rate| {
+            let carrier = *config.params.get("carrier_freq").unwrap_or(&200.0);
+            let beat = *config.params.get("beat_freq").unwrap_or(&10.0);
+            Box::new(summoner_dsp::neuro_synthesis::BinauralEntrainmentGen::new(
+                carrier,
+                beat,
+                sample_rate,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "HapticTransducerNode",
+        aliases: &["HapticTransducer"],
+        create: |_config, _sample_rate| {
+            Box::new(summoner_dsp::neuro_synthesis::HapticTransducerNode::new())
+        },
+    },
+    // =========================================================================
+    // Quantum Audio Nodes (5)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "QuantumStateVectorOscillator",
+        aliases: &["QuantumOscillator"],
+        create: |config, sample_rate| {
+            let freq = *config
+                .params
+                .get("freq")
+                .or_else(|| config.params.get("frequency"))
+                .unwrap_or(&220.0);
+            Box::new(
+                summoner_dsp::quantum_audio::QuantumStateVectorOscillator::new(freq, sample_rate),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "SubHarmonicQuantumTunnelingFilter",
+        aliases: &["QuantumTunnelingFilter"],
+        create: |config, _sample_rate| {
+            let barrier = *config.params.get("barrier_height").unwrap_or(&0.5);
+            let ratio = *config.params.get("subharmonic_ratio").unwrap_or(&0.5);
+            Box::new(
+                summoner_dsp::quantum_audio::SubHarmonicQuantumTunnelingFilter::new(barrier, ratio),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "RelativisticDopplerShiftNode",
+        aliases: &["RelativisticDopplerShift"],
+        create: |config, _sample_rate| {
+            let beta = *config.params.get("beta").unwrap_or(&0.15);
+            Box::new(summoner_dsp::quantum_audio::RelativisticDopplerShiftNode::new(beta))
+        },
+    },
+    NodeRegistration {
+        canonical: "StochasticQuantumDecoherenceNoise",
+        aliases: &["QuantumDecoherenceNoise"],
+        create: |config, _sample_rate| {
+            let rate = *config.params.get("decoherence_rate").unwrap_or(&0.25);
+            Box::new(summoner_dsp::quantum_audio::StochasticQuantumDecoherenceNoise::new(rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "HyperbolicReverbNode",
+        aliases: &["HyperbolicReverb"],
+        create: |config, sample_rate| {
+            let radius = *config.params.get("room_radius").unwrap_or(&2.5);
+            let len = (*config
+                .params
+                .get("length_samples")
+                .unwrap_or(&(sample_rate as f32 * 0.25)))
+            .round()
+            .clamp(256.0, 96000.0) as usize;
+            Box::new(summoner_dsp::quantum_audio::HyperbolicReverbNode::new(
+                radius, len,
+            ))
+        },
+    },
+    // =========================================================================
+    // Zero-Gravity / Physics / Plasma / Fluid DSP Nodes (15)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "NavierStokesFluidNode",
+        aliases: &["NavierStokesFluid"],
+        create: |config, _sample_rate| {
+            let viscosity = *config.params.get("viscosity").unwrap_or(&0.02);
+            let sound_speed = *config.params.get("sound_speed").unwrap_or(&343.0);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::NavierStokesFluidNode::new(
+                    viscosity,
+                    sound_speed,
+                ),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "MolecularVibrationResonatorNode",
+        aliases: &["MolecularVibrationResonator"],
+        create: |config, _sample_rate| {
+            let lattice = match config.params.get("lattice").copied().unwrap_or(0.0).round() as i32
+            {
+                1 => summoner_dsp::zero_gravity_fluid::CrystallineLattice::Diamond,
+                2 => summoner_dsp::zero_gravity_fluid::CrystallineLattice::Graphene,
+                _ => summoner_dsp::zero_gravity_fluid::CrystallineLattice::Quartz,
+            };
+            let freq = *config.params.get("fundamental_hz").unwrap_or(&220.0);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::MolecularVibrationResonatorNode::new(
+                    lattice, freq,
+                ),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "PlasmaArcSynthesizerNode",
+        aliases: &["PlasmaArcSynthesizer"],
+        create: |config, _sample_rate| {
+            let kv = *config.params.get("breakdown_voltage_kv").unwrap_or(&15.0);
+            let rate = *config.params.get("spark_rate_hz").unwrap_or(&120.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::PlasmaArcSynthesizerNode::new(kv, rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "AtmosphericDensityNode",
+        aliases: &["AtmosphericDensity"],
+        create: |config, _sample_rate| {
+            let pressure = *config.params.get("pressure_kpa").unwrap_or(&101.325);
+            let temp = *config.params.get("temperature_c").unwrap_or(&20.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::AtmosphericDensityNode::new(pressure, temp))
+        },
+    },
+    NodeRegistration {
+        canonical: "QuantumDotTransducerNode",
+        aliases: &["QuantumDotTransducer"],
+        create: |config, _sample_rate| {
+            let nm = *config.params.get("wavelength_nm").unwrap_or(&520.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::QuantumDotTransducerNode::new(nm))
+        },
+    },
+    NodeRegistration {
+        canonical: "AcousticLevitationTrapNode",
+        aliases: &["AcousticLevitationTrap"],
+        create: |config, _sample_rate| {
+            let khz = *config.params.get("ultrasound_freq_khz").unwrap_or(&40.0);
+            let nodes = (*config.params.get("trap_nodes").unwrap_or(&4.0))
+                .round()
+                .clamp(1.0, 32.0) as u32;
+            Box::new(summoner_dsp::zero_gravity_fluid::AcousticLevitationTrapNode::new(khz, nodes))
+        },
+    },
+    NodeRegistration {
+        canonical: "SupercriticalFluidNoiseNode",
+        aliases: &["SupercriticalFluidNoise"],
+        create: |config, _sample_rate| {
+            let temp_k = *config.params.get("critical_temp_k").unwrap_or(&304.1);
+            let pressure_bar = *config.params.get("critical_pressure_bar").unwrap_or(&73.8);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::SupercriticalFluidNoiseNode::new(
+                    temp_k,
+                    pressure_bar,
+                ),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "MhdPlasmaWaveModulatorNode",
+        aliases: &["MhdPlasmaWaveModulator"],
+        create: |config, _sample_rate| {
+            let tesla = *config.params.get("magnetic_field_tesla").unwrap_or(&1.5);
+            let density = *config.params.get("plasma_density").unwrap_or(&0.5);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::MhdPlasmaWaveModulatorNode::new(tesla, density),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "SonoluminescenceSonifierNode",
+        aliases: &["SonoluminescenceSonifier"],
+        create: |config, _sample_rate| {
+            let freq = *config.params.get("drive_freq_hz").unwrap_or(&220.0);
+            let radius = *config.params.get("bubble_radius_um").unwrap_or(&5.0);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::SonoluminescenceSonifierNode::new(freq, radius),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "MetamaterialRefractionFilterNode",
+        aliases: &["MetamaterialRefractionFilter"],
+        create: |config, _sample_rate| {
+            let idx = *config.params.get("refractive_index").unwrap_or(&-1.2);
+            let freq = *config.params.get("resonance_freq_hz").unwrap_or(&1200.0);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::MetamaterialRefractionFilterNode::new(idx, freq),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "IsmShockwaveReverbNode",
+        aliases: &["IsmShockwaveReverb"],
+        create: |config, _sample_rate| {
+            let vel = *config.params.get("shock_velocity_kms").unwrap_or(&150.0);
+            let radius = *config.params.get("blast_radius_pc").unwrap_or(&2.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::IsmShockwaveReverbNode::new(vel, radius))
+        },
+    },
+    NodeRegistration {
+        canonical: "GravitationalWaveChirpNode",
+        aliases: &["GravitationalWaveChirp"],
+        create: |config, _sample_rate| {
+            let m1 = *config.params.get("mass1_solar").unwrap_or(&36.0);
+            let m2 = *config.params.get("mass2_solar").unwrap_or(&29.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::GravitationalWaveChirpNode::new(m1, m2))
+        },
+    },
+    NodeRegistration {
+        canonical: "CasimirVacuumNoiseNode",
+        aliases: &["CasimirVacuumNoise"],
+        create: |config, _sample_rate| {
+            let dist = *config.params.get("plate_distance_nm").unwrap_or(&100.0);
+            let area = *config.params.get("plate_area_mm2").unwrap_or(&10.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::CasimirVacuumNoiseNode::new(dist, area))
+        },
+    },
+    NodeRegistration {
+        canonical: "AcousticCloakingSpatializerNode",
+        aliases: &["AcousticCloakingSpatializer"],
+        create: |config, _sample_rate| {
+            let inner = *config.params.get("inner_radius_m").unwrap_or(&0.5);
+            let outer = *config.params.get("outer_radius_m").unwrap_or(&1.5);
+            Box::new(
+                summoner_dsp::zero_gravity_fluid::AcousticCloakingSpatializerNode::new(
+                    inner, outer,
+                ),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "FusionResonanceSynthNode",
+        aliases: &["FusionResonanceSynth"],
+        create: |config, _sample_rate| {
+            let temp = *config.params.get("ion_temperature_kev").unwrap_or(&15.0);
+            let icrf = *config.params.get("icrf_freq_mhz").unwrap_or(&45.0);
+            Box::new(summoner_dsp::zero_gravity_fluid::FusionResonanceSynthNode::new(temp, icrf))
+        },
+    },
+    // =========================================================================
+    // Control I/O & WASM DSP Runtime Nodes (4)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "OscControlNode",
+        aliases: &["OscControl"],
+        create: |config, _sample_rate| {
+            let min_v = *config.params.get("min").unwrap_or(&0.0);
+            let max_v = *config.params.get("max").unwrap_or(&1.0);
+            Box::new(summoner_dsp::control_io::OscControlNode::new(
+                "/summoner/ctrl",
+                min_v,
+                max_v,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "UdpControlNode",
+        aliases: &["UdpControl"],
+        create: |config, _sample_rate| {
+            let min_v = *config.params.get("min").unwrap_or(&0.0);
+            let max_v = *config.params.get("max").unwrap_or(&1.0);
+            Box::new(summoner_dsp::control_io::UdpControlNode::new(min_v, max_v))
+        },
+    },
+    NodeRegistration {
+        canonical: "SerialControlNode",
+        aliases: &["SerialControl"],
+        create: |_config, _sample_rate| Box::new(summoner_dsp::control_io::SerialControlNode::new()),
+    },
+    NodeRegistration {
+        canonical: "WasmDspRuntime",
+        aliases: &["WasmDspNode"],
+        create: |config, _sample_rate| {
+            let pages = (*config.params.get("memory_pages").unwrap_or(&4.0))
+                .round()
+                .clamp(1.0, 64.0) as usize;
+            Box::new(summoner_dsp::ecosystem_hardware::WasmDspRuntime::new(
+                "wasm_dsp", pages,
+            ))
+        },
+    },
+];

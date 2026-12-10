@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INVENTORY_DIR = ROOT / "crates" / "summoner_gui" / "src" / "dsp_node_ui" / "inventory"
 INVENTORY_PATH = ROOT / "crates" / "summoner_gui" / "src" / "dsp_node_ui" / "inventory.rs"
 FACTORY_PATH = ROOT / "crates" / "summoner_engine" / "src" / "graph" / "factory.rs"
+FACTORY_EXTENDED_PATH = ROOT / "crates" / "summoner_engine" / "src" / "graph" / "factory_extended.rs"
 OUT_A = ROOT / "crates" / "summoner_engine" / "src" / "graph" / "catalog_aliases_a.rs"
 OUT_B = ROOT / "crates" / "summoner_engine" / "src" / "graph" / "catalog_aliases_b.rs"
 
@@ -44,6 +45,8 @@ HEADER = """// Summoner - Deterministic, Headless-First DAW
 
 def load_factory_registry() -> tuple[set[str], dict[str, str]]:
     txt = FACTORY_PATH.read_text(encoding="utf-8")
+    if FACTORY_EXTENDED_PATH.exists():
+        txt = txt + "\n" + FACTORY_EXTENDED_PATH.read_text(encoding="utf-8")
     canonicals: set[str] = set()
     known_names: dict[str, str] = {}
 

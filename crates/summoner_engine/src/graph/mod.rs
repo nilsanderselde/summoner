@@ -9,6 +9,7 @@
 mod catalog_aliases_a;
 mod catalog_aliases_b;
 mod factory;
+mod factory_extended;
 mod pdc;
 mod runner;
 mod schedule;

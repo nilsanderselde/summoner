@@ -1324,10 +1324,15 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
 pub struct NodeFactory;
 
 impl NodeFactory {
-    /// Return every canonical node kind registered in `NODE_REGISTRY`.
+    /// Return every canonical node kind registered in `NODE_REGISTRY` and `EXTENDED_NODE_REGISTRY`.
     pub fn registered_kinds() -> Vec<&'static str> {
-        let mut kinds = Vec::with_capacity(NODE_REGISTRY.len());
-        for reg in NODE_REGISTRY {
+        let mut kinds = Vec::with_capacity(
+            NODE_REGISTRY.len() + super::factory_extended::EXTENDED_NODE_REGISTRY.len(),
+        );
+        for reg in NODE_REGISTRY
+            .iter()
+            .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
+        {
             if !kinds.contains(&reg.canonical) {
                 kinds.push(reg.canonical);
             }
@@ -1335,9 +1340,12 @@ impl NodeFactory {
         kinds
     }
 
-    /// Resolve a canonical name, local alias, or catalog alias to its canonical entry in `NODE_REGISTRY`.
+    /// Resolve a canonical name, local alias, or catalog alias to its canonical entry.
     pub fn resolve_canonical(kind: &str) -> Option<&'static str> {
-        for reg in NODE_REGISTRY {
+        for reg in NODE_REGISTRY
+            .iter()
+            .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
+        {
             if reg.canonical == kind || reg.aliases.contains(&kind) {
                 return Some(reg.canonical);
             }
@@ -1366,7 +1374,10 @@ impl NodeFactory {
         sample_rate: u32,
     ) -> Option<Box<dyn AudioNode>> {
         let canonical = Self::resolve_canonical(&config.kind)?;
-        let reg = NODE_REGISTRY.iter().find(|r| r.canonical == canonical)?;
+        let reg = NODE_REGISTRY
+            .iter()
+            .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
+            .find(|r| r.canonical == canonical)?;
         Some((reg.create)(config, sample_rate))
     }
 }
