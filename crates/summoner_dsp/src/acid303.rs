@@ -51,7 +51,7 @@ fn diode_clip(x: f32) -> f32 {
 pub struct Acid303Synth {
     /// Base filter cutoff in Hz (`60.0..8000.0`).
     pub cutoff: f32,
-    /// Filter resonance (`0.0..3.95`, high values push near self-oscillation).
+    /// Filter resonance (`0.0..0.99`, high values push near self-oscillation).
     pub resonance: f32,
     /// Base VCF envelope modulation depth (`0.0..1.0`).
     pub env_mod: f32,
@@ -91,7 +91,7 @@ impl Acid303Synth {
     pub fn new() -> Self {
         Self {
             cutoff: 420.0,
-            resonance: 2.6,
+            resonance: 0.72,
             env_mod: 0.65,
             decay: 0.32,
             accent: 0.75,
@@ -171,12 +171,12 @@ impl Acid303Synth {
         // Dynamic cutoff & stacked resonance from VCF envelope + RC accent sweep.
         let env_octaves = self.vcf_env * (self.env_mod * 4.2) + self.accent_env * 2.8;
         let mod_cutoff = (self.cutoff * 2.0f32.powf(env_octaves)).clamp(50.0, sr * 0.42);
-        let eff_res = (self.resonance + self.accent_env * 0.45).clamp(0.0, 3.98);
+        let eff_res = (self.resonance + self.accent_env * 0.14).clamp(0.0, 0.99);
 
         // 18 dB/oct diode-ladder filter with 2x oversampled integration for high-res stability.
         let fc = mod_cutoff / (sr * 2.0);
         let g = (PI * fc).tan().clamp(1e-4, 0.95);
-        let k = eff_res * 0.96;
+        let k = eff_res * 3.75;
 
         for _ in 0..2 {
             let inp = osc - k * self.s3;
@@ -203,7 +203,7 @@ impl Acid303Synth {
         } else {
             1.0
         };
-        let mut out = self.s3 * self.vca_env * acc_vca * 0.52;
+        let mut out = self.s3 * self.vca_env * acc_vca * 0.85;
         if !out.is_finite() {
             out = 0.0;
         }
@@ -243,7 +243,7 @@ impl SignalProcessor for Acid303Synth {
                 self.cutoff = value.clamp(60.0, 8000.0);
             }
             NodeEvent::SetParam { id: 1, value } => {
-                self.resonance = value.clamp(0.0, 3.95);
+                self.resonance = value.clamp(0.0, 0.99);
             }
             NodeEvent::SetParam { id: 2, value } => {
                 self.env_mod = value.clamp(0.0, 1.0);
@@ -409,7 +409,7 @@ mod tests {
             },
             &ctx,
         );
-        synth.handle_event(&NodeEvent::SetParam { id: 1, value: 3.95 }, &ctx);
+        synth.handle_event(&NodeEvent::SetParam { id: 1, value: 0.98 }, &ctx);
         synth.handle_event(&NodeEvent::SetParam { id: 2, value: 0.95 }, &ctx);
         synth.handle_event(&NodeEvent::SetParam { id: 3, value: 0.14 }, &ctx);
         synth.handle_event(&NodeEvent::SetParam { id: 4, value: 0.90 }, &ctx);

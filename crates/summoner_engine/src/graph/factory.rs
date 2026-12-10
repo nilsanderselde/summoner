@@ -1046,7 +1046,7 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 synth.cutoff = cutoff.clamp(60.0, 8000.0);
             }
             if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
-                synth.resonance = res.clamp(0.0, 3.95);
+                synth.resonance = res.clamp(0.0, 0.99);
             }
             if let Some(&env_mod) = params.get("env_mod") {
                 synth.env_mod = env_mod.clamp(0.0, 1.0);
