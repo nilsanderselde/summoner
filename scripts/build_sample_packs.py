@@ -691,7 +691,7 @@ def compute_blake3_via_summon(spack_path: Path) -> str:
     raise RuntimeError(f"Could not parse blake3 from summon output:\n{res.stdout}")
 
 
-def build_pack(spec: PackSpec, workers: int = 4) -> Dict:
+def build_pack(spec: PackSpec, workers: int = 4, keep_staging: bool = False) -> Dict:
     print(f"\n=== Building pack: {spec.id} ({spec.name}) ===")
     src_dir = fetch_upstream(spec)
     scan_root = src_dir / spec.subdir_filter if spec.subdir_filter else src_dir
@@ -832,6 +832,12 @@ def build_pack(spec: PackSpec, workers: int = 4) -> Dict:
     digest = compute_blake3_via_summon(spack_path)
     print(f"  [done] {filename} | {size_bytes / 1e6:.1f} MB | blake3={digest[:16]}...")
 
+    if not keep_staging:
+        pack_stage = STAGING_DIR / spec.id
+        if pack_stage.exists():
+            shutil.rmtree(pack_stage, ignore_errors=True)
+            print(f"  [cleanup] removed staging directory {pack_stage}")
+
     return {
         "spec": spec,
         "filename": filename,
@@ -902,6 +908,11 @@ def main() -> int:
     parser.add_argument("--all", action="store_true", help="Build all packs in PACK_SPECS")
     parser.add_argument("--list", action="store_true", help="List available pack IDs")
     parser.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 4) // 2))
+    parser.add_argument(
+        "--keep-staging",
+        action="store_true",
+        help="Retain local/packs_staging/<id> after verifying the built .spack (default: auto-delete)",
+    )
     args = parser.parse_args()
 
     if args.list:
@@ -916,7 +927,7 @@ def main() -> int:
 
     built: Dict[str, Dict] = {}
     for spec in selected:
-        built[spec.id] = build_pack(spec, workers=args.workers)
+        built[spec.id] = build_pack(spec, workers=args.workers, keep_staging=args.keep_staging)
     write_registry(built)
     return 0
 
