@@ -48,4 +48,5 @@ Summoner is an instrument for experts and novices alike, geniuses and commonfolk
 
 ## General Project Rules
 - **Prohibited Files**: Do NOT ever create, add, or suggest adding a `CODE_OF_CONDUCT.md`.
+- **Song Dev Chronicle**: Always record the exact Summoner git commit hash (`git rev-parse --short HEAD` + full SHA) used to render every generated song in: the `.toml` filename (`<slug>_<short>.toml`), the `.toml` comment header and `[meta]`, the `.wav` filename (`<title> [<short>].wav`), and the `.wav` RIFF INFO metadata (`software`/`comment`).
 - Keep `AGENTS.md` short and non-contradictory; if a rule here conflicts with another doc, this file wins.
