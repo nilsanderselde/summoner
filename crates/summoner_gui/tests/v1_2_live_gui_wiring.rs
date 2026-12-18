@@ -98,30 +98,20 @@ fn test_v1_2_piano_roll_syncs_per_beat_scale_automation_in_app() {
     project.automation_lanes.push(AutomationLaneConfig {
         track_id,
         param_id: "track.root_note".to_string(),
+        node_idx: None,
         events: vec![
-            AutomationEventConfig {
-                frame: 0,
-                value: 0.0,
-            },
-            AutomationEventConfig {
-                frame: frames_per_beat * 2,
-                value: 3.0,
-            },
+            AutomationEventConfig::at_frame(0, 0.0),
+            AutomationEventConfig::at_frame(frames_per_beat * 2, 3.0),
         ],
     });
     // Automate `track.scale` to Major (0) at beat 0 and Dorian (4) at beat 2
     project.automation_lanes.push(AutomationLaneConfig {
         track_id,
         param_id: "track.scale".to_string(),
+        node_idx: None,
         events: vec![
-            AutomationEventConfig {
-                frame: 0,
-                value: 0.0,
-            },
-            AutomationEventConfig {
-                frame: frames_per_beat * 2,
-                value: 4.0,
-            },
+            AutomationEventConfig::at_frame(0, 0.0),
+            AutomationEventConfig::at_frame(frames_per_beat * 2, 4.0),
         ],
     });
 

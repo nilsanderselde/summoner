@@ -502,17 +502,47 @@ impl AutomationTimeline {
                     .points
                     .iter()
                     .map(|p| {
-                        let frame = (p.beat * sec_per_beat * sample_rate as f64) as u64;
+                        let frame = (p.beat * sec_per_beat * sample_rate as f64).round() as u64;
+                        let (curve, bezier) = match p.interp {
+                            Interpolation::Linear => {
+                                (summoner_project::schema::AutomationCurve::Linear, None)
+                            }
+                            Interpolation::Exponential => {
+                                (summoner_project::schema::AutomationCurve::Exponential, None)
+                            }
+                            Interpolation::Logarithmic => {
+                                (summoner_project::schema::AutomationCurve::Logarithmic, None)
+                            }
+                            Interpolation::Step => {
+                                (summoner_project::schema::AutomationCurve::Hold, None)
+                            }
+                            Interpolation::Smooth => {
+                                (summoner_project::schema::AutomationCurve::Smooth, None)
+                            }
+                            Interpolation::Bezier(c1, c2) => (
+                                summoner_project::schema::AutomationCurve::Bezier,
+                                Some([c1, c2]),
+                            ),
+                        };
                         summoner_project::schema::AutomationEventConfig {
                             frame,
+                            beat: Some(p.beat),
                             value: p.value,
+                            curve,
+                            tension: None,
+                            bezier,
                         }
                     })
                     .collect();
 
+                let (node_idx, clean_param) =
+                    summoner_project::schema::AutomationLaneConfig::parse_node_param_prefix(
+                        &lane.param_id,
+                    );
                 summoner_project::schema::AutomationLaneConfig {
-                    param_id: lane.param_id.clone(),
+                    param_id: clean_param.to_string(),
                     track_id,
+                    node_idx,
                     events,
                 }
             })
@@ -524,24 +554,45 @@ impl AutomationTimeline {
         sample_rate: u32,
         bpm: f64,
     ) -> Self {
-        let sec_per_beat = 60.0 / bpm.max(1.0);
         let mut timeline = Self::new();
         for config in configs {
             let points = config
                 .events
                 .iter()
                 .map(|evt| {
-                    let beat = (evt.frame as f64 / sample_rate as f64) / sec_per_beat;
+                    let beat = evt.resolved_beat(sample_rate, bpm);
+                    let interp = match evt.curve {
+                        summoner_project::schema::AutomationCurve::Linear => Interpolation::Linear,
+                        summoner_project::schema::AutomationCurve::Exponential => {
+                            Interpolation::Exponential
+                        }
+                        summoner_project::schema::AutomationCurve::Logarithmic => {
+                            Interpolation::Logarithmic
+                        }
+                        summoner_project::schema::AutomationCurve::Hold => Interpolation::Step,
+                        summoner_project::schema::AutomationCurve::Smooth => Interpolation::Smooth,
+                        summoner_project::schema::AutomationCurve::Bezier => {
+                            if let Some([c1, c2]) = evt.bezier {
+                                Interpolation::Bezier(c1, c2)
+                            } else {
+                                Interpolation::Smooth
+                            }
+                        }
+                    };
                     AutomationPoint {
                         beat,
                         value: evt.value,
-                        interp: Interpolation::Linear,
+                        interp,
                     }
                 })
                 .collect();
 
+            let param_id = match config.resolved_target() {
+                (Some(idx), clean) => format!("node.{}.{}", idx, clean),
+                (None, clean) => clean.to_string(),
+            };
             timeline.add_lane(AutomationLane {
-                param_id: config.param_id.clone(),
+                param_id,
                 curve: AutomationCurve::new(points),
             });
         }
@@ -878,5 +929,58 @@ mod tests {
         param.set(0.9);
         timeline.record_beat(&mut registry, 3.0);
         assert_eq!(timeline.evaluate("cutoff", 3.0), Some(0.9));
+    }
+
+    #[test]
+    fn test_configs_roundtrip_preserves_beats_curves_and_node_prefix() {
+        let mut timeline = AutomationTimeline::new();
+        timeline.add_lane(AutomationLane {
+            param_id: "node.1.cutoff".to_string(),
+            curve: AutomationCurve::new(vec![
+                AutomationPoint {
+                    beat: 0.0,
+                    value: 0.1,
+                    interp: Interpolation::Exponential,
+                },
+                AutomationPoint {
+                    beat: 2.5,
+                    value: 0.8,
+                    interp: Interpolation::Bezier(0.9, 0.3),
+                },
+                AutomationPoint {
+                    beat: 4.0,
+                    value: 0.2,
+                    interp: Interpolation::Step,
+                },
+                AutomationPoint {
+                    beat: 6.0,
+                    value: 0.6,
+                    interp: Interpolation::Smooth,
+                },
+            ]),
+        });
+
+        let configs = timeline.to_configs(1, 48000, 120.0);
+        assert_eq!(configs.len(), 1);
+        assert_eq!(configs[0].node_idx, Some(1));
+        assert_eq!(configs[0].param_id, "cutoff");
+        assert_eq!(configs[0].events[1].beat, Some(2.5));
+        assert_eq!(
+            configs[0].events[1].curve,
+            summoner_project::schema::AutomationCurve::Bezier
+        );
+        assert_eq!(configs[0].events[1].bezier, Some([0.9, 0.3]));
+
+        let restored = AutomationTimeline::from_configs(&configs, 48000, 120.0);
+        let lane = restored
+            .lanes
+            .get("node.1.cutoff")
+            .expect("node-prefixed lane restored");
+        assert_eq!(lane.curve.points.len(), 4);
+        assert!((lane.curve.points[1].beat - 2.5).abs() < 1e-9);
+        assert_eq!(lane.curve.points[0].interp, Interpolation::Exponential);
+        assert_eq!(lane.curve.points[1].interp, Interpolation::Bezier(0.9, 0.3));
+        assert_eq!(lane.curve.points[2].interp, Interpolation::Step);
+        assert_eq!(lane.curve.points[3].interp, Interpolation::Smooth);
     }
 }

@@ -79,15 +79,10 @@ fn test_export_import_automation_csv() {
     let lane = AutomationLaneConfig {
         param_id: "cutoff".to_string(),
         track_id: 1,
+        node_idx: None,
         events: vec![
-            crate::schema::AutomationEventConfig {
-                frame: 0,
-                value: 0.2,
-            },
-            crate::schema::AutomationEventConfig {
-                frame: 1000,
-                value: 0.8,
-            },
+            crate::schema::AutomationEventConfig::at_frame(0, 0.2),
+            crate::schema::AutomationEventConfig::at_frame(1000, 0.8),
         ],
     };
     let csv = export_automation_csv(&lane);

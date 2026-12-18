@@ -122,12 +122,13 @@ pub fn import_automation_csv(
                 .trim()
                 .parse()
                 .map_err(|e| format!("Invalid value: {}", e))?;
-            events.push(crate::schema::AutomationEventConfig { frame, value });
+            events.push(crate::schema::AutomationEventConfig::at_frame(frame, value));
         }
     }
     Ok(AutomationLaneConfig {
         param_id: param_id.to_string(),
         track_id,
+        node_idx: None,
         events,
     })
 }

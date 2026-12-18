@@ -56,13 +56,13 @@ impl KarplusStrongString {
         let len = self.delay_length.max(2);
         let mut seed: u32 = 0x12345678;
         let mut sum = 0.0f32;
-        for i in 0..len {
+        for (i, slot) in self.delay_line.iter_mut().take(len).enumerate() {
             seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
             let noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
             let phase = (i as f32 / len as f32) * std::f32::consts::TAU;
             let fund = (phase.sin() + 0.35 * (2.0 * phase).sin()) * 0.72;
             let s = (0.65 * fund + 0.35 * noise) * amplitude;
-            self.delay_line[i] = s;
+            *slot = s;
             sum += s;
         }
         let mean = sum / len as f32;

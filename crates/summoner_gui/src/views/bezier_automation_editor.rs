@@ -258,6 +258,93 @@ impl BezierAutomationEditorView {
         self.nodes.last().unwrap().value
     }
 
+    /// Serialize this editor's nodes into a project `AutomationLaneConfig`, preserving
+    /// beat timestamps, curve shapes, tension, and Bézier handles.
+    pub fn to_lane_config(
+        &self,
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: &str,
+        transport: &summoner_project::schema::TransportConfig,
+    ) -> summoner_project::schema::AutomationLaneConfig {
+        use summoner_project::schema::{
+            AutomationCurve, AutomationEventConfig, AutomationLaneConfig,
+        };
+        let events = self
+            .nodes
+            .iter()
+            .map(|n| {
+                let mut ev = AutomationEventConfig::at_beat(n.time_beats, n.value);
+                ev.frame = ev.resolved_frame(transport.sample_rate, transport.bpm);
+                match n.curve {
+                    AutomationCurveType::Linear => {}
+                    AutomationCurveType::Hold => {
+                        ev.curve = AutomationCurve::Hold;
+                    }
+                    AutomationCurveType::Exponential { tension } => {
+                        ev.curve = AutomationCurve::Exponential;
+                        ev.tension = Some(tension);
+                    }
+                    AutomationCurveType::Bezier {
+                        handle_out_y,
+                        handle_in_y,
+                    } => {
+                        ev.curve = AutomationCurve::Bezier;
+                        ev.bezier = Some([handle_out_y, handle_in_y]);
+                    }
+                }
+                ev
+            })
+            .collect();
+        AutomationLaneConfig {
+            param_id: param_id.to_string(),
+            track_id,
+            node_idx,
+            events,
+        }
+    }
+
+    /// Load breakpoints and curve metadata from a project `AutomationLaneConfig`.
+    pub fn load_from_lane_config(
+        &mut self,
+        lane: &summoner_project::schema::AutomationLaneConfig,
+        transport: &summoner_project::schema::TransportConfig,
+    ) {
+        use summoner_project::schema::AutomationCurve;
+        self.nodes = lane
+            .events
+            .iter()
+            .enumerate()
+            .map(|(i, ev)| {
+                let beat = ev.resolved_beat(transport.sample_rate, transport.bpm);
+                let curve = match ev.curve {
+                    AutomationCurve::Linear => AutomationCurveType::Linear,
+                    AutomationCurve::Hold => AutomationCurveType::Hold,
+                    AutomationCurve::Smooth => AutomationCurveType::Bezier {
+                        handle_out_y: ev.value,
+                        handle_in_y: ev.value,
+                    },
+                    AutomationCurve::Exponential => AutomationCurveType::Exponential {
+                        tension: ev.tension.unwrap_or(0.5),
+                    },
+                    AutomationCurve::Logarithmic => AutomationCurveType::Exponential {
+                        tension: ev.tension.unwrap_or(-0.5),
+                    },
+                    AutomationCurve::Bezier => {
+                        let [c1, c2] = ev.bezier.unwrap_or([ev.value, ev.value]);
+                        AutomationCurveType::Bezier {
+                            handle_out_y: c1,
+                            handle_in_y: c2,
+                        }
+                    }
+                };
+                AutomationNode::new(format!("n{}", i), beat, ev.value, curve)
+            })
+            .collect();
+        self.selected_node_idx = None;
+        self.dragging_node_idx = None;
+    }
+
     /// Insert a new node at given time and value.
     pub fn insert_node(&mut self, time: f64, val: f32) -> usize {
         let snapped_time = self.snap_beat(time);

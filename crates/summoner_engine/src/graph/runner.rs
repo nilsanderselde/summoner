@@ -220,11 +220,17 @@ impl GraphRunner {
             let mut mixer_lanes: Vec<summoner_project::schema::AutomationLaneConfig> = project
                 .automation_lanes
                 .iter()
-                .filter(|l| l.track_id == tc.id && is_mixer_automation_param(&l.param_id))
+                .filter(|l| {
+                    let (target_node, clean_param) = l.resolved_target();
+                    l.track_id == tc.id
+                        && target_node.is_none()
+                        && is_mixer_automation_param(clean_param)
+                })
                 .cloned()
                 .collect();
             for lane in &mut mixer_lanes {
-                lane.events.sort_by_key(|e| e.frame);
+                lane.events = lane
+                    .resolved_sorted_events(project.transport.sample_rate, project.transport.bpm);
             }
             track_mixer_lanes.push(mixer_lanes);
 

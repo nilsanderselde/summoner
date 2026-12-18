@@ -255,15 +255,16 @@ impl LargeProjectStressSuite {
             // Add automation lane
             let mut events = Vec::with_capacity(points_per_lane);
             for p in 0..points_per_lane {
-                events.push(AutomationEventConfig {
-                    frame: (p as u64) * 22050,
-                    value: (p as f32 * 0.1).sin().abs(),
-                });
+                events.push(AutomationEventConfig::at_frame(
+                    (p as u64) * 22050,
+                    (p as f32 * 0.1).sin().abs(),
+                ));
             }
 
             automation_lanes.push(AutomationLaneConfig {
                 track_id,
                 param_id: "gain".to_string(),
+                node_idx: None,
                 events,
             });
         }

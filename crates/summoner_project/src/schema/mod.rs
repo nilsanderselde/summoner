@@ -13,6 +13,9 @@
 
 //! Declarative session configuration schema for `.toml` project files.
 
+pub mod automation;
+pub use automation::*;
+
 use crate::audio_clip::{ArrangerLaneConfig, AudioClipConfig};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -277,6 +280,20 @@ impl ProjectConfig {
         frame: u64,
         value: f32,
     ) -> bool {
+        let (parsed_node, clean_param) = AutomationLaneConfig::parse_node_param_prefix(param_id);
+        self.record_node_automation_point(track_id, parsed_node, clean_param, frame, value)
+    }
+
+    /// Record a parameter automation point targeting an optional DSP node (`node_idx`) on `track_id`.
+    /// Returns `true` if a point was written, or `false` if the track is missing or in `Read`/`Off` mode.
+    pub fn record_node_automation_point(
+        &mut self,
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: &str,
+        frame: u64,
+        value: f32,
+    ) -> bool {
         let Some(mode) = self
             .tracks
             .iter()
@@ -294,39 +311,49 @@ impl ProjectConfig {
             | AutomationMode::Trim => {}
         }
 
+        let (parsed_node, clean_param) = AutomationLaneConfig::parse_node_param_prefix(param_id);
+        let effective_node = node_idx.or(parsed_node);
+
         let lane_idx = self
             .automation_lanes
             .iter()
-            .position(|l| l.track_id == track_id && l.param_id == param_id)
+            .position(|l| l.matches_target(track_id, effective_node, clean_param))
             .unwrap_or_else(|| {
                 self.automation_lanes.push(AutomationLaneConfig {
-                    param_id: param_id.to_string(),
+                    param_id: clean_param.to_string(),
                     track_id,
+                    node_idx: effective_node,
                     events: Vec::new(),
                 });
                 self.automation_lanes.len() - 1
             });
 
+        let sample_rate = self.transport.sample_rate;
+        let bpm = self.transport.bpm;
         let lane = &mut self.automation_lanes[lane_idx];
-        lane.events.sort_by_key(|e| e.frame);
+        lane.events
+            .sort_by_key(|e| e.resolved_frame(sample_rate, bpm));
 
         let recorded_value = if mode == AutomationMode::Trim {
-            evaluate_automation_lane_at_frame(&lane.events, frame).unwrap_or(0.0) + value
+            evaluate_automation_lane_at_frame_with_transport(lane, frame, sample_rate, bpm)
+                .unwrap_or(0.0)
+                + value
         } else {
             value
         };
 
-        if let Some(existing) = lane.events.iter_mut().find(|e| e.frame == frame) {
+        if let Some(existing) = lane
+            .events
+            .iter_mut()
+            .find(|e| e.resolved_frame(sample_rate, bpm) == frame)
+        {
             existing.value = recorded_value;
         } else {
-            let pos = lane.events.partition_point(|e| e.frame < frame);
-            lane.events.insert(
-                pos,
-                AutomationEventConfig {
-                    frame,
-                    value: recorded_value,
-                },
-            );
+            let pos = lane
+                .events
+                .partition_point(|e| e.resolved_frame(sample_rate, bpm) < frame);
+            lane.events
+                .insert(pos, AutomationEventConfig::at_frame(frame, recorded_value));
         }
 
         true
@@ -336,10 +363,12 @@ impl ProjectConfig {
     /// Ramer-Douglas-Peucker thinning with vertical tolerance `epsilon`.
     /// Returns the number of events removed.
     pub fn thin_automation_lane(&mut self, track_id: u64, param_id: &str, epsilon: f32) -> usize {
+        let sample_rate = self.transport.sample_rate;
+        let bpm = self.transport.bpm;
         let Some(lane) = self
             .automation_lanes
             .iter_mut()
-            .find(|l| l.track_id == track_id && l.param_id == param_id)
+            .find(|l| l.matches_target(track_id, None, param_id))
         else {
             return 0;
         };
@@ -348,13 +377,23 @@ impl ProjectConfig {
             return 0;
         }
 
-        lane.events.sort_by_key(|e| e.frame);
+        lane.events
+            .sort_by_key(|e| e.resolved_frame(sample_rate, bpm));
+        let resolved: Vec<AutomationEventConfig> = lane
+            .events
+            .iter()
+            .map(|e| {
+                let mut c = *e;
+                c.frame = e.resolved_frame(sample_rate, bpm);
+                c
+            })
+            .collect();
         let original_len = lane.events.len();
         let eps = epsilon.max(0.0) as f64;
         let mut keep = vec![false; original_len];
         keep[0] = true;
         keep[original_len - 1] = true;
-        rdp_mark_kept(&lane.events, 0, original_len - 1, eps, &mut keep);
+        rdp_mark_kept(&resolved, 0, original_len - 1, eps, &mut keep);
 
         let mut idx = 0usize;
         lane.events.retain(|_| {
@@ -510,66 +549,6 @@ impl ProjectConfig {
     }
 }
 
-fn evaluate_automation_lane_at_frame(events: &[AutomationEventConfig], frame: u64) -> Option<f32> {
-    if events.is_empty() {
-        return None;
-    }
-    if frame <= events[0].frame {
-        return Some(events[0].value);
-    }
-    let last = events.last()?;
-    if frame >= last.frame {
-        return Some(last.value);
-    }
-    let idx = events.partition_point(|e| e.frame <= frame);
-    let a = &events[idx - 1];
-    let b = &events[idx];
-    if b.frame <= a.frame {
-        return Some(b.value);
-    }
-    let t = (frame - a.frame) as f32 / (b.frame - a.frame) as f32;
-    Some(a.value + (b.value - a.value) * t)
-}
-
-fn rdp_mark_kept(
-    events: &[AutomationEventConfig],
-    start: usize,
-    end: usize,
-    epsilon: f64,
-    keep: &mut [bool],
-) {
-    if end <= start + 1 {
-        return;
-    }
-    let f0 = events[start].frame as f64;
-    let v0 = events[start].value as f64;
-    let f1 = events[end].frame as f64;
-    let v1 = events[end].value as f64;
-    let df = f1 - f0;
-
-    let mut max_err = -1.0f64;
-    let mut split_idx = start;
-    for (i, ev) in events.iter().enumerate().take(end).skip(start + 1) {
-        let interp = if df > 0.0 {
-            let t = (ev.frame as f64 - f0) / df;
-            v0 + (v1 - v0) * t
-        } else {
-            v0
-        };
-        let err = (ev.value as f64 - interp).abs();
-        if err > max_err {
-            max_err = err;
-            split_idx = i;
-        }
-    }
-
-    if max_err > epsilon && split_idx > start && split_idx < end {
-        keep[split_idx] = true;
-        rdp_mark_kept(events, start, split_idx, epsilon, keep);
-        rdp_mark_kept(events, split_idx, end, epsilon, keep);
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct MarkerConfig {
     pub name: String,
@@ -624,19 +603,6 @@ pub struct MidiMappingConfig {
     pub soft_takeover: bool,
     #[serde(default)]
     pub device_name: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct AutomationEventConfig {
-    pub frame: u64,
-    pub value: f32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct AutomationLaneConfig {
-    pub param_id: String,
-    pub track_id: u64,
-    pub events: Vec<AutomationEventConfig>,
 }
 
 /// Asset descriptor in project document.
