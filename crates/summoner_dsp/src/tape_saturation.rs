@@ -292,8 +292,11 @@ impl TapeSaturationNode {
         let effective_drive = drive * speed_factor;
         let sat = saturation * speed_factor;
 
-        // Total recording magnetic field H with AC bias injection and DC bias trim
-        let h = x * effective_drive + (bias * 0.25) + (bias_osc * 0.05);
+        // Total recording magnetic field H with DC bias trim.
+        // Note: Real analog tape AC bias (~100 kHz) is ultrasonic and strictly above Nyquist;
+        // injecting a 19.2 kHz sine wave at 48 kHz aliases into audible buzz on silence.
+        let _ = bias_osc;
+        let h = x * effective_drive + (bias * 0.25);
 
         // Hysteresis feedback parameter alpha and coercivity beta
         let alpha = 0.35 * hysteresis;
@@ -617,6 +620,23 @@ mod tests {
             out[127].abs() <= 1.05,
             "Tape saturation should soft limit extreme input amplitudes: got {}",
             out[127]
+        );
+    }
+
+    #[test]
+    fn test_tape_saturation_silence_stays_silent() {
+        let mut tape = TapeSaturationNode::new(1.25, 0.25);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+
+        let silent_in = [0.0f32; 4096];
+        let mut out = [0.0f32; 4096];
+
+        tape.process_block(&[&silent_in[..]], &mut [&mut out[..]], &ctx);
+
+        let max_abs = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(
+            max_abs < 1e-5,
+            "Tape saturation must remain silent on zero input (no audible AC bias buzz), got {max_abs}"
         );
     }
 }
