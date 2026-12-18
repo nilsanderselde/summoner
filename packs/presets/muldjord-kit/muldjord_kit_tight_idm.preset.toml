@@ -1,0 +1,546 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: DrumGizmo MuldjordKit (muldjord-kit v1.0.0)
+# License: CC-BY-4.0
+
+[meta]
+name = "DrumGizmo MuldjordKit (Tight IDM)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://muldjord-kit/samples"
+pad_count = 10
+pack_id = "muldjord-kit"
+license_spdx = "CC-BY-4.0"
+attribution = "MuldjordKit recorded by Lars Muldjord for DrumGizmo, SFZ port by sfzinstruments (https://github.com/sfzinstruments/DrumGizmo.MuldjordKit). Licensed under CC-BY-4.0."
+description = "Snappy short-envelope IDM/breakbeat variant of pack://muldjord-kit."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 1.00
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3150
+sustain = 0.0000
+release = 0.1260
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-KdrumL.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/KdrumL/11-KdrumL-KdrumR.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/KdrumL/21-KdrumL-KdrumL.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/KdrumL/9-KdrumL-AmbR.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/KdrumR/2-KdrumR-AmbL.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/KdrumR/4-KdrumR-Tom4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Snare/23-Snare-KdrumR.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom4/9-Tom4-KdrumR.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 1.00
+pan = -0.05
+pitch_semitones = 1.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2475
+sustain = 0.0000
+release = 0.0990
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-Snare_bottom.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideR/1-RideR-Snare_bottom.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Snare/18-Snare-RideR.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Snare/29-Snare-OHR.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Snare/4-Snare-AmbR.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Snare/5-Snare-Trigger.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/SnareRest/1-SnareRest-Tom3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom4/9-Tom4-Snare_top.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Floor Tom Low"
+midi_note = 41
+gain = 0.92
+pan = 0.45
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.4050
+sustain = 0.0000
+release = 0.1575
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-Tom3.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideL/1-RideL-Tom3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideRBell/7-RideRBell-Tom4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom3/10-Tom3-RideL.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom3/6-Tom3-OHR.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom4/10-Tom4-Hihat.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom4/5-Tom4-AmbR.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom4/9-Tom4-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.92
+pan = -0.25
+pitch_semitones = 1.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.0990
+sustain = 0.0000
+release = 0.0396
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/1-HihatClosed-AmbL.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/12-HihatClosed-Hihat.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/15-HihatClosed-OHL.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/18-HihatClosed-RideL.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/20-HihatClosed-RideR.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/3-HihatClosed-Tom2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/6-HihatClosed-Tom3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatClosed/9-HihatClosed-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Mid Tom"
+midi_note = 45
+gain = 0.92
+pan = 0.15
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3375
+sustain = 0.0000
+release = 0.1350
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-Tom2.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashR/5-CrashR-Tom2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideR/6-RideR-Tom2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom2/1-Tom2-OHL.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom2/2-Tom2-Tom1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom2/5-Tom2-AmbR.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom2/7-Tom2-RideL.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom2/9-Tom2-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Open"
+midi_note = 46
+gain = 0.92
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3825
+sustain = 0.0000
+release = 0.1530
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/1-HihatOpen-AmbL.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/11-HihatOpen-Tom1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/14-HihatOpen-AmbR.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/16-HihatOpen-Tom2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/2-HihatOpen-OHL.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/4-HihatOpen-Tom4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/7-HihatOpen-OHR.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/HihatOpen/9-HihatOpen-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "High Tom"
+midi_note = 48
+gain = 0.92
+pan = -0.15
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2925
+sustain = 0.0000
+release = 0.1170
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-Tom1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashR/10-CrashR-Tom1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideLBell/1-RideLBell-Tom1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom1/1-Tom1-AmbL.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom1/3-Tom1-Hihat.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom1/5-Tom1-OHR.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom1/7-Tom1-RideR.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/Tom1/9-Tom1-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Crash 1"
+midi_note = 49
+gain = 0.92
+pan = -0.40
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.1575
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashL/1-CrashL-AmbL.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashL/3-CrashL-RideR.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashL/6-CrashL-OHL.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashL/9-CrashL-AmbR.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashR/10-CrashR-RideR.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashR/4-CrashR-OHR.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashR/7-CrashR-AmbR.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/CrashR/9-CrashR-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride"
+midi_note = 51
+gain = 0.92
+pan = 0.35
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7200
+sustain = 0.0000
+release = 0.1575
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-RideL.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideL/11-RideL-Hihat.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideL/6-RideL-AmbL.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideLBell/1-RideLBell-RideR.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideR/3-RideR-RideL.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideR/8-RideR-OHL.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideRBell/4-RideRBell-AmbR.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/RideRBell/8-RideRBell-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "China"
+midi_note = 52
+gain = 0.92
+pan = 0.45
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7200
+sustain = 0.0000
+release = 0.1575
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/1-China-AmbL.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/10-China-Hihat.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/2-China-Trigger.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/4-China-AmbR.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/5-China-OHR.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/7-China-AmbL.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/8-China-OHL.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "DrumGizmo/MuldjordKit/Samples/China/9-China-Trigger.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"

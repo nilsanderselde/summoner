@@ -98,10 +98,30 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio, String
     let file = fs::File::open(path_ref)
         .map_err(|e| format!("Failed to open audio file '{}': {}", path_ref.display(), e))?;
 
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let ext = path_ref.extension().and_then(|e| e.to_str());
+    let label = path_ref.display().to_string();
+    decode_audio_source(Box::new(file), ext, &label)
+}
+
+/// Decode any supported audio stream (WAV, FLAC, AIFF, OGG, MP3, AAC) directly from
+/// in-memory bytes without extracting to a temporary file on disk.
+pub fn decode_audio_bytes(
+    bytes: Vec<u8>,
+    ext_hint: Option<&str>,
+    label: &str,
+) -> Result<DecodedAudio, String> {
+    decode_audio_source(Box::new(std::io::Cursor::new(bytes)), ext_hint, label)
+}
+
+fn decode_audio_source(
+    source: Box<dyn symphonia::core::io::MediaSource>,
+    ext_hint: Option<&str>,
+    label: &str,
+) -> Result<DecodedAudio, String> {
+    let mss = MediaSourceStream::new(source, Default::default());
 
     let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
+    if let Some(ext) = ext_hint {
         hint.with_extension(ext);
     }
 
@@ -110,13 +130,7 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio, String
 
     let probed = symphonia::default::get_probe()
         .format(&hint, mss, &fmt_opts, &meta_opts)
-        .map_err(|e| {
-            format!(
-                "Failed to probe audio format of '{}': {}",
-                path_ref.display(),
-                e
-            )
-        })?;
+        .map_err(|e| format!("Failed to probe audio format of '{}': {}", label, e))?;
 
     let mut format = probed.format;
 
@@ -124,7 +138,7 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio, String
         .tracks()
         .iter()
         .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .ok_or_else(|| format!("No supported audio track found in '{}'", path_ref.display()))?;
+        .ok_or_else(|| format!("No supported audio track found in '{}'", label))?;
 
     let track_id = track.id;
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
@@ -138,7 +152,7 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio, String
     let dec_opts: DecoderOptions = Default::default();
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &dec_opts)
-        .map_err(|e| format!("Cannot create decoder for '{}': {}", path_ref.display(), e))?;
+        .map_err(|e| format!("Cannot create decoder for '{}': {}", label, e))?;
 
     let mut samples: Vec<f32> = Vec::new();
 

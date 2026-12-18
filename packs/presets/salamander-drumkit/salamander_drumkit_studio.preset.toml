@@ -1,0 +1,353 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Salamander Drumkit (salamander-drumkit v1.0.0)
+# License: CC-BY-SA-3.0
+
+[meta]
+name = "Salamander Drumkit (Studio)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://salamander-drumkit/samples"
+pad_count = 7
+pack_id = "salamander-drumkit"
+license_spdx = "CC-BY-SA-3.0"
+attribution = "Salamander Drumkit recorded by Alexander Holm, SFZ mapping by kinwie (https://github.com/studiorack/salamander-drumkit). Licensed under CC-BY-SA-3.0."
+description = "Natural velocity-layered kit built on pack://salamander-drumkit."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7000
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "Samples/kick2_OH_FF_1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick2_OH_FF_7.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick2_OH_F_5.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick2_OH_P_5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick_OH_FF_2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick_OH_F_10.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick_OH_F_9.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/kick_OH_P_9.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.5500
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "Samples/snare2OFF_OH_F_1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare2_OH_FF_3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare2_OH_Ghost_10.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare2_OH_MP_5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snareOFF_OH_P_5.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare_OH_FF_8.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare_OH_Ghost_5.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare_OH_MP_9.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2200
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_F_1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_F_15.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_F_2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_F_7.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_P_11.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_P_17.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_P_3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatClosed_OH_P_9.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Pedal"
+midi_note = 44
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2000
+sustain = 0.0000
+release = 0.0800
+[[pads.samples]]
+sample_path = "Samples/hihatFootStomp_OH_MP_1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFootStomp_OH_MP_3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFoot_OH_MP_1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFoot_OH_MP_11.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFoot_OH_MP_3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFoot_OH_MP_5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFoot_OH_MP_7.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatFoot_OH_MP_9.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Open"
+midi_note = 46
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8500
+sustain = 0.0000
+release = 0.3400
+[[pads.samples]]
+sample_path = "Samples/china1Choke_OH_F_1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/crash2_OH_FF_8.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hiTom_OH_P_2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatSemiOpen1_OH_P_5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hihatSemiOpen5_OH_P_2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/loTom_OH_MP_4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/ride2CrashChoke_OH_F_1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/splash1_OH_P_5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride Bell"
+midi_note = 53
+gain = 0.85
+pan = 0.35
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.4000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/bellchime_F_1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_FF_2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_FF_7.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_MP_2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_MP_7.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_P_10.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_P_5.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell_P_9.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "salamander"
+midi_note = 60
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "salamander-drumkit.flac"
+lovel = 0
+hivel = 127
+loop_mode = "NoLoop"

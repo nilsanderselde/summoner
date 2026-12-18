@@ -32,6 +32,7 @@ desktop.ini
 *.mp3
 *.ogg
 *.aiff
+*.spack
 *_session.toml
 scratch/
 songs/

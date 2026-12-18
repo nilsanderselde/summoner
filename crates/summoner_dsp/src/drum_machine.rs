@@ -139,6 +139,12 @@ impl DrumPad {
         self.sampler = MultiSamplerNode::new(self.bank.clone());
     }
 
+    /// Add a pre-configured `SampleRegion` (including velocity layers & round-robin metadata).
+    pub fn add_region(&mut self, region: SampleRegion) {
+        self.bank.add_region(region);
+        self.sampler = MultiSamplerNode::new(self.bank.clone());
+    }
+
     /// Trigger this pad at a given velocity (0–127) with zero heap allocation.
     pub fn trigger(&mut self, velocity: u8) {
         self.velocity_scale = velocity as f32 / 127.0;

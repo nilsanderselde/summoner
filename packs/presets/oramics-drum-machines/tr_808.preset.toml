@@ -1,0 +1,179 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Oramics Vintage Drum Machines (oramics-drum-machines v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "Oramics Vintage Drum Machines - TR-808"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://oramics-drum-machines/samples"
+pad_count = 5
+pack_id = "oramics-drum-machines"
+license_spdx = "CC0-1.0"
+attribution = "Vintage drum machine samples curated by Oramics (https://github.com/oramics/sampled), Public Domain / CC0."
+description = "TR-808 electronic drum machine kit referenced from pack://oramics-drum-machines."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7000
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "TR-808/samples/01.BD.808.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/06.BD.808.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/11.BD.808.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/16.BD.808.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2500
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "TR-808/samples/01.RS.808.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/06.RS.808.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/11.RS.808.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/16.RS.808.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.5500
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "TR-808/samples/01.SD5.808.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/06.SD5.808.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/11.SD5.808.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/16.SD5.808.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hand Clap"
+midi_note = 39
+gain = 0.85
+pan = 0.08
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3500
+sustain = 0.0000
+release = 0.1400
+[[pads.samples]]
+sample_path = "TR-808/samples/01.CP.808.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/06.CP.808.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/11.CP.808.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/16.CP.808.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "samples"
+midi_note = 60
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "TR-808/samples/01.CB.808.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/06.HC.808.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/11.LT.808.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/16.OH.808.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"

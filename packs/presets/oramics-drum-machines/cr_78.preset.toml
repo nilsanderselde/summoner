@@ -1,0 +1,111 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Oramics Vintage Drum Machines (oramics-drum-machines v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "Oramics Vintage Drum Machines - CR-78"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://oramics-drum-machines/samples"
+pad_count = 4
+pack_id = "oramics-drum-machines"
+license_spdx = "CC0-1.0"
+attribution = "Vintage drum machine samples curated by Oramics (https://github.com/oramics/sampled), Public Domain / CC0."
+description = "CR-78 electronic drum machine kit referenced from pack://oramics-drum-machines."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7000
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "CR-78/samples/kick-accent.flac"
+lovel = 0
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/kick.flac"
+lovel = 64
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2500
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "CR-78/samples/rim.flac"
+lovel = 0
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.5500
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "CR-78/samples/snare-accent.flac"
+lovel = 0
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/snare.flac"
+lovel = 64
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Crash 1"
+midi_note = 49
+gain = 0.85
+pan = -0.40
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.8000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "CR-78/samples/bongo-h.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/cymbal.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/hihat-accent.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/tamb-short.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"

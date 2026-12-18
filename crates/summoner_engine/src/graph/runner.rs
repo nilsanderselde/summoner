@@ -60,12 +60,11 @@ pub struct GraphRunner {
 impl GraphRunner {
     pub fn new(project: &ProjectConfig) -> Self {
         type DecodedStereoPair = (std::sync::Arc<Vec<f32>>, std::sync::Arc<Vec<f32>>);
+        let library_resolver = summoner_project::library::LibraryResolver::for_project(project);
         let mut tracks = Vec::new();
         let mut track_meta = Vec::new();
-        let mut decoded_wav_cache: std::collections::HashMap<
-            std::path::PathBuf,
-            DecodedStereoPair,
-        > = std::collections::HashMap::new();
+        let mut decoded_wav_cache: std::collections::HashMap<String, DecodedStereoPair> =
+            std::collections::HashMap::new();
         for tc in &project.tracks {
             let mut track = Track::new(tc.id, tc.name.clone(), tc.channels);
             track.gain = tc.gain;
@@ -136,6 +135,21 @@ impl GraphRunner {
                 dag.compile();
                 track.add_node(Box::new(dag));
             } else {
+                if let Some(ref preset_uri) = tc.instrument_preset {
+                    match crate::pack_loader::load_instrument_preset_node(
+                        &library_resolver,
+                        preset_uri,
+                        project.transport.sample_rate,
+                    ) {
+                        Ok(node) => track.add_node(node),
+                        Err(e) => {
+                            eprintln!(
+                                "Warning: Failed to load instrument_preset '{}': {}",
+                                preset_uri, e
+                            );
+                        }
+                    }
+                }
                 for nc in &tc.nodes {
                     if let Some(node) =
                         NodeFactory::create_node_with_rate(nc, project.transport.sample_rate)
@@ -244,114 +258,127 @@ impl GraphRunner {
                         .map(|a| a.path.as_str())
                 });
                 if let Some(p_str) = resolved_path {
-                    let path = std::path::Path::new(p_str);
-                    if path.exists() {
-                        let cached = if let Some(pair) = decoded_wav_cache.get(path) {
-                            Some(pair.clone())
-                        } else if let Some((sl, sr)) =
-                            decode_wav_stereo_at_rate(path, project.transport.sample_rate)
-                        {
+                    let cached = if let Some(pair) = decoded_wav_cache.get(p_str) {
+                        Some(pair.clone())
+                    } else {
+                        let path = std::path::Path::new(p_str);
+                        let decoded_opt = if path.is_file() {
+                            decode_wav_stereo_at_rate(path, project.transport.sample_rate).or_else(
+                                || {
+                                    crate::pack_loader::decode_audio_uri_stereo_at_rate(
+                                        &library_resolver,
+                                        p_str,
+                                        project.transport.sample_rate,
+                                    )
+                                },
+                            )
+                        } else {
+                            crate::pack_loader::decode_audio_uri_stereo_at_rate(
+                                &library_resolver,
+                                p_str,
+                                project.transport.sample_rate,
+                            )
+                        };
+                        if let Some((sl, sr)) = decoded_opt {
                             let pair = (std::sync::Arc::new(sl), std::sync::Arc::new(sr));
-                            decoded_wav_cache.insert(path.to_path_buf(), pair.clone());
+                            decoded_wav_cache.insert(p_str.to_string(), pair.clone());
                             Some(pair)
                         } else {
                             None
-                        };
-                        if let Some((samples_l, samples_r)) = cached {
-                            let mut effective_pitch_semitones = clip.pitch_shift_semitones as f32;
-                            if clip.harmonize_to_project_scale && !samples_l.is_empty() {
-                                let (key_root, _) = if !project.transport.key_points.is_empty() {
-                                    project.transport.active_key_at_beat(clip.start_beat)
-                                } else {
-                                    (tc.root_note, tc.scale_type.as_str())
-                                };
-                                let analysis = summoner_dsp::detect_bpm_and_key(
-                                    &samples_l,
-                                    project.transport.sample_rate,
-                                );
-                                let mut delta =
-                                    (key_root % 12) as i32 - (analysis.root_note % 12) as i32;
-                                if delta > 6 {
-                                    delta -= 12;
-                                } else if delta < -6 {
-                                    delta += 12;
-                                }
-                                effective_pitch_semitones += delta as f32;
-                            }
-
-                            let needs_warp = clip.warp_enabled
-                                || clip.harmonize_to_project_scale
-                                || !clip.warp_markers.is_empty()
-                                || effective_pitch_semitones.abs() > 1e-3
-                                || ((clip.time_stretch_ratio - 1.0).abs() > 1e-3
-                                    && clip.warp_mode
-                                        != summoner_project::audio_clip::ClipWarpMode::RePitch);
-
-                            if needs_warp && !samples_l.is_empty() {
-                                let total_src = samples_l.len().min(samples_r.len());
-                                let start = (clip.offset_frames as usize).min(total_src);
-                                let end = clip
-                                    .duration_frames
-                                    .map(|d| (start + d as usize).min(total_src))
-                                    .unwrap_or(total_src);
-                                let src_l = &samples_l[start..end];
-                                let src_r = &samples_r[start..end];
-                                let frames_per_beat = (project.transport.sample_rate as f64 * 60.0)
-                                    / project.transport.bpm.max(1.0);
-                                let target_len = ((clip.duration_beats * frames_per_beat).round()
-                                    as usize)
-                                    .max(1);
-                                let mode = match clip.warp_mode {
-                                    summoner_project::audio_clip::ClipWarpMode::Beats => {
-                                        summoner_dsp::WarpMode::Beats
-                                    }
-                                    summoner_project::audio_clip::ClipWarpMode::Tones => {
-                                        summoner_dsp::WarpMode::Tones
-                                    }
-                                    summoner_project::audio_clip::ClipWarpMode::Texture => {
-                                        summoner_dsp::WarpMode::Texture
-                                    }
-                                    summoner_project::audio_clip::ClipWarpMode::Complex => {
-                                        summoner_dsp::WarpMode::Complex
-                                    }
-                                    summoner_project::audio_clip::ClipWarpMode::RePitch => {
-                                        summoner_dsp::WarpMode::RePitch
-                                    }
-                                    summoner_project::audio_clip::ClipWarpMode::SpectralIdm => {
-                                        summoner_dsp::WarpMode::SpectralIdm
-                                    }
-                                };
-                                let mut engine = summoner_dsp::ElasticWarpEngine::new(
-                                    project.transport.sample_rate,
-                                )
-                                .with_mode(mode)
-                                .with_pitch_semitones(effective_pitch_semitones)
-                                .with_formant_semitones(clip.formant_shift_semitones)
-                                .with_grain_ms(clip.warp_grain_ms)
-                                .with_flux(clip.warp_flux);
-
-                                for m in &clip.warp_markers {
-                                    let rel_src = (m.source_frame as usize).saturating_sub(start);
-                                    let tgt_frame = ((m.target_beat * frames_per_beat).round()
-                                        as usize)
-                                        .min(target_len);
-                                    engine.add_marker(rel_src, tgt_frame);
-                                }
-                                let (wl, wr) = engine.warp_stereo(src_l, src_r, target_len);
-                                compiled_clips.push(CompiledAudioClip {
-                                    config: clip.clone(),
-                                    samples_l: std::sync::Arc::new(wl),
-                                    samples_r: std::sync::Arc::new(wr),
-                                    pre_warped: true,
-                                });
+                        }
+                    };
+                    if let Some((samples_l, samples_r)) = cached {
+                        let mut effective_pitch_semitones = clip.pitch_shift_semitones as f32;
+                        if clip.harmonize_to_project_scale && !samples_l.is_empty() {
+                            let (key_root, _) = if !project.transport.key_points.is_empty() {
+                                project.transport.active_key_at_beat(clip.start_beat)
                             } else {
-                                compiled_clips.push(CompiledAudioClip {
-                                    config: clip.clone(),
-                                    samples_l: std::sync::Arc::clone(&samples_l),
-                                    samples_r: std::sync::Arc::clone(&samples_r),
-                                    pre_warped: false,
-                                });
+                                (tc.root_note, tc.scale_type.as_str())
+                            };
+                            let analysis = summoner_dsp::detect_bpm_and_key(
+                                &samples_l,
+                                project.transport.sample_rate,
+                            );
+                            let mut delta =
+                                (key_root % 12) as i32 - (analysis.root_note % 12) as i32;
+                            if delta > 6 {
+                                delta -= 12;
+                            } else if delta < -6 {
+                                delta += 12;
                             }
+                            effective_pitch_semitones += delta as f32;
+                        }
+
+                        let needs_warp = clip.warp_enabled
+                            || clip.harmonize_to_project_scale
+                            || !clip.warp_markers.is_empty()
+                            || effective_pitch_semitones.abs() > 1e-3
+                            || ((clip.time_stretch_ratio - 1.0).abs() > 1e-3
+                                && clip.warp_mode
+                                    != summoner_project::audio_clip::ClipWarpMode::RePitch);
+
+                        if needs_warp && !samples_l.is_empty() {
+                            let total_src = samples_l.len().min(samples_r.len());
+                            let start = (clip.offset_frames as usize).min(total_src);
+                            let end = clip
+                                .duration_frames
+                                .map(|d| (start + d as usize).min(total_src))
+                                .unwrap_or(total_src);
+                            let src_l = &samples_l[start..end];
+                            let src_r = &samples_r[start..end];
+                            let frames_per_beat = (project.transport.sample_rate as f64 * 60.0)
+                                / project.transport.bpm.max(1.0);
+                            let target_len =
+                                ((clip.duration_beats * frames_per_beat).round() as usize).max(1);
+                            let mode = match clip.warp_mode {
+                                summoner_project::audio_clip::ClipWarpMode::Beats => {
+                                    summoner_dsp::WarpMode::Beats
+                                }
+                                summoner_project::audio_clip::ClipWarpMode::Tones => {
+                                    summoner_dsp::WarpMode::Tones
+                                }
+                                summoner_project::audio_clip::ClipWarpMode::Texture => {
+                                    summoner_dsp::WarpMode::Texture
+                                }
+                                summoner_project::audio_clip::ClipWarpMode::Complex => {
+                                    summoner_dsp::WarpMode::Complex
+                                }
+                                summoner_project::audio_clip::ClipWarpMode::RePitch => {
+                                    summoner_dsp::WarpMode::RePitch
+                                }
+                                summoner_project::audio_clip::ClipWarpMode::SpectralIdm => {
+                                    summoner_dsp::WarpMode::SpectralIdm
+                                }
+                            };
+                            let mut engine =
+                                summoner_dsp::ElasticWarpEngine::new(project.transport.sample_rate)
+                                    .with_mode(mode)
+                                    .with_pitch_semitones(effective_pitch_semitones)
+                                    .with_formant_semitones(clip.formant_shift_semitones)
+                                    .with_grain_ms(clip.warp_grain_ms)
+                                    .with_flux(clip.warp_flux);
+
+                            for m in &clip.warp_markers {
+                                let rel_src = (m.source_frame as usize).saturating_sub(start);
+                                let tgt_frame = ((m.target_beat * frames_per_beat).round()
+                                    as usize)
+                                    .min(target_len);
+                                engine.add_marker(rel_src, tgt_frame);
+                            }
+                            let (wl, wr) = engine.warp_stereo(src_l, src_r, target_len);
+                            compiled_clips.push(CompiledAudioClip {
+                                config: clip.clone(),
+                                samples_l: std::sync::Arc::new(wl),
+                                samples_r: std::sync::Arc::new(wr),
+                                pre_warped: true,
+                            });
+                        } else {
+                            compiled_clips.push(CompiledAudioClip {
+                                config: clip.clone(),
+                                samples_l: std::sync::Arc::clone(&samples_l),
+                                samples_r: std::sync::Arc::clone(&samples_r),
+                                pre_warped: false,
+                            });
                         }
                     }
                 }

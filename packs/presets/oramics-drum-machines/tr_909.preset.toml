@@ -1,0 +1,255 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Oramics Vintage Drum Machines (oramics-drum-machines v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "Oramics Vintage Drum Machines - TR-909"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://oramics-drum-machines/samples"
+pad_count = 8
+pack_id = "oramics-drum-machines"
+license_spdx = "CC0-1.0"
+attribution = "Vintage drum machine samples curated by Oramics (https://github.com/oramics/sampled), Public Domain / CC0."
+description = "TR-909 electronic drum machine kit referenced from pack://oramics-drum-machines."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7000
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/kick-short.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/kick.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/kick-2.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/kick.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2500
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/rim.flac"
+lovel = 0
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/rim.flac"
+lovel = 64
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.5500
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/snare.flac"
+lovel = 0
+hivel = 41
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/snare-short.flac"
+lovel = 42
+hivel = 84
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/snare.flac"
+lovel = 85
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hand Clap"
+midi_note = 39
+gain = 0.85
+pan = 0.08
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3500
+sustain = 0.0000
+release = 0.1400
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/clap-1.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/clap-2.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/clap1.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/clap2.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2200
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-close.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-closed.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-closed-1.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-closed-2.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Open"
+midi_note = 46
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8500
+sustain = 0.0000
+release = 0.3400
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-open-1.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-open-2.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-open-1.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-open-2.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride"
+midi_note = 51
+gain = 0.85
+pan = 0.35
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.6000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/ride.flac"
+lovel = 0
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/ride.flac"
+lovel = 64
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "samples"
+midi_note = 60
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/cymbal.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/tom-l.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/tom-h.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/tom-m.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"

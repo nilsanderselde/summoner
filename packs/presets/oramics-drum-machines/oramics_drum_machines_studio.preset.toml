@@ -1,0 +1,549 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Oramics Vintage Drum Machines (oramics-drum-machines v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "Oramics Vintage Drum Machines (Studio)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://oramics-drum-machines/samples"
+pad_count = 11
+pack_id = "oramics-drum-machines"
+license_spdx = "CC0-1.0"
+attribution = "Vintage drum machine samples curated by Oramics (https://github.com/oramics/sampled), Public Domain / CC0."
+description = "Natural velocity-layered kit built on pack://oramics-drum-machines."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7000
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "CR-78/samples/kick-accent.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "MRK-2/samples/kick.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/02.BD.808.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/06.BD.808.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/09.BD.808.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/13.BD.808.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/16.BD.808.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/kick.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2500
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "CR-78/samples/rim.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/02.RS.808.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/04.RS.808.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/07.RS.808.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/10.RS.808.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/13.RS.808.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/15.RS.808.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/rim.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.5500
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "CR-78/samples/snare-accent.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/snare-m.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/01.SD5.808.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/05.SD5.808.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/08.SD5.808.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/12.SD5.808.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/15.SD5.808.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/snare.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hand Clap"
+midi_note = 39
+gain = 0.85
+pan = 0.08
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3500
+sustain = 0.0000
+release = 0.1400
+[[pads.samples]]
+sample_path = "LM-2/samples/clap.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/02.CP.808.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/05.CP.808.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/08.CP.808.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/11.CP.808.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/14.CP.808.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/clap-1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/clap2.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2200
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "LM-2/samples/hihat-closed-long.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/hihat-closed-short.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/hihat-closed.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "MRK-2/samples/hihat-closed.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-close.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-closed.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-closed-1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-closed-2.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Open"
+midi_note = 46
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8500
+sustain = 0.0000
+release = 0.3400
+[[pads.samples]]
+sample_path = "LM-2/samples/hihat-open.flac"
+lovel = 0
+hivel = 17
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "MRK-2/samples/hihat-open.flac"
+lovel = 18
+hivel = 35
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-505/samples/tr505-hihat-open.flac"
+lovel = 36
+hivel = 53
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-open-1.flac"
+lovel = 54
+hivel = 72
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/hihat-open-2.flac"
+lovel = 73
+hivel = 90
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-open-1.flac"
+lovel = 91
+hivel = 108
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/hihat-open-2.flac"
+lovel = 109
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Crash 1"
+midi_note = 49
+gain = 0.85
+pan = -0.40
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.8000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "CR-78/samples/bongo-h.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/conga-l.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/cymbal.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/guiro-short.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/hihat-accent.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/hihat.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "CR-78/samples/tamb-short.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-505/samples/tr505-crash.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride"
+midi_note = 51
+gain = 0.85
+pan = 0.35
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.6000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "LM-2/samples/ride.flac"
+lovel = 0
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-505/samples/tr505-ride.flac"
+lovel = 32
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/Detroit/samples/ride.flac"
+lovel = 64
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/ride.flac"
+lovel = 96
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Tambourine / Shaker"
+midi_note = 54
+gain = 0.85
+pan = 0.25
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.4500
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "LM-2/samples/cabasa.flac"
+lovel = 0
+hivel = 41
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/tamb.flac"
+lovel = 42
+hivel = 84
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "MRK-2/samples/clave.flac"
+lovel = 85
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Perc / Wood / Conga"
+midi_note = 60
+gain = 0.85
+pan = -0.20
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.4500
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "LM-2/samples/conga-h.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/conga-hh.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/conga-l.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/conga-ll.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "LM-2/samples/conga-m.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "MRK-2/samples/bongo.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-505/samples/tr505-conga-h.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-505/samples/tr505-conga-l.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "samples"
+midi_note = 61
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "LM-2/samples/cowb.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/02.CB.808.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/04.LT.808.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/07.CL.808.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/09.MC.808.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/12.HC.808.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-808/samples/14.OH.808.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "TR-909/SP/samples/tom-m.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"

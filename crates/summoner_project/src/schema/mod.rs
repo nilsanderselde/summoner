@@ -67,6 +67,8 @@ pub struct ProjectConfig {
     pub reference_ab_active: bool,
     #[serde(default)]
     pub k_system_scale: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub library_mounts: Vec<crate::library::LibraryMountConfig>,
 }
 
 /// Solo listening mode for a mixer channel (MIX-4).
@@ -226,6 +228,7 @@ impl Default for ProjectConfig {
             reference_track_id: None,
             reference_ab_active: false,
             k_system_scale: None,
+            library_mounts: Vec::new(),
         }
     }
 }
@@ -918,6 +921,10 @@ pub struct TrackConfig {
     pub stereo_width: f32,
     #[serde(default)]
     pub solo_mode: SoloMode,
+    /// Optional external drum kit (`.preset.toml`) or SFZ (`.sfz`) instrument URI
+    /// (e.g. `"pack://virtuosity-drums/presets/virtuosity_studio.preset.toml"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument_preset: Option<String>,
 }
 
 /// Auxiliary send routing configuration.
@@ -1004,6 +1011,7 @@ impl Default for TrackConfig {
             pan_law: summoner_core::panner::PanLaw::default(),
             stereo_width: 1.0,
             solo_mode: SoloMode::default(),
+            instrument_preset: None,
         }
     }
 }
