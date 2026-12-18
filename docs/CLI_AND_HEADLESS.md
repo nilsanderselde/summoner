@@ -14,8 +14,16 @@ The CLI binary (`summon`) provides full access to the audio engine, allowing off
 # Play a session file or preset live
 summon play <SESSION_OR_PRESET_PATH> [--bpm <BPM>] [--sample-rate <SR>] [--midi-clock-out <DEVICE>]
 
-# Render a session file offline to WAV/FLAC (bit-exact)
-summon render <SESSION_PATH> --output <OUTPUT_WAV_PATH> [--duration <SECONDS>]
+# Render a session file offline to WAV (bit-exact, 16-bit or 24-bit)
+summon render-wav <SESSION_PATH> <OUTPUT_WAV_PATH> [--frames <N>] [--sample-rate <SR>] [--bit-depth 16|24] [--normalize-lufs <LUFS>] [--dither none|tpdf|shaped]
+
+# Manage open .spack sample packs and external library mounts (see docs/SAMPLE_PACKS.md)
+summon pack list [--registry <PATH>]
+summon pack inspect <PACK_ID_OR_PATH>
+summon pack verify <SPACK_PATH> [--blake3 <HEX>]
+summon pack install <PACK_ID|--all> [--registry <PATH>] [--dir <DIR>]
+summon pack mount <NAME> <DIR_OR_ARCHIVE>
+summon pack mounts
 
 # Launch headless daemon for RPC / server integration
 summon daemon --port 8000

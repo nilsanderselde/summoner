@@ -6,6 +6,16 @@ This directory stores **only lightweight text files** in Git:
 
 Large audio binaries live outside Git in `.spack` archives (unencrypted standard ZIP containers storing lossless `.flac` audio with `STORE` method 0 for instant zero-extraction streaming, plus `PACK.toml`, verbatim `LICENSE`, `ATTRIBUTION.md`, `presets/`, and `sfz/`).
 
+For the full end-user guide, see [`docs/SAMPLE_PACKS.md`](../docs/SAMPLE_PACKS.md).
+
+## Drop-In Install Folders
+
+Drop `.spack` files into any of these directories for automatic discovery:
+- **Windows:** `%LOCALAPPDATA%\Summoner\packs\`
+- **macOS:** `~/Library/Application Support/Summoner/packs/`
+- **Linux:** `~/.local/share/summoner/packs/` (or `$XDG_DATA_HOME/summoner/packs/`)
+- **Override:** `SUMMONER_PACKS_DIR=/path/to/packs` (or `./local/packs/` during workspace development)
+
 ## Using Packs in Summoner
 
 ```bash

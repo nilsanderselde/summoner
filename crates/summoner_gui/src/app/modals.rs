@@ -258,6 +258,17 @@ impl SummonerApp {
                 }
 
                 ui.menu_button("Help", |ui| {
+                    if ui.button("User Manual & Help").clicked() {
+                        self.show_user_manual_modal = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Sample Packs Guide (.spack)").clicked() {
+                        self.selected_help_topic_id = "sample_packs".to_string();
+                        self.help_search_query.clear();
+                        self.show_user_manual_modal = true;
+                        ui.close_menu();
+                    }
+                    ui.separator();
                     if ui.button("First-Run Setup Wizard").clicked() {
                         self.show_first_run_wizard = true;
                         self.wizard_step = 0;
@@ -1009,6 +1020,7 @@ impl SummonerApp {
                 "Double click a clip block in the Arranger to jump straight into Piano Roll editing.",
                 "Right click any DSP node in Node Graph to inspect parameters or duplicate it.",
                 "Use the Scala Scale Browser to experiment with non-12-TET microtonal tunings.",
+                "Install open .spack drum libraries with `summon pack install <id>` or mount your own sample folders with `summon pack mount` (Help -> Sample Packs Guide).",
                 "Drag and drop .wav or .flac files anywhere in the UI to import them as project assets.",
                 "Press Spacebar anytime to start or stop global audio transport playback.",
                 "Use Tap Tempo in Stage View (or press 'T') to calculate BPM from your tap rhythm.",
@@ -1048,6 +1060,114 @@ impl SummonerApp {
                     });
                 });
             self.show_tips_modal = is_open;
+        }
+
+        // Help > User Manual & Sample Packs Guide Modal
+        if self.show_user_manual_modal {
+            let mut is_open = self.show_user_manual_modal;
+            egui::Window::new("📖 Summoner User Manual & Sample Packs Guide")
+                .open(&mut is_open)
+                .resizable(true)
+                .default_size([760.0, 520.0])
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Search Help:");
+                        ui.text_edit_singleline(&mut self.help_search_query);
+                        if ui.button("Sample Packs").clicked() {
+                            self.help_search_query.clear();
+                            self.selected_help_topic_id = "sample_packs".to_string();
+                        }
+                        if ui.button("Clear").clicked() {
+                            self.help_search_query.clear();
+                        }
+                    });
+                    ui.separator();
+
+                    let topics: Vec<_> = if self.help_search_query.trim().is_empty() {
+                        self.user_manual.all_topics()
+                    } else {
+                        self.user_manual.search(&self.help_search_query)
+                    };
+
+                    ui.columns(2, |cols| {
+                        cols[0].label(egui::RichText::new("Help Topics").strong());
+                        egui::ScrollArea::vertical()
+                            .id_source("help_topics_list")
+                            .max_height(260.0)
+                            .show(&mut cols[0], |ui| {
+                                if topics.is_empty() {
+                                    ui.label("No matching topics.");
+                                }
+                                for topic in &topics {
+                                    let selected = self.selected_help_topic_id == topic.id;
+                                    if ui
+                                        .selectable_label(
+                                            selected,
+                                            format!(
+                                                "[{}] {}",
+                                                topic.category.display_name(),
+                                                topic.title
+                                            ),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.selected_help_topic_id = topic.id.clone();
+                                    }
+                                }
+                            });
+
+                        cols[0].add_space(10.0);
+                        cols[0].separator();
+                        cols[0].label(egui::RichText::new("Guided Tutorials").strong());
+                        egui::ScrollArea::vertical()
+                            .id_source("help_tutorials_list")
+                            .show(&mut cols[0], |ui| {
+                                for tut in self.user_manual.all_tutorials() {
+                                    ui.collapsing(
+                                        format!("{} ({} min)", tut.title, tut.estimated_minutes),
+                                        |ui| {
+                                            ui.label(&tut.description);
+                                            for st in &tut.steps {
+                                                ui.label(
+                                                    egui::RichText::new(format!(
+                                                        "{}. {}",
+                                                        st.step_number, st.title
+                                                    ))
+                                                    .strong(),
+                                                );
+                                                ui.label(&st.instruction);
+                                            }
+                                        },
+                                    );
+                                }
+                            });
+
+                        egui::ScrollArea::vertical()
+                            .id_source("help_topic_detail")
+                            .show(&mut cols[1], |ui| {
+                                let active = self
+                                    .user_manual
+                                    .get_topic(&self.selected_help_topic_id)
+                                    .or_else(|| topics.first().copied());
+                                if let Some(topic) = active {
+                                    ui.heading(&topic.title);
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Category: {} — {}",
+                                            topic.category.display_name(),
+                                            topic.summary
+                                        ))
+                                        .italics(),
+                                    );
+                                    ui.separator();
+                                    ui.label(&topic.content_markdown);
+                                } else {
+                                    ui.label("Select a topic on the left to view instructions.");
+                                }
+                            });
+                    });
+                });
+            self.show_user_manual_modal = is_open;
         }
     }
 }
