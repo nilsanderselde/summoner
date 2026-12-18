@@ -82,29 +82,29 @@ impl SoundboardProfile {
         }
     }
 
-    /// Returns modal quality factors $Q_k$ $(Q_0 .. Q_7)$.
+    /// Returns modal quality factors $Q_k$ $(Q_0 .. Q_7)$ tuned for authentic spruce decay without boxy ringing.
     pub fn modal_q_factors(&self) -> [f32; NUM_SOUNDBOARD_MODES] {
         match self {
-            Self::SteinwayD9Foot => [15.0, 22.0, 28.0, 32.0, 38.0, 45.0, 50.0, 55.0],
-            Self::BösendorferImperial => [18.0, 26.0, 34.0, 40.0, 48.0, 55.0, 60.0, 65.0],
-            Self::YamahaCFX => [12.0, 18.0, 24.0, 28.0, 34.0, 40.0, 46.0, 50.0],
-            Self::IntimateStudio => [10.0, 15.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0],
-            Self::ImpressionistUnaCorda => [20.0, 30.0, 38.0, 44.0, 52.0, 60.0, 68.0, 75.0],
-            Self::PreparedAvantGarde => [6.0, 8.0, 12.0, 14.0, 16.0, 18.0, 22.0, 25.0],
+            Self::SteinwayD9Foot => [9.0, 13.0, 16.0, 18.0, 20.0, 22.0, 20.0, 18.0],
+            Self::BösendorferImperial => [11.0, 15.0, 19.0, 22.0, 24.0, 26.0, 24.0, 22.0],
+            Self::YamahaCFX => [8.0, 11.0, 14.0, 16.0, 18.0, 20.0, 18.0, 16.0],
+            Self::IntimateStudio => [7.0, 10.0, 12.0, 14.0, 16.0, 17.0, 15.0, 13.0],
+            Self::ImpressionistUnaCorda => [12.0, 16.0, 20.0, 24.0, 26.0, 28.0, 26.0, 24.0],
+            Self::PreparedAvantGarde => [5.0, 7.0, 9.0, 11.0, 12.0, 14.0, 14.0, 12.0],
         }
     }
 
     /// Returns modal stereo radiation gains & panning $(g_k, \text{pan}_k)$.
     pub fn modal_gains_and_pans(&self) -> [(f32, f32); NUM_SOUNDBOARD_MODES] {
         [
-            (0.35, -0.10), // (1,1) Breathing mode - slight left
-            (0.40, -0.25), // (1,2) Longitudinal mode - mid left
-            (0.45, 0.20),  // (2,1) Transverse mode - mid right
-            (0.50, -0.15), // (2,2) Torsional mode - center-left
-            (0.42, 0.30),  // Inner bridge flexure - right
-            (0.38, 0.10),  // Mid-treble rib - center-right
-            (0.30, -0.05), // Bridge-hill 1 - center
-            (0.25, 0.15),  // Bridge-hill 2 - slight right
+            (0.42, -0.18), // (1,1) Main monopole air/plate breathing mode
+            (0.46, -0.32), // (1,2) Longitudinal dipole mode
+            (0.50, 0.28),  // (2,1) Transverse mode
+            (0.54, -0.22), // (2,2) Torsional mode
+            (0.48, 0.36),  // Inner bridge flexure
+            (0.44, 0.14),  // Mid-treble rib radiator
+            (0.38, -0.12), // Bridge-hill 1 (2.1 kHz presence)
+            (0.32, 0.22),  // Bridge-hill 2 (3.3 kHz brilliance)
         ]
     }
 }

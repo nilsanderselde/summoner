@@ -183,8 +183,6 @@ pub struct TonewheelOrgan {
     percussion_envelope: f32,
     #[serde(skip)]
     percussion_gate: bool,
-    #[serde(skip)]
-    percussion_phase: f32,
     // Scanner delay buffer for vibrato/chorus (~10ms buffer)
     #[serde(skip, default = "default_scanner_buffer")]
     scanner_buffer: [f32; 2048],
@@ -207,13 +205,16 @@ impl TonewheelOrgan {
         let sr = sample_rate.max(8000);
         let prof = TonewheelOrganProfile::ClassicGospel;
 
-        // Compute 91 Tonewheel frequencies corresponding to standard Hammond generator
-        // Tonewheel #1 is C1 (MIDI 24, ~32.703 Hz) up to Tonewheel #91 (F#8, MIDI 114, ~5919.9 Hz)
+        // Authentic Hammond B3 synchronous tonewheel gear-ratio deviations (A4 = exact 440.0 Hz,
+        // locked exact 2^k octaves, subtle sub-cent pitch-class offsets vs 12-TET).
+        const GEAR_OFFSET_CENTS: [f32; 12] = [
+            0.35, -0.45, 0.20, -0.30, 0.50, -0.25, 0.40, -0.15, 0.30, 0.0, -0.40, 0.25,
+        ];
         let mut tonewheel_freqs = [0.0f32; NUM_TONEWHEELS];
         for (i, freq) in tonewheel_freqs.iter_mut().enumerate() {
             let midi_note = 24.0 + i as f32;
-            let f = 440.0 * 2.0_f32.powf((midi_note - 69.0) / 12.0);
-            *freq = f;
+            let pc = i % 12;
+            *freq = 440.0 * 2.0_f32.powf((midi_note - 69.0 + GEAR_OFFSET_CENTS[pc] * 0.01) / 12.0);
         }
 
         let (perc_on, perc_harm, perc_fast, perc_soft) = prof.default_percussion();
@@ -237,7 +238,6 @@ impl TonewheelOrgan {
             tonewheel_freqs,
             percussion_envelope: 0.0,
             percussion_gate: false,
-            percussion_phase: 0.0,
             scanner_buffer: [0.0; 2048],
             scanner_write_pos: 0,
             scanner_lfo_phase: 0.0,
@@ -317,31 +317,18 @@ impl TonewheelOrgan {
         self.percussion_gate = false;
     }
 
-    /// Calculates tonewheel wheel index for a given MIDI note and harmonic offset.
+    /// Calculates tonewheel wheel index for a given MIDI note and harmonic offset,
+    /// with full multi-octave Hammond foldback into wheels 0..91.
     #[inline(always)]
     fn note_to_tonewheel(midi_note: i32, semitone_offset: i32) -> Option<usize> {
-        let target_note = midi_note + semitone_offset;
-        let wheel_idx = target_note - 24; // Tonewheel #1 = MIDI 24 (C1)
-        if (0..NUM_TONEWHEELS as i32).contains(&wheel_idx) {
-            Some(wheel_idx as usize)
-        } else {
-            // Foldback: In vintage organs, notes below #1 or above #91 fold back to valid octaves
-            if wheel_idx < 0 {
-                let folded = wheel_idx + 12;
-                if (0..NUM_TONEWHEELS as i32).contains(&folded) {
-                    Some(folded as usize)
-                } else {
-                    None
-                }
-            } else {
-                let folded = wheel_idx - 12;
-                if (0..NUM_TONEWHEELS as i32).contains(&folded) {
-                    Some(folded as usize)
-                } else {
-                    None
-                }
-            }
+        let mut wheel_idx = midi_note + semitone_offset - 24; // Tonewheel #1 = MIDI 24 (C1)
+        while wheel_idx < 0 {
+            wheel_idx += 12;
         }
+        while wheel_idx >= NUM_TONEWHEELS as i32 {
+            wheel_idx -= 12;
+        }
+        Some(wheel_idx as usize)
     }
 
     /// Processes one sample through the electromechanical generator and scanner vibrato.
@@ -392,16 +379,17 @@ impl TonewheelOrgan {
                 }
             }
 
-            // Key click transient spark generator (independent PRNG so clicks work with Vibrato Off too)
+            // Key click transient spark generator (scales with active drawbars like real 9-contact busbars)
             if self.key_click_timers[note] > 0.0 {
                 self.key_click_timers[note] -= dt;
+                let db_energy: f32 = drawbar_gains.iter().sum::<f32>().clamp(0.0, 4.0) * 0.25;
                 self.click_noise_state = self
                     .click_noise_state
                     .wrapping_mul(1664525)
                     .wrapping_add(1013904223);
                 let signed =
                     ((self.click_noise_state >> 8) as f32 / (1u32 << 24) as f32) * 2.0 - 1.0;
-                key_click_signal += signed * self.key_click_amount * 0.22;
+                key_click_signal += signed * self.key_click_amount * db_energy * 0.26;
             }
         }
 
@@ -435,11 +423,10 @@ impl TonewheelOrgan {
                     PercussionHarmonic::ThirdHarmonic => 19,  // 2-2/3'
                 };
                 if let Some(wheel) = Self::note_to_tonewheel(top_note as i32, perc_semitone) {
-                    let f = self.tonewheel_freqs[wheel];
-                    self.percussion_phase = (self.percussion_phase + TAU * f * dt) % TAU;
+                    // Tap synchronous tonewheel bus directly for authentic Hammond percussion lock
+                    let sync_phase = self.tonewheel_phases[wheel];
                     let perc_gain = if self.percussion_soft { 0.45 } else { 0.90 };
-                    percussion_signal =
-                        self.percussion_phase.sin() * self.percussion_envelope * perc_gain;
+                    percussion_signal = sync_phase.sin() * self.percussion_envelope * perc_gain;
                 }
             }
         }

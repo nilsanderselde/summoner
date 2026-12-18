@@ -329,12 +329,16 @@ impl DamperClunk {
             return 0.0;
         }
 
-        let dt = 2.0 * PI * self.clunk_freq / sample_rate as f32;
+        let dt = 2.0 * PI * self.clunk_freq / sample_rate.max(8000) as f32;
         self.clunk_phase = (self.clunk_phase + dt) % (2.0 * PI);
 
-        let noise = (self.clunk_phase * 12.3456).sin() * 0.3;
-        let tone = self.clunk_phase.sin() * 0.7;
-        let sample = (tone + noise) * self.clunk_env * self.clunk_volume * 0.5;
+        // Short filtered felt/mechanical thud burst (replaces synthetic 2-sine blip)
+        let hash = ((self.clunk_phase * 4573.21 + self.clunk_env * 8191.7).sin() * 43_758.547)
+            .fract()
+            * 2.0
+            - 1.0;
+        let body = (self.clunk_phase.sin() * 0.55 + hash * 0.45) * self.clunk_env.powi(2);
+        let sample = body * self.clunk_volume * 0.32;
 
         self.clunk_env *= self.clunk_decay;
         sample
@@ -454,6 +458,15 @@ pub struct TineResonator {
     pub note_number: u8,
     #[serde(skip, default = "default_tine_onset_env")]
     onset_env: f32,
+    // Parallel Euler-Bernoulli cantilever-beam modal resonator bank (fundamental + tonebar doublet + 6.27x bell + 17.55x chime)
+    #[serde(skip)]
+    beam_vel: f32,
+    #[serde(skip)]
+    beam_phase: [f32; 4],
+    #[serde(skip)]
+    beam_env: [f32; 4],
+    #[serde(skip)]
+    beam_decay: [f32; 4],
 }
 
 fn default_tine_onset_env() -> f32 {
@@ -488,6 +501,10 @@ impl TineResonator {
             key_held: false,
             note_number: 60,
             onset_env: 1.0,
+            beam_vel: 0.0,
+            beam_phase: [0.0; 4],
+            beam_env: [0.0; 4],
+            beam_decay: [0.999; 4],
         };
 
         resonator.set_frequency(frequency);
@@ -536,10 +553,40 @@ impl TineResonator {
     /// Triggers a note strike with velocity and hammer hardness.
     pub fn note_on(&mut self, note: u8, freq: f32, velocity: f32, hardness: f32) {
         self.note_number = note;
+        self.delay_buffer.fill(0.0);
+        self.write_pos = 0;
+        self.dispersion.reset();
+        self.damping_state = 0.0;
         self.set_frequency(freq);
         self.is_active = true;
         self.key_held = true;
         self.onset_env = 0.0;
+        self.beam_vel = velocity.clamp(0.05, 1.0);
+        // Pitch-scaled T60s for cantilever beam modes (bass sustains long, treble rings crisply)
+        let sr = (self.sample_rate as f32).max(8000.0);
+        let pitch_scale = (261.63 / self.frequency.max(30.0))
+            .powf(0.45)
+            .clamp(0.28, 2.2);
+        let (t0, t1, t2, t3) = match self.model {
+            ElectricPianoModel::RhodesTine => (
+                4.8 * pitch_scale,
+                3.6 * pitch_scale,
+                (0.28 + 0.18 * (1.0 - hardness)) * pitch_scale,
+                0.042,
+            ),
+            ElectricPianoModel::WurlitzerReed => (
+                2.4 * pitch_scale,
+                1.8 * pitch_scale,
+                0.14 * pitch_scale,
+                0.025,
+            ),
+        };
+        let t60s = [t0, t1, t2, t3];
+        for i in 0..4 {
+            self.beam_phase[i] = 0.0;
+            self.beam_env[i] = self.beam_vel;
+            self.beam_decay[i] = (-6.907_755 / (t60s[i].max(0.01) * sr)).exp();
+        }
         self.hammer.strike(velocity, hardness, self.sample_rate);
     }
 
@@ -601,22 +648,77 @@ impl TineResonator {
         self.delay_buffer[self.write_pos] = new_tine_sample.clamp(-4.0, 4.0);
         self.write_pos = (self.write_pos + 1) % MAX_TINE_DELAY;
 
-        // Inductive pickup electromagnetic conversion & asymmetric bark overdrive
+        // Authentic clamped-free cantilever-beam modal synthesis (Rhodes tine: 1 : 6.267 : 17.55,
+        // Wurli flat reed: 1 : 5.85 : 14.2) + subtle tonebar coupling doublet beat.
+        let sr = (self.sample_rate as f32).max(8000.0);
+        let nyq = sr * 0.44;
+        let (m2_ratio, m3_ratio, bell_amt) = match self.model {
+            ElectricPianoModel::RhodesTine => (6.267_f32, 17.55_f32, 0.34 + 0.30 * self.beam_vel),
+            ElectricPianoModel::WurlitzerReed => (5.85_f32, 14.2_f32, 0.24 + 0.26 * self.beam_vel),
+        };
+        let beat_hz = if self.model == ElectricPianoModel::RhodesTine {
+            0.55 + 0.0008 * self.frequency
+        } else {
+            1.1 + 0.0012 * self.frequency
+        };
+        let freqs = [
+            self.frequency,
+            self.frequency + beat_hz,
+            self.frequency * m2_ratio,
+            self.frequency * m3_ratio,
+        ];
+        let rel_damp = if self.key_held {
+            1.0
+        } else {
+            (-6.907_755 / (0.045 * sr)).exp()
+        };
+        let mut beam_sig = 0.0f32;
+        let mode_gains = [0.68, 0.24, bell_amt * 0.28, 0.075 * self.beam_vel];
+        for i in 0..4 {
+            if freqs[i] < nyq && self.beam_env[i] > 1e-5 {
+                self.beam_phase[i] = (self.beam_phase[i] + 2.0 * PI * freqs[i] / sr) % (2.0 * PI);
+                // Mild velocity-dependent even harmonic from magnetic pickup alignment offset
+                let harm2 = if i == 0 && freqs[0] * 2.0 < nyq {
+                    (2.0 * self.beam_phase[0]).sin() * 0.14 * self.beam_env[0]
+                } else {
+                    0.0
+                };
+                beam_sig += (self.beam_phase[i].sin() + harm2) * self.beam_env[i] * mode_gains[i];
+                let d = if self.key_held {
+                    self.beam_decay[i]
+                } else {
+                    self.beam_decay[i] * rel_damp
+                };
+                self.beam_env[i] *= d;
+            }
+        }
+        // Asymmetric magnetic pickup bark saturation driven by cantilever tip motion
+        let bark_drive = 1.0 + self.pickup.bark_drive * 2.6 * self.beam_vel;
+        let x = beam_sig * bark_drive;
+        let beam_bark = ((x + 0.16 * x * x * self.beam_vel).tanh()) * 0.85;
+
+        // Combine cantilever modal core (dominant) with subtle waveguide transient body texture
         let pickup_audio = self
             .pickup
             .process_displacement(combined_vibration, self.sample_rate);
+        let blended_audio = beam_bark * 0.86 + pickup_audio * 0.14;
 
         // Damper mechanical clunk thud
         let clunk_audio = self.damper.process_sample(self.sample_rate);
 
-        let final_audio = pickup_audio + clunk_audio;
+        let final_audio = blended_audio + clunk_audio;
 
         // Voice deactivation check
-        if !self.key_held && new_tine_sample.abs() < 1e-5 && self.damper.clunk_env < 1e-4 {
+        if !self.key_held
+            && new_tine_sample.abs() < 1e-5
+            && self.beam_env[0] < 1e-4
+            && self.damper.clunk_env < 1e-4
+        {
             self.is_active = false;
         }
 
-        let atk_inc = 1.0 / (0.0035 * self.sample_rate.max(8000) as f32);
+        // Crisp 0.4ms onset prevents clicks while preserving the iconic Rhodes chime transient
+        let atk_inc = 1.0 / (0.0004 * sr);
         if self.onset_env < 1.0 {
             self.onset_env = (self.onset_env + atk_inc).min(1.0);
         }

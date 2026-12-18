@@ -385,38 +385,44 @@ impl CommutedPluckedString {
         self.hammer_hardness = hard;
         self.hammer_strike.trigger(vel, hard);
 
-        // Inject deterministic zero-mean triangular pluck + brightness noise behind write_idx
+        // Inject deterministic zero-mean triangular pluck + pick-width lowpassed noise behind write_idx
         let (beta, amp) = self.hammer_strike.spatial_comb_coefficients();
         let period = (self.sample_rate as f32 / self.frequency_hz.max(20.0))
             .round()
             .clamp(4.0, (MAX_PLUCKED_DELAY - 8) as f32) as usize;
         let beta_clamped = beta.clamp(0.10, 0.90);
-        let noise_amt = ((1.0 - hard) * 0.15 + hard * 0.35).clamp(0.05, 0.50);
+        let noise_amt = ((1.0 - hard) * 0.14 + hard * 0.30).clamp(0.06, 0.42);
         let scale = vel * amp.clamp(0.5, 1.5) * 0.85;
-        let mut seed: u32 = 0x9E37_79B9;
+        // Vary seed slightly per pluck so repeated notes never sound like identical clones
+        let mut seed: u32 = 0x9E37_79B9_u32
+            .wrapping_add((self.write_idx_vert as u32).wrapping_mul(1664525))
+            .wrapping_add((self.frequency_hz * 100.0) as u32);
+        let mut pick_lp = 0.0f32;
+        let lp_a = (0.20 + 0.50 * hard).clamp(0.18, 0.72);
         let mut sum = 0.0f32;
         for k in 1..=period {
             seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
-            let noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
+            let raw_noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
+            pick_lp += lp_a * (raw_noise - pick_lp);
             let t = (k - 1) as f32 / period as f32;
             let tri = if t < beta_clamped {
                 t / beta_clamped
             } else {
                 (1.0 - t) / (1.0 - beta_clamped)
             };
-            let shape = (tri * 2.0 - 1.0) * (1.0 - noise_amt) + noise * noise_amt;
+            let shape = (tri * 2.0 - 1.0) * (1.0 - noise_amt) + pick_lp * noise_amt;
             sum += shape;
             let idx_v = (self.write_idx_vert + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
             let idx_h = (self.write_idx_horiz + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
             self.delay_vert[idx_v] += shape * scale * 0.85;
-            self.delay_horiz[idx_h] += shape * scale * 0.60;
+            self.delay_horiz[idx_h] += shape * scale * 0.58;
         }
         let dc_bias = (sum / period as f32) * scale;
         for k in 1..=period {
             let idx_v = (self.write_idx_vert + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
             let idx_h = (self.write_idx_horiz + MAX_PLUCKED_DELAY - k) % MAX_PLUCKED_DELAY;
             self.delay_vert[idx_v] -= dc_bias * 0.85;
-            self.delay_horiz[idx_h] -= dc_bias * 0.60;
+            self.delay_horiz[idx_h] -= dc_bias * 0.58;
         }
     }
 
@@ -533,18 +539,28 @@ impl CommutedPluckedString {
         let disp_v = self.dispersion_vert.step(wave_v);
         let disp_h = self.dispersion_horiz.step(wave_h);
 
-        // 4. Non-linear hammer contact dynamics step
-        let string_disp = (disp_v + disp_h) * 0.001; // Approximate displacement
-        let contact_res = self.hammer_strike.step(string_disp, 0.0);
-        let hammer_force = contact_res.contact_force_n * 0.05 + external_excitation;
+        // 4. Restrict HammerStrike impulse to actual struck presets (prevents 500 N thump on finger/plectrum plucks!)
+        let hammer_force = if matches!(
+            self.hammer_strike.excitation_type,
+            crate::hammer_strike::ExcitationType::HammerStrike
+        ) {
+            let string_disp = (disp_v + disp_h) * 0.001;
+            let contact_res = self.hammer_strike.step(string_disp, 0.0);
+            contact_res.contact_force_n * 0.025 + external_excitation
+        } else {
+            external_excitation
+        };
 
-        // 5. Cross-polarization coupling between vertical and horizontal planes
-        let k_pol = self.polarization_coupling.clamp(0.0, 1.0) * 0.15;
-        let coupled_v = disp_v * (1.0 - k_pol) + disp_h * k_pol;
-        let coupled_h = disp_h * (1.0 - k_pol) + disp_v * k_pol;
+        // 5. Energy-preserving orthogonal rotation matrix for dual-polarization beating
+        let theta = self.polarization_coupling.clamp(0.0, 1.0) * 0.22;
+        let cos_t = theta.cos();
+        let sin_t = theta.sin();
+        let coupled_v = disp_v * cos_t + disp_h * sin_t;
+        let coupled_h = -disp_v * sin_t + disp_h * cos_t;
 
-        // 6. Bridge reflection and termination loss filtering (one-pole lowpass + DC blocker)
-        let loop_gain_v = self.compute_loop_gain(f0_vert);
+        // 6. Two-stage decay: vertical polarization couples faster into soundboard (prompt),
+        //    horizontal polarization sustains longer (aftersound!)
+        let loop_gain_v = (self.compute_loop_gain(f0_vert) * 0.9992).clamp(0.90, 0.9998);
         let loop_gain_h = self.compute_loop_gain(f0_horiz);
 
         // Full-period round-trip waveguide has two -1 boundary inversions => +1 net sign

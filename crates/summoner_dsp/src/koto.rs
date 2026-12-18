@@ -170,6 +170,8 @@ pub struct KotoStringVoice {
     pluck_duration: f32,
     pluck_velocity: f32,
     pluck_active: bool,
+    #[serde(skip)]
+    pluck_lp: f32,
     #[serde(skip, default = "default_koto_prng")]
     prng_state: u32,
 }
@@ -212,6 +214,7 @@ impl KotoStringVoice {
             pluck_duration: 0.002, // 2 ms snap
             pluck_velocity: 0.0,
             pluck_active: false,
+            pluck_lp: 0.0,
             prng_state: 0x5A17_9C3B ^ ((string_index as u32).wrapping_mul(0x9E37_79B9) | 1),
         };
         voice.recalculate_delays(sample_rate);
@@ -228,10 +231,9 @@ impl KotoStringVoice {
         let total_period = sr / eff_freq;
         let pos = self.ji_junction.position_fraction.clamp(0.15, 0.85);
 
-        // Playing segment holds the full target pitch period (minus ~0.2 sample loop LP delay);
-        // behind-bridge segment carries the sympathetic overhang ratio (1-pos)/pos.
-        let play_len = (total_period - 0.25).clamp(4.0, (MAX_KOTO_DELAY - 4) as f32);
-        let behind_len = (total_period * (1.0 - pos) / pos).clamp(4.0, (MAX_KOTO_DELAY - 4) as f32);
+        // Playing segment holds the full target pitch period minus dispersion (~0.74) + LP (~0.10)
+        let play_len = (total_period - 0.84).clamp(4.0, (MAX_KOTO_DELAY - 5) as f32);
+        let behind_len = (total_period * (1.0 - pos) / pos).clamp(4.0, (MAX_KOTO_DELAY - 5) as f32);
 
         self.playing_delay_samples = play_len;
         self.behind_delay_samples = behind_len;
@@ -258,11 +260,22 @@ impl KotoStringVoice {
 
     #[inline]
     fn read_interpolated(buf: &[f32; MAX_KOTO_DELAY], write_pos: usize, delay: f32) -> f32 {
-        let read_pos = (write_pos as f32 + MAX_KOTO_DELAY as f32 - delay) % MAX_KOTO_DELAY as f32;
-        let idx0 = read_pos.floor() as usize % MAX_KOTO_DELAY;
-        let idx1 = (idx0 + 1) % MAX_KOTO_DELAY;
-        let frac = read_pos - read_pos.floor();
-        buf[idx0] * (1.0 - frac) + buf[idx1] * frac
+        let cap = MAX_KOTO_DELAY;
+        let d = delay.clamp(2.0, (cap - 5) as f32);
+        let int_d = d.floor() as usize;
+        let frac = d - d.floor();
+        let idx1 = (write_pos + cap - int_d) % cap;
+        let idx0 = (idx1 + 1) % cap;
+        let idx2 = (idx1 + cap - 1) % cap;
+        let idx3 = (idx2 + cap - 1) % cap;
+        let y0 = buf[idx0];
+        let y1 = buf[idx1];
+        let y2 = buf[idx2];
+        let y3 = buf[idx3];
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * frac + c2) * frac + c1) * frac + y1
     }
 
     /// Process a single audio sample step for this string.
@@ -290,10 +303,11 @@ impl KotoStringVoice {
                 x ^= x << 5;
                 self.prng_state = x;
                 let noise = ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0;
-                // Zero-mean sharp bipolar edge (rich 2-6 kHz attack without DC hump)
+                // Gentle low-pass on ivory tsume burst keeps 2-8 kHz snap without Nyquist white noise
+                self.pluck_lp = 0.58 * self.pluck_lp + 0.42 * noise;
                 let snap = (norm_t * std::f32::consts::TAU).sin() * env;
                 let bright = 0.55 + 0.45 * self.pluck_velocity;
-                pluck_impulse = self.pluck_velocity * (0.65 * snap + bright * noise * env);
+                pluck_impulse = self.pluck_velocity * (0.65 * snap + bright * self.pluck_lp * env);
             } else {
                 self.pluck_active = false;
             }
@@ -354,6 +368,7 @@ impl KotoStringVoice {
         self.dispersion.reset();
         self.ji_junction.reset();
         self.pluck_active = false;
+        self.pluck_lp = 0.0;
         self.is_sounding = false;
         self.amplitude_envelope = 0.0;
     }
@@ -535,9 +550,10 @@ impl Koto {
         let mut total_right = 0.0f32;
         let mut total_body_excitation = 0.0f32;
 
-        // 1. Process all 13 strings
+        // 1. Process all 13 strings with gentle passive sympathetic bridge coupling via previous soundboard sum
+        let sym_fb = (self.dc_y1_l + self.dc_y1_r) * 0.5 * self.behind_bridge_bleed * 0.14;
         for s in self.strings.iter_mut() {
-            let (str_out, body_exc) = s.process_sample(0.0);
+            let (str_out, body_exc) = s.process_sample(sym_fb);
             total_body_excitation += body_exc;
 
             // Pan string across stereo field

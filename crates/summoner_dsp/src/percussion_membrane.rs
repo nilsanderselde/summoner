@@ -464,15 +464,20 @@ impl PercussionMembrane {
             let base_ratio = self.modes[i].base_ratio;
 
             // Air cavity enclosure back-pressure loading:
-            // Axisymmetric modes (m=0) cause net volume displacement and are stiffened upward
-            // by enclosed air spring (K_air). Higher m >= 1 modes have zero net air displacement.
+            // For TimpaniKettle (Christian et al. 1984), (1,1) is the perceived pitch (~1:1.5:2.0:2.44:2.9)
+            // while axisymmetric (0,1) is heavily damped by the copper bowl air spring.
+            let is_timpani = self.instrument == MembraneInstrumentProfile::TimpaniKettle;
             let air_stiffening = if m == 0 {
                 1.0 + 0.58 * air * (1.0 / (self.modes[i].n as f32))
             } else {
-                1.0 + 0.04 * air // Slight acoustic mass load
+                1.0 + 0.04 * air
             };
 
-            let nominal_ratio = base_ratio * air_stiffening;
+            let nominal_ratio = if is_timpani {
+                (base_ratio / 1.593) * air_stiffening
+            } else {
+                base_ratio * air_stiffening
+            };
             let base_f = self.fundamental_hz * nominal_ratio;
             self.modes[i].freq_hz = base_f.clamp(10.0, sr * 0.495);
 
@@ -552,9 +557,18 @@ impl PercussionMembrane {
 
         let total_excitation = mallet_force + external_excitation;
 
-        // 2. Pitch envelope modulation step
+        // 2. Pitch envelope modulation step (Berger/von Kármán nonlinear tension pitch drop!)
+        let sr = (self.sample_rate as f32).max(8000.0);
         if self.pitch_env_amplitude > 1e-4 {
             self.pitch_env_amplitude *= self.pitch_env_decay;
+            let bend = 1.0 + self.pitch_env_amplitude;
+            for mode in &mut self.modes {
+                let r = (-6.907_755 / (mode.t60_sec.max(0.001) * sr))
+                    .exp()
+                    .clamp(0.0, 0.99999);
+                let fc = (mode.freq_hz * bend).clamp(15.0, sr * 0.48);
+                mode.coeff_a1 = -2.0 * r * (2.0 * PI * fc / sr).cos();
+            }
         }
 
         // 3. Process Bessel modal resonator bank

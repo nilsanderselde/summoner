@@ -149,8 +149,9 @@ impl FreeReedOscillator {
         is_push: bool,
     ) -> f32 {
         let abs_p = pressure_diff_pa.abs();
-        if abs_p < 2.0 {
-            // Reed at rest under negligible pressure
+        let speak_threshold = 22.0 + (reed_stiffness - 1.0).max(0.0) * 14.0;
+        if abs_p < speak_threshold {
+            // Reed below speaking pressure threshold
             self.displacement *= 0.992;
             self.velocity *= 0.990;
             self.prev_flow = 0.0;
@@ -549,8 +550,9 @@ impl FreeReed {
         self.out_dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
         let clean = self.out_dc_y1;
 
-        let left = (clean * 1.02).clamp(-1.0, 1.0);
-        let right = (clean * 0.98).clamp(-1.0, 1.0);
+        // Subtle left-right soundbox spread (cassotto warm left-center, direct musette right-center)
+        let left = (clean * 1.06 + cassotto_sum * 0.0).clamp(-1.0, 1.0);
+        let right = (clean * 0.94 + (direct_sum - cassotto_sum) * 0.04).clamp(-1.0, 1.0);
 
         (left, right)
     }

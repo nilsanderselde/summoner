@@ -290,13 +290,15 @@ impl HurdyGurdyStringVoice {
         }
 
         let sr = (sample_rate as f32).max(8000.0);
+        // Subtle crank-wheel runout wobble (~1.8 Hz rotational pressure variation)
+        let wobble = 1.0 + 0.025 * (self.phase * 0.013 * std::f32::consts::TAU).sin();
         let omega = self.active_freq_hz / sr;
         self.phase += omega;
         if self.phase >= 1.0 {
             self.phase -= self.phase.floor();
         }
 
-        // PolyBLEP anti-aliased bowed Helmholtz sawtooth + nasal body harmonics
+        // PolyBLEP anti-aliased Helmholtz sawtooth + rosin micro-grit texture + wooden nasal formants
         let t = self.phase;
         let dt_p = omega.max(1e-6);
         let mut saw = 2.0 * t - 1.0;
@@ -307,22 +309,29 @@ impl HurdyGurdyStringVoice {
             let x = (t - 1.0) / dt_p;
             saw -= x * x + x + x + 1.0;
         }
-        let fundamental = (2.0 * std::f32::consts::PI * self.phase).sin();
-        let nasal = (4.0 * std::f32::consts::PI * self.phase).sin() * 0.25
-            + (6.0 * std::f32::consts::PI * self.phase).sin() * 0.12;
-        let raw = 0.50 * saw + 0.35 * fundamental + nasal;
+        let fundamental = (std::f32::consts::TAU * self.phase).sin();
+        let nasal = (2.0 * std::f32::consts::TAU * self.phase).sin() * 0.28
+            + (3.0 * std::f32::consts::TAU * self.phase).sin() * 0.16
+            + (5.0 * std::f32::consts::TAU * self.phase).sin() * 0.06;
+        let grit_hash =
+            ((self.phase * 3917.3 + self.string_displacement * 97.1).sin() * 43_758.547).fract()
+                * 2.0
+                - 1.0;
+        let rosin_noise = grit_hash * 0.032 * exciter.rosin_adhesion.clamp(0.1, 1.5);
+        let raw = 0.56 * saw + 0.30 * fundamental + nasal + rosin_noise;
 
-        let drive = (exciter.wheel_pressure * 0.75 + 0.25).clamp(0.1, 1.0) * self.loop_damping;
+        let drive =
+            (exciter.wheel_pressure * 0.72 + 0.28).clamp(0.1, 1.0) * self.loop_damping * wobble;
         let target = raw * drive * 0.45;
 
-        // Warm bridge lowpass (~1950 Hz) + DC block
-        let lp_alpha = (2.0 * std::f32::consts::PI * 1950.0 / sr).clamp(0.04, 0.45);
+        // Warm maple bridge lowpass (~2100 Hz) + DC block
+        let lp_alpha = (std::f32::consts::TAU * 2100.0 / sr).clamp(0.04, 0.48);
         self.lp_state += lp_alpha * (target - self.lp_state);
         let dc_out = self.lp_state - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = self.lp_state;
-        self.dc_y1 = dc_out;
+        self.dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
 
-        let bounded = dc_out.clamp(-0.85, 0.85);
+        let bounded = self.dc_y1.clamp(-0.85, 0.85);
         self.string_velocity = bounded - self.string_displacement;
         self.string_displacement = bounded;
         self.amplitude_envelope = 0.999 * self.amplitude_envelope + 0.001 * bounded.abs();
@@ -569,15 +578,19 @@ impl HurdyGurdy {
         drone_right += buzz_sig * 0.5 * (1.0 + tromp_pan);
         total_body_excitation += chien_body_exc;
 
-        // 4. Process Sympathetic strings
+        // 4. Process Sympathetic strings excited gently by acoustic body motion
         for sym in self.sympathetic_strings.iter_mut() {
-            // Sympathetic strings driven by acoustic body excitation
-            let dummy_exc = FrictionWheelExciter::new(0.0, 0.0);
-            let (sym_out, _, _) = sym.process_sample(&dummy_exc, self.sample_rate);
+            let body_drive = (total_body_excitation.abs() * 0.22).min(0.45);
+            let sym_exc =
+                FrictionWheelExciter::new(if body_drive > 0.005 { 0.8 } else { 0.0 }, body_drive);
+            let (sym_out, _, _) = sym.process_sample(&sym_exc, self.sample_rate);
             let pan = sym.pan_position;
-            melody_left += sym_out * 0.15 * (1.0 - pan);
-            melody_right += sym_out * 0.15 * (1.0 + pan);
+            melody_left += sym_out * 0.09 * (1.0 - pan);
+            melody_right += sym_out * 0.09 * (1.0 + pan);
         }
+        // Natural decay on coup de poignet wrist impulse (~120 ms)
+        let sr = (self.sample_rate as f32).max(8000.0);
+        self.exciter.wrist_acceleration *= (-1.0 / (0.12 * sr)).exp();
 
         // 5. Blend Melody and Drone mixes
         let mel_gain = 1.0 - self.drone_melody_mix * 0.5;

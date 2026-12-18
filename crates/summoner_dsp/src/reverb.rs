@@ -19,18 +19,38 @@ use summoner_core::node::ProcessContext;
 
 const COMB_TUNINGS: [usize; 4] = [1116, 1277, 1422, 1617];
 const ALLPASS_TUNINGS: [usize; 2] = [556, 341];
+const STEREO_SPREAD: usize = 23;
+const COMB_TUNINGS_R: [usize; 4] = [
+    COMB_TUNINGS[0] + STEREO_SPREAD,
+    COMB_TUNINGS[1] + STEREO_SPREAD,
+    COMB_TUNINGS[2] + STEREO_SPREAD,
+    COMB_TUNINGS[3] + STEREO_SPREAD,
+];
+const ALLPASS_TUNINGS_R: [usize; 2] = [
+    ALLPASS_TUNINGS[0] + STEREO_SPREAD,
+    ALLPASS_TUNINGS[1] + STEREO_SPREAD,
+];
 
-/// Schroeder-Moorer Reverb processor (4 parallel comb filters + 2 series all-pass filters).
+/// True-stereo Schroeder-Moorer Reverb processor (4 parallel comb + 2 series all-pass per channel).
 #[derive(Debug)]
 pub struct EffectReverb {
     pub room_size: f32,
     pub damping: f32,
     pub mix: f32,
-    comb_buffers: [[f32; 1618]; 4],
+    comb_buffers: Box<[[f32; 1618]; 4]>,
     comb_pos: [usize; 4],
     comb_damp: [f32; 4],
-    allpass_buffers: [[f32; 557]; 2],
+    allpass_buffers: Box<[[f32; 557]; 2]>,
     allpass_pos: [usize; 2],
+    comb_buffers_r: Box<[[f32; 1641]; 4]>,
+    comb_pos_r: [usize; 4],
+    comb_damp_r: [f32; 4],
+    allpass_buffers_r: Box<[[f32; 580]; 2]>,
+    allpass_pos_r: [usize; 2],
+    dc_x1_l: f32,
+    dc_y1_l: f32,
+    dc_x1_r: f32,
+    dc_y1_r: f32,
 }
 
 impl EffectReverb {
@@ -39,11 +59,20 @@ impl EffectReverb {
             room_size: room_size.clamp(0.0, 0.98),
             damping: 0.2,
             mix: mix.clamp(0.0, 1.0),
-            comb_buffers: [[0.0; 1618]; 4],
+            comb_buffers: Box::new([[0.0; 1618]; 4]),
             comb_pos: [0; 4],
             comb_damp: [0.0; 4],
-            allpass_buffers: [[0.0; 557]; 2],
+            allpass_buffers: Box::new([[0.0; 557]; 2]),
             allpass_pos: [0; 2],
+            comb_buffers_r: Box::new([[0.0; 1641]; 4]),
+            comb_pos_r: [0; 4],
+            comb_damp_r: [0.0; 4],
+            allpass_buffers_r: Box::new([[0.0; 580]; 2]),
+            allpass_pos_r: [0; 2],
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -75,6 +104,64 @@ impl EffectReverb {
 
         input * (1.0 - self.mix) + ap_out * self.mix
     }
+
+    /// Process a stereo frame preserving dry L/R imaging with decorrelated stereo wet reflections.
+    #[inline]
+    pub fn process_stereo_sample(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        // Highpass wet input (~20 Hz) so high-room-size comb banks never amplify sub-10 Hz DC offsets.
+        let raw_w_l = in_l * 0.85 + in_r * 0.15;
+        let raw_w_r = in_r * 0.85 + in_l * 0.15;
+        let wet_in_l = raw_w_l - self.dc_x1_l + 0.997 * self.dc_y1_l;
+        self.dc_x1_l = raw_w_l;
+        self.dc_y1_l = if wet_in_l.is_finite() { wet_in_l } else { 0.0 };
+        let wet_in_r = raw_w_r - self.dc_x1_r + 0.997 * self.dc_y1_r;
+        self.dc_x1_r = raw_w_r;
+        self.dc_y1_r = if wet_in_r.is_finite() { wet_in_r } else { 0.0 };
+        let wet_in_l = self.dc_y1_l;
+        let wet_in_r = self.dc_y1_r;
+        let feedback = 0.7 + 0.28 * self.room_size;
+
+        let mut comb_sum_l = 0.0f32;
+        for (c, &buf_len) in COMB_TUNINGS.iter().enumerate() {
+            let pos = self.comb_pos[c];
+            let delayed = self.comb_buffers[c][pos];
+            self.comb_damp[c] += self.damping * (delayed - self.comb_damp[c]);
+            self.comb_buffers[c][pos] = wet_in_l + self.comb_damp[c] * feedback;
+            self.comb_pos[c] = (pos + 1) % buf_len;
+            comb_sum_l += delayed;
+        }
+        let mut ap_l = comb_sum_l * 0.25;
+        for (a, &buf_len) in ALLPASS_TUNINGS.iter().enumerate() {
+            let pos = self.allpass_pos[a];
+            let delayed = self.allpass_buffers[a][pos];
+            let new_val = ap_l + delayed * 0.5;
+            self.allpass_buffers[a][pos] = new_val;
+            ap_l = delayed - new_val * 0.5;
+            self.allpass_pos[a] = (pos + 1) % buf_len;
+        }
+
+        let mut comb_sum_r = 0.0f32;
+        for (c, &buf_len) in COMB_TUNINGS_R.iter().enumerate() {
+            let pos = self.comb_pos_r[c];
+            let delayed = self.comb_buffers_r[c][pos];
+            self.comb_damp_r[c] += self.damping * (delayed - self.comb_damp_r[c]);
+            self.comb_buffers_r[c][pos] = wet_in_r + self.comb_damp_r[c] * feedback;
+            self.comb_pos_r[c] = (pos + 1) % buf_len;
+            comb_sum_r += delayed;
+        }
+        let mut ap_r = comb_sum_r * 0.25;
+        for (a, &buf_len) in ALLPASS_TUNINGS_R.iter().enumerate() {
+            let pos = self.allpass_pos_r[a];
+            let delayed = self.allpass_buffers_r[a][pos];
+            let new_val = ap_r + delayed * 0.5;
+            self.allpass_buffers_r[a][pos] = new_val;
+            ap_r = delayed - new_val * 0.5;
+            self.allpass_pos_r[a] = (pos + 1) % buf_len;
+        }
+
+        let dry = 1.0 - self.mix;
+        (in_l * dry + ap_l * self.mix, in_r * dry + ap_r * self.mix)
+    }
 }
 
 impl Default for EffectReverb {
@@ -99,17 +186,39 @@ impl SignalProcessor for EffectReverb {
         }
 
         let num_samples = outputs[0].len();
-        for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                inputs[0][i]
-            } else {
-                0.0
-            };
-
-            let rev_out = self.process_sample(in_sample);
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = rev_out;
+        if outputs.len() >= 2 {
+            for i in 0..num_samples {
+                let in_l = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let in_r = inputs
+                    .get(1)
+                    .or_else(|| inputs.first())
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let (out_l, out_r) = self.process_stereo_sample(in_l, in_r);
+                if i < outputs[0].len() {
+                    outputs[0][i] = out_l;
+                }
+                if i < outputs[1].len() {
+                    outputs[1][i] = out_r;
+                }
+                for out_ch in outputs.iter_mut().skip(2) {
+                    if i < out_ch.len() {
+                        out_ch[i] = 0.5 * (out_l + out_r);
+                    }
+                }
+            }
+        } else {
+            for i in 0..num_samples {
+                let in_sample = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let rev_out = self.process_sample(in_sample);
+                if i < outputs[0].len() {
+                    outputs[0][i] = rev_out;
                 }
             }
         }
@@ -208,6 +317,33 @@ mod tests {
 
         reverb.process_block(&[&in_buf[..]], &mut [&mut out_rev[..]], &ctx);
         assert!(out_rev.iter().any(|v| *v != 0.0));
+    }
+
+    #[test]
+    fn test_schroeder_reverb_preserves_stereo() {
+        let transport = Transport::new(48000, 120.0);
+        let ctx = ProcessContext::from_transport(&transport);
+        let mut reverb = EffectReverb::new(0.75, 0.35);
+        let mut in_l = vec![0.0f32; 2048];
+        let in_r = vec![0.0f32; 2048];
+        in_l[0] = 1.0;
+        let mut out_l = vec![0.0f32; 2048];
+        let mut out_r = vec![0.0f32; 2048];
+        reverb.process_block(
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+        // Dry impulse must stay strictly on left channel at frame 0.
+        assert!((out_l[0] - 0.65).abs() < 1e-5);
+        assert_eq!(out_r[0], 0.0);
+        // Wet tail must diverge between L and R.
+        let diff_energy: f32 = out_l
+            .iter()
+            .zip(out_r.iter())
+            .map(|(l, r)| (l - r).abs())
+            .sum();
+        assert!(diff_energy > 0.1);
     }
 
     #[test]

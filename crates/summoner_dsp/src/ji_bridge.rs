@@ -283,11 +283,11 @@ impl JiBridgeJunction {
         let filtered_playing = 0.96 * incident_playing + 0.04 * self.prev_sample;
         self.prev_sample = filtered_playing;
 
-        // Full round-trip period reflection (+r) with passive transmission
-        let r = self.reflection.min(0.988);
-        let t = self.transmission.min((0.994 - r).max(0.0));
+        // Full round-trip period reflection (+r) with active behind-bridge transmission
+        let t = self.transmission.clamp(0.015, 0.16);
+        let r = self.reflection.min((0.994 - t).max(0.50));
         let reflected_playing = r * filtered_playing + t * incident_behind;
-        let transmitted_behind = t * filtered_playing + r * 0.95 * incident_behind;
+        let transmitted_behind = t * filtered_playing + r * 0.96 * incident_behind;
         // Linear signed body excitation (no .abs() DC/low-mid rectification)
         let body_excitation = self.body_coupling * (incident_playing - reflected_playing);
 

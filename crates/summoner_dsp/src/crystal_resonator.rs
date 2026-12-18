@@ -98,7 +98,8 @@ impl CrystalModalFilter {
 
         self.coeff_a1 = -2.0 * pole_radius * omega.cos();
         self.coeff_a2 = pole_radius * pole_radius;
-        self.coeff_b0 = (1.0 - pole_radius * pole_radius).max(1e-7).sqrt() * 0.50 * self.gain;
+        // Balanced sqrt(1 - r) scaling keeps crystal bowls luminous across C4..C7 with realistic swell
+        self.coeff_b0 = (1.0 - pole_radius).max(1e-7).sqrt() * 0.34 * self.gain;
     }
 
     #[inline]
@@ -370,12 +371,12 @@ impl CrystalResonator {
             if self.active_freq_hz * 8.24 < nyq {
                 exc_wave += 0.25 * (8.24 * p).sin();
             }
-            // Faint broadband friction hiss / micro-slip texture tied to phase & rim velocity
-            let noise_hash = ((p * 12345.67 + self.rim_velocity * 31.7).sin() * 43_758.547).fract();
-            let micro_hiss = (noise_hash * 2.0 - 1.0) * 0.08 * self.exciter.moisture_film;
-            // Gentle 2-lobe rim nodal rotation modulation (wand circles the rim at ~0.5..1.5 Hz)
-            let wander_mod = 0.86 + 0.14 * (self.exciter.phase_angle * 2.0).sin();
-            (exc_wave + micro_hiss) * friction_force.abs() * 0.0085 * wander_mod
+            // True stochastic wet-finger micro-friction noise via integer bitmix (zero periodic aliasing)
+            let bits = (p.to_bits() ^ self.rim_velocity.to_bits()).wrapping_mul(0x27D4_EB2D);
+            let h = bits ^ (bits >> 15);
+            let micro_hiss =
+                ((h as f32) / (u32::MAX as f32) * 2.0 - 1.0) * 0.085 * self.exciter.moisture_film;
+            (exc_wave + micro_hiss) * friction_force.abs() * 0.022
         } else {
             0.0
         };
@@ -391,12 +392,25 @@ impl CrystalResonator {
             }
         }
 
-        // 3. Drive modal resonator bank
+        // 3. Project moving finger angle theta onto orthogonal doublet pairs for authentic crystal shimmer
+        let theta = self.exciter.phase_angle;
+        let (c2, s2) = ((2.0 * theta).cos(), (2.0 * theta).sin());
+        let (c3, s3) = ((3.0 * theta).cos(), (3.0 * theta).sin());
+        let doublet_w = [
+            0.70 + 0.30 * c2,
+            0.70 + 0.30 * s2,
+            0.65 + 0.35 * c3,
+            0.65 + 0.35 * s3,
+            1.0,
+            1.0,
+            0.85,
+            0.75,
+        ];
         let total_excitation = rub_exc + mallet_force * 0.35;
         let mut modal_sum = 0.0f32;
 
-        for mode in self.modes.iter_mut() {
-            modal_sum += mode.step(total_excitation);
+        for (i, mode) in self.modes.iter_mut().enumerate() {
+            modal_sum += mode.step(total_excitation * doublet_w[i]);
         }
 
         // 4. Soft-limit + DC block so sustained resonance stays symmetrically centered at 0V

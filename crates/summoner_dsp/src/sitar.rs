@@ -159,22 +159,29 @@ impl SitarStringWaveguide {
         self.is_active = false;
     }
 
-    /// Read fractional delay from circular buffer with linear interpolation.
+    /// Read fractional delay from circular buffer with 4-point Hermite cubic interpolation.
     #[inline]
     pub fn read_delay(&self, delay_samples: f32) -> f32 {
-        let d = delay_samples.clamp(1.0, (MAX_SITAR_DELAY - 4) as f32);
+        let d = delay_samples.clamp(2.0, (MAX_SITAR_DELAY - 5) as f32);
         let int_d = d.floor() as usize;
-        let frac_d = d - d.floor();
+        let frac = d - d.floor();
 
-        let idx0 = (self.write_idx + MAX_SITAR_DELAY - int_d) % MAX_SITAR_DELAY;
-        let idx1 = (idx0 + MAX_SITAR_DELAY - 1) % MAX_SITAR_DELAY;
+        let idx1 = (self.write_idx + MAX_SITAR_DELAY - int_d) % MAX_SITAR_DELAY;
+        let idx0 = (idx1 + 1) % MAX_SITAR_DELAY;
+        let idx2 = (idx1 + MAX_SITAR_DELAY - 1) % MAX_SITAR_DELAY;
+        let idx3 = (idx2 + MAX_SITAR_DELAY - 1) % MAX_SITAR_DELAY;
 
-        let s0 = self.delay_buffer[idx0];
-        let s1 = self.delay_buffer[idx1];
-        s0 + frac_d * (s1 - s0)
+        let y0 = self.delay_buffer[idx0];
+        let y1 = self.delay_buffer[idx1];
+        let y2 = self.delay_buffer[idx2];
+        let y3 = self.delay_buffer[idx3];
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * frac + c2) * frac + c1) * frac + y1
     }
 
-    /// Step the waveguide with Jawari obstacle contact boundary interaction.
+    /// Step the waveguide with active curved-bridge Jawari pitch modulation and buzz bloom.
     #[inline]
     pub fn step(
         &mut self,
@@ -183,36 +190,35 @@ impl SitarStringWaveguide {
         jawari: &mut JawariBridge,
         sample_rate: u32,
     ) -> f32 {
-        // Read traveling wave from delay buffer
-        let delayed_wave = self.read_delay(nominal_delay_samples);
+        // Approximate physical displacement from previous loss state to compute curved Jawari grazing
+        let string_disp_m = self.loss_filter_state * 0.0012;
+        let (jawari_force, shortening_ratio) = jawari.step_contact(string_disp_m, sample_rate);
+
+        // Smooth amplitude-dependent curved-bridge pitch shortening (authentic Jawari shimmer/bloom!)
+        let eff_short = shortening_ratio.clamp(0.0, 0.035);
+        let eff_delay = (nominal_delay_samples * (1.0 - eff_short * 0.45)).max(3.0);
+        let delayed_wave = self.read_delay(eff_delay);
 
         // Inharmonic dispersion allpass filter
         let dispersed = self.dispersion.step(delayed_wave);
 
-        // Approximate physical string displacement at bridge termination
-        let string_disp_m = dispersed * 0.001;
-        let (jawari_force, shortening_ratio) = jawari.step_contact(string_disp_m, sample_rate);
-
-        // Dynamic pitch shortening from curved Jawari obstacle contact
-        let eff_delay = (nominal_delay_samples * (1.0 - shortening_ratio)).max(2.0);
-
-        // Passive reflection at curved Jawari bridge: full round-trip period => +1 net sign,
-        // with smooth asymmetric jawari buzz harmonic coloring without discontinuous switching.
+        // Passive reflection at curved Jawari bridge with asymmetric grazing buzz harmonics
         let max_amp = dispersed.abs() * self.loop_gain;
-        let jawari_buzz = (jawari_force * 0.015).tanh() * max_amp * 0.16;
+        let jawari_buzz = (jawari_force * 0.022).tanh() * max_amp * 0.24;
         let reflected = ((dispersed * self.loop_gain) + jawari_buzz).clamp(-max_amp, max_amp);
 
-        // One-pole lowpass loss filter (warmer damping tames excessive HF fizz)
-        let alpha = self.loss_cutoff_coeff.clamp(0.05, 0.95);
-        self.loss_filter_state = (1.0 - alpha) * reflected + alpha * self.loss_filter_state;
+        // Pitch-scaled one-pole lowpass loss filter (preserves sitar treble shimmer across frets)
+        let f_approx = (sample_rate as f32) / nominal_delay_samples.max(4.0);
+        let pitch_alpha = (self.loss_cutoff_coeff * (220.0 / f_approx.max(55.0)).clamp(0.35, 1.35))
+            .clamp(0.08, 0.55);
+        self.loss_filter_state =
+            (1.0 - pitch_alpha) * reflected + pitch_alpha * self.loss_filter_state;
 
         // Inject excitation into circular buffer write head
         let total_in = (self.loss_filter_state + incoming_excitation).clamp(-4.0, 4.0);
         self.delay_buffer[self.write_idx] = total_in;
         self.write_idx = (self.write_idx + 1) % MAX_SITAR_DELAY;
 
-        // Continuous smooth read (eliminates discontinuous branch clicks / aliasing spikes)
-        let _ = eff_delay;
         self.loss_filter_state + incoming_excitation * 0.35
     }
 }
@@ -404,9 +410,11 @@ impl SitarVoice {
         // Meend lateral pull modulates effective frequency: f = f_base * 2^(meend / 12)
         let eff_f0 =
             (self.base_freq_hz * 2.0_f32.powf(self.meend_semitones / 12.0)).clamp(40.0, sr * 0.45);
-        // Compensate 1-pole LP (~alpha/(1-alpha)) + dispersion allpass (~1.35) group delays
+        // Exact DC phase-delay compensation: 1-pole LP (~alpha/(1-alpha)) + dispersion allpass ((1+a)/(1-a))
         let lp_delay = 0.42 / (1.0 - 0.42);
-        let delay_len = (sr / eff_f0 - lp_delay - 1.35).clamp(2.0, (MAX_SITAR_DELAY - 4) as f32);
+        let disp_delay = (1.0_f32 - 0.15) / (1.0_f32 + 0.15);
+        let delay_len =
+            (sr / eff_f0 - lp_delay - disp_delay).clamp(3.0, (MAX_SITAR_DELAY - 5) as f32);
 
         let excitation = if self.excitation_samples_remaining > 0 {
             let amp = self.excitation_amp * (self.excitation_samples_remaining as f32 / 6.0);
@@ -450,6 +458,14 @@ pub struct Sitar {
     pub body_resonance_gain: f32,
     pub master_gain: f32,
     pub sample_rate: u32,
+    #[serde(skip)]
+    dc_x1_l: f32,
+    #[serde(skip)]
+    dc_y1_l: f32,
+    #[serde(skip)]
+    dc_x1_r: f32,
+    #[serde(skip)]
+    dc_y1_r: f32,
 }
 
 impl Sitar {
@@ -486,6 +502,10 @@ impl Sitar {
             body_resonance_gain: body_gain,
             master_gain: 1.7,
             sample_rate,
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -583,10 +603,20 @@ impl Sitar {
         let gain = self.master_gain;
         let body_gain = self.body_resonance_gain;
 
-        let out_l =
+        let raw_l =
             (body_l * body_gain * 0.75 + total_string_force * 0.25 + tarab_out * 0.35) * gain;
-        let out_r =
+        let raw_r =
             (body_r * body_gain * 0.75 + total_string_force * 0.25 + tarab_out * 0.35) * gain;
+
+        // Stereo DC blocker (~12 Hz) removes asymmetric jawari bridge buzz DC offset cleanly.
+        let r = (1.0 - std::f32::consts::TAU * 12.0 / self.sample_rate.max(1) as f32)
+            .clamp(0.98, 0.9995);
+        let out_l = raw_l - self.dc_x1_l + r * self.dc_y1_l;
+        self.dc_x1_l = raw_l;
+        self.dc_y1_l = out_l;
+        let out_r = raw_r - self.dc_x1_r + r * self.dc_y1_r;
+        self.dc_x1_r = raw_r;
+        self.dc_y1_r = out_r;
 
         (out_l.clamp(-1.0, 1.0), out_r.clamp(-1.0, 1.0))
     }
@@ -603,6 +633,10 @@ impl Sitar {
         self.body.reset();
         self.jawari.reset();
         self.meend_semitones = 0.0;
+        self.dc_x1_l = 0.0;
+        self.dc_y1_l = 0.0;
+        self.dc_x1_r = 0.0;
+        self.dc_y1_r = 0.0;
     }
 }
 

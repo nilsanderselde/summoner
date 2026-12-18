@@ -330,24 +330,29 @@ impl ShakuhachiVoice {
         one_way_delay.clamp(2.0, (MAX_BORE_DELAY - 4) as f32)
     }
 
-    /// Read fractional delay from circular bore buffer using linear interpolation.
+    /// Read fractional delay from circular bore buffer using 4-point Hermite cubic interpolation.
     #[inline]
     fn read_bore_delay(
         buffer: &[f32; MAX_BORE_DELAY],
         write_pos: usize,
         delay_samples: f32,
     ) -> f32 {
-        let d_clamped = delay_samples.clamp(0.0, (MAX_BORE_DELAY - 2) as f32);
-        let d_int = d_clamped.floor() as usize;
-        let d_frac = d_clamped - (d_int as f32);
-
         let cap = MAX_BORE_DELAY;
-        let idx0 = (write_pos + cap - d_int) % cap;
-        let idx1 = (write_pos + cap - d_int - 1) % cap;
-
-        let s0 = buffer[idx0];
-        let s1 = buffer[idx1];
-        s0 + d_frac * (s1 - s0)
+        let d = delay_samples.clamp(2.0, (cap - 5) as f32);
+        let d_int = d.floor() as usize;
+        let frac = d - d.floor();
+        let idx1 = (write_pos + cap - d_int) % cap;
+        let idx0 = (idx1 + 1) % cap;
+        let idx2 = (idx1 + cap - 1) % cap;
+        let idx3 = (idx2 + cap - 1) % cap;
+        let y0 = buffer[idx0];
+        let y1 = buffer[idx1];
+        let y2 = buffer[idx2];
+        let y3 = buffer[idx3];
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * frac + c2) * frac + c1) * frac + y1
     }
 
     /// Process one sample of the physical waveguide Shakuhachi voice.
@@ -384,12 +389,11 @@ impl ShakuhachiVoice {
         let fwd_wave_at_bell =
             Self::read_bore_delay(&self.bore_delay_fwd, self.bore_write_pos, delay_len);
 
-        // 5. Open bell negative reflection with one-pole lowpass damping:
-        // y[n] = - ( (1 - c) * x[n] + c * y[n-1] )
+        // 5. Open bell negative reflection with one-pole lowpass damping (no double bore_damping!)
         let bell_refl_coeff = self.bell_reflection_coeff;
         self.bell_filter_state =
             (1.0 - bell_refl_coeff) * fwd_wave_at_bell + bell_refl_coeff * self.bell_filter_state;
-        let bwd_wave_in = -self.bell_filter_state * self.bore_damping;
+        let bwd_wave_in = -self.bell_filter_state;
 
         // 6. Write waves to circular delay lines
         self.bore_delay_fwd[self.bore_write_pos] = fwd_wave_in;
@@ -406,9 +410,11 @@ impl ShakuhachiVoice {
         let breath_tex = excitation * 0.14;
         let raw_output =
             (radiated_bell + breath_tex + flute_tone * self.velocity.max(0.35)) * self.envelope;
-        let lp_alpha = (2.0 * std::f32::consts::PI * 2200.0
-            / (self.sample_rate as f32).max(8000.0))
-        .clamp(0.05, 0.5);
+        // Meri/Kari dynamic bamboo timbre: dark hollow meri (~1500 Hz) to bright open kari (~3400 Hz)
+        let meri_norm = ((self.meri_kari_cents + 200.0) / 350.0).clamp(0.0, 1.0);
+        let lp_hz = 1500.0 + meri_norm * 1900.0;
+        let lp_alpha = (2.0 * std::f32::consts::PI * lp_hz / (self.sample_rate as f32).max(8000.0))
+            .clamp(0.05, 0.55);
         self.lp_state += lp_alpha * (raw_output - self.lp_state);
         let dc_out = self.lp_state - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = self.lp_state;

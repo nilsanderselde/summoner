@@ -362,10 +362,11 @@ impl BowedString {
         let sr = self.sample_rate as f32;
         let dt = 1.0 / sr;
 
-        // Advance vibrato LFO
+        // Delayed organic vibrato (fades in naturally with subtle rate drift like a human left hand)
         let vib_pitch_mult = if self.vibrato_depth > 0.0 {
+            let drift = 1.0 + 0.04 * (self.vibrato_phase * 0.37 * 2.0 * PI).sin();
             let vib_lfo = (self.vibrato_phase * 2.0 * PI).sin();
-            self.vibrato_phase = (self.vibrato_phase + self.vibrato_rate * dt) % 1.0;
+            self.vibrato_phase = (self.vibrato_phase + self.vibrato_rate * drift * dt) % 100.0;
             2.0f32.powf((self.vibrato_depth * vib_lfo) / 12.0)
         } else {
             1.0
@@ -433,18 +434,24 @@ impl BowedString {
         // 6. Bridge force transmitted into acoustic body: F_bridge = 2 * Z_0 * v_bridge
         let bridge_driving_force = 2.0 * self.friction_model.params.string_impedance * v_in_bridge;
 
-        // 7. Process through 5-mode acoustic body resonator bank
+        // 7. Process through 5-mode acoustic body resonator bank (A0, B1-, B1+, C3, Bridge Hill)
         let mut body_output = 0.0f32;
         for mode in &mut self.body_modes {
             body_output += mode.step(bridge_driving_force);
         }
 
-        // 8. Mix smooth bridge velocity with body resonance so fundamental remains rich & warm
-        let smooth_bridge = v_in_bridge * 0.55;
-        let mix = (self.body_mix * 0.65).clamp(0.0, 0.70);
-        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.55;
-        let lp_alpha =
-            (2.0 * PI * 1350.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.03, 0.35);
+        // 8. Predominantly body-radiated tone preserving the Violin/Cello Bridge Hill (2-3 kHz)
+        //    and bowing shimmer — removed the hardcoded 1350 Hz choke!
+        let smooth_bridge = v_in_bridge * 0.38;
+        let mix = (self.body_mix * 0.88).clamp(0.0, 0.88);
+        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.72;
+        let lp_hz = match self.instrument {
+            BowedInstrument::Violin => 6200.0,
+            BowedInstrument::Viola => 4800.0,
+            BowedInstrument::Cello => 3600.0,
+            BowedInstrument::DoubleBass => 2200.0,
+        };
+        let lp_alpha = (2.0 * PI * lp_hz / (self.sample_rate as f32).max(8000.0)).clamp(0.05, 0.65);
         self.output_lp_state += lp_alpha * (blended - self.output_lp_state);
         let dc_out = self.output_lp_state - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = self.output_lp_state;
@@ -568,15 +575,24 @@ impl AudioNode for BowedStringNode {
         }
 
         let sr = ctx.sample_rate.max(8000) as f32;
-        self.bowed_string.sample_rate = ctx.sample_rate.max(8000);
-        let atk_coeff = 1.0 - (-1.0 / (0.025 * sr)).exp();
-        let rel_coeff = 1.0 - (-1.0 / (0.090 * sr)).exp();
+        if self.bowed_string.sample_rate != ctx.sample_rate.max(8000) {
+            self.bowed_string.sample_rate = ctx.sample_rate.max(8000);
+            for m in &mut self.bowed_string.body_modes {
+                m.recalculate(self.bowed_string.sample_rate);
+            }
+            self.bowed_string.friction_model.sample_rate = self.bowed_string.sample_rate;
+        }
+        let atk_coeff = 1.0 - (-1.0 / (0.045 * sr)).exp();
+        let bow_rel_coeff = 1.0 - (-1.0 / (0.055 * sr)).exp();
+        // Let string & body resonate naturally after bow lift (slow gentle tail fade)
+        let tail_coeff = 1.0 - (-1.0 / (0.280 * sr)).exp();
 
         for i in 0..frames {
-            let coeff = if self.gate { atk_coeff } else { rel_coeff };
-            self.current_bow_vel += (self.target_bow_vel - self.current_bow_vel) * coeff;
+            let b_coeff = if self.gate { atk_coeff } else { bow_rel_coeff };
+            let e_coeff = if self.gate { atk_coeff } else { tail_coeff };
+            self.current_bow_vel += (self.target_bow_vel - self.current_bow_vel) * b_coeff;
             let env_target = if self.gate { 1.0 } else { 0.0 };
-            self.amp_env += (env_target - self.amp_env) * coeff;
+            self.amp_env += (env_target - self.amp_env) * e_coeff;
             self.bowed_string.bow_velocity = self.current_bow_vel;
 
             let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {

@@ -128,8 +128,8 @@ impl GlottalPulse {
             voicing_amplitude: 1.0,
             open_quotient: mode.default_open_quotient(),
             speed_quotient: mode.default_speed_quotient(),
-            jitter: 0.015,
-            shimmer: 0.03,
+            jitter: 0.0045,
+            shimmer: 0.012,
             aspiration_level: mode.default_aspiration_level(),
             mode,
             output_derivative: true,
@@ -276,9 +276,9 @@ impl GlottalPulse {
             self.curr_shimmer_gain = (1.0 + shimmer_rand * self.shimmer).clamp(0.5, 1.5);
         }
 
-        // Generate band-limited turbulent aspiration noise (~4 kHz LP models breath turbulence)
+        // Generate band-limited breath aspiration noise (Klatt 1990: gated by U_g^2 so closed phase stays clean)
         let raw_noise = self.next_prng();
-        let noise_alpha = (std::f32::consts::TAU * 4000.0 / sr).clamp(0.08, 0.55);
+        let noise_alpha = (std::f32::consts::TAU * 3600.0 / sr).clamp(0.08, 0.55);
         self.noise_lp_state += noise_alpha * (raw_noise - self.noise_lp_state);
         let aspiration = self.noise_lp_state * self.aspiration_level;
 
@@ -290,19 +290,18 @@ impl GlottalPulse {
             let voiced = normalized_deriv * self.voicing_amplitude * self.curr_shimmer_gain;
 
             let flow_envelope = self.compute_rosenberg_flow(prev_p);
-            let modulated_aspiration = aspiration * (0.3 + 0.7 * flow_envelope);
+            let modulated_aspiration = aspiration * flow_envelope * flow_envelope;
 
             voiced + modulated_aspiration
         } else {
             let flow = self.compute_rosenberg_flow(prev_p);
             let voiced = flow * self.voicing_amplitude * self.curr_shimmer_gain;
-            let modulated_aspiration = aspiration * flow;
+            let modulated_aspiration = aspiration * flow * flow;
 
             voiced + modulated_aspiration
         };
-        // Gentle 1-pole LP (~4.5 kHz) softens the glottal closure discontinuity so it stays warm
-        // and never excites Nyquist modes in downstream Kelly-Lochbaum waveguides.
-        let lp_alpha = (std::f32::consts::TAU * 4500.0 / sr).clamp(0.10, 0.65);
+        // LF-style exponential return-phase spectral tilt filter (~3.8 kHz for natural human singing warmth)
+        let lp_alpha = (std::f32::consts::TAU * 3800.0 / sr).clamp(0.08, 0.60);
         self.out_lp_state += lp_alpha * (raw_out - self.out_lp_state);
         self.out_lp_state.clamp(-1.0, 1.0)
     }

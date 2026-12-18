@@ -149,6 +149,12 @@ pub struct PianoStringWaveguide {
     pub delay_buffer: Box<[f32; MAX_PIANO_DELAY]>,
     pub write_idx: usize,
     pub dispersion: PianoDispersionAllpass,
+    #[serde(skip)]
+    pub extra_disp_x: [f32; 3],
+    #[serde(skip)]
+    pub extra_disp_y: [f32; 3],
+    #[serde(skip, default = "default_disp_stages")]
+    pub num_disp_stages: u8,
     pub loss_filter_state: f32,
     pub loop_gain: f32,
     pub loss_cutoff_coeff: f32,
@@ -161,12 +167,19 @@ pub struct PianoStringWaveguide {
     pub dc_y1: f32,
 }
 
+fn default_disp_stages() -> u8 {
+    1
+}
+
 impl Default for PianoStringWaveguide {
     fn default() -> Self {
         Self {
             delay_buffer: default_piano_delay_buffer(),
             write_idx: 0,
             dispersion: PianoDispersionAllpass::default(),
+            extra_disp_x: [0.0; 3],
+            extra_disp_y: [0.0; 3],
+            num_disp_stages: 1,
             loss_filter_state: 0.0,
             loop_gain: 0.995,
             loss_cutoff_coeff: 0.08,
@@ -187,27 +200,40 @@ impl PianoStringWaveguide {
         self.delay_buffer.fill(0.0);
         self.write_idx = 0;
         self.dispersion.reset();
+        self.extra_disp_x = [0.0; 3];
+        self.extra_disp_y = [0.0; 3];
         self.loss_filter_state = 0.0;
         self.is_active = false;
+        self.prev_excitation = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 
-    /// Read fractional delay from circular buffer with linear interpolation.
+    /// Read fractional delay from circular buffer with 4-point Hermite cubic interpolation.
     #[inline]
     pub fn read_delay(&self, delay_samples: f32) -> f32 {
-        let d = delay_samples.clamp(1.0, (MAX_PIANO_DELAY - 4) as f32);
+        let d = delay_samples.clamp(2.0, (MAX_PIANO_DELAY - 5) as f32);
         let int_d = d.floor() as usize;
-        let frac_d = d - d.floor();
+        let frac = d - d.floor();
 
-        let idx0 = (self.write_idx + MAX_PIANO_DELAY - int_d) % MAX_PIANO_DELAY;
-        let idx1 = (idx0 + MAX_PIANO_DELAY - 1) % MAX_PIANO_DELAY;
+        let idx1 = (self.write_idx + MAX_PIANO_DELAY - int_d) % MAX_PIANO_DELAY;
+        let idx0 = (idx1 + 1) % MAX_PIANO_DELAY;
+        let idx2 = (idx1 + MAX_PIANO_DELAY - 1) % MAX_PIANO_DELAY;
+        let idx3 = (idx2 + MAX_PIANO_DELAY - 1) % MAX_PIANO_DELAY;
 
-        let s0 = self.delay_buffer[idx0];
-        let s1 = self.delay_buffer[idx1];
-        s0 + frac_d * (s1 - s0)
+        let y0 = self.delay_buffer[idx0];
+        let y1 = self.delay_buffer[idx1];
+        let y2 = self.delay_buffer[idx2];
+        let y3 = self.delay_buffer[idx3];
+
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * frac + c2) * frac + c1) * frac + y1
     }
 
-    /// Step the waveguide: read delayed traveling wave, pass through dispersion allpass,
-    /// bridge reflection and loss filtering, and write back into buffer.
+    /// Step the waveguide: read delayed traveling wave, pass through multi-stage positive-B
+    /// dispersion allpasses, bridge reflection and loss filtering, and write back into buffer.
     #[inline]
     pub fn step(
         &mut self,
@@ -218,8 +244,17 @@ impl PianoStringWaveguide {
         // Read traveling wave from delay buffer
         let delayed_wave = self.read_delay(delay_samples);
 
-        // Pass through inharmonic dispersion allpass filter
-        let dispersed = self.dispersion.step(delayed_wave);
+        // Multi-stage first-order dispersion allpass cascade (a > 0 stretches partials sharp!)
+        let mut dispersed = self.dispersion.step(delayed_wave);
+        let a = self.dispersion.coefficient;
+        let extra_stages = (self.num_disp_stages.saturating_sub(1) as usize).min(3);
+        for st in 0..extra_stages {
+            let x_in = dispersed;
+            let y_out = -a * x_in + self.extra_disp_x[st] + a * self.extra_disp_y[st];
+            self.extra_disp_x[st] = x_in;
+            self.extra_disp_y[st] = if y_out.is_finite() { y_out } else { 0.0 };
+            dispersed = self.extra_disp_y[st];
+        }
 
         // Reflection at termination: full round-trip period has two -1 inversions => +1 net sign
         let eff_gain = self.loop_gain * (1.0 - damper_damping).max(0.01);
@@ -229,14 +264,12 @@ impl PianoStringWaveguide {
         let alpha = self.loss_cutoff_coeff.clamp(0.01, 0.45);
         self.loss_filter_state = (1.0 - alpha) * reflected + alpha * self.loss_filter_state;
 
-        // Differentiate unipolar hammer force into DC-free velocity impulse + DC blocker
+        // Warm Hunt-Crossley hammer pulse with light velocity-edge bite; inner loop stays
+        // strictly passive (< 1.0 gain at all frequencies including Nyquist).
         let exc_ac = incoming_excitation - self.prev_excitation;
         self.prev_excitation = incoming_excitation;
-        let raw_in = self.loss_filter_state + incoming_excitation * 0.25 + exc_ac * 1.4;
-        let dc_out = raw_in - self.dc_x1 + 0.995 * self.dc_y1;
-        self.dc_x1 = raw_in;
-        self.dc_y1 = dc_out;
-        let total_in = dc_out.clamp(-4.0, 4.0);
+        let total_in =
+            (self.loss_filter_state + incoming_excitation * 0.92 + exc_ac * 0.16).clamp(-4.0, 4.0);
         self.delay_buffer[self.write_idx] = total_in;
         self.write_idx = (self.write_idx + 1) % MAX_PIANO_DELAY;
 
@@ -263,6 +296,14 @@ pub struct GrandPianoVoice {
     pub age_samples: u64,
     pub is_active: bool,
     pub sample_rate: u32,
+    #[serde(skip, default = "default_hammer_hist")]
+    hammer_hist: [f32; 96],
+    #[serde(skip)]
+    hammer_hist_idx: usize,
+}
+
+fn default_hammer_hist() -> [f32; 96] {
+    [0.0; 96]
 }
 
 impl Default for GrandPianoVoice {
@@ -288,6 +329,8 @@ impl Default for GrandPianoVoice {
             age_samples: 0,
             is_active: false,
             sample_rate: 48000,
+            hammer_hist: [0.0; 96],
+            hammer_hist_idx: 0,
         }
     }
 }
@@ -312,7 +355,14 @@ impl GrandPianoVoice {
     ) {
         self.note_number = note;
         self.velocity = velocity.clamp(0.0, 1.0);
-        self.frequency_hz = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        // Railsback stretch tuning (empirical curve: A0 ≈ -22 cents, C4 = 0, C8 ≈ +36 cents)
+        let stretch_cents = if note < 60 {
+            -22.0 * ((60.0 - note as f32) / 39.0).powi(2)
+        } else {
+            36.0 * ((note as f32 - 60.0) / 48.0).powf(2.1)
+        };
+        self.frequency_hz =
+            440.0 * 2.0_f32.powf((note as f32 - 69.0 + stretch_cents * 0.01) / 12.0);
         self.is_key_down = true;
         self.is_active = true;
         self.age_samples = 0;
@@ -333,7 +383,12 @@ impl GrandPianoVoice {
         let (prompt_t60, after_t60, detune_cents, _, hammer_hardness) = profile.nominal_physics();
         self.prompt_t60 = prompt_t60;
         self.aftersound_t60 = after_t60;
-        self.inharmonicity_b = global_inharmonicity_b;
+        // Key-dependent Fletcher inharmonicity B(note) matching a 9ft Steinway Model D
+        let key_b = (0.000_10 * 2.0_f32.powf((note as f32 - 50.0) / 10.5)
+            + 0.000_14 * (-(note as f32 - 21.0) / 7.5).exp())
+        .clamp(0.000_08, 0.015);
+        self.inharmonicity_b =
+            (key_b * (global_inharmonicity_b / 0.00018).clamp(0.4, 2.5)).clamp(0.000_06, 0.02);
 
         let detune = if global_unison_detune_cents > 0.0 {
             global_unison_detune_cents
@@ -367,36 +422,53 @@ impl GrandPianoVoice {
             GrandPianoFeltHammer::new(hammer_mass, hammer_stiffness, hammer_p, 0.35, strike_beta);
         self.hammer.una_corda_shift = una_corda_shift;
 
-        // Strike velocity in m/s: 0.1 m/s (pianissimo) to 6.5 m/s (fortissimo)
+        // Strike velocity in m/s: 0.15 m/s (pianissimo) to 6.2 m/s (fortissimo)
         let strike_mps = 0.15 + self.velocity.powf(1.6) * 6.0;
         self.hammer.trigger_strike(strike_mps);
+        self.hammer_hist.fill(0.0);
+        self.hammer_hist_idx = 0;
 
-        // Configure waveguides & dispersion allpass filters
-        let b = self.inharmonicity_b;
-        // Dispersion allpass coefficient approximation: a ≈ (1 - sqrt(1 + B)) / (1 + sqrt(1 + B))
-        let disp_coeff = if b > 1e-6 {
-            let sqrt_b = (1.0 + b * 20.0).sqrt();
-            ((1.0 - sqrt_b) / (1.0 + sqrt_b)).clamp(-0.85, 0.0)
+        // Positive-sign Rauhala/Välimäki dispersion allpass (a > 0 => sharp inharmonic partials!)
+        let stages: u8 = if note < 60 {
+            4
+        } else if note < 88 {
+            2
         } else {
-            0.0
+            1
         };
+        let b = self.inharmonicity_b;
+        let period = (self.sample_rate as f32) / self.frequency_hz.max(20.0);
+        // Ensure total DC dispersion delay fits comfortably within one pitch period
+        let per_stage_budget = ((period * 0.42) / stages as f32).max(1.02);
+        let max_a = ((per_stage_budget - 1.0) / (per_stage_budget + 1.0)).clamp(0.0, 0.56);
+        let desired_a = (0.04 + 2.2 * b.sqrt()).clamp(0.0, 0.56);
+        let disp_coeff = desired_a.min(max_a);
 
+        // Pitch-dependent T60 scaling (real bass rings ~12s, middle ~5s, treble ~1.2s)
+        let pitch_t60_scale = (261.63 / self.frequency_hz.max(27.5))
+            .powf(0.55)
+            .clamp(0.22, 2.5);
         for i in 0..self.num_unisons {
             self.strings[i].reset();
             self.strings[i].dispersion = PianoDispersionAllpass::new(disp_coeff);
+            self.strings[i].num_disp_stages = stages;
 
-            // Compute loop gain from aftersound T60 (sustain decay)
+            // Weinreich two-stage decay: string 0 carries prompt-sound fast loss,
+            // remaining unison strings sustain the longer singing aftersound!
+            let base_t60 = if i == 0 && self.num_unisons >= 2 {
+                self.prompt_t60 * 1.6
+            } else {
+                self.aftersound_t60
+            };
+            let eff_t60 = (base_t60 * pitch_t60_scale).max(0.35);
             let eff_f0 = self.frequency_hz * 2.0_f32.powf(self.detune_cents[i] / 1200.0);
             let period_sec = 1.0 / eff_f0.max(20.0);
-            let atten_db_per_period = (60.0 / self.aftersound_t60.max(0.5)) * period_sec;
+            let atten_db_per_period = (60.0 / eff_t60) * period_sec;
             self.strings[i].loop_gain = 10.0_f32
                 .powf(-atten_db_per_period / 20.0)
                 .clamp(0.90, 0.99995);
-            // Keep alpha small for realistic bright steel-string sustain (treble decays faster via loop_gain)
-            self.strings[i].loss_cutoff_coeff = (0.09 - 0.05 * norm_pitch).clamp(0.02, 0.16);
-            self.strings[i].prev_excitation = 0.0;
-            self.strings[i].dc_x1 = 0.0;
-            self.strings[i].dc_y1 = 0.0;
+            // Authentic Steinway felt/bridge HF damping: warm singing bass/mid, shimmering treble
+            self.strings[i].loss_cutoff_coeff = (0.26 - 0.15 * norm_pitch).clamp(0.06, 0.30);
             self.strings[i].is_active = true;
         }
     }
@@ -404,6 +476,12 @@ impl GrandPianoVoice {
     /// Process one sample for this voice and return the string force transmitted to the bridge.
     #[inline]
     pub fn process_sample(&mut self, sustain_pedal: f32) -> f32 {
+        self.process_sample_coupled(sustain_pedal, 0.0)
+    }
+
+    /// Process one sample with sympathetic/bridge wave feedback coupling (Weinreich 1977).
+    #[inline]
+    pub fn process_sample_coupled(&mut self, sustain_pedal: f32, bridge_coupling: f32) -> f32 {
         if !self.is_active {
             return 0.0;
         }
@@ -411,17 +489,23 @@ impl GrandPianoVoice {
         self.age_samples += 1;
         let sr = self.sample_rate as f32;
 
-        // Determine effective damper felt damping:
-        // If key is held, or sustain pedal is down, or sostenuto holds this key -> damper is lifted (damping = 0.0).
-        // Otherwise, heavy damper felt is in contact with string (rapid damping).
-        let effective_damper_lift = if self.is_key_down || self.is_sostenuto_held {
+        // Top octaves above F6 (MIDI 89) have NO dampers on a real grand piano!
+        let has_damper = self.note_number < 89;
+        let target_lift = if !has_damper || self.is_key_down || self.is_sostenuto_held {
             1.0
         } else {
             sustain_pedal.clamp(0.0, 1.0)
         };
+        // Smooth felt damper engagement (~22 ms) eliminates 1-sample release clicks
+        let damper_slew = 1.0 / (0.022 * sr).max(1.0);
+        if self.damper_position < target_lift {
+            self.damper_position = (self.damper_position + damper_slew * 4.0).min(target_lift);
+        } else if self.damper_position > target_lift {
+            self.damper_position = (self.damper_position - damper_slew).max(target_lift);
+        }
 
-        // Damper felt absorption factor [0.0 = no damping, 0.85 = fast felt damping]
-        let damper_damping = (1.0 - effective_damper_lift) * 0.75;
+        // Damper felt absorption factor [0.0 = no damping, 0.28 = smooth natural felt stop]
+        let damper_damping = (1.0 - self.damper_position) * 0.28;
 
         // Step hammer dynamics
         let mut avg_string_disp = 0.0;
@@ -433,29 +517,48 @@ impl GrandPianoVoice {
         let hammer_force_n = self.hammer.step(avg_string_disp, self.sample_rate);
         let hammer_impulse = hammer_force_n * 0.002;
 
-        // Process coupled unisons
+        // Feedforward strike-position comb (1 - z^-d_beta) on hammer impulse only — never feeds
+        // circulating string wave back into the hammer differentiator.
+        let period = sr / self.frequency_hz.max(20.0);
+        let comb_beta = (period * self.hammer.strike_position_beta.clamp(0.06, 0.20))
+            .round()
+            .clamp(1.0, 95.0) as usize;
+        let hist_read = (self.hammer_hist_idx + 96 - comb_beta) % 96;
+        let comb_exc = hammer_impulse - 0.65 * self.hammer_hist[hist_read];
+        self.hammer_hist[self.hammer_hist_idx] = hammer_impulse;
+        self.hammer_hist_idx = (self.hammer_hist_idx + 1) % 96;
+
+        // Process coupled unisons with bridge reflection coupling
         let mut total_bridge_force = 0.0;
         let mut total_energy = 0.0;
 
         for i in 0..self.num_unisons {
             let detune_ratio = 2.0_f32.powf(self.detune_cents[i] / 1200.0);
             let eff_f0 = (self.frequency_hz * detune_ratio).clamp(20.0, sr * 0.45);
-            // Compensate 1-pole loss LP + dispersion allpass group delay
+            // Compensate 1-pole loss LP + exact DC phase delay of N cascaded dispersion allpasses
             let alpha = self.strings[i].loss_cutoff_coeff.clamp(0.01, 0.45);
             let lp_delay = alpha / (1.0 - alpha);
             let a_d = self.strings[i].dispersion.coefficient;
-            let disp_delay = ((1.0_f32 - a_d) / (1.0_f32 + a_d).max(0.05)).clamp(0.0, 8.0);
+            let disp_delay = ((self.strings[i].num_disp_stages as f32)
+                * ((1.0_f32 + a_d) / (1.0_f32 - a_d).max(0.08)))
+            .clamp(0.0, 20.0);
             let delay_len =
-                (sr / eff_f0 - lp_delay - disp_delay).clamp(2.0, (MAX_PIANO_DELAY - 2) as f32);
+                (sr / eff_f0 - lp_delay - disp_delay).clamp(2.0, (MAX_PIANO_DELAY - 5) as f32);
 
-            // When Una Corda is engaged, string 0 receives reduced or zero strike impulse (shifted hammer)
+            // When Una Corda is engaged, string 0 receives reduced strike impulse (shifted hammer)
             let string_excitation = if i == 0 && self.hammer.una_corda_shift > 0.5 {
-                hammer_impulse * (1.0 - self.hammer.una_corda_shift)
+                comb_exc * (1.0 - self.hammer.una_corda_shift)
             } else {
-                hammer_impulse
+                comb_exc
             };
 
             let string_out = self.strings[i].step(delay_len, string_excitation, damper_damping);
+            // Gentle sympathetic bridge coupling injected directly into delay buffer (bypassing hammer differentiator!)
+            if bridge_coupling.abs() > 1e-6 {
+                let prev_idx = (self.strings[i].write_idx + MAX_PIANO_DELAY - 1) % MAX_PIANO_DELAY;
+                self.strings[i].delay_buffer[prev_idx] =
+                    (self.strings[i].delay_buffer[prev_idx] + bridge_coupling).clamp(-4.0, 4.0);
+            }
             total_bridge_force += string_out;
             total_energy += string_out.abs();
         }
@@ -463,7 +566,7 @@ impl GrandPianoVoice {
         // Voice deactivation check when energy decays below threshold and key is released
         if self.age_samples > (sr * 0.05) as u64
             && !self.is_key_down
-            && effective_damper_lift < 0.05
+            && self.damper_position < 0.05
             && total_energy < 1e-5
             && !self.hammer.in_contact
         {
@@ -494,6 +597,39 @@ pub struct ConcertGrandPiano {
     pub unison_detune_cents: f32,
     pub string_inharmonicity_b: f32,
     pub sample_rate: u32,
+    // Fixed-size 8-channel Hadamard FDN spruce soundboard diffuse tail (zero alloc in process!)
+    #[serde(skip, default = "default_piano_fdn_buf")]
+    fdn_buf: Box<[[f32; 512]; 8]>,
+    #[serde(skip)]
+    fdn_idx: [usize; 8],
+    #[serde(skip)]
+    fdn_lp: [f32; 8],
+    #[serde(skip)]
+    last_bridge_fb: f32,
+    #[serde(skip)]
+    knock_env: f32,
+    #[serde(skip)]
+    knock_lp: f32,
+    #[serde(skip)]
+    thud_env: f32,
+    #[serde(skip, default = "default_piano_prng")]
+    prng_state: u32,
+    #[serde(skip)]
+    dc_x1_l: f32,
+    #[serde(skip)]
+    dc_y1_l: f32,
+    #[serde(skip)]
+    dc_x1_r: f32,
+    #[serde(skip)]
+    dc_y1_r: f32,
+}
+
+fn default_piano_fdn_buf() -> Box<[[f32; 512]; 8]> {
+    Box::new([[0.0f32; 512]; 8])
+}
+
+fn default_piano_prng() -> u32 {
+    0xA5A5_1337
 }
 
 impl ConcertGrandPiano {
@@ -548,10 +684,22 @@ impl ConcertGrandPiano {
             una_corda_pedal: 0.0,
             sostenuto_pedal: false,
             sostenuto_latch_keys: [false; TOTAL_PIANO_KEYS],
-            master_gain: 14.0,
+            master_gain: 9.0,
             unison_detune_cents: 0.75,
             string_inharmonicity_b: b,
             sample_rate,
+            fdn_buf: default_piano_fdn_buf(),
+            fdn_idx: [0; 8],
+            fdn_lp: [0.0; 8],
+            last_bridge_fb: 0.0,
+            knock_env: 0.0,
+            knock_lp: 0.0,
+            thud_env: 0.0,
+            prng_state: default_piano_prng(),
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -642,6 +790,8 @@ impl ConcertGrandPiano {
         if self.sostenuto_pedal && self.sostenuto_latch_keys[key_idx] {
             voice.is_sostenuto_held = true;
         }
+        // Subtle velocity-scaled wooden hammer-shank / keybed knock transient
+        self.knock_env = (self.knock_env + vel.powf(1.5) * 0.42).min(0.65);
     }
 
     /// Trigger piano note off for MIDI note.
@@ -649,6 +799,9 @@ impl ConcertGrandPiano {
         for voice in &mut self.voices {
             if voice.is_active && voice.note_number == note {
                 voice.note_off();
+                if note < 89 && self.sustain_pedal < 0.25 {
+                    self.thud_env = (self.thud_env + 0.14).min(0.35);
+                }
             }
         }
     }
@@ -656,36 +809,120 @@ impl ConcertGrandPiano {
     /// Process one stereo audio sample `(Left, Right)`.
     #[inline]
     pub fn process_sample(&mut self) -> (Sample, Sample) {
-        // Collect string forces from all active voices into bridge
+        // Low-level sympathetic string coupling normalized safely so polyphonic chords never self-oscillate
+        let active_prev = self.voices.iter().filter(|v| v.is_active).count().max(1) as f32;
+        let sympathetic_fb =
+            (self.last_bridge_fb / active_prev) * (0.0015 + 0.004 * self.sustain_pedal);
         let mut total_bridge_force = 0.0;
+        let mut stereo_l = 0.0f32;
+        let mut stereo_r = 0.0f32;
         let mut active_count = 0;
 
         for voice in &mut self.voices {
             if voice.is_active {
-                let f = voice.process_sample(self.sustain_pedal);
+                let f = voice.process_sample_coupled(self.sustain_pedal, sympathetic_fb);
                 total_bridge_force += f;
+                // Natural concert-grand perspective: bass left, treble right
+                let pan = ((voice.note_number as f32 - 60.0) / 48.0).clamp(-0.72, 0.72);
+                stereo_l += f * ((1.0 - pan) * 0.5).sqrt();
+                stereo_r += f * ((1.0 + pan) * 0.5).sqrt();
                 active_count += 1;
             }
         }
 
-        if active_count == 0 {
+        // PRNG for subtle hammer-knock / damper-thud mechanical realism
+        let mut x = self.prng_state;
+        if x == 0 {
+            x = default_piano_prng();
+        }
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.prng_state = x;
+        let noise = ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0;
+
+        let mut mech = 0.0f32;
+        if self.knock_env > 1e-4 {
+            self.knock_lp = 0.80 * self.knock_lp + 0.20 * noise;
+            mech += self.knock_lp * self.knock_env * 0.055;
+            self.knock_env *= 0.992;
+        }
+        if self.thud_env > 1e-4 {
+            self.knock_lp = 0.92 * self.knock_lp + 0.08 * noise;
+            mech += self.knock_lp * self.thud_env * 0.04;
+            self.thud_env *= 0.996;
+        }
+
+        if active_count == 0 && mech.abs() < 1e-6 && self.fdn_lp.iter().all(|v| v.abs() < 1e-6) {
+            self.last_bridge_fb = 0.0;
             return (0.0, 0.0);
         }
 
-        // Drive bridge and anisotropic spruce soundboard modal matrix
+        // Drive bridge scattering junction and feed reflection back into next frame (Weinreich coupling)
         let bridge_forces_in = [total_bridge_force];
         let mut reflected_out = [0.0];
         let transmitted_force = self
             .bridge
             .process_scattering_junction(&bridge_forces_in, &mut reflected_out);
+        self.last_bridge_fb = reflected_out[0].clamp(-1.0, 1.0);
 
         let (sb_l, sb_r) = self.soundboard.process_bridge_force(transmitted_force);
 
-        let gain = self.master_gain;
-        let out_l = (sb_l * gain * 0.70 + total_bridge_force * 3.8).clamp(-1.0, 1.0);
-        let out_r = (sb_r * gain * 0.70 + total_bridge_force * 3.8).clamp(-1.0, 1.0);
+        // 8-channel Hadamard FDN spruce soundboard diffuse plate tail (zero alloc!)
+        const FDN_LENS: [usize; 8] = [149, 193, 241, 293, 353, 409, 467, 503];
+        let mut rd = [0.0f32; 8];
+        for c in 0..8 {
+            let v = self.fdn_buf[c][self.fdn_idx[c]];
+            self.fdn_lp[c] = 0.58 * v + 0.42 * self.fdn_lp[c];
+            rd[c] = self.fdn_lp[c];
+        }
+        // Fast Walsh-Hadamard orthogonal mixing (lossless, O(8 log 8)!)
+        let mut h = rd;
+        for c in (0..8).step_by(2) {
+            let (a, b) = (h[c], h[c + 1]);
+            h[c] = a + b;
+            h[c + 1] = a - b;
+        }
+        for c in (0..8).step_by(4) {
+            for k in 0..2 {
+                let (a, b) = (h[c + k], h[c + k + 2]);
+                h[c + k] = a + b;
+                h[c + k + 2] = a - b;
+            }
+        }
+        for k in 0..4 {
+            let (a, b) = (h[k], h[k + 4]);
+            h[k] = a + b;
+            h[k + 4] = a - b;
+        }
+        let inv_sqrt8 = 0.353_553_4_f32;
+        let fdn_fb = 0.72 + 0.10 * self.sustain_pedal;
+        let fdn_in = transmitted_force * 0.65 + mech * 0.35;
+        for c in 0..8 {
+            let sign = if c % 2 == 0 { 1.0 } else { -1.0 };
+            self.fdn_buf[c][self.fdn_idx[c]] =
+                (h[c] * inv_sqrt8 * fdn_fb + fdn_in * sign * 0.35).clamp(-4.0, 4.0);
+            self.fdn_idx[c] = (self.fdn_idx[c] + 1) % FDN_LENS[c];
+        }
+        let fdn_l = (rd[0] + rd[2] + rd[4] + rd[6]) * 0.24;
+        let fdn_r = (rd[1] + rd[3] + rd[5] + rd[7]) * 0.24;
 
-        (out_l, out_r)
+        let gain = self.master_gain;
+        // Spruce soundboard + FDN diffuse bloom lead the timbre; gentle stereo direct transient adds hammer clarity
+        let raw_l =
+            (sb_l * gain * 0.62 + fdn_l * gain * 0.28 + stereo_l * 0.42 + mech * 0.45).tanh();
+        let raw_r =
+            (sb_r * gain * 0.62 + fdn_r * gain * 0.28 + stereo_r * 0.42 + mech * 0.45).tanh();
+        let r_dc = (1.0 - std::f32::consts::TAU * 12.0 / self.sample_rate.max(1) as f32)
+            .clamp(0.98, 0.9995);
+        let dc_l = raw_l - self.dc_x1_l + r_dc * self.dc_y1_l;
+        self.dc_x1_l = raw_l;
+        self.dc_y1_l = if dc_l.is_finite() { dc_l } else { 0.0 };
+        let dc_r = raw_r - self.dc_x1_r + r_dc * self.dc_y1_r;
+        self.dc_x1_r = raw_r;
+        self.dc_y1_r = if dc_r.is_finite() { dc_r } else { 0.0 };
+
+        (self.dc_y1_l.clamp(-1.0, 1.0), self.dc_y1_r.clamp(-1.0, 1.0))
     }
 
     /// All notes off / emergency panic reset.
@@ -700,8 +937,20 @@ impl ConcertGrandPiano {
         }
         self.soundboard.reset();
         self.bridge.reset();
+        for ch in self.fdn_buf.iter_mut() {
+            ch.fill(0.0);
+        }
+        self.fdn_idx = [0; 8];
+        self.fdn_lp = [0.0; 8];
+        self.last_bridge_fb = 0.0;
+        self.knock_env = 0.0;
+        self.thud_env = 0.0;
         self.sostenuto_latch_keys.fill(false);
         self.sostenuto_pedal = false;
+        self.dc_x1_l = 0.0;
+        self.dc_y1_l = 0.0;
+        self.dc_x1_r = 0.0;
+        self.dc_y1_r = 0.0;
     }
 }
 
