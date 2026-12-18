@@ -417,6 +417,53 @@ impl UserManual {
         .with_related(&["piano_roll", "mixer_sidechain"]);
         self.insert_topic(t_modular);
 
+        // Topic 7: Open Sample Packs (.spack) & External Sample Libraries
+        let t_packs = HelpTopic::new(
+            "sample_packs",
+            "Open Sample Packs (.spack) & External Libraries",
+            HelpCategory::InstrumentsAndSampling,
+            "Install open-licensed .spack drum libraries, mount your own sample folders, and reference them in songs without copying audio.",
+            "Summoner loads open `.spack` sample packs and external sample folders directly by reference — never extracting archives to disk or copying audio into your song folders.\n\n\
+            ### Installing Official Drum Packs\n\
+            - List installed & downloadable packs: `summon pack list`\n\
+            - Install a pack (auto-verifies BLAKE3 hash): `summon pack install virtuosity-drums`\n\
+            - Install all official packs: `summon pack install --all`\n\
+            - Inspect a pack's license, attribution, presets & SFZ maps: `summon pack inspect virtuosity-drums`\n\
+            - Verify a local `.spack` archive: `summon pack verify <path.spack>`\n\n\
+            ### Drop-In Pack Folders (Auto-Discovered)\n\
+            - **Windows:** `%LOCALAPPDATA%\\Summoner\\packs\\`\n\
+            - **macOS:** `~/Library/Application Support/Summoner/packs/`\n\
+            - **Linux:** `~/.local/share/summoner/packs/` (or `$XDG_DATA_HOME/summoner/packs/`)\n\
+            - **Custom Override:** Set `SUMMONER_PACKS_DIR=/path/to/packs` (or place packs in `./local/packs/`)\n\n\
+            ### Mounting Your Own External Sample Folders (Zero Copying)\n\
+            - Mount any WAV/FLAC/AIFF/OGG/MP3 folder or `.dslibrary`/`.zip` archive:\n\
+              `summon pack mount my_drums \"/path/to/your/samples\"`\n\
+            - View configured mounts: `summon pack mounts`\n\n\
+            ### Using External URIs in Songs\n\
+            - **Installed `.spack` kit preset:** `instrument_preset = \"pack://virtuosity-drums/presets/virtuosity_drums_studio.preset.toml\"`\n\
+            - **Mounted folder sample:** `file_path = \"lib://my_drums/kicks/kick_01.wav\"`\n\
+            - **Direct archive entry:** `file_path = \"D:/Packs/custom.spack#samples/snare.flac\"`\n\n\
+            Every official `.spack` is a standard unencrypted ZIP storing lossless FLAC audio plus `PACK.toml`, verbatim `LICENSE` (`CC0-1.0`, `CC-BY-4.0`, or `CC-BY-SA-3.0`), and `ATTRIBUTION.md`. See `docs/SAMPLE_PACKS.md` for full details.",
+        )
+        .with_keywords(&[
+            "sample pack",
+            "spack",
+            "pack",
+            "drums",
+            "external",
+            "library",
+            "mount",
+            "pack://",
+            "lib://",
+            "sfz",
+            "flac",
+            "install",
+            "license",
+            "attribution",
+        ])
+        .with_related(&["piano_roll", "clip_editing"]);
+        self.insert_topic(t_packs);
+
         // Walkthrough Tutorials
         let tut_first_track = WorkflowTutorial::new(
             "tut_first_track",
@@ -498,6 +545,43 @@ impl UserManual {
             None,
         );
         self.insert_tutorial(tut_sidechain);
+
+        let tut_packs = WorkflowTutorial::new(
+            "tut_sample_packs",
+            "Installing & Using External Sample Packs (.spack)",
+            "Download open-licensed drum libraries or mount your own sample folders without copying audio into projects.",
+            "Beginner",
+            5,
+        )
+        .add_step(
+            "Check Available & Installed Packs",
+            "Run `summon pack list` in a terminal to view installed packs and the official catalog in `packs/registry.toml`.",
+            "cli.pack_list",
+            "Packs live in %LOCALAPPDATA%\\Summoner\\packs (Windows), ~/Library/Application Support/Summoner/packs (macOS), or ~/.local/share/summoner/packs (Linux).",
+            None,
+        )
+        .add_step(
+            "Install a Pack or Drop In a .spack File",
+            "Run `summon pack install virtuosity-drums` (or `--all`) — or drop any `.spack` archive into your packs folder.",
+            "cli.pack_install",
+            "Summoner verifies the BLAKE3 checksum, LICENSE, and ATTRIBUTION.md automatically.",
+            None,
+        )
+        .add_step(
+            "Mount Your Own Sample Library Folder",
+            "Run `summon pack mount my_drums \"/path/to/samples\"` to link existing WAV/FLAC/SFZ folders as `lib://my_drums/...` without copying files.",
+            "cli.pack_mount",
+            "Mounts are saved in mounts.toml and can also be declared per-project via [[library_mounts]].",
+            None,
+        )
+        .add_step(
+            "Reference a Kit or Sample in a Song",
+            "Set `instrument_preset = \"pack://virtuosity-drums/presets/virtuosity_drums_studio.preset.toml\"` on a track (or `file_path = \"lib://my_drums/kick.wav\"` on an audio clip).",
+            "track.instrument_preset",
+            "Audio is decoded directly from the .spack archive into memory with zero extraction to disk.",
+            None,
+        );
+        self.insert_tutorial(tut_packs);
     }
 }
 
@@ -532,6 +616,12 @@ mod tests {
 
         // Empty search returns nothing
         assert!(manual.search("").is_empty());
+
+        // Sample pack search finds the .spack guide & walkthrough tutorial
+        let pack_results = manual.search("spack");
+        assert!(!pack_results.is_empty());
+        assert_eq!(pack_results[0].id, "sample_packs");
+        assert!(manual.get_tutorial("tut_sample_packs").is_some());
     }
 
     #[test]

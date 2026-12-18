@@ -42,6 +42,7 @@ impl SummonerApp {
         self.show_first_run_wizard = false;
         self.show_crash_recovery_dialog = false;
         self.show_tips_modal = false;
+        self.show_user_manual_modal = false;
         self.show_preferences_window = false;
         self.show_about_dialog = false;
         self.award_winning_view.close_sfz_sampler_hud();

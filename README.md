@@ -15,6 +15,7 @@
 - **Git Micro-Commit Engine**: Native Git DAG tracking for every state mutation with built-in `undo`/`redo` and automated patch branch PR generation.
 - **Generative Engines**: Higher-order Markov chains and 1D cellular automata (Rule 30, Rule 90) for rhythm and melody synthesis.
 - **Modular GUI**: Cross-platform egui interface featuring Arranger, Node Graph Editor, Piano Roll, Macro Rack, Console Mixer, and Live Stage View.
+- **Open Sample Packs (`.spack`) & External Mounts**: Zero-extraction lossless FLAC sample packs (`pack://...`) and external sample library mounts (`lib://...`) with embedded SPDX license & attribution metadata — never copying audio into your project folders.
 
 ---
 
@@ -42,6 +43,24 @@ cargo run -p summon -- play my_project/project.toml
 # Launch GUI
 cargo run -p summon --features gui -- gui
 ```
+
+### Sample Packs & External Libraries
+
+Summoner loads open `.spack` sample packs and your existing sample folders by external reference (zero extraction, zero copying into projects):
+
+```bash
+# List installed and available official open-licensed drum packs
+cargo run -p summon -- pack list
+
+# Install a pack (verifies BLAKE3 checksum automatically) or install all packs
+cargo run -p summon -- pack install virtuosity-drums
+cargo run -p summon -- pack install --all
+
+# Mount any external sample directory without copying (`lib://my_drums/...`)
+cargo run -p summon -- pack mount my_drums "/path/to/your/samples"
+```
+
+Drop `.spack` files into `%LOCALAPPDATA%\Summoner\packs\` (Windows), `~/Library/Application Support/Summoner/packs/` (macOS), or `~/.local/share/summoner/packs/` (Linux), or set `SUMMONER_PACKS_DIR`. See [docs/SAMPLE_PACKS.md](docs/SAMPLE_PACKS.md) and [packs/README.md](packs/README.md) for full instructions, URI syntax, and attribution.
 
 ---
 
