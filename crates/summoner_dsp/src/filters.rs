@@ -516,7 +516,7 @@ impl FilterComb {
         let next_idx = (read_idx + 1) % 2048;
 
         let delayed = self.buffer[read_idx] * (1.0 - frac) + self.buffer[next_idx] * frac;
-        let output = input + delayed * self.feedback;
+        let output = (input + delayed * self.feedback).clamp(-4.0, 4.0);
 
         self.buffer[self.write_pos] = output;
         self.write_pos = (self.write_pos + 1) % 2048;

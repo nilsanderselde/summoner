@@ -240,6 +240,7 @@ pub struct NoiseGateNode {
     pub attack: f32,
     pub release: f32,
     pub env_db: f32,
+    env_lin: f32,
 }
 
 impl NoiseGateNode {
@@ -250,6 +251,7 @@ impl NoiseGateNode {
             attack: 0.005,
             release: 0.1,
             env_db: -120.0,
+            env_lin: 0.0,
         }
     }
 
@@ -260,6 +262,7 @@ impl NoiseGateNode {
             attack: (attack_ms * 0.001).max(0.0001),
             release: (release_ms * 0.001).max(0.001),
             env_db: -120.0,
+            env_lin: 0.0,
         }
     }
 }
@@ -275,6 +278,18 @@ impl SignalProcessor for NoiseGateNode {
         "NoiseGateNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            match id {
+                0 => self.threshold_db = value.clamp(-90.0, 0.0),
+                1 => self.ratio = value.clamp(1.0, 20.0),
+                2 => self.attack = (value * 0.001).max(0.0001),
+                3 => self.release = (value * 0.001).max(0.001),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -288,31 +303,37 @@ impl SignalProcessor for NoiseGateNode {
         let sr = if ctx.sample_rate > 0 {
             ctx.sample_rate as f32
         } else {
-            44100.0
+            48000.0
         };
         let dt = 1.0 / sr;
         let attack_coeff = (-dt / self.attack.max(0.0001)).exp();
         let release_coeff = (-dt / self.release.max(0.001)).exp();
 
         for i in 0..num_samples {
-            let sample = inputs[0][i];
-            let abs_level = sample.abs().max(1e-6);
-            let level_db = 20.0 * abs_level.log10();
+            // Stereo-linked linear peak envelope follower so zero crossings never crush attacks.
+            let mut peak = 0.0f32;
+            for ch in inputs {
+                if i < ch.len() {
+                    peak = peak.max(ch[i].abs());
+                }
+            }
 
-            let coeff = if level_db > self.env_db {
+            let coeff = if peak > self.env_lin {
                 attack_coeff
             } else {
                 release_coeff
             };
-            self.env_db = self.env_db * coeff + level_db * (1.0 - coeff);
+            self.env_lin = self.env_lin * coeff + peak * (1.0 - coeff);
+            self.env_db = 20.0 * self.env_lin.max(1e-6).log10();
 
             let gain = if self.env_db < self.threshold_db {
-                let depth = (self.threshold_db - self.env_db) * (self.ratio - 1.0);
+                let depth = ((self.threshold_db - self.env_db) * (self.ratio - 1.0)).min(80.0);
                 10.0f32.powf(-depth / 20.0).clamp(0.0, 1.0)
             } else {
                 1.0
             };
 
+            let sample = inputs[0][i];
             for (ch_idx, out_ch) in outputs.iter_mut().enumerate() {
                 if i < out_ch.len() {
                     let in_val = if ch_idx < inputs.len() && i < inputs[ch_idx].len() {
@@ -336,6 +357,7 @@ pub struct DeesserNode {
     pub attack: f32,
     pub release: f32,
     pub env_db: f32,
+    env_lin: f32,
     filter_state: f32,
 }
 
@@ -348,6 +370,7 @@ impl DeesserNode {
             attack: 0.002,
             release: 0.05,
             env_db: -120.0,
+            env_lin: 0.0,
             filter_state: 0.0,
         }
     }
@@ -364,6 +387,19 @@ impl SignalProcessor for DeesserNode {
         "DeesserNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            match id {
+                0 => self.frequency = value.clamp(1500.0, 16000.0),
+                1 => self.threshold_db = value.clamp(-60.0, 0.0),
+                2 => self.ratio = value.clamp(1.0, 20.0),
+                3 => self.attack = (value * 0.001).max(0.0001),
+                4 => self.release = (value * 0.001).max(0.001),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -377,29 +413,36 @@ impl SignalProcessor for DeesserNode {
         let sr = if ctx.sample_rate > 0 {
             ctx.sample_rate as f32
         } else {
-            44100.0
+            48000.0
         };
         let dt = 1.0 / sr;
         let attack_coeff = (-dt / self.attack.max(0.0001)).exp();
         let release_coeff = (-dt / self.release.max(0.001)).exp();
-        let hp_alpha = (-2.0 * std::f32::consts::PI * self.frequency * dt).exp();
+        let hp_alpha =
+            (-2.0 * std::f32::consts::PI * self.frequency.clamp(500.0, sr * 0.45) * dt).exp();
 
         for i in 0..num_samples {
             let in_sample = inputs[0][i];
-            let high_freq = in_sample - self.filter_state;
-            self.filter_state = self.filter_state * hp_alpha + in_sample * (1.0 - hp_alpha);
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_sample);
+            let detect_mono = 0.5 * (in_sample + in_r);
+            let high_freq = detect_mono - self.filter_state;
+            self.filter_state = self.filter_state * hp_alpha + detect_mono * (1.0 - hp_alpha);
 
-            let sib_db = 20.0 * high_freq.abs().max(1e-6).log10();
-            let coeff = if sib_db > self.env_db {
+            let sib_peak = high_freq.abs();
+            let coeff = if sib_peak > self.env_lin {
                 attack_coeff
             } else {
                 release_coeff
             };
-            self.env_db = self.env_db * coeff + sib_db * (1.0 - coeff);
+            self.env_lin = self.env_lin * coeff + sib_peak * (1.0 - coeff);
+            self.env_db = 20.0 * self.env_lin.max(1e-6).log10();
 
             let gain_reduction = if self.env_db > self.threshold_db {
                 let over = self.env_db - self.threshold_db;
-                let red_db = over * (1.0 - 1.0 / self.ratio);
+                let red_db = (over * (1.0 - 1.0 / self.ratio)).min(30.0);
                 10.0f32.powf(-red_db / 20.0).clamp(0.0, 1.0)
             } else {
                 1.0

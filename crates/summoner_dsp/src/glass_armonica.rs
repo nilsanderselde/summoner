@@ -434,7 +434,7 @@ impl GlassArmonica {
 
                 total_left += sample * left_gain;
                 total_right += sample * right_gain;
-                chassis_drive += sample.abs();
+                chassis_drive += sample;
             }
         }
 
@@ -466,7 +466,7 @@ impl SignalProcessor for GlassArmonica {
 
     fn process_block(
         &mut self,
-        _inputs: &[&[Sample]],
+        inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         _context: &ProcessContext,
     ) {
@@ -482,14 +482,27 @@ impl SignalProcessor for GlassArmonica {
 
             for i in 0..num_samples {
                 let (s_l, s_r) = self.process_stereo_frame();
-                out_l[i] = s_l;
-                out_r[i] = s_r;
+                let in_l = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let in_r = inputs
+                    .get(1)
+                    .or_else(|| inputs.first())
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                out_l[i] = (in_l + s_l).clamp(-1.0, 1.0);
+                out_r[i] = (in_r + s_r).clamp(-1.0, 1.0);
             }
         } else {
             let out = &mut outputs[0][..num_samples];
-            for sample in out.iter_mut() {
+            for (i, sample) in out.iter_mut().enumerate() {
                 let (s_l, s_r) = self.process_stereo_frame();
-                *sample = (s_l + s_r) * 0.5;
+                let in_m = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                *sample = (in_m + (s_l + s_r) * 0.5).clamp(-1.0, 1.0);
             }
         }
     }

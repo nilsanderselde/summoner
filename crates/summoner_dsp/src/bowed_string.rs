@@ -330,14 +330,18 @@ impl BowedString {
             MAX_BOWED_DELAY + write_idx - int_delay
         };
 
-        let i0 = if base_idx == 0 {
+        let i0 = (base_idx + 1) % MAX_BOWED_DELAY;
+        let i1 = base_idx;
+        let i2 = if base_idx == 0 {
             MAX_BOWED_DELAY - 1
         } else {
             base_idx - 1
         };
-        let i1 = base_idx;
-        let i2 = (base_idx + 1) % MAX_BOWED_DELAY;
-        let i3 = (base_idx + 2) % MAX_BOWED_DELAY;
+        let i3 = if base_idx >= 2 {
+            base_idx - 2
+        } else {
+            MAX_BOWED_DELAY + base_idx - 2
+        };
 
         let y0 = buffer[i0];
         let y1 = buffer[i1];
@@ -371,8 +375,14 @@ impl BowedString {
         let total_period = sr / f0_eff;
 
         let beta = self.bow_position.clamp(0.02, 0.50);
-        let d_bridge = (total_period * beta).clamp(2.0, (MAX_BOWED_DELAY / 2 - 4) as f32);
-        let d_nut = (total_period * (1.0 - beta)).clamp(2.0, (MAX_BOWED_DELAY / 2 - 4) as f32);
+        // Compensate 1-pole nut (a=0.28 -> ~0.39) and bridge (a~0.48 -> ~0.92) LP phase delays
+        let damp_coeff = (0.38 + 0.44 * self.string_damping).clamp(0.25, 0.88);
+        let lp_delay_nut = 0.28 / (1.0 - 0.28);
+        let lp_delay_bridge = damp_coeff / (1.0 - damp_coeff);
+        let d_bridge =
+            (total_period * beta - lp_delay_bridge).clamp(2.0, (MAX_BOWED_DELAY / 2 - 4) as f32);
+        let d_nut = (total_period * (1.0 - beta) - lp_delay_nut)
+            .clamp(2.0, (MAX_BOWED_DELAY / 2 - 4) as f32);
 
         (d_nut, d_bridge)
     }
@@ -404,7 +414,9 @@ impl BowedString {
 
         // 3. Modulate bow velocity and force with external excitation / articulation
         let eff_bow_vel = (self.bow_velocity + excitation * 0.20).clamp(0.0, 2.0);
-        let eff_bow_force = self.bow_force.clamp(0.0, 5.0);
+        // Scale bow force gently down with velocity during onset to stay in Schelleng Helmholtz regime
+        let vel_scale = (eff_bow_vel / 0.35).clamp(0.15, 1.0);
+        let eff_bow_force = (self.bow_force * 0.65 * vel_scale).clamp(0.0, 5.0);
 
         // 4. Solve non-linear stick-slip friction scattering junction
         let friction_res =
@@ -427,10 +439,10 @@ impl BowedString {
             body_output += mode.step(bridge_driving_force);
         }
 
-        // 8. Mix smooth bridge velocity with body resonance, then warm LP + DC block
-        let smooth_bridge = v_in_bridge * 0.35;
-        let mix = self.body_mix.clamp(0.0, 1.0);
-        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.75;
+        // 8. Mix smooth bridge velocity with body resonance so fundamental remains rich & warm
+        let smooth_bridge = v_in_bridge * 0.55;
+        let mix = (self.body_mix * 0.65).clamp(0.0, 0.70);
+        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.55;
         let lp_alpha =
             (2.0 * PI * 1350.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.03, 0.35);
         self.output_lp_state += lp_alpha * (blended - self.output_lp_state);

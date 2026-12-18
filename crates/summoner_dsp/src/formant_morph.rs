@@ -157,7 +157,7 @@ impl AudioNode for FormantMorphFilterNode {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if outputs.is_empty() {
             return;
@@ -167,6 +167,10 @@ impl AudioNode for FormantMorphFilterNode {
                 out_ch.fill(0.0);
             }
             return;
+        }
+        if ctx.sample_rate > 0 && ctx.sample_rate != self.sample_rate {
+            self.sample_rate = ctx.sample_rate;
+            self.update_coefficients();
         }
 
         let wet_mix = self.mix.clamp(0.0, 1.0);

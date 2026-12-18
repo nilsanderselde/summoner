@@ -151,33 +151,36 @@ impl TrompetteChienJunction {
         self.velocity_mm_s += accel * dt;
         self.displacement_mm += self.velocity_mm_s * dt;
 
-        // Unilateral obstacle contact check: striking plate is at -clearance_gap_mm
+        // Unilateral penalty contact force integrated smoothly into velocity (eliminates 1-sample Nyquist spikes!)
         let penetration = -self.clearance_gap_mm - self.displacement_mm;
         let mut contact_force = 0.0f32;
         let mut buzz_out = 0.0f32;
 
         if penetration > 0.0 {
-            // Hertzian-like non-linear compression $F \propto \delta^{1.5}$
-            let k_term = self.contact_stiffness * penetration.powf(1.5);
+            let pen_clamped = penetration.min(0.5);
+            let k_term = self.contact_stiffness * pen_clamped.powf(1.5);
             let d_term = self.contact_damping * (-self.velocity_mm_s).max(0.0);
-            contact_force = (k_term + d_term).max(0.0);
+            contact_force = (k_term + d_term).clamp(0.0, 200.0);
 
-            // Rebound velocity reflection
+            // Softly decelerate dog using restoring penalty rather than hard teleport
+            self.velocity_mm_s += (contact_force * 25.0) * dt;
             if self.velocity_mm_s < 0.0 {
-                self.velocity_mm_s *= -self.restitution;
-                self.displacement_mm = -self.clearance_gap_mm + 0.001;
+                self.velocity_mm_s *= -self.restitution.min(0.55);
                 self.collision_count = self.collision_count.wrapping_add(1);
             }
+            self.displacement_mm = self.displacement_mm.max(-self.clearance_gap_mm - 0.15);
 
-            // Buzzing audio output pulse proportional to contact force
-            buzz_out = (contact_force * 0.02 * self.buzz_gain).clamp(-2.0, 2.0);
+            // Smoothly bounded buzz component (no raw rectangular spike)
+            buzz_out = (contact_force * 0.012 * self.buzz_gain).tanh() * 0.55;
         }
 
-        self.last_contact_force = contact_force;
-        let body_excitation =
-            (contact_force * 0.05 + self.displacement_mm.abs() * 0.1).clamp(0.0, 2.0);
+        // 1-pole smooth lowpass (~2.2 kHz) inside last_contact_force prevents Nyquist hiss
+        let lp_a = (2.0 * PI * 2200.0 * dt).clamp(0.02, 0.45);
+        self.last_contact_force += lp_a * (buzz_out - self.last_contact_force);
+        let smooth_buzz = self.last_contact_force;
+        let body_excitation = (smooth_buzz * 0.65 + self.displacement_mm * 0.08).clamp(-1.5, 1.5);
 
-        (contact_force, buzz_out, body_excitation)
+        (contact_force, smooth_buzz, body_excitation)
     }
 
     pub fn reset(&mut self) {

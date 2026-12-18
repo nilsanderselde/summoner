@@ -69,6 +69,12 @@ pub struct WaveguideMesh2D {
     pub pickup_y: f32,
     /// Sample rate.
     pub sample_rate: u32,
+    #[serde(skip)]
+    exc_prev: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl Default for WaveguideMesh2D {
@@ -92,6 +98,9 @@ impl WaveguideMesh2D {
             pickup_x: 0.40,
             pickup_y: 0.60,
             sample_rate: sample_rate.max(8000),
+            exc_prev: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -143,6 +152,9 @@ impl WaveguideMesh2D {
         self.u_curr = [[0.0; MESH_DIM]; MESH_DIM];
         self.u_prev = [[0.0; MESH_DIM]; MESH_DIM];
         self.u_next = [[0.0; MESH_DIM]; MESH_DIM];
+        self.exc_prev = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 
     /// Computes one discrete time step of the 2D finite-difference wave equation.
@@ -239,11 +251,18 @@ impl WaveguideMesh2D {
     /// Computes and returns the next output sample.
     #[inline]
     pub fn process_sample(&mut self, excitation: f32) -> Sample {
-        if excitation.abs() > 1e-5 {
-            self.strike(self.strike_x, self.strike_y, excitation, 1.5);
+        // AC-couple incoming audio excitation so unipolar impulses never latch the mesh at DC.
+        let exc_ac = excitation - 0.96 * self.exc_prev;
+        self.exc_prev = excitation;
+        if exc_ac.abs() > 1e-5 {
+            self.strike(self.strike_x, self.strike_y, exc_ac, 1.5);
         }
         self.step_simulation();
-        self.sample_pickup(self.pickup_x, self.pickup_y)
+        let raw = self.sample_pickup(self.pickup_x, self.pickup_y);
+        let dc_out = raw - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = raw;
+        self.dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
+        self.dc_y1.clamp(-1.0, 1.0)
     }
 
     /// Gets current 2D displacement grid reference for visual inspection.

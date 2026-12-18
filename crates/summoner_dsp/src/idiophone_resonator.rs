@@ -149,6 +149,10 @@ pub struct ModalFilterSection {
     pub amplitude: f32,
     pub phase: f32,
     // Filter internal state
+    #[serde(skip)]
+    x1: f32,
+    #[serde(skip)]
+    x2: f32,
     y1: f32,
     y2: f32,
     coeff_a1: f32,
@@ -163,6 +167,8 @@ impl Default for ModalFilterSection {
             t60_sec: 2.0,
             amplitude: 1.0,
             phase: 0.0,
+            x1: 0.0,
+            x2: 0.0,
             y1: 0.0,
             y2: 0.0,
             coeff_a1: 0.0,
@@ -188,11 +194,14 @@ impl ModalFilterSection {
         // a1 = -2 * r * cos(omega), a2 = r^2
         self.coeff_a1 = -2.0 * pole_radius * omega.cos();
         self.coeff_a2 = pole_radius * pole_radius;
-        self.coeff_b0 = (1.0 - pole_radius * pole_radius).max(1e-6).sqrt() * 0.035 * self.amplitude;
+        // True bandpass numerator (x[n] - x[n-2]) places exact zeros at DC and Nyquist.
+        self.coeff_b0 = (1.0 - pole_radius * pole_radius).max(1e-6).sqrt() * 0.42 * self.amplitude;
     }
 
     /// Resets filter history states.
     pub fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.x2 = 0.0;
         self.y1 = 0.0;
         self.y2 = 0.0;
     }
@@ -200,7 +209,10 @@ impl ModalFilterSection {
     /// Processes a single input excitation sample through this modal resonator.
     #[inline(always)]
     pub fn step(&mut self, input: f32) -> f32 {
-        let out = self.coeff_b0 * input - self.coeff_a1 * self.y1 - self.coeff_a2 * self.y2;
+        let out =
+            self.coeff_b0 * (input - self.x2) - self.coeff_a1 * self.y1 - self.coeff_a2 * self.y2;
+        self.x2 = self.x1;
+        self.x1 = input;
         self.y2 = self.y1;
         self.y1 = if out.is_finite() { out } else { 0.0 };
         self.y1

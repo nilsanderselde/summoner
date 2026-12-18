@@ -106,6 +106,10 @@ pub struct GlottalPulse {
     // Previous flow sample for discrete differentiation
     #[serde(skip)]
     prev_flow: f32,
+    #[serde(skip)]
+    out_lp_state: f32,
+    #[serde(skip)]
+    noise_lp_state: f32,
 }
 
 impl Default for GlottalPulse {
@@ -135,6 +139,8 @@ impl GlottalPulse {
             curr_shimmer_gain: 1.0,
             prng_state: 0x1337_CAFE,
             prev_flow: 0.0,
+            out_lp_state: 0.0,
+            noise_lp_state: 0.0,
         }
     }
 
@@ -270,32 +276,35 @@ impl GlottalPulse {
             self.curr_shimmer_gain = (1.0 + shimmer_rand * self.shimmer).clamp(0.5, 1.5);
         }
 
-        // Generate turbulent aspiration noise (unvoiced breath turbulence)
-        let noise_sample = self.next_prng();
-        let aspiration = noise_sample * self.aspiration_level;
+        // Generate band-limited turbulent aspiration noise (~4 kHz LP models breath turbulence)
+        let raw_noise = self.next_prng();
+        let noise_alpha = (std::f32::consts::TAU * 4000.0 / sr).clamp(0.08, 0.55);
+        self.noise_lp_state += noise_alpha * (raw_noise - self.noise_lp_state);
+        let aspiration = self.noise_lp_state * self.aspiration_level;
 
-        if self.mode == GlottalVoicingMode::Whisper {
-            // Pure unvoiced turbulent aspiration excitation
+        let raw_out = if self.mode == GlottalVoicingMode::Whisper {
             aspiration * self.voicing_amplitude
         } else if self.output_derivative {
-            // Glottal flow derivative dU_g/dt normalized and scaled by shimmer & voicing amplitude
             let raw_deriv = self.compute_rosenberg_derivative(prev_p, effective_f0);
             let normalized_deriv = raw_deriv / (2.0 * PI * effective_f0).max(1.0);
             let voiced = normalized_deriv * self.voicing_amplitude * self.curr_shimmer_gain;
 
-            // Modulate aspiration noise with glottal opening area
             let flow_envelope = self.compute_rosenberg_flow(prev_p);
             let modulated_aspiration = aspiration * (0.3 + 0.7 * flow_envelope);
 
-            (voiced + modulated_aspiration).clamp(-1.0, 1.0)
+            voiced + modulated_aspiration
         } else {
-            // Glottal volume velocity flow U_g(t)
             let flow = self.compute_rosenberg_flow(prev_p);
             let voiced = flow * self.voicing_amplitude * self.curr_shimmer_gain;
             let modulated_aspiration = aspiration * flow;
 
-            (voiced + modulated_aspiration).clamp(-1.0, 1.0)
-        }
+            voiced + modulated_aspiration
+        };
+        // Gentle 1-pole LP (~4.5 kHz) softens the glottal closure discontinuity so it stays warm
+        // and never excites Nyquist modes in downstream Kelly-Lochbaum waveguides.
+        let lp_alpha = (std::f32::consts::TAU * 4500.0 / sr).clamp(0.10, 0.65);
+        self.out_lp_state += lp_alpha * (raw_out - self.out_lp_state);
+        self.out_lp_state.clamp(-1.0, 1.0)
     }
 }
 

@@ -182,6 +182,14 @@ pub struct PreampToneControl {
     bass_state_r: f32,
     treble_state_l: f32,
     treble_state_r: f32,
+    #[serde(skip)]
+    dc_x1_l: f32,
+    #[serde(skip)]
+    dc_y1_l: f32,
+    #[serde(skip)]
+    dc_x1_r: f32,
+    #[serde(skip)]
+    dc_y1_r: f32,
 }
 
 impl Default for PreampToneControl {
@@ -194,6 +202,10 @@ impl Default for PreampToneControl {
             bass_state_r: 0.0,
             treble_state_l: 0.0,
             treble_state_r: 0.0,
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 }
@@ -208,6 +220,10 @@ impl PreampToneControl {
             bass_state_r: 0.0,
             treble_state_l: 0.0,
             treble_state_r: 0.0,
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -234,12 +250,18 @@ impl PreampToneControl {
         let treble_out_l = self.treble_state_l + (bass_out_l - self.treble_state_l) * treble_linear;
         let treble_out_r = self.treble_state_r + (bass_out_r - self.treble_state_r) * treble_linear;
 
-        // Tube Preamp Overdrive Saturation
+        // Tube Preamp Overdrive Saturation + 1-pole DC blocker (kills triode asymmetry offset)
         let drive_gain = 10.0f32.powf(self.drive_db / 20.0);
         let sat_l = self.saturate(treble_out_l * drive_gain);
         let sat_r = self.saturate(treble_out_r * drive_gain);
+        let out_l = sat_l - self.dc_x1_l + 0.996 * self.dc_y1_l;
+        self.dc_x1_l = sat_l;
+        self.dc_y1_l = out_l;
+        let out_r = sat_r - self.dc_x1_r + 0.996 * self.dc_y1_r;
+        self.dc_x1_r = sat_r;
+        self.dc_y1_r = out_r;
 
-        (sat_l, sat_r)
+        (out_l, out_r)
     }
 
     #[inline]
@@ -258,6 +280,10 @@ impl PreampToneControl {
         self.bass_state_r = 0.0;
         self.treble_state_l = 0.0;
         self.treble_state_r = 0.0;
+        self.dc_x1_l = 0.0;
+        self.dc_y1_l = 0.0;
+        self.dc_x1_r = 0.0;
+        self.dc_y1_r = 0.0;
     }
 }
 
@@ -387,6 +413,10 @@ impl ElectricPiano {
 
     /// Triggers a note on.
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        if velocity <= 0.001 {
+            self.note_off(note);
+            return;
+        }
         let freq = Self::note_to_freq(note);
 
         // Find existing voice on this note or an inactive voice
@@ -407,8 +437,9 @@ impl ElectricPiano {
             }
         }
 
-        // Voice stealing: pick oldest voice
-        let voice_idx = target_idx.unwrap_or(0);
+        // Voice stealing: pick oldest voice round-robin
+        let voice_idx =
+            target_idx.unwrap_or((self.voice_alloc_counter as usize) % self.voices.len().max(1));
         self.voice_alloc_counter += 1;
 
         let voice = &mut self.voices[voice_idx];

@@ -226,10 +226,12 @@ impl KotoStringVoice {
         self.active_freq_hz = eff_freq;
 
         let total_period = sr / eff_freq;
-        let pos = self.ji_junction.position_fraction;
+        let pos = self.ji_junction.position_fraction.clamp(0.15, 0.85);
 
-        let play_len = (total_period * pos).clamp(4.0, (MAX_KOTO_DELAY - 4) as f32);
-        let behind_len = (total_period * (1.0 - pos) * 0.9).clamp(4.0, (MAX_KOTO_DELAY - 4) as f32);
+        // Playing segment holds the full target pitch period (minus ~0.2 sample loop LP delay);
+        // behind-bridge segment carries the sympathetic overhang ratio (1-pos)/pos.
+        let play_len = (total_period - 0.25).clamp(4.0, (MAX_KOTO_DELAY - 4) as f32);
+        let behind_len = (total_period * (1.0 - pos) / pos).clamp(4.0, (MAX_KOTO_DELAY - 4) as f32);
 
         self.playing_delay_samples = play_len;
         self.behind_delay_samples = behind_len;
@@ -277,12 +279,8 @@ impl KotoStringVoice {
             self.pluck_phase += 1.0;
             let norm_t = self.pluck_phase / self.pluck_duration.max(1.0);
             if norm_t <= 1.0 {
-                // Fast rise (first 20%), exponential release with broadband pick brightness
-                let env = if norm_t < 0.2 {
-                    norm_t / 0.2
-                } else {
-                    (1.0 - (norm_t - 0.2) / 0.8).powi(2)
-                };
+                // Crisp tsume ivory plectrum transient: instant snap edge + bright bipolar noise
+                let env = (1.0 - norm_t).powi(2);
                 let mut x = self.prng_state;
                 if x == 0 {
                     x = 0x5A17_9C3B;
@@ -292,9 +290,10 @@ impl KotoStringVoice {
                 x ^= x << 5;
                 self.prng_state = x;
                 let noise = ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0;
-                let pick_body = (norm_t * std::f32::consts::PI).sin();
-                let bright = 0.35 + 0.45 * self.pluck_velocity;
-                pluck_impulse = self.pluck_velocity * (0.55 * pick_body + bright * noise * env);
+                // Zero-mean sharp bipolar edge (rich 2-6 kHz attack without DC hump)
+                let snap = (norm_t * std::f32::consts::TAU).sin() * env;
+                let bright = 0.55 + 0.45 * self.pluck_velocity;
+                pluck_impulse = self.pluck_velocity * (0.65 * snap + bright * noise * env);
             } else {
                 self.pluck_active = false;
             }
@@ -320,9 +319,9 @@ impl KotoStringVoice {
         // Apply inharmonic dispersion filter
         let dispersed_playing = self.dispersion.step(refl_playing);
 
-        // Apply frequency-dependent loop damping (keep upper harmonics shimmering)
-        let damped_playing = 0.84 * dispersed_playing + 0.16 * self.filter_prev;
-        self.filter_prev = dispersed_playing;
+        // Single gentle loop damping filter (removed duplicate cascade from JiBridgeJunction)
+        let damped_playing = 0.94 * dispersed_playing + 0.06 * self.filter_prev;
+        self.filter_prev = damped_playing;
         let next_playing =
             (damped_playing * self.loop_damping + pluck_impulse + sympathetic_excitation * 0.05)
                 .clamp(-2.0, 2.0);
@@ -376,6 +375,14 @@ pub struct Koto {
 
     /// Paulownia soundboard body cavity modal resonator.
     pub body: PaulowniaSoundboardBody,
+    #[serde(skip)]
+    dc_x1_l: f32,
+    #[serde(skip)]
+    dc_y1_l: f32,
+    #[serde(skip)]
+    dc_x1_r: f32,
+    #[serde(skip)]
+    dc_y1_r: f32,
 }
 
 impl Default for Koto {
@@ -413,6 +420,10 @@ impl Koto {
             behind_bridge_bleed: bleed,
             strings,
             body: PaulowniaSoundboardBody::new(sample_rate),
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -545,10 +556,16 @@ impl Koto {
         total_left += body_out * 0.5;
         total_right += body_out * 0.5;
 
-        let out_l = (total_left * self.master_gain).clamp(-1.0, 1.0);
-        let out_r = (total_right * self.master_gain).clamp(-1.0, 1.0);
+        let raw_l = total_left * self.master_gain;
+        let raw_r = total_right * self.master_gain;
+        let dc_l = raw_l - self.dc_x1_l + 0.995 * self.dc_y1_l;
+        self.dc_x1_l = raw_l;
+        self.dc_y1_l = if dc_l.is_finite() { dc_l } else { 0.0 };
+        let dc_r = raw_r - self.dc_x1_r + 0.995 * self.dc_y1_r;
+        self.dc_x1_r = raw_r;
+        self.dc_y1_r = if dc_r.is_finite() { dc_r } else { 0.0 };
 
-        (out_l, out_r)
+        (self.dc_y1_l.clamp(-1.0, 1.0), self.dc_y1_r.clamp(-1.0, 1.0))
     }
 
     pub fn reset(&mut self) {
@@ -556,6 +573,10 @@ impl Koto {
             s.reset();
         }
         self.body.reset();
+        self.dc_x1_l = 0.0;
+        self.dc_y1_l = 0.0;
+        self.dc_x1_r = 0.0;
+        self.dc_y1_r = 0.0;
     }
 }
 

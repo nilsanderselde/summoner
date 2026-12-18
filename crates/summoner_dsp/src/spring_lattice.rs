@@ -155,6 +155,10 @@ pub struct SpringLattice {
     // Output DC blocking filter states
     dc_block_x1: f32,
     dc_block_y1: f32,
+    #[serde(skip)]
+    dc_block_x1_r: f32,
+    #[serde(skip)]
+    dc_block_y1_r: f32,
 }
 
 impl SpringLattice {
@@ -196,6 +200,8 @@ impl SpringLattice {
             is_striking: false,
             dc_block_x1: 0.0,
             dc_block_y1: 0.0,
+            dc_block_x1_r: 0.0,
+            dc_block_y1_r: 0.0,
         };
 
         lattice.update_physics();
@@ -223,16 +229,19 @@ impl SpringLattice {
 
     /// Updates internal lattice stiffness and node parameters.
     pub fn update_physics(&mut self) {
-        // Linear stiffness scales with fundamental frequency squared: k ~ (2 * pi * f0)^2 * m_eff
+        // On a 6x6 grid with clamped outer edges (4x4 interior), the lowest 2D Dirichlet Laplacian
+        // eigenvalue is 2 * 2 * (1 - cos(pi/5)) = 0.763932, and the highest is 7.236068.
         let omega = 2.0 * PI * self.fundamental_hz;
-        let base_k = (omega * omega * 0.012).clamp(200.0, 18000.0);
-        self.linear_stiffness = base_k * (0.8 + 0.4 * self.boundary_tension);
+        let sub_dt = 1.0 / ((self.sample_rate as f32).max(8000.0) * 2.0);
+        let k_max_stable = 0.25 / (sub_dt * sub_dt * 7.236_068);
+        let base_k = (omega * omega / 0.763_932).clamp(2000.0, k_max_stable);
+        self.linear_stiffness = (base_k * (0.85 + 0.30 * self.boundary_tension)).min(k_max_stable);
 
         for y in 0..LATTICE_DIM {
             for x in 0..LATTICE_DIM {
                 let idx = y * LATTICE_DIM + x;
                 let is_edge = x == 0 || x == LATTICE_DIM - 1 || y == 0 || y == LATTICE_DIM - 1;
-                self.nodes[idx].is_boundary = is_edge && (self.boundary_tension > 0.85);
+                self.nodes[idx].is_boundary = is_edge;
                 self.nodes[idx].damping = self.ground_damping;
             }
         }
@@ -260,6 +269,8 @@ impl SpringLattice {
         self.is_striking = false;
         self.dc_block_x1 = 0.0;
         self.dc_block_y1 = 0.0;
+        self.dc_block_x1_r = 0.0;
+        self.dc_block_y1_r = 0.0;
     }
 
     /// Evaluates one audio sample time-step through the non-linear spring-mass grid.
@@ -381,16 +392,27 @@ impl SpringLattice {
         let out_l = raw_l * cos_a - raw_r * sin_a;
         let out_r = raw_l * sin_a + raw_r * cos_a;
 
-        // DC block filter on Left output
-        let dc_blocked = out_l - self.dc_block_x1 + 0.995 * self.dc_block_y1;
+        // DC block filter on both Left and Right outputs
+        let dc_blocked_l = out_l - self.dc_block_x1 + 0.995 * self.dc_block_y1;
         self.dc_block_x1 = out_l;
-        self.dc_block_y1 = if dc_blocked.is_finite() {
-            dc_blocked
+        self.dc_block_y1 = if dc_blocked_l.is_finite() {
+            dc_blocked_l
         } else {
             0.0
         };
 
-        (self.dc_block_y1.clamp(-1.0, 1.0), out_r.clamp(-1.0, 1.0))
+        let dc_blocked_r = out_r - self.dc_block_x1_r + 0.995 * self.dc_block_y1_r;
+        self.dc_block_x1_r = out_r;
+        self.dc_block_y1_r = if dc_blocked_r.is_finite() {
+            dc_blocked_r
+        } else {
+            0.0
+        };
+
+        (
+            self.dc_block_y1.clamp(-1.0, 1.0),
+            self.dc_block_y1_r.clamp(-1.0, 1.0),
+        )
     }
 }
 

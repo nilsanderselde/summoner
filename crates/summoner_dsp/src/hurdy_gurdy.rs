@@ -296,8 +296,17 @@ impl HurdyGurdyStringVoice {
             self.phase -= self.phase.floor();
         }
 
-        // Bowed Helmholtz sawtooth + nasal body harmonics (smooth, non-glitchy)
-        let saw = 2.0 * self.phase - 1.0;
+        // PolyBLEP anti-aliased bowed Helmholtz sawtooth + nasal body harmonics
+        let t = self.phase;
+        let dt_p = omega.max(1e-6);
+        let mut saw = 2.0 * t - 1.0;
+        if t < dt_p {
+            let x = t / dt_p;
+            saw -= x + x - x * x - 1.0;
+        } else if t > 1.0 - dt_p {
+            let x = (t - 1.0) / dt_p;
+            saw -= x * x + x + x + 1.0;
+        }
         let fundamental = (2.0 * std::f32::consts::PI * self.phase).sin();
         let nasal = (4.0 * std::f32::consts::PI * self.phase).sin() * 0.25
             + (6.0 * std::f32::consts::PI * self.phase).sin() * 0.12;
@@ -306,8 +315,8 @@ impl HurdyGurdyStringVoice {
         let drive = (exciter.wheel_pressure * 0.75 + 0.25).clamp(0.1, 1.0) * self.loop_damping;
         let target = raw * drive * 0.45;
 
-        // Warm bridge lowpass (~2600 Hz) + DC block
-        let lp_alpha = (2.0 * std::f32::consts::PI * 2600.0 / sr).clamp(0.04, 0.45);
+        // Warm bridge lowpass (~1950 Hz) + DC block
+        let lp_alpha = (2.0 * std::f32::consts::PI * 1950.0 / sr).clamp(0.04, 0.45);
         self.lp_state += lp_alpha * (target - self.lp_state);
         let dc_out = self.lp_state - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = self.lp_state;
@@ -531,7 +540,7 @@ impl HurdyGurdy {
             let pan = ch.pan_position;
             melody_left += ch_out * 0.5 * (1.0 - pan);
             melody_right += ch_out * 0.5 * (1.0 + pan);
-            total_body_excitation += disp.abs();
+            total_body_excitation += disp;
         }
 
         // 2. Process Bourdons (Drone strings)
@@ -540,7 +549,7 @@ impl HurdyGurdy {
             let pan = bd.pan_position;
             drone_left += bd_out * 0.5 * (1.0 - pan);
             drone_right += bd_out * 0.5 * (1.0 + pan);
-            total_body_excitation += disp.abs() * 0.8;
+            total_body_excitation += disp * 0.8;
         }
 
         // 3. Process Trompette string & Chien buzzing dog bridge
@@ -596,8 +605,8 @@ impl HurdyGurdy {
             total_right *= self.crank_env;
         }
 
-        let out_l = (total_left * self.master_gain).clamp(-1.0, 1.0);
-        let out_r = (total_right * self.master_gain).clamp(-1.0, 1.0);
+        let out_l = (total_left * self.master_gain * 4.5).clamp(-1.0, 1.0);
+        let out_r = (total_right * self.master_gain * 4.5).clamp(-1.0, 1.0);
 
         (out_l, out_r)
     }

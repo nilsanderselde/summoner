@@ -339,7 +339,7 @@ impl YarnDamper {
         let dt = 2.0 * PI * self.thud_freq / sample_rate as f32;
         self.thud_phase = (self.thud_phase + dt) % (2.0 * PI);
 
-        let noise = ((self.thud_phase * 17.123).sin() * 0.5 + 0.5) * 0.35;
+        let noise = (self.thud_phase * 17.123).sin() * 0.35;
         let tone = self.thud_phase.sin() * 0.65;
         let sample = (tone + noise) * self.thud_env * self.damping_amount * 0.4;
 
@@ -393,6 +393,16 @@ pub struct ClavinetVoice {
     pub note_number: u8,
     #[serde(skip, default = "default_clav_onset_env")]
     onset_env: f32,
+    #[serde(skip)]
+    prev_anvil: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
+    #[serde(skip)]
+    neck_prev: f32,
+    #[serde(skip)]
+    bridge_prev: f32,
 }
 
 impl Default for ClavinetVoice {
@@ -423,6 +433,11 @@ impl ClavinetVoice {
             key_held: false,
             note_number: 60,
             onset_env: 1.0,
+            prev_anvil: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
+            neck_prev: 0.0,
+            bridge_prev: 0.0,
         };
         voice.set_frequency(frequency);
         voice
@@ -476,24 +491,30 @@ impl ClavinetVoice {
         self.disp_x = delayed_raw;
         self.disp_y = dispersed;
 
-        // 1-pole damping filter
+        // 1-pole damping filter (higher coeff = brighter sustained steel string)
         let effective_damping = if self.key_held {
-            0.22
+            0.72
         } else {
             0.88 * self.damper.damping_amount
         };
         self.damping_state += effective_damping * (dispersed - self.damping_state);
         let damped = self.damping_state;
 
-        // Anvil strike force injection
+        // Anvil strike force injection (DC-free differentiated + AC-blocked loop)
         let anvil_force = self.anvil.compute_force(damped);
+        let anvil_ac = anvil_force - self.prev_anvil;
+        self.prev_anvil = anvil_force;
 
         let loop_gain = if self.key_held {
             self.loop_feedback
         } else {
             0.65
         };
-        let new_string_sample = (damped * loop_gain + anvil_force).clamp(-4.0, 4.0);
+        let raw_in = damped * loop_gain + anvil_force * 0.22 + anvil_ac * 0.65;
+        let dc_in = raw_in - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = raw_in;
+        self.dc_y1 = dc_in;
+        let new_string_sample = dc_in.clamp(-4.0, 4.0);
 
         self.delay_buffer[self.write_pos] = new_string_sample;
 
@@ -530,9 +551,17 @@ impl ClavinetVoice {
             self.onset_env = (self.onset_env + atk_inc).min(1.0);
         }
 
+        // AC-coupled magnetic pickup output (EMF proportional to slope + displacement)
+        let neck_ac = neck_sample - self.neck_prev;
+        self.neck_prev = neck_sample;
+        let bridge_ac = bridge_sample - self.bridge_prev;
+        self.bridge_prev = bridge_sample;
+        let neck_emf = neck_sample * 0.45 + neck_ac * 2.2;
+        let bridge_emf = bridge_sample * 0.45 + bridge_ac * 2.2;
+
         (
-            (neck_sample + thud) * self.onset_env,
-            (bridge_sample + thud) * self.onset_env,
+            (neck_emf + thud) * self.onset_env,
+            (bridge_emf + thud) * self.onset_env,
         )
     }
 
@@ -543,6 +572,11 @@ impl ClavinetVoice {
         self.disp_x = 0.0;
         self.disp_y = 0.0;
         self.damping_state = 0.0;
+        self.prev_anvil = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
+        self.neck_prev = 0.0;
+        self.bridge_prev = 0.0;
         self.damper.reset();
         self.is_active = false;
         self.key_held = false;
@@ -749,6 +783,10 @@ impl Clavinet {
 
     /// Triggers a note on.
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        if velocity <= 0.001 {
+            self.note_off(note);
+            return;
+        }
         let freq = Self::note_to_freq(note);
 
         // Find existing voice on this note or an inactive voice
@@ -769,7 +807,8 @@ impl Clavinet {
             }
         }
 
-        let voice_idx = target_idx.unwrap_or(0);
+        let voice_idx =
+            target_idx.unwrap_or((self.voice_alloc_counter as usize) % self.voices.len().max(1));
         self.voice_alloc_counter += 1;
 
         let voice = &mut self.voices[voice_idx];

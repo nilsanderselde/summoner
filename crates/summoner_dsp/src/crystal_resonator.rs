@@ -349,15 +349,33 @@ impl CrystalResonator {
     pub fn process_sample(&mut self) -> (f32, f32, f32) {
         let dt = 1.0 / (self.sample_rate as f32).max(1000.0);
 
-        // 1. Compute stick-slip friction excitation amplitude (AC-coupled at modal resonance frequency)
+        // 1. Compute stick-slip friction excitation with multi-partial wet-glass harmonics & subtle
+        //    rim-precession AM so upper shell modes (2.71x, 5.12x, 8.24x) and doublets sing clearly.
         let friction_force = self.exciter.compute_friction_force(self.rim_velocity, dt);
         let rub_exc = if self.exciter.wand_speed_rad_s > 0.01 && self.exciter.normal_force_n > 0.02
         {
+            let sr = (self.sample_rate as f32).max(1000.0);
+            let nyq = sr * 0.45;
             let omega = 2.0 * PI * self.active_freq_hz * dt;
             self.rub_phase = (self.rub_phase + omega) % (2.0 * PI);
-            // Smooth linear-scale stick-slip excitation sized for high-Q crystal modes (never hard-clips)
-            let wave = self.rub_phase.sin();
-            wave * friction_force.abs() * 0.007
+            let p = self.rub_phase;
+            // Subtle bowed-glass harmonic spectrum + stick-slip micro-slip impulse ripple
+            let mut exc_wave = p.sin();
+            if self.active_freq_hz * 2.71 < nyq {
+                exc_wave += 0.65 * (2.71 * p).sin();
+            }
+            if self.active_freq_hz * 5.12 < nyq {
+                exc_wave += 0.42 * (5.12 * p).sin();
+            }
+            if self.active_freq_hz * 8.24 < nyq {
+                exc_wave += 0.25 * (8.24 * p).sin();
+            }
+            // Faint broadband friction hiss / micro-slip texture tied to phase & rim velocity
+            let noise_hash = ((p * 12345.67 + self.rim_velocity * 31.7).sin() * 43_758.547).fract();
+            let micro_hiss = (noise_hash * 2.0 - 1.0) * 0.08 * self.exciter.moisture_film;
+            // Gentle 2-lobe rim nodal rotation modulation (wand circles the rim at ~0.5..1.5 Hz)
+            let wander_mod = 0.86 + 0.14 * (self.exciter.phase_angle * 2.0).sin();
+            (exc_wave + micro_hiss) * friction_force.abs() * 0.0085 * wander_mod
         } else {
             0.0
         };

@@ -457,14 +457,18 @@ impl CommutedPluckedString {
             MAX_PLUCKED_DELAY + write_idx - int_delay
         };
 
-        let i0 = if base_idx == 0 {
+        let i0 = (base_idx + 1) % MAX_PLUCKED_DELAY;
+        let i1 = base_idx;
+        let i2 = if base_idx == 0 {
             MAX_PLUCKED_DELAY - 1
         } else {
             base_idx - 1
         };
-        let i1 = base_idx;
-        let i2 = (base_idx + 1) % MAX_PLUCKED_DELAY;
-        let i3 = (base_idx + 2) % MAX_PLUCKED_DELAY;
+        let i3 = if base_idx >= 2 {
+            base_idx - 2
+        } else {
+            MAX_PLUCKED_DELAY + base_idx - 2
+        };
 
         let y0 = buffer[i0];
         let y1 = buffer[i1];
@@ -502,11 +506,22 @@ impl CommutedPluckedString {
 
         // 1. Calculate delay lengths for vertical and horizontal polarizations
         let f0_vert = self.frequency_hz.clamp(20.0, sr * 0.45);
-        let detune_ratio = 2.0f32.powf((self.polarization_detune_cents / 1200.0) / 12.0);
+        let detune_ratio = 2.0f32.powf(self.polarization_detune_cents / 1200.0);
         let f0_horiz = (f0_vert * detune_ratio).clamp(20.0, sr * 0.45);
 
-        let delay_vert_len = (sr / f0_vert).clamp(2.0, (MAX_PLUCKED_DELAY - 4) as f32);
-        let delay_horiz_len = (sr / f0_horiz).clamp(2.0, (MAX_PLUCKED_DELAY - 4) as f32);
+        let damp_coeff_v = (0.08 + 0.60 * self.palm_mute).clamp(0.05, 0.95);
+        let damp_coeff_h = (0.14 + 0.60 * self.palm_mute).clamp(0.05, 0.95);
+        let lp_delay_v = damp_coeff_v / (1.0 - damp_coeff_v).max(0.05);
+        let lp_delay_h = damp_coeff_h / (1.0 - damp_coeff_h).max(0.05);
+        let a_v = self.dispersion_vert.coefficient;
+        let disp_delay_v = ((1.0 - a_v) / (1.0 + a_v).max(0.05)).clamp(0.0, 6.0);
+        let a_h = self.dispersion_horiz.coefficient;
+        let disp_delay_h = ((1.0 - a_h) / (1.0 + a_h).max(0.05)).clamp(0.0, 6.0);
+
+        let delay_vert_len =
+            (sr / f0_vert - lp_delay_v - disp_delay_v).clamp(3.0, (MAX_PLUCKED_DELAY - 4) as f32);
+        let delay_horiz_len =
+            (sr / f0_horiz - lp_delay_h - disp_delay_h).clamp(3.0, (MAX_PLUCKED_DELAY - 4) as f32);
 
         // 2. Read circulating traveling waves from delay buffers
         let wave_v =
@@ -532,12 +547,9 @@ impl CommutedPluckedString {
         let loop_gain_v = self.compute_loop_gain(f0_vert);
         let loop_gain_h = self.compute_loop_gain(f0_horiz);
 
-        let damp_coeff_v = (0.08 + 0.60 * self.palm_mute).clamp(0.05, 0.95);
-        let damp_coeff_h = (0.14 + 0.60 * self.palm_mute).clamp(0.05, 0.95);
-
-        // Phase inversion -1.0 at rigid bridge boundary
-        let reflected_v = -coupled_v * loop_gain_v;
-        let reflected_h = -coupled_h * loop_gain_h;
+        // Full-period round-trip waveguide has two -1 boundary inversions => +1 net sign
+        let reflected_v = coupled_v * loop_gain_v;
+        let reflected_h = coupled_h * loop_gain_h;
 
         self.damp_vert_state =
             (1.0 - damp_coeff_v) * reflected_v + damp_coeff_v * self.damp_vert_state;
@@ -578,10 +590,10 @@ impl CommutedPluckedString {
             body_radiated += mode.step(bridge_driving_force);
         }
 
-        // 10. Dry / Wet Soundboard Mix
-        let dry_string = (dc_v + dc_h * 0.7) * 0.5;
-        let mix = self.soundboard_mix.clamp(0.0, 1.0);
-        let out_sample = ((1.0 - mix) * dry_string + mix * body_radiated * 0.5) * 2.0;
+        // 10. Dry / Wet Soundboard Mix (keep direct fundamental rich alongside wooden body)
+        let dry_string = (dc_v + dc_h * 0.7) * 0.65;
+        let mix = (self.soundboard_mix * 0.55).clamp(0.0, 0.65);
+        let out_sample = ((1.0 - mix) * dry_string + mix * body_radiated * 0.65) * 1.45;
 
         out_sample.clamp(-1.0, 1.0)
     }

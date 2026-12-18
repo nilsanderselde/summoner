@@ -52,22 +52,31 @@ impl PitchShifterNode {
         let ratio = 2.0f32.powf(self.semitones / 12.0);
         let speed = 1.0 - ratio;
 
-        self.read_pos_a = (self.read_pos_a + speed + BUFFER_SIZE as f32) % BUFFER_SIZE as f32;
-        self.read_pos_b = (self.read_pos_b + speed + BUFFER_SIZE as f32) % BUFFER_SIZE as f32;
+        // Wrap grain delay offsets within [0, GRAIN_SIZE) so reads never overtake write_pos
+        // or read stale future buffer samples when shifting upward.
+        self.read_pos_a = (self.read_pos_a + speed).rem_euclid(GRAIN_SIZE);
+        self.read_pos_b = (self.read_pos_b + speed).rem_euclid(GRAIN_SIZE);
 
-        let phase_a = (self.read_pos_a / GRAIN_SIZE) % 1.0;
-        let phase_b = (self.read_pos_b / GRAIN_SIZE) % 1.0;
+        let phase_a = self.read_pos_a / GRAIN_SIZE;
+        let phase_b = self.read_pos_b / GRAIN_SIZE;
 
         let win_a = (phase_a * std::f32::consts::PI).sin();
         let win_b = (phase_b * std::f32::consts::PI).sin();
 
-        let idx_a =
-            (self.write_pos as f32 - self.read_pos_a + BUFFER_SIZE as f32) % BUFFER_SIZE as f32;
-        let idx_b =
-            (self.write_pos as f32 - self.read_pos_b + BUFFER_SIZE as f32) % BUFFER_SIZE as f32;
+        let read_delay_a = 2.0 + self.read_pos_a;
+        let read_delay_b = 2.0 + self.read_pos_b;
+        let idx_a = (self.write_pos as f32 - read_delay_a).rem_euclid(BUFFER_SIZE as f32);
+        let idx_b = (self.write_pos as f32 - read_delay_b).rem_euclid(BUFFER_SIZE as f32);
 
-        let sample_a = self.buffer[idx_a.floor() as usize % BUFFER_SIZE];
-        let sample_b = self.buffer[idx_b.floor() as usize % BUFFER_SIZE];
+        let ia0 = idx_a.floor() as usize % BUFFER_SIZE;
+        let ia1 = (ia0 + 1) % BUFFER_SIZE;
+        let fa = idx_a - idx_a.floor();
+        let sample_a = self.buffer[ia0] * (1.0 - fa) + self.buffer[ia1] * fa;
+
+        let ib0 = idx_b.floor() as usize % BUFFER_SIZE;
+        let ib1 = (ib0 + 1) % BUFFER_SIZE;
+        let fb = idx_b - idx_b.floor();
+        let sample_b = self.buffer[ib0] * (1.0 - fb) + self.buffer[ib1] * fb;
 
         let shifted = (sample_a * win_a + sample_b * win_b) / (win_a + win_b + 1e-6);
 

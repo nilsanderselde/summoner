@@ -153,6 +153,12 @@ pub struct PianoStringWaveguide {
     pub loop_gain: f32,
     pub loss_cutoff_coeff: f32,
     pub is_active: bool,
+    #[serde(skip)]
+    pub prev_excitation: f32,
+    #[serde(skip)]
+    pub dc_x1: f32,
+    #[serde(skip)]
+    pub dc_y1: f32,
 }
 
 impl Default for PianoStringWaveguide {
@@ -163,8 +169,11 @@ impl Default for PianoStringWaveguide {
             dispersion: PianoDispersionAllpass::default(),
             loss_filter_state: 0.0,
             loop_gain: 0.995,
-            loss_cutoff_coeff: 0.35,
+            loss_cutoff_coeff: 0.08,
             is_active: false,
+            prev_excitation: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 }
@@ -212,16 +221,22 @@ impl PianoStringWaveguide {
         // Pass through inharmonic dispersion allpass filter
         let dispersed = self.dispersion.step(delayed_wave);
 
-        // Reflection at termination with lowpass loss filtering and damper felt absorption
+        // Reflection at termination: full round-trip period has two -1 inversions => +1 net sign
         let eff_gain = self.loop_gain * (1.0 - damper_damping).max(0.01);
-        let reflected = -dispersed * eff_gain;
+        let reflected = dispersed * eff_gain;
 
-        // One-pole lowpass loss filter
-        let alpha = self.loss_cutoff_coeff.clamp(0.05, 0.95);
+        // One-pole lowpass loss filter (small alpha = bright sustain; large alpha = dark)
+        let alpha = self.loss_cutoff_coeff.clamp(0.01, 0.45);
         self.loss_filter_state = (1.0 - alpha) * reflected + alpha * self.loss_filter_state;
 
-        // Inject excitation into write head
-        let total_in = (self.loss_filter_state + incoming_excitation).clamp(-4.0, 4.0);
+        // Differentiate unipolar hammer force into DC-free velocity impulse + DC blocker
+        let exc_ac = incoming_excitation - self.prev_excitation;
+        self.prev_excitation = incoming_excitation;
+        let raw_in = self.loss_filter_state + incoming_excitation * 0.25 + exc_ac * 1.4;
+        let dc_out = raw_in - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = raw_in;
+        self.dc_y1 = dc_out;
+        let total_in = dc_out.clamp(-4.0, 4.0);
         self.delay_buffer[self.write_idx] = total_in;
         self.write_idx = (self.write_idx + 1) % MAX_PIANO_DELAY;
 
@@ -342,7 +357,9 @@ impl GrandPianoVoice {
         // Graded hammer mass: ~9 grams at A0 down to ~3 grams at C8
         let norm_pitch = ((note as f32 - 21.0) / (108.0 - 21.0)).clamp(0.0, 1.0);
         let hammer_mass = 0.009 * (1.0 - 0.65 * norm_pitch);
-        let hammer_stiffness = 1.0e8 * (1.0 + 2.0 * hammer_hardness);
+        // Scale stiffness strongly with pitch so treble hammer contact time drops to ~0.3-0.6 ms
+        let hammer_stiffness =
+            1.0e8 * 2.0_f32.powf(3.8 * norm_pitch) * (1.0 + 2.0 * hammer_hardness);
         let hammer_p = 2.2 + 0.6 * (1.0 - norm_pitch);
         let strike_beta = 0.125 - 0.04 * norm_pitch; // 1/8 in bass to 1/12 in treble
 
@@ -375,7 +392,11 @@ impl GrandPianoVoice {
             self.strings[i].loop_gain = 10.0_f32
                 .powf(-atten_db_per_period / 20.0)
                 .clamp(0.90, 0.99995);
-            self.strings[i].loss_cutoff_coeff = (0.20 + 0.50 * norm_pitch).clamp(0.10, 0.85);
+            // Keep alpha small for realistic bright steel-string sustain (treble decays faster via loop_gain)
+            self.strings[i].loss_cutoff_coeff = (0.09 - 0.05 * norm_pitch).clamp(0.02, 0.16);
+            self.strings[i].prev_excitation = 0.0;
+            self.strings[i].dc_x1 = 0.0;
+            self.strings[i].dc_y1 = 0.0;
             self.strings[i].is_active = true;
         }
     }
@@ -419,7 +440,13 @@ impl GrandPianoVoice {
         for i in 0..self.num_unisons {
             let detune_ratio = 2.0_f32.powf(self.detune_cents[i] / 1200.0);
             let eff_f0 = (self.frequency_hz * detune_ratio).clamp(20.0, sr * 0.45);
-            let delay_len = sr / eff_f0;
+            // Compensate 1-pole loss LP + dispersion allpass group delay
+            let alpha = self.strings[i].loss_cutoff_coeff.clamp(0.01, 0.45);
+            let lp_delay = alpha / (1.0 - alpha);
+            let a_d = self.strings[i].dispersion.coefficient;
+            let disp_delay = ((1.0_f32 - a_d) / (1.0_f32 + a_d).max(0.05)).clamp(0.0, 8.0);
+            let delay_len =
+                (sr / eff_f0 - lp_delay - disp_delay).clamp(2.0, (MAX_PIANO_DELAY - 2) as f32);
 
             // When Una Corda is engaged, string 0 receives reduced or zero strike impulse (shifted hammer)
             let string_excitation = if i == 0 && self.hammer.una_corda_shift > 0.5 {
@@ -655,8 +682,8 @@ impl ConcertGrandPiano {
         let (sb_l, sb_r) = self.soundboard.process_bridge_force(transmitted_force);
 
         let gain = self.master_gain;
-        let out_l = (sb_l * gain * 0.8 + total_bridge_force * 1.2).clamp(-1.0, 1.0);
-        let out_r = (sb_r * gain * 0.8 + total_bridge_force * 1.2).clamp(-1.0, 1.0);
+        let out_l = (sb_l * gain * 0.70 + total_bridge_force * 3.8).clamp(-1.0, 1.0);
+        let out_r = (sb_r * gain * 0.70 + total_bridge_force * 3.8).clamp(-1.0, 1.0);
 
         (out_l, out_r)
     }

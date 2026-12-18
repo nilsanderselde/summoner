@@ -618,10 +618,17 @@ impl SignalProcessor for Shakuhachi {
         &mut self,
         _inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if outputs.is_empty() {
             return;
+        }
+        if ctx.sample_rate > 0 && ctx.sample_rate != self.sample_rate {
+            self.sample_rate = ctx.sample_rate;
+            for voice in &mut self.voices {
+                voice.sample_rate = ctx.sample_rate;
+                voice.air_reed.sample_rate = ctx.sample_rate;
+            }
         }
 
         let num_samples = outputs[0].len();
@@ -649,6 +656,11 @@ impl AudioNode for Shakuhachi {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => self.set_blowing_pressure(value),
+            NodeEvent::SetParam { id: 1, value } => self.set_meri_kari(value),
+            NodeEvent::SetParam { id: 2, value } => self.set_embouchure_angle(value),
+            NodeEvent::SetParam { id: 3, value } => self.set_murai_iki(value),
+            NodeEvent::SetParam { id: 4, value } => self.master_gain = value.clamp(0.0, 2.0),
             NodeEvent::SetParam { .. } => {}
         }
     }

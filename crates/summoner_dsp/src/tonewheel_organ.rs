@@ -197,6 +197,8 @@ pub struct TonewheelOrgan {
     dc_x1: f32,
     #[serde(skip)]
     dc_y1: f32,
+    #[serde(skip)]
+    click_noise_state: u32,
 }
 
 impl TonewheelOrgan {
@@ -241,6 +243,7 @@ impl TonewheelOrgan {
             scanner_lfo_phase: 0.0,
             dc_x1: 0.0,
             dc_y1: 0.0,
+            click_noise_state: 0x9E37_79B9,
         };
 
         // Initialize pseudo-random initial phases across wheels to prevent phase alignment spikes
@@ -378,24 +381,27 @@ impl TonewheelOrgan {
                             Self::note_to_tonewheel(note as i32, DRAWBAR_SEMITONE_OFFSETS[d])
                         {
                             let ph = self.tonewheel_phases[wheel];
-                            // Pure fundamental sine plus subtle magnetic tooth saturation
+                            // Tonewheel sine with mild electromagnetic tooth saturation for organic warmth
                             let sine = ph.sin();
-                            let tooth_harm = 0.03 * (2.0 * ph).sin() + 0.015 * (3.0 * ph).sin();
+                            let tooth_harm = 0.055 * (2.0 * ph).sin()
+                                + 0.030 * (3.0 * ph).sin()
+                                + 0.012 * (4.0 * ph).sin();
                             raw_organ_signal += (sine + tooth_harm) * gain * vel;
                         }
                     }
                 }
             }
 
-            // Key click transient spark generator
+            // Key click transient spark generator (independent PRNG so clicks work with Vibrato Off too)
             if self.key_click_timers[note] > 0.0 {
                 self.key_click_timers[note] -= dt;
-                // High-frequency pseudo-random contact noise burst
-                let hash = ((note as u32).wrapping_mul(2654435761)
-                    ^ (self.scanner_write_pos as u32).wrapping_mul(805306457))
-                    as f32;
-                let noise = ((hash % 1000.0) / 500.0) - 1.0;
-                key_click_signal += noise * self.key_click_amount * 0.15;
+                self.click_noise_state = self
+                    .click_noise_state
+                    .wrapping_mul(1664525)
+                    .wrapping_add(1013904223);
+                let signed =
+                    ((self.click_noise_state >> 8) as f32 / (1u32 << 24) as f32) * 2.0 - 1.0;
+                key_click_signal += signed * self.key_click_amount * 0.22;
             }
         }
 
@@ -448,8 +454,9 @@ impl TonewheelOrgan {
             1.0
         };
 
-        let combined =
-            (raw_organ_signal * organ_mix_gain + percussion_signal + key_click_signal) * 0.15;
+        let pre_amp =
+            (raw_organ_signal * organ_mix_gain + percussion_signal + key_click_signal) * 0.18;
+        let combined = (pre_amp * 1.25).tanh() * 0.85;
 
         // 5. Scanner Vibrato / Chorus delay-line modulation
         let modulated = if self.vibrato_mode != VibratoChorusMode::Off {
@@ -525,7 +532,7 @@ impl SignalProcessor for TonewheelOrgan {
 
     fn process_block(
         &mut self,
-        _inputs: &[&[Sample]],
+        inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         _ctx: &ProcessContext,
     ) {
@@ -536,9 +543,14 @@ impl SignalProcessor for TonewheelOrgan {
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
             let sample = self.process_sample();
-            for out_ch in outputs.iter_mut() {
+            for (ch, out_ch) in outputs.iter_mut().enumerate() {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    let in_s = inputs
+                        .get(ch)
+                        .or_else(|| inputs.first())
+                        .and_then(|c| c.get(i).copied())
+                        .unwrap_or(0.0);
+                    out_ch[i] = (in_s + sample).clamp(-1.0, 1.0);
                 }
             }
         }
