@@ -1,0 +1,689 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Karoryfer Frankensnare (karoryfer-frankensnare v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "Karoryfer Frankensnare (Deep Dub)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://karoryfer-frankensnare/samples"
+pad_count = 13
+pack_id = "karoryfer-frankensnare"
+license_spdx = "CC0-1.0"
+attribution = "Frankensnare by Karoryfer Samples (https://github.com/sfzinstruments/karoryfer.frankensnare), CC0 1.0 Public Domain."
+description = "Pitched-down (-3 st) spacious dub variant of pack://karoryfer-frankensnare."
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3375
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "Samples/13b_rimshot/btm/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_rimshot/btm/sn_vl5_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_rimshot/oh/sn_vl4_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_rimshot/top/sn_vl2_rr4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14a_rimshot/btm/sr_vl1_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14a_rimshot/oh/sr_vl3_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_claps/clap_person1_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_gtrs/el_rr5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hand Clap"
+midi_note = 39
+gain = 0.85
+pan = 0.08
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.4725
+sustain = 0.0000
+release = 0.1400
+[[pads.samples]]
+sample_path = "Samples/xtra_claps/clap_stack_rr1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_claps/clap_stack_rr2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_claps/clap_stack_rr3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_claps/clap_stack_rr4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_claps/clap_stack_rr5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = -3.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2970
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "Samples/20m_tight/btm/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/btm/sn_vl3_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/btm/sn_vl6_rr1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/oh/sn_vl2_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/oh/sn_vl5_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/top/sn_vl1_rr4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/top/sn_vl4_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_tight/top/sn_vl6_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Tambourine / Shaker"
+midi_note = 54
+gain = 0.85
+pan = 0.25
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6075
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "Samples/13b_tamb/btm/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_tamb/btm/sn_vl4_rr4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_tamb/oh/sn_vl1_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_tamb/oh/sn_vl5_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_tamb/top/sn_vl2_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_tamb/top/sn_vl6_rr2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_tamb/tamb_vl2_rr5.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/xtra_tamb/tamb_vl5_rr5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Perc / Wood / Conga"
+midi_note = 60
+gain = 0.85
+pan = -0.20
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6075
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "Samples/10_brush/btm/sb_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/10_brush/top/sb_vl3_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14d_brush/oh/sb_vl2_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14d_brush/top/stir_dl2_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20_brush/oh/sn_vl1_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20_brush/top/sn_vl4_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/22_brush/btm/sn_vl7_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/22_brush/top/sn_vl7_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "btm"
+midi_note = 61
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/10_basic/btm/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_basic/btm/ss_vl5_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14p_basic/btm/sn_vl3_rr1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14s_basic/btm/ss_vl4_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/18_prep/btm/sn_vl4_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_basic/btm/sn_vl7_rr4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/22_spring/btm/sn_vl6_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/ziggurat_lev2/btm/sn_vl8_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "clst"
+midi_note = 62
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/symp_60s/clst/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/clst/sn_vl2_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/clst/sn_vl3_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/clst/sn_vl2_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/clst/sn_vl3_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/clst/sn_vl5_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/clst/sn_vl6_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/clst/sn_vl7_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "in"
+midi_note = 63
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/symp_60s/in/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/in/sn_vl2_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/in/sn_vl3_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/in/sn_vl2_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/in/sn_vl3_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/in/sn_vl5_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/in/sn_vl6_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/in/sn_vl7_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "oh"
+midi_note = 64
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/10_basic/oh/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_basic/oh/ss_vl5_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14p_basic/oh/sn_vl3_rr1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14s_basic/oh/ss_vl4_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/18_prep/oh/sn_vl4_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20m_basic/oh/sn_vl7_rr4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/22_spring/oh/sn_vl6_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/ziggurat_lev2/oh/sn_vl8_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "out"
+midi_note = 65
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/symp_60s/out/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/out/sn_vl2_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/out/sn_vl3_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/out/sn_vl2_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/out/sn_vl3_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/out/sn_vl5_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/out/sn_vl6_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/out/sn_vl7_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "room"
+midi_note = 66
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl1_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl1_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl2_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl2_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl3_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl3_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/room/sn_vl3_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "snom"
+midi_note = 67
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/symp_60s/snom/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/snom/sn_vl2_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_60s/snom/sn_vl3_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/snom/sn_vl2_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/snom/sn_vl3_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/snom/sn_vl5_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/snom/sn_vl6_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/symp_80s/snom/sn_vl7_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "top"
+midi_note = 68
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/10_basic/top/sn_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/13b_basic/top/ss_vl4_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14p_basic/top/sn_vl11_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/14s_basic/top/sn_vl9_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/16_basic/top/ss_vl5_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/20_prep/top/ss_vl4_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/22_prep/top/sn_vl6_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/ziggurat_lev2/top/sn_vl8_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"

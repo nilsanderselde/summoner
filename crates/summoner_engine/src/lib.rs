@@ -16,6 +16,7 @@ pub mod latency_probe;
 pub mod metronome;
 pub mod midi_engine;
 pub mod midi_recorder;
+pub mod pack_loader;
 pub mod recorder;
 pub mod ump_transport;
 pub mod virtual_midi;

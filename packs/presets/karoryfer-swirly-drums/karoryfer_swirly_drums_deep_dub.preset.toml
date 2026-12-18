@@ -1,0 +1,1130 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: Karoryfer Swirly Drums (karoryfer-swirly-drums v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "Karoryfer Swirly Drums (Deep Dub)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://karoryfer-swirly-drums/samples"
+pad_count = 21
+pack_id = "karoryfer-swirly-drums"
+license_spdx = "CC0-1.0"
+attribution = "Swirly Drums by Karoryfer Samples (https://github.com/sfzinstruments/karoryfer.swirly-drums), CC0 1.0 Public Domain."
+description = "Pitched-down (-3 st) spacious dub variant of pack://karoryfer-swirly-drums."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.9450
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "Samples/cajon_kick/cajon_kick_vl10_rr1_front.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cajon_kick/cajon_kick_vl9_rr3_front.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/marching_kick/marching_kick_vl16_rr3_reso.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/marching_kick/marching_kick_vl7_rr1_reso.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/kick_buzz/buzz_kick_with_snare_buzz_vl4_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/marching_kick/marching_kick_vl7_rr3_reso.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/kick_buzz/buzz_kick_with_snare_buzz_vl7_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/mech_noises/kick_pedal_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7425
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "Samples/mech_noises/snare_dig_release_1_btm.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare_edge/snare_edge_vl6_rr4_btm.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/snare_main/snare_hit_vl8_rr4_top.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/snare_edge/snare_edge_vl1_rr3_top.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/snare_main/snare_hit_vl3_rr4_btm.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/snare_dig/snare_dig_vl3_rr3_btm.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/snare_main/snare_hit_vl10_rr3_top.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/snare_stir/stir_dl4_skin_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = -3.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2970
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "Samples/hat_closed/hh_closed_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_tight/hh_tight_vl10_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_tight/hh_tight_vl7_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_closed/hh_closed_vl6_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_tight/hh_tight_vl3_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_closed/hh_closed_vl2_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_tight/hh_tight_vl14_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/mech_noises/pedal_return_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Pedal"
+midi_note = 44
+gain = 0.85
+pan = -0.25
+pitch_semitones = -3.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2700
+sustain = 0.0000
+release = 0.0800
+[[pads.samples]]
+sample_path = "Samples/hat_foot/hh_foot_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_foot/hh_foot_vl7_rr4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_footsplash/hh_footsplash_vl5_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_foot/hh_foot_vl5_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_footsplash/hh_footsplash_vl3_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_foot/hh_foot_vl3_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_footsplash/hh_footsplash_vl1_rr1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_footsplash/hh_footsplash_vl7_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Open"
+midi_note = 46
+gain = 0.85
+pan = -0.25
+pitch_semitones = -3.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.1475
+sustain = 0.0000
+release = 0.3400
+[[pads.samples]]
+sample_path = "Samples/hat_open/hh_open_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_open/hh_open_vl2_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_open/hh_open_vl8_rr1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_open/hh_open_vl14_rr1.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_open/hh_open_vl5_rr4.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_open/hh_open_vl11_rr4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_open/hh_open_vl3_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_open/hh_open_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Crash 1"
+midi_note = 49
+gain = 0.85
+pan = -0.40
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 2.4300
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/crash/crash_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/crash/crash_vl8_rr2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/crash_broken/crash_vl6_rr3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/crash/crash_vl4_rr4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/crash_broken/crash_vl3_rr1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/crash/crash_vl1_rr2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/crash_broken/crash_vl11_rr3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/crash_broken/crash_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride"
+midi_note = 51
+gain = 0.85
+pan = 0.35
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 2.1600
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/ride/ride_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/ride/ride_vl1_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/ride/ride_vl7_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/ride/ride_vl14_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/ride/ride_vl5_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/ride/ride_vl12_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/ride/ride_vl3_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/ride/ride_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "China"
+midi_note = 52
+gain = 0.85
+pan = 0.45
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 2.1600
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/china/china_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/china/china_vl3_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/china/china_vl8_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/china/china_vl1_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/china/china_vl6_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/china/china_vl11_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/china/china_vl4_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/china/china_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride Bell"
+midi_note = 53
+gain = 0.85
+pan = 0.35
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.8900
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/cowbell/cowbell_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell/cowbell_vl4_rr4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/cowbell/cowbell_vl8_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/cowbell/cowbell_vl3_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/cowbell/cowbell_vl7_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/cowbell/cowbell_vl2_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/cowbell/cowbell_vl6_rr1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/cowbell/cowbell_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Splash"
+midi_note = 55
+gain = 0.85
+pan = -0.30
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.4850
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/splash/splash_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/splash/splash_vl8_rr2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/splash_broken/splash_vl6_rr3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/splash/splash_vl4_rr4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/splash_broken/splash_vl3_rr1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/splash/splash_vl1_rr2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/splash_broken/splash_vl11_rr3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/splash_broken/splash_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Perc / Wood / Conga"
+midi_note = 60
+gain = 0.85
+pan = -0.20
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6075
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "Samples/hbongo/hbongo_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hbongo/hbongo_vl8_rr3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/lbongo/lbongo_vl7_rr1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hbongo/hbongo_vl5_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/lbongo/lbongo_vl4_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hbongo/hbongo_vl2_rr4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/lbongo/lbongo_vl1_rr2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/lbongo/lbongo_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "darbouka"
+midi_note = 61
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/darbouka/darbouka_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/darbouka/darbouka_vl3_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/darbouka/darbouka_vl8_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/darbouka/darbouka_vl1_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/darbouka/darbouka_vl6_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/darbouka/darbouka_vl11_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/darbouka/darbouka_vl4_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/darbouka/darbouka_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "djembe"
+midi_note = 62
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/djembe/djembe_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/djembe/djembe_vl3_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/djembe/djembe_vl8_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/djembe/djembe_vl1_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/djembe/djembe_vl6_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/djembe/djembe_vl11_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/djembe/djembe_vl4_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/djembe/djembe_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "hat_half"
+midi_note = 63
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/hat_half/hh_half_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_half/hh_half_vl4_rr4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_half/hh_half_vl8_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_half/hh_half_vl3_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_half/hh_half_vl7_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_half/hh_half_vl2_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_half/hh_half_vl6_rr1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_half/hh_half_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "hat_quarter"
+midi_note = 64
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/hat_quarter/hh_quarter_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_quarter/hh_quarter_vl4_rr2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_quarter/hh_quarter_vl8_rr3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_quarter/hh_quarter_vl2_rr4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_quarter/hh_quarter_vl7_rr1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_quarter/hh_quarter_vl1_rr2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_quarter/hh_quarter_vl5_rr3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_quarter/hh_quarter_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "hat_sizzling"
+midi_note = 65
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/hat_sizzling/hh_sizzling_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_sizzling/hh_sizzling_vl3_rr4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/hat_sizzling/hh_sizzling_vl8_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_sizzling/hh_sizzling_vl2_rr1.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/hat_sizzling/hh_sizzling_vl6_rr4.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_sizzling/hh_sizzling_vl11_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_sizzling/hh_sizzling_vl5_rr1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/hat_sizzling/hh_sizzling_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "tom_floor"
+midi_note = 66
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/tom_floor/tom_floor_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_floor/tom_floor_vl3_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_floor/tom_floor_vl8_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_floor/tom_floor_vl1_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_floor/tom_floor_vl6_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_floor/tom_floor_vl11_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_floor/tom_floor_vl4_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_floor/tom_floor_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "tom_mhi"
+midi_note = 67
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/tom_mhi/tom_mhi_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_mhi/tom_mhi_vl4_rr2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_mhi/tom_mhi_vl8_rr3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_mhi/tom_mhi_vl2_rr4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_mhi/tom_mhi_vl7_rr1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_mhi/tom_mhi_vl1_rr2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_mhi/tom_mhi_vl5_rr3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_mhi/tom_mhi_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "tom_mlow"
+midi_note = 68
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/tom_mlow/tom_mlow_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_mlow/tom_mlow_vl3_rr1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_mlow/tom_mlow_vl8_rr2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_mlow/tom_mlow_vl1_rr2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_mlow/tom_mlow_vl6_rr3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_mlow/tom_mlow_vl11_rr3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_mlow/tom_mlow_vl4_rr4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_mlow/tom_mlow_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "tom_vhi"
+midi_note = 69
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/tom_vhi/tom_vhi_vl1_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_vhi/tom_vhi_vl4_rr4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_vhi/tom_vhi_vl8_rr4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_vhi/tom_vhi_vl3_rr3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_vhi/tom_vhi_vl7_rr2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_vhi/tom_vhi_vl2_rr1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_vhi/tom_vhi_vl6_rr1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_vhi/tom_vhi_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "tom_xmed"
+midi_note = 70
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/tom_xmed/tom_xmed_vl10_rr1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_xmed/tom_xmed_vl4_rr2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/tom_xmed/tom_xmed_vl8_rr3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_xmed/tom_xmed_vl2_rr4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wet/tom_xmed/tom_xmed_vl7_rr1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_xmed/tom_xmed_vl1_rr2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_xmed/tom_xmed_vl5_rr3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/wetter/tom_xmed/tom_xmed_vl9_rr4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"

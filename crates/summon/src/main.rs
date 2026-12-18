@@ -21,6 +21,7 @@ pub mod osc;
 
 mod commands_a;
 mod commands_b;
+mod pack_commands;
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,7 @@ pub(crate) fn print_usage() {
     println!("  summon tuning-info [--preset NAME | --edo N] [--ref-hz 440.0] [--list] [--json]");
     println!("  summon generate-template <19edo-idm|idm-crown-jewel|synthwave> [OUTPUT_TOML]");
     println!("  summon harmonize <PROJECT_PATH> [--style=idm-modal] [--tonic=0] [--bars=4] [--seed=42] [--output=OUT_TOML]");
+    println!("  summon pack <list|inspect|verify|install|mount|mounts> [ARGS]");
     println!("  summon-build-pi-img [OUTPUT_DIR] [--target pi5|pizero2w]");
 }
 
@@ -108,7 +110,10 @@ fn main() {
             process::exit(0);
         }
         cmd => {
-            if !commands_a::dispatch(cmd, &args) && !commands_b::dispatch(cmd, &args) {
+            if !pack_commands::dispatch(cmd, &args)
+                && !commands_a::dispatch(cmd, &args)
+                && !commands_b::dispatch(cmd, &args)
+            {
                 print_usage();
                 process::exit(1);
             }

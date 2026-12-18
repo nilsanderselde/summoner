@@ -1,0 +1,757 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: AVL Drumkits (Black Pearl, Red Zeppelin, Blonde Bop) (avl-drumkits v1.0.0)
+# License: CC-BY-SA-3.0
+
+[meta]
+name = "AVL Drumkits (Black Pearl, Red Zeppelin, Blonde Bop) (Deep Dub)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://avl-drumkits/samples"
+pad_count = 17
+pack_id = "avl-drumkits"
+license_spdx = "CC-BY-SA-3.0"
+attribution = "AVL Drumkits by Glen MacArthur (AVLinux), packaged via StudioRack (https://github.com/studiorack/avl-drumkits). Licensed under CC-BY-SA-3.0."
+description = "Pitched-down (-3 st) spacious dub variant of pack://avl-drumkits."
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 0.95
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.9450
+sustain = 0.0000
+release = 0.2800
+[[pads.samples]]
+sample_path = "Samples/36-Ludwig26Kick-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Ludwig26Kick-2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Ludwig26Kick-4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Ludwig26Kick-5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Pearl22Kick-1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Pearl22Kick-2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Pearl22Kick-4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/36-Pearl22Kick-5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.3375
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "Samples/37-SideStick-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-SideStick-2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-SideStick-4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-SideStick-5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-Sidestick2-1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-Sidestick2-2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-Sidestick2-4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/37-Sidestick2-5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7425
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "Samples/38-PearlSnare-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/38-PearlSnare-5.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/38-PearlSnare2-4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/38-PorkpieSnare-3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/40-PearlSnare2Edge-3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/40-PearlSnareEdge-2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/40-PorkpieSnareEdge-1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/40-PorkpieSnareEdge-5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hand Clap"
+midi_note = 39
+gain = 0.85
+pan = 0.08
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.4725
+sustain = 0.0000
+release = 0.1400
+[[pads.samples]]
+sample_path = "Samples/39-HandClap-1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/39-HandClap-2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/39-HandClap-3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/39-HandClap-4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/39-HandClap-5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Floor Tom Low"
+midi_note = 41
+gain = 0.85
+pan = 0.45
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.2150
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/41-Ludwig16FloorTom-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/41-Pearl16FloorTom-1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/41-Pearl16FloorTom-5.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/43-Ludwig16FloorTomEdge-5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/43-Ludwig18FloorTom-5.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/43-Ludwig18FloorTomEdge-5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/43-Pearl16FloorTomEdge-4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/45-Pearl12Tom-4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = -3.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2970
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "Samples/42-SabianRockHatClosed-1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/42-SabianRockHatClosed-2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/42-SabianRockHatClosed-3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/42-SabianRockHatClosed-4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/42-SabianRockHatClosed-5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Pedal"
+midi_note = 44
+gain = 0.85
+pan = -0.25
+pitch_semitones = -3.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2700
+sustain = 0.0000
+release = 0.0800
+[[pads.samples]]
+sample_path = "Samples/44-SabianRockHatPedal-1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/44-SabianRockHatPedal-2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/44-SabianRockHatPedal-3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/44-SabianRockHatPedal-4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/44-SabianRockHatPedal-5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Mid Tom"
+midi_note = 45
+gain = 0.85
+pan = 0.15
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.0125
+sustain = 0.0000
+release = 0.3000
+[[pads.samples]]
+sample_path = "Samples/45-Ludwig14Tom-2.flac"
+lovel = 0
+hivel = 17
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/45-Pearl12Tom-2.flac"
+lovel = 18
+hivel = 35
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Pearl13Tom2-1.flac"
+lovel = 36
+hivel = 53
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Pearl13Tom2-2.flac"
+lovel = 54
+hivel = 72
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Pearl13Tom2-3.flac"
+lovel = 73
+hivel = 90
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Pearl13Tom2-4.flac"
+lovel = 91
+hivel = 108
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Pearl13Tom2-5.flac"
+lovel = 109
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "High Tom"
+midi_note = 48
+gain = 0.85
+pan = -0.15
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8775
+sustain = 0.0000
+release = 0.2600
+[[pads.samples]]
+sample_path = "Samples/45-Ludwig14Tom-1.flac"
+lovel = 0
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/45-Pearl12Tom-1.flac"
+lovel = 64
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Crash 1"
+midi_note = 49
+gain = 0.85
+pan = -0.40
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 2.4300
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/49-SabianAA16Crash-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/49-SabianAA16Crash-4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/49-ZildjianA20Crash-3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/50-SabianAA16CrashChoke.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/57-SabianAAX17Crash-2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/57-SabianAAX17Crash-5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/57-ZildjianK17Crash-4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/58-ZildjianK17CrashChoke.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride"
+midi_note = 51
+gain = 0.85
+pan = 0.35
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 2.1600
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/51-SabianAAX20Ride-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/51-SabianAAX20Ride-5.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/51-ZildjianA24Ride-5.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/53-SabianAAX20RideBell-2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/53-ZildjianA24RideBell-2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/59-SabianAAX20RideShank-1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/59-ZildjianA24RideShank-1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/59-ZildjianA24RideShank-5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "China"
+midi_note = 52
+gain = 0.85
+pan = 0.45
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 2.1600
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/48-SabianRockHatSwish-1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/48-SabianRockHatSwish-2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/48-SabianRockHatSwish-3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/48-SabianRockHatSwish-4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/48-SabianRockHatSwish-5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride Bell"
+midi_note = 53
+gain = 0.85
+pan = 0.35
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.8900
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/56-Cowbell-1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/56-Cowbell-2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/56-Cowbell-3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/56-Cowbell-4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/56-Cowbell-5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Tambourine / Shaker"
+midi_note = 54
+gain = 0.85
+pan = 0.25
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6075
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "Samples/54-Tambourine-1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/54-Tambourine-2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/54-Tambourine-4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/54-Tambourine-5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/64-Maraca-1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/64-Maraca-2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/64-Maraca-4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/64-Maraca-5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Splash"
+midi_note = 55
+gain = 0.85
+pan = -0.30
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.4850
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/55-ZildjianA10Splash-1.flac"
+lovel = 0
+hivel = 24
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/55-ZildjianA10Splash-2.flac"
+lovel = 25
+hivel = 50
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/55-ZildjianA10Splash-3.flac"
+lovel = 51
+hivel = 75
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/55-ZildjianA10Splash-4.flac"
+lovel = 76
+hivel = 101
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/55-ZildjianA10Splash-5.flac"
+lovel = 102
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Samples"
+midi_note = 60
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/45-Ludwig14Tom-5.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/46-SabianRockHatSemiOpen-4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Ludwig14TomEdge-4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/47-Pearl12TomEdge-4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/60-Paiste2002-22-5.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/61-RotoTomHi-5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/62-RotoTomMid-5.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/63-RotoTomLo-5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "avl-drumki"
+midi_note = 61
+gain = 0.85
+pan = 0.00
+pitch_semitones = -3.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8100
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "avl-drumkits.flac"
+lovel = 0
+hivel = 127
+loop_mode = "NoLoop"

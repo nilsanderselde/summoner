@@ -1,0 +1,1007 @@
+# Summoner DrumMachineDevice Preset (External .spack Reference — Zero Copying)
+# Pack: SM Drums (sm-drums v1.0.0)
+# License: CC0-1.0
+
+[meta]
+name = "SM Drums (Studio)"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+samples_base_dir = "pack://sm-drums/samples"
+pad_count = 20
+pack_id = "sm-drums"
+license_spdx = "CC0-1.0"
+attribution = "SM Drums by Scott McLean, Tod Stillwell, and Suleiman Ali (https://github.com/sfzinstruments/SMDrums), Public Domain."
+description = "Natural velocity-layered kit built on pack://sm-drums."
+
+[[pads]]
+name = "Sidestick / Rim"
+midi_note = 37
+gain = 0.85
+pan = -0.10
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2500
+sustain = 0.0000
+release = 0.1000
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/RimShot_Stereo/RR1/01_RimShot_Stereo_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SMD RimShot_Str_HyB1 (Samples)/RR1/09_RimShot_Str_HyB1_RR1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SMD RimShot_Str_HyB1 (Samples)/RR2/25_RimShot_Str_HyB1_RR2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SideStick_Stereo/RR2/12_SideStick_Stereo_RR2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SideStick_Stereo/RR4/01_SideStick_Stereo_RR4.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SideStick_Stereo/RR5/20_SideStick_Stereo_RR5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SideStick_Stereo/RR7/10_SideStick_Stereo_RR7.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SideStick_Stereo/RR8/29_SideStick_Stereo_RR8.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Snare"
+midi_note = 38
+gain = 0.95
+pan = -0.05
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.5500
+sustain = 0.0000
+release = 0.2200
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/06 Hat,Closed-Open/RR1/01_Hat_Clsd_Opn_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat Clsd#2 (Samples)/RR1/40_Hat_Clsd#2__RR1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat Clsd#2 (Samples)/RR3/46_Hat_Clsd#2__RR3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SMD_Snr_Str_HyB1 (Samples)/RR2/21_Snr65NR_Ster_HB_RR2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/SMD_Snr_Str_HyB3 (Samples)/RR2/28_Snr_HyB3_RR2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Snare65_Reg_Stereo/RR2/33_Snare65_Reg_Stereo_RR2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Snare65_Reg_Stereo/RR6/31_Snare65_Reg_Stereo_RR6.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Snare67_NR_Stereo/RR2/32_Snare67_NR_Stereo_RR2.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Floor Tom Low"
+midi_note = 41
+gain = 0.85
+pan = 0.45
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.9000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom3/RR1/01_Tom3_Stereo_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom3/RR2/05_Tom3_Stereo_RR2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom3/RR3/08_Tom3_Stereo_RR3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom3/RR4/12_Tom3_Stereo_RR4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom4/RR1/15_Tom4_Stereo_RR1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom4/RR2/19_Tom4_Stereo_RR2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom4/RR3/22_Tom4_Stereo_RR3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom4/RR4/26_Tom4_Stereo_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Closed"
+midi_note = 42
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2200
+sustain = 0.0000
+release = 0.0880
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR1/01_Hat_Tight_Cnt_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR1/43_Hat_Tight_Cnt_RR1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR2/36_Hat_Tight_Cnt_RR2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR3/29_Hat_Tight_Cnt_RR3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR4/21_Hat_Tight_Cnt_RR4.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR5/14_Hat_Tight_Cnt_RR5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR6/07_Hat_Tight_Cnt_RR6.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/01 Hat Tight 1/RR6/49_Hat_Tight_Cnt_RR6.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Pedal"
+midi_note = 44
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.2000
+sustain = 0.0000
+release = 0.0800
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/04 Hat, Foot, Open/RR1/01_Hat_Foot_Open_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/04 Hat, Foot, Open/RR4/02_Hat_Foot_Open_RR4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/05 Hat, Foot/RR2/01_Hat_Foot_RR2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/05 Hat, Foot/RR3/13_Hat_Foot_RR3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/05 Hat, Foot/RR4/25_Hat_Foot_RR4.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/05 Hat, Foot/RR6/06_Hat_Foot_RR6.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/05 Hat, Foot/RR7/19_Hat_Foot_RR7.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/05 Hat, Foot/RR8/31_Hat_Foot_RR8.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Mid Tom"
+midi_note = 45
+gain = 0.85
+pan = 0.15
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.7500
+sustain = 0.0000
+release = 0.3000
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR1/01_Tom2_Stereo_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR1/18_Tom2_Stereo_RR1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR2/05_Tom2_Stereo_RR2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR2/22_Tom2_Stereo_RR2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR3/09_Tom2_Stereo_RR3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR3/26_Tom2_Stereo_RR3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR4/13_Tom2_Stereo_RR4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom2/RR4/30_Tom2_Stereo_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Hi-Hat Open"
+midi_note = 46
+gain = 0.85
+pan = -0.25
+pitch_semitones = 0.00
+choke_group = 1
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.8500
+sustain = 0.0000
+release = 0.3400
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/02 Hat, Loose/RR1/01_Hat_Loose_Cnt_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/02 Hat, Loose/RR2/03_Hat_Loose_Cnt_RR2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/02 Hat, Loose/RR3/05_Hat_Loose_Cnt_RR3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/02 Hat, Loose/RR4/07_Hat_Loose_Cnt_RR4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/02 Hat, Loose/RR5/10_Hat_Loose_Cnt_RR5.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/02 Hat, Loose/RR6/12_Hat_Loose_Cnt_RR6.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/03 Hat, Open/RR1/14_Hat_Open_RR1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Hi-Hat (Samples)/03 Hat, Open/RR4/14_Hat_Open_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "High Tom"
+midi_note = 48
+gain = 0.85
+pan = -0.15
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6500
+sustain = 0.0000
+release = 0.2600
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR1/01_Tom1_Stereo_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR1/15_Tom1_Stereo_RR1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR2/04_Tom1_Stereo_RR2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR2/18_Tom1_Stereo_RR2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR3/08_Tom1_Stereo_RR3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR3/22_Tom1_Stereo_RR3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR4/11_Tom1_Stereo_RR4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Toms_Stereo/Tom1/RR4/25_Tom1_Stereo_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Crash 1"
+midi_note = 49
+gain = 0.85
+pan = -0.40
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.8000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/China Cymbal (Samples)/RR1/01_China_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 13 (Samples)/RR2/13_Crash_13in_R_edge_RR2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 13 (Samples)/RR4/22_Crash_13in_R_edge_RR4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 15 (Samples)/RR3/10_Crash_15in_L_edge_RR3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 16 (Samples)/RR1/19_Crash_16in_R_edge_RR1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 16 (Samples)/RR4/07_Crash_16in_R_edge_RR4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 17 (Samples)/RR2/15_Crash_17in_L_edge_RR2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Crash (Samples)/Crash 17 (Samples)/RR4/23_Crash_17in_L_edge_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Ride"
+midi_note = 51
+gain = 0.85
+pan = 0.35
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 1.6000
+sustain = 0.0000
+release = 0.3500
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 17 (Samples)/RR1/01_Ride_17in_L_Cnt_Tip_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 17 (Samples)/RR3/05_Ride_17in_L_Cnt_Tip_RR3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 17 Bell (Samples)/RR1/09_Ride_Bell_17in_L_Tip_RR1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 17 Bell (Samples)/RR3/15_Ride_Bell_17in_L_Tip_RR3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 20 (Samples)/RR1/22_Ride_20in_R_Cnt_Tip_RR1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 20 (Samples)/RR4/07_Ride_20in_R_Cnt_Tip_RR4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 20 Bell (Samples)/RR2/15_Ride_Bell_20in_R_Tip_RR2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMD Cymbals Stereo (Samples)/Ride (Samples)/Ride 20 Bell (Samples)/RR4/23_Ride_Bell_20in_R_Tip_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "Tambourine / Shaker"
+midi_note = 54
+gain = 0.85
+pan = 0.25
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.4500
+sustain = 0.0000
+release = 0.1800
+[[pads.samples]]
+sample_path = "Manual, Track Templates, Reaper Proj files/Reaper Project files/IR files/212-R1_SoftAmb.flac"
+lovel = 0
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "IR files"
+midi_note = 60
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Manual, Track Templates, Reaper Proj files/Reaper Project files/IR files/213-R1_RoomAmb.flac"
+lovel = 0
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR1"
+midi_note = 61
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/01_Kik_Stereo_RR1.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/05_Kik_Stereo_RR1.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/10_Kik_Stereo_RR1.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/14_Kik_Stereo_RR1.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/19_Kik_Stereo_RR1.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/23_Kik_Stereo_RR1.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/28_Kik_Stereo_RR1.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR1/32_Kik_Stereo_RR1.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR2"
+midi_note = 62
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/01_Kik_Stereo_RR2.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/05_Kik_Stereo_RR2.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/10_Kik_Stereo_RR2.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/14_Kik_Stereo_RR2.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/19_Kik_Stereo_RR2.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/23_Kik_Stereo_RR2.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/28_Kik_Stereo_RR2.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR2/32_Kik_Stereo_RR2.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR3"
+midi_note = 63
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/01_Kik_Stereo_RR3.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/05_Kik_Stereo_RR3.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/10_Kik_Stereo_RR3.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/14_Kik_Stereo_RR3.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/19_Kik_Stereo_RR3.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/23_Kik_Stereo_RR3.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/28_Kik_Stereo_RR3.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR3/32_Kik_Stereo_RR3.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR4"
+midi_note = 64
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/01_Kik_Stereo_RR4.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/05_Kik_Stereo_RR4.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/10_Kik_Stereo_RR4.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/14_Kik_Stereo_RR4.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/19_Kik_Stereo_RR4.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/23_Kik_Stereo_RR4.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/28_Kik_Stereo_RR4.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR4/32_Kik_Stereo_RR4.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR5"
+midi_note = 65
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/01_Kik_Stereo_RR5.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/05_Kik_Stereo_RR5.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/10_Kik_Stereo_RR5.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/14_Kik_Stereo_RR5.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/19_Kik_Stereo_RR5.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/23_Kik_Stereo_RR5.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/28_Kik_Stereo_RR5.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR5/32_Kik_Stereo_RR5.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR6"
+midi_note = 66
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/01_Kik_Stereo_RR6.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/05_Kik_Stereo_RR6.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/10_Kik_Stereo_RR6.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/14_Kik_Stereo_RR6.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/19_Kik_Stereo_RR6.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/23_Kik_Stereo_RR6.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/28_Kik_Stereo_RR6.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR6/32_Kik_Stereo_RR6.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR7"
+midi_note = 67
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/01_Kik_Stereo_RR7.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/05_Kik_Stereo_RR7.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/10_Kik_Stereo_RR7.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/14_Kik_Stereo_RR7.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/19_Kik_Stereo_RR7.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/23_Kik_Stereo_RR7.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/28_Kik_Stereo_RR7.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR7/32_Kik_Stereo_RR7.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
+
+[[pads]]
+name = "RR8"
+midi_note = 68
+gain = 0.85
+pan = 0.00
+pitch_semitones = 0.00
+one_shot = true
+[pads.envelope]
+attack = 0.0010
+decay = 0.6000
+sustain = 0.0000
+release = 0.2400
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/01_Kik_Stereo_RR8.flac"
+lovel = 0
+hivel = 15
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/05_Kik_Stereo_RR8.flac"
+lovel = 16
+hivel = 31
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/10_Kik_Stereo_RR8.flac"
+lovel = 32
+hivel = 47
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/14_Kik_Stereo_RR8.flac"
+lovel = 48
+hivel = 63
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/19_Kik_Stereo_RR8.flac"
+lovel = 64
+hivel = 79
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/23_Kik_Stereo_RR8.flac"
+lovel = 80
+hivel = 95
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/28_Kik_Stereo_RR8.flac"
+lovel = 96
+hivel = 111
+loop_mode = "NoLoop"
+[[pads.samples]]
+sample_path = "Samples/SMDrum Stereo (Samples)/Kik_Stereo/RR8/32_Kik_Stereo_RR8.flac"
+lovel = 112
+hivel = 127
+loop_mode = "NoLoop"
