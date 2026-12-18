@@ -510,6 +510,32 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         },
     },
     NodeRegistration {
+        canonical: "MultibandCompressor8Node",
+        aliases: &["Multiband8", "MasteringMultiband8", "EightBandCompressor"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::MultibandCompressor8Node::new(sample_rate);
+            if let Some(&v) = config.params.get("drive_db") {
+                node.set_param(summoner_dsp::multiband_8band::PARAM_DRIVE_DB, v);
+            }
+            if let Some(&v) = config.params.get("ceiling_db") {
+                node.set_param(summoner_dsp::multiband_8band::PARAM_CEILING_DB, v);
+            }
+            if let Some(&v) = config.params.get("limiter_release_ms") {
+                node.set_param(summoner_dsp::multiband_8band::PARAM_LIMITER_RELEASE_MS, v);
+            }
+            if let Some(&v) = config.params.get("maximizer_enabled") {
+                node.set_param(summoner_dsp::multiband_8band::PARAM_MAXIMIZER_ENABLED, v);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                node.set_param(summoner_dsp::multiband_8band::PARAM_MIX, v);
+            }
+            if let Some(&v) = config.params.get("output_gain_db") {
+                node.set_param(summoner_dsp::multiband_8band::PARAM_OUTPUT_GAIN_DB, v);
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
+        },
+    },
+    NodeRegistration {
         canonical: "TapeSaturationNode",
         aliases: &["TapeSaturation"],
         create: |config, _sample_rate| {
