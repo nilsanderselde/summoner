@@ -296,12 +296,22 @@ impl SympatheticResonatorMatrix {
         let alpha = self.coupling_strength;
         let loss = self.bridge_loss;
 
-        // 2. Distribute sympathetic cross-coupling to each string
+        // 2. Distribute sympathetic cross-coupling only among active non-zero ports
+        //    so unused zero slots don't drain ~13% energy per period from active strings!
+        let active_count = string_inputs
+            .iter()
+            .filter(|v| v.abs() > 1e-6)
+            .count()
+            .max(1);
+        let gentle_alpha = (alpha * 0.12).clamp(0.0, 0.04);
         for i in 0..NUM_SYMPATHETIC_STRINGS {
             let in_val = string_inputs[i];
-            // Reflected wave = incoming wave + bridge motion cross-bleed
-            let cross_bleed = (bridge_v - in_val) * alpha;
-            let out_val = (in_val + cross_bleed) * loss;
+            let out_val = if in_val.abs() > 1e-6 {
+                let bleed = (bridge_v / active_count as f32 - in_val) * gentle_alpha;
+                (in_val + bleed) * loss
+            } else {
+                bridge_v * gentle_alpha * loss
+            };
             string_outputs[i] = out_val.clamp(-2.0, 2.0);
 
             // Update energy tracker

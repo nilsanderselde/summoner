@@ -176,7 +176,7 @@ impl ModalSynthesisEngine {
     pub fn trigger_strike(&mut self, velocity: f32) {
         self.is_excited = true;
         let hardness = self.mallet_hardness.clamp(0.05, 1.0);
-        let amp = velocity.clamp(0.0, 1.0) * hardness * 160.0;
+        let amp = velocity.clamp(0.0, 1.0) * hardness * 220.0;
 
         for (i, res) in self
             .resonators

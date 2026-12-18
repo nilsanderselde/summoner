@@ -561,8 +561,9 @@ impl NoiseGen {
             .seed
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
+        // Right-shift 33 leaves 31 bits in [0, 1); map to true zero-mean bipolar [-1, 1).
         let val = (self.seed >> 33) as f32 / 2147483648.0;
-        val - 1.0
+        val * 2.0 - 1.0
     }
 
     pub fn next_sample(&mut self) -> f32 {

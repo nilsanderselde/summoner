@@ -51,23 +51,44 @@ impl KarplusStrongString {
         self.delay_length = length.clamp(2, MAX_DELAY_SAMPLES - 1);
     }
 
-    /// Pluck string by filling delay buffer with zero-mean fundamental + deterministic pick noise.
+    /// Pluck string by filling delay buffer with zero-mean lowpass-shaped pick excitation + comb.
     pub fn pluck(&mut self, amplitude: Sample) {
         let len = self.delay_length.max(2);
         let mut seed: u32 = 0x12345678;
+        let mut lp = 0.0f32;
         let mut sum = 0.0f32;
+        // Pick-position comb offset (~1/6 along string) for realistic acoustic body
+        let beta_off = (len / 6).max(1);
         for (i, slot) in self.delay_line.iter_mut().take(len).enumerate() {
             seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
-            let noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
+            let raw_noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
+            // Warm 1-pole lowpass on pick noise kills >6 kHz aliasing fizz
+            lp = 0.78 * lp + 0.22 * raw_noise;
             let phase = (i as f32 / len as f32) * std::f32::consts::TAU;
-            let fund = (phase.sin() + 0.35 * (2.0 * phase).sin()) * 0.72;
-            let s = (0.65 * fund + 0.35 * noise) * amplitude;
+            let fund =
+                (phase.sin() + 0.42 * (2.0 * phase).sin() + 0.18 * (3.0 * phase).sin()) * 0.65;
+            let s = (0.72 * fund + 0.28 * lp) * amplitude;
             *slot = s;
             sum += s;
         }
+        // Gentle pluck-position shaping and zero-mean normalization
         let mean = sum / len as f32;
         for s in &mut self.delay_line[..len] {
             *s -= mean;
+        }
+        let mut prev_tail = self.delay_line[len - beta_off];
+        for i in 0..len {
+            let cur = self.delay_line[i];
+            if i < beta_off {
+                self.delay_line[i] = 0.75 * cur + 0.25 * prev_tail;
+            } else {
+                prev_tail = self.delay_line[i - beta_off];
+                self.delay_line[i] = 0.80 * cur - 0.20 * prev_tail;
+            }
+        }
+        let mean2 = self.delay_line[..len].iter().sum::<f32>() / len as f32;
+        for s in &mut self.delay_line[..len] {
+            *s -= mean2;
         }
         self.write_pos = 0;
         self.prev_filter_sample = self.delay_line[len - 1];
@@ -80,17 +101,20 @@ impl KarplusStrongString {
     pub fn process_sample(&mut self) -> Sample {
         let delayed = self.delay_line[self.write_pos];
 
-        // Lowpass damping filter: 0.5 * (current + previous)
-        let filtered = 0.5 * (delayed + self.prev_filter_sample);
-        self.prev_filter_sample = delayed;
+        // Tuned 1-pole IIR damping filter (~4 kHz cutoff) for natural warm decay
+        let filtered = 0.58 * delayed + 0.42 * self.prev_filter_sample;
+        self.prev_filter_sample = filtered;
 
-        let new_sample = filtered * self.feedback_decay;
+        // DC blocker inside the feedback loop so positive offsets never accumulate
+        let dc = filtered - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = filtered;
+        self.dc_y1 = dc;
+
+        let new_sample = dc * self.feedback_decay;
         self.delay_line[self.write_pos] = new_sample;
         self.write_pos = (self.write_pos + 1) % self.delay_length;
 
-        let dc = delayed - self.dc_x1 + 0.995 * self.dc_y1;
-        self.dc_x1 = delayed;
-        self.dc_y1 = dc;
+        // Return filtered/DC-blocked sample rather than raw unfiltered buffer fizz
         dc
     }
 }

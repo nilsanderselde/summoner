@@ -10,7 +10,7 @@
 
 use crate::pitch_shifter::PitchShifterNode;
 use crate::traits::SignalProcessor;
-use crate::tuner::detect_chromatic_pitch;
+use crate::tuner::detect_pitch_rt;
 use summoner_core::audio::Sample;
 use summoner_core::node::{AudioNode, ProcessContext};
 
@@ -20,6 +20,10 @@ pub struct AutoTuneNode {
     pub correction_speed: f32,         // 0.0 (off) .. 1.0 (instant snapping)
     pub formant_preservation: bool,    // Step 658: Enable spectral envelope formant correction
     pub pitch_shifter: PitchShifterNode,
+    pitch_shifter_r: PitchShifterNode,
+    analysis_buf: [f32; 1024],
+    analysis_ordered: [f32; 1024],
+    analysis_pos: usize,
     pub detected_cents: f32,
     pub target_cents: f32,
     pub active_shift_semitones: f32,
@@ -32,6 +36,10 @@ impl Default for AutoTuneNode {
             correction_speed: 0.8,
             formant_preservation: true,
             pitch_shifter: PitchShifterNode::new(0.0),
+            pitch_shifter_r: PitchShifterNode::new(0.0),
+            analysis_buf: [0.0; 1024],
+            analysis_ordered: [0.0; 1024],
+            analysis_pos: 0,
             detected_cents: 0.0,
             target_cents: 0.0,
             active_shift_semitones: 0.0,
@@ -54,6 +62,10 @@ impl AutoTuneNode {
             correction_speed: correction_speed.clamp(0.0, 1.0),
             formant_preservation,
             pitch_shifter: PitchShifterNode::new(0.0),
+            pitch_shifter_r: PitchShifterNode::new(0.0),
+            analysis_buf: [0.0; 1024],
+            analysis_ordered: [0.0; 1024],
+            analysis_pos: 0,
             detected_cents: 0.0,
             target_cents: 0.0,
             active_shift_semitones: 0.0,
@@ -89,25 +101,24 @@ impl AutoTuneNode {
         (midi_note as i16 + diff_semitones).clamp(0, 127) as u8
     }
 
-    /// Update internal pitch correction offset based on audio input buffer.
+    /// Update internal pitch correction offset based on audio input buffer (zero heap alloc).
     pub fn update_pitch_correction(&mut self, input_slice: &[f32], sample_rate: f32) {
-        if let Some(tuner_res) = detect_chromatic_pitch(input_slice, sample_rate) {
-            let target_note = self.snap_to_target(tuner_res.midi_note);
-            let raw_target_shift =
-                target_note as f32 - (tuner_res.midi_note as f32 + tuner_res.cents_dev / 100.0);
+        if let Some((midi_note, _pitch_hz, cents_dev)) = detect_pitch_rt(input_slice, sample_rate) {
+            let target_note = self.snap_to_target(midi_note);
+            let raw_target_shift = target_note as f32 - (midi_note as f32 + cents_dev / 100.0);
 
-            // Smooth adjustment by correction speed
+            self.detected_cents = cents_dev;
             self.active_shift_semitones +=
                 (raw_target_shift - self.active_shift_semitones) * self.correction_speed;
 
-            // Step 658: Formant preservation filter adjustment multiplier
             let effective_shift = if self.formant_preservation {
-                self.active_shift_semitones * 0.95 // Formant compensation factor
+                self.active_shift_semitones * 0.95
             } else {
                 self.active_shift_semitones
             };
 
-            self.pitch_shifter.semitones = effective_shift;
+            self.pitch_shifter.semitones = effective_shift.clamp(-12.0, 12.0);
+            self.pitch_shifter_r.semitones = self.pitch_shifter.semitones;
         }
     }
 }
@@ -118,15 +129,36 @@ impl AudioNode for AutoTuneNode {
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
+        if output.is_empty() || input.is_empty() {
+            return;
+        }
         let sample_rate = ctx.sample_rate as f32;
+        let len = input[0].len().min(output[0].len());
+        if len == 0 {
+            return;
+        }
 
-        if let (Some(in_ch0), Some(out_ch0)) = (input.first(), output.first_mut()) {
-            let len = in_ch0.len().min(out_ch0.len());
-            if len > 0 {
-                self.update_pitch_correction(&in_ch0[..len], sample_rate);
-                for i in 0..len {
-                    out_ch0[i] = self.pitch_shifter.process_sample(in_ch0[i]);
-                }
+        // Accumulate rolling 1024-sample window so low vocal fundamentals (<375 Hz) are detectable.
+        let win_len = self.analysis_buf.len();
+        for i in 0..len {
+            let l = input[0][i];
+            let r = input.get(1).and_then(|c| c.get(i).copied()).unwrap_or(l);
+            self.analysis_buf[self.analysis_pos] = 0.5 * (l + r);
+            self.analysis_pos = (self.analysis_pos + 1) % win_len;
+        }
+        let tail = win_len - self.analysis_pos;
+        self.analysis_ordered[..tail].copy_from_slice(&self.analysis_buf[self.analysis_pos..]);
+        self.analysis_ordered[tail..].copy_from_slice(&self.analysis_buf[..self.analysis_pos]);
+        let ordered = self.analysis_ordered;
+        self.update_pitch_correction(&ordered[..], sample_rate);
+
+        for i in 0..len {
+            let in_l = input[0][i];
+            let out_l = self.pitch_shifter.process_sample(in_l);
+            output[0][i] = out_l;
+            if output.len() >= 2 && i < output[1].len() {
+                let in_r = input.get(1).and_then(|c| c.get(i).copied()).unwrap_or(in_l);
+                output[1][i] = self.pitch_shifter_r.process_sample(in_r);
             }
         }
     }

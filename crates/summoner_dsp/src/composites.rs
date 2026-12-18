@@ -121,11 +121,8 @@ impl SignalProcessor for AetherSynth {
         }
 
         let num_samples = outputs[0].len();
+        let base_cutoff = self.filter.cutoff;
         for i in 0..num_samples {
-            if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                self.trigger(inputs[0][i] > 0.5);
-            }
-
             let lfo_val = self.lfo.process_sample(ctx.sample_rate);
             self.osc_pulse.pulse_width = (0.5 + 0.4 * lfo_val).clamp(0.05, 0.95);
 
@@ -136,19 +133,24 @@ impl SignalProcessor for AetherSynth {
                 + self.macro_view.osc_mix.value * pulse_val;
 
             let f_env = self.filter_env.process_sample(ctx.sample_rate);
-            let cutoff_mod = (self.filter.cutoff + f_env * 4000.0).clamp(20.0, 20000.0);
-            self.filter.cutoff = cutoff_mod;
+            self.filter.cutoff = (base_cutoff + f_env * 4000.0).clamp(20.0, 20000.0);
 
             let filtered = self.filter.process_sample(mixed, ctx.sample_rate);
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
             let out_sample = filtered * a_env * self.vca.gain;
 
-            for out_ch in outputs.iter_mut() {
+            for (ch, out_ch) in outputs.iter_mut().enumerate() {
                 if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+                    let in_s = inputs
+                        .get(ch)
+                        .or_else(|| inputs.first())
+                        .and_then(|c| c.get(i).copied())
+                        .unwrap_or(0.0);
+                    out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
                 }
             }
         }
+        self.filter.cutoff = base_cutoff;
     }
 }
 
@@ -175,7 +177,7 @@ impl PluckSynth {
     }
 
     pub fn pluck(&mut self) {
-        self.exciter_env.trigger(true);
+        self.exciter_env.retrigger();
     }
 }
 
@@ -209,7 +211,7 @@ impl SignalProcessor for PluckSynth {
 
     fn process_block(
         &mut self,
-        _inputs: &[&[Sample]],
+        inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
@@ -228,9 +230,14 @@ impl SignalProcessor for PluckSynth {
                 .damping_filter
                 .process_sample(comb_out, ctx.sample_rate);
 
-            for out_ch in outputs.iter_mut() {
+            for (ch, out_ch) in outputs.iter_mut().enumerate() {
                 if i < out_ch.len() {
-                    out_ch[i] = damped;
+                    let in_s = inputs
+                        .get(ch)
+                        .or_else(|| inputs.first())
+                        .and_then(|c| c.get(i).copied())
+                        .unwrap_or(0.0);
+                    out_ch[i] = (in_s + damped).clamp(-1.0, 1.0);
                 }
             }
         }
@@ -300,7 +307,7 @@ impl SignalProcessor for FmOperatorPair {
 
     fn process_block(
         &mut self,
-        inputs: &[&[Sample]],
+        _inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
@@ -314,10 +321,6 @@ impl SignalProcessor for FmOperatorPair {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                self.trigger(inputs[0][i] > 0.5);
-            }
-
             let mod_raw = self.modulator.phase.sin();
             self.modulator.phase = (self.modulator.phase + dt_mod) % std::f32::consts::TAU;
 
@@ -414,10 +417,6 @@ impl SignalProcessor for GlitchAetherMachine {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                self.trigger(inputs[0][i] > 0.5);
-            }
-
             let saw_val = self.osc_saw.process_sample(ctx.sample_rate);
             let pulse_val = self.osc_pulse.process_sample(ctx.sample_rate);
             let raw_synth = 0.5 * saw_val + 0.5 * pulse_val;
@@ -436,9 +435,14 @@ impl SignalProcessor for GlitchAetherMachine {
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
             let out_sample = chopped * a_env * self.vca.gain;
 
-            for out_ch in outputs.iter_mut() {
+            for (ch, out_ch) in outputs.iter_mut().enumerate() {
                 if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+                    let in_s = inputs
+                        .get(ch)
+                        .or_else(|| inputs.first())
+                        .and_then(|c| c.get(i).copied())
+                        .unwrap_or(0.0);
+                    out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
                 }
             }
         }
@@ -502,7 +506,7 @@ impl SignalProcessor for CyberpunkSubSynth {
 
     fn process_block(
         &mut self,
-        inputs: &[&[Sample]],
+        _inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
@@ -512,10 +516,6 @@ impl SignalProcessor for CyberpunkSubSynth {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                self.trigger(inputs[0][i] > 0.5);
-            }
-
             let lfo_val = self.pitch_lfo.process_sample(ctx.sample_rate);
             let sub_val = self.sub_sine.process_sample(ctx.sample_rate, lfo_val * 0.1);
 
@@ -596,7 +596,7 @@ impl SignalProcessor for AtmosphericPadSynth {
 
     fn process_block(
         &mut self,
-        inputs: &[&[Sample]],
+        _inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
@@ -606,10 +606,6 @@ impl SignalProcessor for AtmosphericPadSynth {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                self.trigger(inputs[0][i] > 0.5);
-            }
-
             let lfo_val = self.lfo_filter.process_sample(ctx.sample_rate);
             self.svf.cutoff = (800.0 + lfo_val * 400.0).clamp(100.0, 5000.0);
 
@@ -691,7 +687,7 @@ impl GlitchPercussionSynth {
     }
 
     pub fn trigger(&mut self) {
-        self.perc_env.trigger(true);
+        self.perc_env.retrigger();
     }
 }
 

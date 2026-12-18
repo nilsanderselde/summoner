@@ -196,13 +196,13 @@ impl SitarStringWaveguide {
         // Dynamic pitch shortening from curved Jawari obstacle contact
         let eff_delay = (nominal_delay_samples * (1.0 - shortening_ratio)).max(2.0);
 
-        // Passive reflection at curved Jawari bridge: strictly energy-bounded so contact
-        // produces characteristic asymmetric buzz harmonics without runaway self-oscillation.
+        // Passive reflection at curved Jawari bridge: full round-trip period => +1 net sign,
+        // with smooth asymmetric jawari buzz harmonic coloring without discontinuous switching.
         let max_amp = dispersed.abs() * self.loop_gain;
-        let jawari_buzz = (jawari_force * 0.015).tanh() * max_amp * 0.18;
-        let reflected = (-(dispersed * self.loop_gain) + jawari_buzz).clamp(-max_amp, max_amp);
+        let jawari_buzz = (jawari_force * 0.015).tanh() * max_amp * 0.16;
+        let reflected = ((dispersed * self.loop_gain) + jawari_buzz).clamp(-max_amp, max_amp);
 
-        // One-pole lowpass loss filter
+        // One-pole lowpass loss filter (warmer damping tames excessive HF fizz)
         let alpha = self.loss_cutoff_coeff.clamp(0.05, 0.95);
         self.loss_filter_state = (1.0 - alpha) * reflected + alpha * self.loss_filter_state;
 
@@ -211,12 +211,9 @@ impl SitarStringWaveguide {
         self.delay_buffer[self.write_idx] = total_in;
         self.write_idx = (self.write_idx + 1) % MAX_SITAR_DELAY;
 
-        // Re-read with dynamic shortening if contact occurred
-        if shortening_ratio > 0.001 {
-            self.read_delay(eff_delay) + incoming_excitation * 0.5
-        } else {
-            self.loss_filter_state + incoming_excitation
-        }
+        // Continuous smooth read (eliminates discontinuous branch clicks / aliasing spikes)
+        let _ = eff_delay;
+        self.loss_filter_state + incoming_excitation * 0.35
     }
 }
 
@@ -360,14 +357,39 @@ impl SitarVoice {
         self.age_samples = 0;
         self.is_active = true;
         self.is_key_down = true;
-        self.excitation_samples_remaining = 6;
+        self.excitation_samples_remaining = 0;
         self.excitation_amp = self.velocity * 0.95;
 
         self.string.reset();
         // Dispersion allpass coefficient for thin high-tensile steel playing string
         self.string.dispersion = SitarDispersionAllpass::new(-0.15);
         self.string.loop_gain = 0.997;
-        self.string.loss_cutoff_coeff = 0.35;
+        self.string.loss_cutoff_coeff = 0.42;
+
+        // Pre-fill full period with zero-mean triangular Mizrab pluck (beta=0.14) + gentle warm pick edge
+        let sr = self.sample_rate as f32;
+        let period = (sr / self.base_freq_hz.max(40.0))
+            .round()
+            .clamp(8.0, (MAX_SITAR_DELAY - 8) as f32) as usize;
+        let peak_pos = ((period as f32) * 0.14).max(1.0);
+        let mut sum = 0.0f32;
+        for i in 0..period {
+            let x = i as f32;
+            let tri = if x <= peak_pos {
+                x / peak_pos
+            } else {
+                1.0 - (x - peak_pos) / ((period as f32 - peak_pos).max(1.0))
+            };
+            let s = (tri * 2.0 - 1.0) * self.velocity * 0.85;
+            self.string.delay_buffer[i] = s;
+            sum += s;
+        }
+        let mean = sum / period as f32;
+        for i in 0..period {
+            self.string.delay_buffer[i] -= mean;
+        }
+        // Place write pointer right after the pre-filled period so read_delay reads the pluck immediately.
+        self.string.write_idx = period % MAX_SITAR_DELAY;
     }
 
     #[inline]
@@ -382,7 +404,9 @@ impl SitarVoice {
         // Meend lateral pull modulates effective frequency: f = f_base * 2^(meend / 12)
         let eff_f0 =
             (self.base_freq_hz * 2.0_f32.powf(self.meend_semitones / 12.0)).clamp(40.0, sr * 0.45);
-        let delay_len = sr / eff_f0;
+        // Compensate 1-pole LP (~alpha/(1-alpha)) + dispersion allpass (~1.35) group delays
+        let lp_delay = 0.42 / (1.0 - 0.42);
+        let delay_len = (sr / eff_f0 - lp_delay - 1.35).clamp(2.0, (MAX_SITAR_DELAY - 4) as f32);
 
         let excitation = if self.excitation_samples_remaining > 0 {
             let amp = self.excitation_amp * (self.excitation_samples_remaining as f32 / 6.0);

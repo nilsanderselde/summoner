@@ -279,17 +279,17 @@ impl JiBridgeJunction {
         incident_playing: f32,
         incident_behind: f32,
     ) -> (f32, f32, f32) {
-        // Lowpass filtering on reflection representing soft boundary damping
-        let filtered_playing = 0.85 * incident_playing + 0.15 * self.prev_sample;
-        self.prev_sample = incident_playing;
+        // Avoid double-LPF cascade with KotoStringVoice; keep upper tsume harmonics alive!
+        let filtered_playing = 0.96 * incident_playing + 0.04 * self.prev_sample;
+        self.prev_sample = filtered_playing;
 
-        // Reflection is inverting (fixed boundary with small transmission); enforce passivity
+        // Full round-trip period reflection (+r) with passive transmission
         let r = self.reflection.min(0.988);
         let t = self.transmission.min((0.994 - r).max(0.0));
-        let reflected_playing = -r * filtered_playing + t * incident_behind;
-        let transmitted_behind = t * filtered_playing - r * 0.95 * incident_behind;
-        let body_excitation =
-            self.body_coupling * (incident_playing.abs() + incident_behind.abs() * 0.5);
+        let reflected_playing = r * filtered_playing + t * incident_behind;
+        let transmitted_behind = t * filtered_playing + r * 0.95 * incident_behind;
+        // Linear signed body excitation (no .abs() DC/low-mid rectification)
+        let body_excitation = self.body_coupling * (incident_playing - reflected_playing);
 
         (reflected_playing, transmitted_behind, body_excitation)
     }

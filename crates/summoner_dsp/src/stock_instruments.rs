@@ -417,7 +417,7 @@ impl SignalProcessor for DailyWavetableSynth {
 
     fn process_block(
         &mut self,
-        _inputs: &[&[Sample]],
+        inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
@@ -436,9 +436,14 @@ impl SignalProcessor for DailyWavetableSynth {
             let (filtered, _, _) = self.filter.process_sample(s, ctx.sample_rate);
             let out = filtered * env;
 
-            for ch in outputs.iter_mut() {
+            for (c_idx, ch) in outputs.iter_mut().enumerate() {
                 if i < ch.len() {
-                    ch[i] = out;
+                    let in_s = inputs
+                        .get(c_idx)
+                        .or_else(|| inputs.first())
+                        .and_then(|c| c.get(i).copied())
+                        .unwrap_or(0.0);
+                    ch[i] = (in_s + out).clamp(-1.0, 1.0);
                 }
             }
         }

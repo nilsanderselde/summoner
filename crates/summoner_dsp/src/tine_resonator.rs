@@ -264,11 +264,11 @@ impl TonebarCoupling {
 
     #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
-        let out = self.b0 * input + self.b1 * self.y1 + self.b2 * self.y2
-            - self.a1 * self.y1
-            - self.a2 * self.y2;
+        // Proper Direct Form II: w0 = x - a1*w1 - a2*w2; y = b0*w0 + b1*w1 + b2*w2
+        let w0 = input - self.a1 * self.y1 - self.a2 * self.y2;
+        let out = self.b0 * w0 + self.b1 * self.y1 + self.b2 * self.y2;
         self.y2 = self.y1;
-        self.y1 = out;
+        self.y1 = w0;
         out
     }
 
@@ -332,7 +332,7 @@ impl DamperClunk {
         let dt = 2.0 * PI * self.clunk_freq / sample_rate as f32;
         self.clunk_phase = (self.clunk_phase + dt) % (2.0 * PI);
 
-        let noise = ((self.clunk_phase * 12.3456).sin() * 0.5 + 0.5) * 0.3;
+        let noise = (self.clunk_phase * 12.3456).sin() * 0.3;
         let tone = self.clunk_phase.sin() * 0.7;
         let sample = (tone + noise) * self.clunk_env * self.clunk_volume * 0.5;
 
@@ -505,7 +505,7 @@ impl TineResonator {
                 self.pickup.air_gap_mm = 1.8;
                 self.pickup.alignment_offset_mm = 0.45;
                 self.pickup.bark_drive = 0.55;
-                self.damping_coef = 0.18;
+                self.damping_coef = 0.72;
                 self.feedback_gain = 0.997;
             }
             ElectricPianoModel::WurlitzerReed => {
@@ -514,7 +514,7 @@ impl TineResonator {
                 self.pickup.air_gap_mm = 1.2;
                 self.pickup.alignment_offset_mm = 0.15;
                 self.pickup.bark_drive = 0.75; // More aggressive midrange reed bark
-                self.damping_coef = 0.32;
+                self.damping_coef = 0.78;
                 self.feedback_gain = 0.993; // Shorter natural sustain
             }
         }
@@ -582,12 +582,12 @@ impl TineResonator {
         self.damping_state += effective_damping * (dispersed - self.damping_state);
         let damped = self.damping_state;
 
-        // Tonebar resonant coupling
+        // Keep tonebar coupling outside feedback loop so upper tine-bell harmonics survive!
         let tonebar_res = self.tonebar.process(damped);
-        let combined_vibration = damped * 0.55 + tonebar_res * 0.45;
+        let combined_vibration = damped + tonebar_res * 0.18;
 
         // Hammer excitation force injection
-        let hammer_force = self.hammer.compute_force(combined_vibration);
+        let hammer_force = self.hammer.compute_force(damped);
 
         // Feedback loop calculation
         let loop_gain = if self.key_held {
@@ -597,14 +597,14 @@ impl TineResonator {
             0.70
         };
 
-        let new_tine_sample = combined_vibration * loop_gain + hammer_force;
+        let new_tine_sample = damped * loop_gain + hammer_force;
         self.delay_buffer[self.write_pos] = new_tine_sample.clamp(-4.0, 4.0);
         self.write_pos = (self.write_pos + 1) % MAX_TINE_DELAY;
 
         // Inductive pickup electromagnetic conversion & asymmetric bark overdrive
         let pickup_audio = self
             .pickup
-            .process_displacement(new_tine_sample, self.sample_rate);
+            .process_displacement(combined_vibration, self.sample_rate);
 
         // Damper mechanical clunk thud
         let clunk_audio = self.damper.process_sample(self.sample_rate);

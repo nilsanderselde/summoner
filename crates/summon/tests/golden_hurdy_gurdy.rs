@@ -188,7 +188,7 @@ fn test_golden_hurdy_gurdy_chien_and_tangent_deterministic() {
             let (force, buzz, body_exc) = junction.process_collision(-0.50, -1.5, 2.0, 48000);
             total_contact_force += force;
             assert!(buzz.is_finite());
-            assert!(body_exc >= 0.0);
+            assert!(body_exc.is_finite());
         }
 
         assert!(

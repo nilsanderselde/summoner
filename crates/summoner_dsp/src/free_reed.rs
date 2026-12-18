@@ -115,6 +115,10 @@ pub struct FreeReedOscillator {
     pub velocity: f32,
     /// Previous volume flow rate for pressure gradient derivation.
     pub prev_flow: f32,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl FreeReedOscillator {
@@ -124,6 +128,8 @@ impl FreeReedOscillator {
             displacement: 0.0,
             velocity: 0.0,
             prev_flow: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -184,17 +190,44 @@ impl FreeReedOscillator {
         self.displacement += self.velocity * dt;
         self.displacement = self.displacement.clamp(-1.8, 1.8);
 
-        // Asymmetric half-wave free-reed Bernoulli slot flow: preserves fundamental pitch
-        // (unlike full-wave abs) while generating warm accordion reed overtones and radiated edge.
+        // Asymmetric half-wave free-reed Bernoulli slot flow, DC-blocked before saturation
+        // so the acoustic pressure wave stays strictly zero-mean while keeping rich reed overtones.
         let clearance_h0 = 0.05;
         let pos_open = (self.displacement - clearance_h0).max(0.0);
         let neg_open = (self.displacement + clearance_h0).min(0.0) * 0.25;
         let jet_velocity = (2.0 * abs_p / 1.204).sqrt(); // Air density rho = 1.204 kg/m^3
-        let instant_flow = (pos_open + neg_open) * jet_velocity * if is_push { 1.0 } else { -1.0 };
+        let raw_flow = (pos_open + neg_open) * jet_velocity * if is_push { 1.0 } else { -1.0 };
+        let instant_flow = raw_flow - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = raw_flow;
+        self.dc_y1 = if instant_flow.is_finite() {
+            instant_flow
+        } else {
+            0.0
+        };
 
-        let flow_deriv = instant_flow - self.prev_flow;
-        self.prev_flow = instant_flow;
-        let acoustic_out = (instant_flow * 0.018 + flow_deriv * 0.035).tanh() * 0.80;
+        // Sample-rate-normalized flow derivative models acoustic aperture radiation edge.
+        let sr_scale = (sample_rate / 48000.0).max(0.25);
+        let flow_deriv = (self.dc_y1 - self.prev_flow) * sr_scale;
+        self.prev_flow = self.dc_y1;
+
+        // Crisp band-limited slot-aperture harmonic shimmer from reed plate snapping across frame
+        let nyq = sample_rate * 0.45;
+        let mut reed_edge = 0.0f32;
+        if effective_freq * 2.0 < nyq {
+            reed_edge += 0.22 * (2.0 * self.phase).sin();
+        }
+        if effective_freq * 3.0 < nyq {
+            reed_edge += 0.20 * (3.0 * self.phase).sin();
+        }
+        if effective_freq * 4.0 < nyq {
+            reed_edge += 0.14 * (4.0 * self.phase).sin();
+        }
+        if effective_freq * 5.0 < nyq {
+            reed_edge += 0.10 * (5.0 * self.phase).sin();
+        }
+        let edge_amp = (abs_p / 600.0).clamp(0.0, 1.0) * 0.62;
+        let acoustic_out =
+            (self.dc_y1 * 0.022 + flow_deriv * 0.16 + reed_edge * edge_amp).tanh() * 0.82;
 
         acoustic_out.clamp(-2.0, 2.0)
     }
@@ -204,6 +237,8 @@ impl FreeReedOscillator {
         self.displacement = 0.0;
         self.velocity = 0.0;
         self.prev_flow = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
     }
 }
 
@@ -286,6 +321,10 @@ pub struct FreeReed {
     pub cassotto: CassottoChamber,
     /// Polyphonic voices allocated in zero-heap buffer.
     pub voices: [FreeReedVoice; MAX_FREE_REED_VOICES],
+    #[serde(skip)]
+    out_dc_x1: f32,
+    #[serde(skip)]
+    out_dc_y1: f32,
 }
 
 impl Default for FreeReed {
@@ -312,6 +351,8 @@ impl FreeReed {
             master_gain: 0.85,
             cassotto: CassottoChamber::new(sr),
             voices: std::array::from_fn(|_| FreeReedVoice::new()),
+            out_dc_x1: 0.0,
+            out_dc_y1: 0.0,
         };
         inst.cassotto.set_profile(profile.to_cassotto_profile());
         inst
@@ -500,13 +541,16 @@ impl FreeReed {
             }
         }
 
-        // Process cassotto & direct through soundbox chamber
-        let acoustic_mono =
+        // Process cassotto & direct through soundbox chamber, then DC-block (no raw bypass).
+        let acoustic_raw =
             self.cassotto.process_sample(cassotto_sum, direct_sum) * self.master_gain;
+        let dc_out = acoustic_raw - self.out_dc_x1 + 0.995 * self.out_dc_y1;
+        self.out_dc_x1 = acoustic_raw;
+        self.out_dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
+        let clean = self.out_dc_y1;
 
-        // Slight spatial stereo spread from left/right soundbox radiation
-        let left = (acoustic_mono * 1.02 + cassotto_sum * 0.05).clamp(-1.0, 1.0);
-        let right = (acoustic_mono * 0.98 + direct_sum * 0.05).clamp(-1.0, 1.0);
+        let left = (clean * 1.02).clamp(-1.0, 1.0);
+        let right = (clean * 0.98).clamp(-1.0, 1.0);
 
         (left, right)
     }
@@ -519,7 +563,7 @@ impl SignalProcessor for FreeReed {
 
     fn process_block(
         &mut self,
-        _inputs: &[&[Sample]],
+        inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         _ctx: &ProcessContext,
     ) {
@@ -534,14 +578,27 @@ impl SignalProcessor for FreeReed {
             let right = &mut right_chan[0][..num_samples];
             for i in 0..num_samples {
                 let (l, r) = self.process_sample();
-                left[i] = l;
-                right[i] = r;
+                let in_l = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let in_r = inputs
+                    .get(1)
+                    .or_else(|| inputs.first())
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                left[i] = (in_l + l).clamp(-1.0, 1.0);
+                right[i] = (in_r + r).clamp(-1.0, 1.0);
             }
         } else {
             let out = &mut outputs[0][..num_samples];
-            for sample in out.iter_mut() {
+            for (i, sample) in out.iter_mut().enumerate() {
                 let (l, r) = self.process_sample();
-                *sample = (l + r) * 0.5;
+                let in_m = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                *sample = (in_m + (l + r) * 0.5).clamp(-1.0, 1.0);
             }
         }
     }

@@ -111,9 +111,9 @@ impl CassottoBiquad {
         let alpha = sn / (2.0 * q);
 
         let a0 = 1.0 + alpha;
-        self.b0 = (sn * 0.5) / a0;
+        self.b0 = alpha / a0;
         self.b1 = 0.0;
-        self.b2 = (-sn * 0.5) / a0;
+        self.b2 = -alpha / a0;
         self.a1 = (-2.0 * cs) / a0;
         self.a2 = (1.0 - alpha) / a0;
     }

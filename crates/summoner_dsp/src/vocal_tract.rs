@@ -280,6 +280,18 @@ pub struct VocalTract {
     prev_lip_out: f32,
     #[serde(skip)]
     prev_nose_out: f32,
+    #[serde(skip)]
+    lip_lp_state: f32,
+    #[serde(skip)]
+    nose_lp_state: f32,
+    #[serde(skip)]
+    glottis_lp_state: f32,
+    #[serde(skip)]
+    rad_lp_state: f32,
+    #[serde(skip)]
+    rad_dc_x1: f32,
+    #[serde(skip)]
+    rad_dc_y1: f32,
     /// Scale of internal glottal source when operating standalone.
     #[serde(skip, default = "default_internal_glottis_gain")]
     pub internal_glottis_gain: f32,
@@ -323,6 +335,12 @@ impl VocalTract {
             next_nasal_rev: [0.0; NUM_NASAL_CYLINDERS],
             prev_lip_out: 0.0,
             prev_nose_out: 0.0,
+            lip_lp_state: 0.0,
+            nose_lp_state: 0.0,
+            glottis_lp_state: 0.0,
+            rad_lp_state: 0.0,
+            rad_dc_x1: 0.0,
+            rad_dc_y1: 0.0,
             internal_glottis_gain: default_internal_glottis_gain(),
         }
     }
@@ -381,6 +399,12 @@ impl VocalTract {
         self.next_nasal_rev = [0.0; NUM_NASAL_CYLINDERS];
         self.prev_lip_out = 0.0;
         self.prev_nose_out = 0.0;
+        self.lip_lp_state = 0.0;
+        self.nose_lp_state = 0.0;
+        self.glottis_lp_state = 0.0;
+        self.rad_lp_state = 0.0;
+        self.rad_dc_x1 = 0.0;
+        self.rad_dc_y1 = 0.0;
         self.glottis.reset();
     }
 
@@ -397,9 +421,10 @@ impl VocalTract {
         };
         let total_excitation = (glottal_ex + external_excitation).clamp(-2.0, 2.0);
 
-        // 2. Glottal boundary condition at cylinder 0 (reflection + source injection)
-        let r_glottis = 0.65f32;
-        self.next_fwd[0] = (total_excitation + r_glottis * self.rev[0]).clamp(-3.0, 3.0);
+        // 2. Glottal boundary condition at cylinder 0 with soft-wall LP damping to suppress Nyquist modes
+        let r_glottis = 0.62f32;
+        self.glottis_lp_state = 0.72 * self.rev[0] + 0.28 * self.glottis_lp_state;
+        self.next_fwd[0] = (total_excitation + r_glottis * self.glottis_lp_state).clamp(-3.0, 3.0);
 
         // 3. Scattering junctions along the 44 main cylinders
         for k in 0..(NUM_CYLINDERS - 1) {
@@ -443,23 +468,28 @@ impl VocalTract {
             }
         }
 
-        // 5. Lip radiation boundary (open end reflection and 1st-order highpass radiation)
-        let r_lip = -0.80f32;
+        // 5. Lip radiation boundary: frequency-dependent LP open-end reflection kills the
+        //    23.5 kHz Kelly-Lochbaum Nyquist eigenmode while preserving speech formants F1-F4.
+        let r_lip = -0.82f32;
         let lip_fwd = self.fwd[NUM_CYLINDERS - 1];
-        self.next_rev[NUM_CYLINDERS - 1] = (lip_fwd * r_lip * wall_loss).clamp(-3.0, 3.0);
+        self.lip_lp_state = 0.70 * lip_fwd + 0.30 * self.lip_lp_state;
+        self.next_rev[NUM_CYLINDERS - 1] = (self.lip_lp_state * r_lip * wall_loss).clamp(-3.0, 3.0);
 
-        let lip_radiated = (lip_fwd * (1.0 + r_lip) - self.prev_lip_out * 0.45).clamp(-2.0, 2.0);
-        self.prev_lip_out = lip_fwd.clamp(-3.0, 3.0);
+        let lip_trans = lip_fwd - self.lip_lp_state * r_lip;
+        let lip_radiated = (lip_trans - 0.85 * self.prev_lip_out).clamp(-2.0, 2.0);
+        self.prev_lip_out = lip_trans.clamp(-3.0, 3.0);
 
-        // 6. Nose radiation boundary
+        // 6. Nose radiation boundary with matching LP wall damping
         let nose_radiated = if self.velum_opening > 0.001 {
-            let r_nose = -0.80f32;
+            let r_nose = -0.82f32;
             let nose_fwd = self.nasal_fwd[NUM_NASAL_CYLINDERS - 1];
+            self.nose_lp_state = 0.70 * nose_fwd + 0.30 * self.nose_lp_state;
             self.next_nasal_rev[NUM_NASAL_CYLINDERS - 1] =
-                (nose_fwd * r_nose * wall_loss).clamp(-3.0, 3.0);
+                (self.nose_lp_state * r_nose * wall_loss).clamp(-3.0, 3.0);
 
-            let rad = (nose_fwd * (1.0 + r_nose) - self.prev_nose_out * 0.45).clamp(-2.0, 2.0);
-            self.prev_nose_out = nose_fwd.clamp(-3.0, 3.0);
+            let nose_trans = nose_fwd - self.nose_lp_state * r_nose;
+            let rad = (nose_trans - 0.85 * self.prev_nose_out).clamp(-2.0, 2.0);
+            self.prev_nose_out = nose_trans.clamp(-3.0, 3.0);
             rad
         } else {
             0.0
@@ -471,9 +501,15 @@ impl VocalTract {
         self.nasal_fwd.copy_from_slice(&self.next_nasal_fwd);
         self.nasal_rev.copy_from_slice(&self.next_nasal_rev);
 
-        // Combined radiated output scaled by master gain
-        let total_output = (lip_radiated + nose_radiated) * self.master_gain * 3.5;
-        total_output.clamp(-1.0, 1.0)
+        // 8. Combined radiated output with ~4.5 kHz acoustic rolloff and DC blocker
+        let sr = (self.sample_rate as f32).max(8000.0);
+        let lp_a = (std::f32::consts::TAU * 4500.0 / sr).clamp(0.08, 0.65);
+        let rad_raw = (lip_radiated + nose_radiated) * self.master_gain * 1.4;
+        self.rad_lp_state += lp_a * (rad_raw - self.rad_lp_state);
+        let dc_out = self.rad_lp_state - self.rad_dc_x1 + 0.995 * self.rad_dc_y1;
+        self.rad_dc_x1 = self.rad_lp_state;
+        self.rad_dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
+        self.rad_dc_y1.clamp(-1.0, 1.0)
     }
 }
 

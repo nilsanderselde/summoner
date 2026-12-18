@@ -13,7 +13,7 @@
 
 use crate::windchest::Windchest;
 use serde::{Deserialize, Serialize};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 use summoner_core::audio::Sample;
 use summoner_core::node::{AudioNode, ProcessContext};
 
@@ -330,6 +330,10 @@ pub struct PipeOrgan {
     /// Tracker action mechanical speed multiplier [0.5 ..= 2.0].
     pub tracker_speed: f32,
     pub voice_age_counter: usize,
+    #[serde(skip)]
+    dc_x1: f32,
+    #[serde(skip)]
+    dc_y1: f32,
 }
 
 impl Default for PipeOrgan {
@@ -360,6 +364,8 @@ impl PipeOrgan {
             chiff_duration_ms: 28.0,
             tracker_speed: 1.0,
             voice_age_counter: 0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
         }
     }
 
@@ -490,154 +496,244 @@ impl PipeOrgan {
             let note_freq = voice.base_freq * (1.0 + pitch_mod);
             let vel = voice.velocity;
 
-            // Chiff vortex attack transient
+            // Chiff vortex attack transient (bandpass around pipe mouth ~3.5 * fundamental)
             let mut chiff_signal = 0.0f32;
             if voice.chiff_time_samples < voice.chiff_duration_samples {
                 let progress =
                     voice.chiff_time_samples as f32 / voice.chiff_duration_samples as f32;
                 let chiff_decay = (-4.5 * progress).exp();
                 let raw_noise = voice.next_noise();
-                // Resonant bandpass filter tuned to pipe upper mouth frequency (~3.5 * fundamental)
-                let mouth_freq = (note_freq * 3.5).min(self.sample_rate as f32 * 0.45);
-                let w = (TAU * mouth_freq / self.sample_rate as f32).min(1.5);
-                voice.chiff_filter_state += w * (raw_noise - voice.chiff_filter_state);
-                chiff_signal =
-                    voice.chiff_filter_state * chiff_decay * (0.35 + 0.25 * self.cutup_ratio) * vel;
+                let mouth_freq = (note_freq * 3.5).min(self.sample_rate as f32 * 0.42);
+                let w = (TAU * mouth_freq / self.sample_rate as f32).min(0.95);
+                let prev_lp = voice.chiff_filter_state;
+                voice.chiff_filter_state += w * (raw_noise - prev_lp);
+                let chiff_bp = voice.chiff_filter_state - prev_lp;
+                chiff_signal = chiff_bp * chiff_decay * (0.55 + 0.35 * self.cutup_ratio) * vel;
                 voice.chiff_time_samples += 1;
             }
 
             let mut voice_out = 0.0f32;
+            let sr = self.sample_rate as f32;
+            let nyq = sr * 0.45;
 
-            // 1. Principal 8' (Open metal flue, rich in all harmonics)
-            if self.stops.principal_8 {
+            // 1. Principal 8' (Open metal flue, rich in all harmonics, band-limited below Nyquist)
+            if self.stops.principal_8 && note_freq < nyq {
                 let f = note_freq;
-                let inc = (TAU * f) / self.sample_rate as f32;
+                let inc = (TAU * f) / sr;
                 voice.phase_principal_8 = (voice.phase_principal_8 + inc) % TAU;
                 let p = voice.phase_principal_8;
-                // Additive harmonic series with non-linear saturation
-                let raw = p.sin()
-                    + 0.55 * (2.0 * p).sin()
-                    + 0.35 * (3.0 * p).sin()
-                    + 0.20 * (4.0 * p).sin()
-                    + 0.10 * (5.0 * p).sin();
+                let mut raw = p.sin();
+                if f * 2.0 < nyq {
+                    raw += 0.55 * (2.0 * p).sin();
+                }
+                if f * 3.0 < nyq {
+                    raw += 0.35 * (3.0 * p).sin();
+                }
+                if f * 4.0 < nyq {
+                    raw += 0.20 * (4.0 * p).sin();
+                }
+                if f * 5.0 < nyq {
+                    raw += 0.12 * (5.0 * p).sin();
+                }
+                if f * 6.0 < nyq {
+                    raw += 0.07 * (6.0 * p).sin();
+                }
                 let jet_sat = (raw * (air_vel / 35.0)).tanh();
                 voice_out += jet_sat * 0.45;
             }
 
             // 2. Bourdon 16' (Stopped wooden flue, sub-octave, odd harmonics only)
-            if self.stops.bourdon_16 {
-                let f = note_freq * 0.5; // 16' is 1 octave lower
-                let inc = (TAU * f) / self.sample_rate as f32;
+            if self.stops.bourdon_16 && note_freq * 0.5 < nyq {
+                let f = note_freq * 0.5;
+                let inc = (TAU * f) / sr;
                 voice.phase_bourdon_16 = (voice.phase_bourdon_16 + inc) % TAU;
                 let p = voice.phase_bourdon_16;
-                // Stopped pipes produce odd harmonics (1, 3, 5, 7) with negligible even harmonics
-                let raw_odd = p.sin()
-                    + 0.38 * (3.0 * p).sin()
-                    + 0.15 * (5.0 * p).sin()
-                    + 0.06 * (7.0 * p).sin()
-                    + 0.02 * (2.0 * p).sin();
+                let mut raw_odd = p.sin();
+                if f * 2.0 < nyq {
+                    raw_odd += 0.02 * (2.0 * p).sin();
+                }
+                if f * 3.0 < nyq {
+                    raw_odd += 0.38 * (3.0 * p).sin();
+                }
+                if f * 5.0 < nyq {
+                    raw_odd += 0.15 * (5.0 * p).sin();
+                }
+                if f * 7.0 < nyq {
+                    raw_odd += 0.06 * (7.0 * p).sin();
+                }
                 let wood_sat = (raw_odd * 1.1).tanh();
                 voice_out += wood_sat * 0.55;
             }
 
             // 3. Octave 4' (Open metal flue, 1 octave higher)
-            if self.stops.octave_4 {
+            if self.stops.octave_4 && note_freq * 2.0 < nyq {
                 let f = note_freq * 2.0;
-                let inc = (TAU * f) / self.sample_rate as f32;
+                let inc = (TAU * f) / sr;
                 voice.phase_octave_4 = (voice.phase_octave_4 + inc) % TAU;
                 let p = voice.phase_octave_4;
-                let raw = p.sin()
-                    + 0.48 * (2.0 * p).sin()
-                    + 0.25 * (3.0 * p).sin()
-                    + 0.12 * (4.0 * p).sin();
+                let mut raw = p.sin();
+                if f * 2.0 < nyq {
+                    raw += 0.48 * (2.0 * p).sin();
+                }
+                if f * 3.0 < nyq {
+                    raw += 0.25 * (3.0 * p).sin();
+                }
+                if f * 4.0 < nyq {
+                    raw += 0.12 * (4.0 * p).sin();
+                }
                 voice_out += raw * 0.35;
             }
 
             // 4. Flute 4' (Stopped wooden flute, hollow sweetened tone)
-            if self.stops.flute_4 {
+            if self.stops.flute_4 && note_freq * 2.0 < nyq {
                 let f = note_freq * 2.0;
-                let inc = (TAU * f) / self.sample_rate as f32;
+                let inc = (TAU * f) / sr;
                 voice.phase_flute_4 = (voice.phase_flute_4 + inc) % TAU;
                 let p = voice.phase_flute_4;
-                let raw_flute = p.sin() + 0.25 * (3.0 * p).sin() + 0.05 * (5.0 * p).sin();
+                let mut raw_flute = p.sin();
+                if f * 3.0 < nyq {
+                    raw_flute += 0.25 * (3.0 * p).sin();
+                }
+                if f * 5.0 < nyq {
+                    raw_flute += 0.05 * (5.0 * p).sin();
+                }
                 voice_out += raw_flute * 0.38;
             }
 
-            // 5. Super Octave 2' (Open metal flue, 2 octaves higher, brilliant shimmer)
-            if self.stops.super_octave_2 {
-                let f = (note_freq * 4.0).min(self.sample_rate as f32 * 0.48);
-                let inc = (TAU * f) / self.sample_rate as f32;
+            // 5. Super Octave 2' (Open metal flue, 2 octaves higher, strictly band-limited)
+            if self.stops.super_octave_2 && note_freq * 4.0 < nyq {
+                let f = note_freq * 4.0;
+                let inc = (TAU * f) / sr;
                 voice.phase_super_octave_2 = (voice.phase_super_octave_2 + inc) % TAU;
                 let p = voice.phase_super_octave_2;
-                let raw = p.sin() + 0.35 * (2.0 * p).sin() + 0.15 * (3.0 * p).sin();
+                let mut raw = p.sin();
+                if f * 2.0 < nyq {
+                    raw += 0.35 * (2.0 * p).sin();
+                }
+                if f * 3.0 < nyq {
+                    raw += 0.15 * (3.0 * p).sin();
+                }
                 voice_out += raw * 0.25;
             }
 
-            // 6. Mixture IV (Compound 4-rank chorus: 1-1/3' [19th], 1' [22nd], 2/3' [26th], 1/2' [29th] with octave breaks)
+            // 6. Mixture IV (Compound 4-rank chorus with octave breaks, band-limited)
             if self.stops.mixture_iv {
-                // Tier break at C4 (note 60) and C5 (note 72)
                 let (m1_mult, m2_mult, m3_mult, m4_mult) = if voice.note < 60 {
-                    (3.0, 4.0, 6.0, 8.0) // 1-1/3', 1', 2/3', 1/2'
+                    (3.0, 4.0, 6.0, 8.0)
                 } else if voice.note < 72 {
-                    (2.0, 3.0, 4.0, 6.0) // 2', 1-1/3', 1', 2/3'
+                    (2.0, 3.0, 4.0, 6.0)
                 } else {
-                    (1.5, 2.0, 3.0, 4.0) // 2-2/3', 2', 1-1/3', 1'
+                    (1.5, 2.0, 3.0, 4.0)
                 };
 
-                let inc1 = (TAU * (note_freq * m1_mult).min(self.sample_rate as f32 * 0.48))
-                    / self.sample_rate as f32;
-                let inc2 = (TAU * (note_freq * m2_mult).min(self.sample_rate as f32 * 0.48))
-                    / self.sample_rate as f32;
-                let inc3 = (TAU * (note_freq * m3_mult).min(self.sample_rate as f32 * 0.48))
-                    / self.sample_rate as f32;
-                let inc4 = (TAU * (note_freq * m4_mult).min(self.sample_rate as f32 * 0.48))
-                    / self.sample_rate as f32;
-
-                voice.phase_mixture_1 = (voice.phase_mixture_1 + inc1) % TAU;
-                voice.phase_mixture_2 = (voice.phase_mixture_2 + inc2) % TAU;
-                voice.phase_mixture_3 = (voice.phase_mixture_3 + inc3) % TAU;
-                voice.phase_mixture_4 = (voice.phase_mixture_4 + inc4) % TAU;
-
-                let mix_sig = voice.phase_mixture_1.sin() * 0.35
-                    + voice.phase_mixture_2.sin() * 0.30
-                    + voice.phase_mixture_3.sin() * 0.25
-                    + voice.phase_mixture_4.sin() * 0.20;
+                let mut mix_sig = 0.0f32;
+                let f1 = note_freq * m1_mult;
+                if f1 < nyq {
+                    voice.phase_mixture_1 = (voice.phase_mixture_1 + TAU * f1 / sr) % TAU;
+                    mix_sig += voice.phase_mixture_1.sin() * 0.35;
+                }
+                let f2 = note_freq * m2_mult;
+                if f2 < nyq {
+                    voice.phase_mixture_2 = (voice.phase_mixture_2 + TAU * f2 / sr) % TAU;
+                    mix_sig += voice.phase_mixture_2.sin() * 0.30;
+                }
+                let f3 = note_freq * m3_mult;
+                if f3 < nyq {
+                    voice.phase_mixture_3 = (voice.phase_mixture_3 + TAU * f3 / sr) % TAU;
+                    mix_sig += voice.phase_mixture_3.sin() * 0.25;
+                }
+                let f4 = note_freq * m4_mult;
+                if f4 < nyq {
+                    voice.phase_mixture_4 = (voice.phase_mixture_4 + TAU * f4 / sr) % TAU;
+                    mix_sig += voice.phase_mixture_4.sin() * 0.20;
+                }
                 voice_out += mix_sig * 0.30;
             }
 
-            // 7. Trompette 8' (Beating brass reed with conical horn flare, aggressive brassy harmonics)
-            if self.stops.trompette_8 {
+            // 7. Trompette 8' (Zero-mean band-limited beating brass reed with conical horn flare)
+            if self.stops.trompette_8 && note_freq < nyq {
                 let f = note_freq;
-                let inc = (TAU * f) / self.sample_rate as f32;
+                let inc = (TAU * f) / sr;
                 voice.phase_trompette_8 = (voice.phase_trompette_8 + inc) % TAU;
                 let p = voice.phase_trompette_8;
-                // Beating reed pulse wave: asymmetric saw/pulse hybrid with shallot strike saturation
-                let reed_pulse = if p < PI {
-                    (p / PI) * 2.0 - 1.0
-                } else {
-                    -((p - PI) / PI).powf(0.6)
-                };
-                let brass_horn =
-                    (reed_pulse * 1.8).tanh() + 0.4 * (3.0 * p).sin() + 0.3 * (5.0 * p).sin();
+                let max_h = ((nyq / f.max(1.0)) as u32).clamp(1, 14);
+                let mut reed_sum = 0.0f32;
+                for h in 1..=max_h {
+                    let hf = h as f32;
+                    // Conical horn envelope: strong fundamentals + prominent bright harmonics 3..9
+                    let tilt = if h == 1 {
+                        1.0
+                    } else {
+                        (1.15 / hf.powf(0.82)) * (1.0 + 0.18 * (hf * 0.9).sin())
+                    };
+                    reed_sum += tilt * (hf * p).sin();
+                }
+                let brass_horn = (reed_sum * 0.65).tanh();
                 voice_out += brass_horn * 0.42;
             }
 
-            // 8. Vox Humana 8' (Short cylindrical reed with vocal formant filtering)
-            if self.stops.vox_humana_8 {
+            // 8. Vox Humana 8' (Short cylindrical reed through dual TPT SVF formant bandpass filters)
+            if self.stops.vox_humana_8 && note_freq < nyq {
                 let f = note_freq;
-                let inc = (TAU * f) / self.sample_rate as f32;
+                let inc = (TAU * f) / sr;
                 voice.phase_vox_humana_8 = (voice.phase_vox_humana_8 + inc) % TAU;
                 let p = voice.phase_vox_humana_8;
-                let reed_raw = (p.sin() * 2.5).tanh();
-                // Dual formant filtering (F1: 750 Hz, F2: 2100 Hz)
-                let f1 = 750.0;
-                let f2 = 2100.0;
-                let w1 = (TAU * f1 / self.sample_rate as f32).min(1.0);
-                let w2 = (TAU * f2 / self.sample_rate as f32).min(1.0);
-                voice.formant_vox_bpf1.0 += w1 * (reed_raw - voice.formant_vox_bpf1.0);
-                voice.formant_vox_bpf2.0 += w2 * (reed_raw - voice.formant_vox_bpf2.0);
-                let vox_sig =
-                    (voice.formant_vox_bpf1.0 * 0.6 + voice.formant_vox_bpf2.0 * 0.4) * 1.5;
+                // Band-limited odd-weighted cylindrical reed excitation
+                let mut reed_raw = p.sin();
+                if f * 3.0 < nyq {
+                    reed_raw += 0.50 * (3.0 * p).sin();
+                }
+                if f * 5.0 < nyq {
+                    reed_raw += 0.30 * (5.0 * p).sin();
+                }
+                if f * 7.0 < nyq {
+                    reed_raw += 0.18 * (7.0 * p).sin();
+                }
+                let reed_sat = (reed_raw * 1.15).tanh();
+                // True TPT SVF bandpass filters (F1: 750 Hz, F2: 2100 Hz)
+                let g1 = (std::f32::consts::PI * 750.0_f32.min(nyq) / sr)
+                    .tan()
+                    .min(2.0);
+                let k1 = 0.25_f32;
+                let a1_1 = 1.0 / (1.0 + g1 * (g1 + k1));
+                let a2_1 = g1 * a1_1;
+                let a3_1 = g1 * a2_1;
+                let v3_1 = reed_sat - voice.formant_vox_bpf1.1;
+                let v1_1 = a1_1 * voice.formant_vox_bpf1.0 + a2_1 * v3_1;
+                let v2_1 = voice.formant_vox_bpf1.1 + a2_1 * voice.formant_vox_bpf1.0 + a3_1 * v3_1;
+                voice.formant_vox_bpf1.0 = if v1_1.is_finite() {
+                    2.0 * v1_1 - voice.formant_vox_bpf1.0
+                } else {
+                    0.0
+                };
+                voice.formant_vox_bpf1.1 = if v2_1.is_finite() {
+                    2.0 * v2_1 - voice.formant_vox_bpf1.1
+                } else {
+                    0.0
+                };
+
+                let g2 = (std::f32::consts::PI * 2100.0_f32.min(nyq) / sr)
+                    .tan()
+                    .min(2.0);
+                let k2 = 0.22_f32;
+                let a1_2 = 1.0 / (1.0 + g2 * (g2 + k2));
+                let a2_2 = g2 * a1_2;
+                let a3_2 = g2 * a2_2;
+                let v3_2 = reed_sat - voice.formant_vox_bpf2.1;
+                let v1_2 = a1_2 * voice.formant_vox_bpf2.0 + a2_2 * v3_2;
+                let v2_2 = voice.formant_vox_bpf2.1 + a2_2 * voice.formant_vox_bpf2.0 + a3_2 * v3_2;
+                voice.formant_vox_bpf2.0 = if v1_2.is_finite() {
+                    2.0 * v1_2 - voice.formant_vox_bpf2.0
+                } else {
+                    0.0
+                };
+                voice.formant_vox_bpf2.1 = if v2_2.is_finite() {
+                    2.0 * v2_2 - voice.formant_vox_bpf2.1
+                } else {
+                    0.0
+                };
+
+                let vox_sig = (v1_1 * 0.55 + v1_2 * 0.45) * 0.90;
                 voice_out += vox_sig * 0.40;
             }
 
@@ -646,10 +742,13 @@ impl PipeOrgan {
             mix_mono += final_voice;
         }
 
-        // Stereo acoustic spatialization (subtle pipe stereo spread)
-        let left = mix_mono * self.master_gain;
-        let right = mix_mono * self.master_gain;
-        (left, right)
+        // DC blocker + stereo output
+        let scaled = mix_mono * self.master_gain;
+        let dc_out = scaled - self.dc_x1 + 0.995 * self.dc_y1;
+        self.dc_x1 = scaled;
+        self.dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
+        let clean = self.dc_y1.clamp(-1.0, 1.0);
+        (clean, clean)
     }
 }
 
@@ -662,7 +761,7 @@ impl SignalProcessor for PipeOrgan {
 
     fn process_block(
         &mut self,
-        _inputs: &[&[Sample]],
+        inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
         _ctx: &ProcessContext,
     ) {
@@ -673,15 +772,24 @@ impl SignalProcessor for PipeOrgan {
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
             let (l, r) = self.process_sample();
+            let in_l = inputs
+                .first()
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(0.0);
+            let in_r = inputs
+                .get(1)
+                .or_else(|| inputs.first())
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(0.0);
             if outputs.len() >= 2 {
                 if i < outputs[0].len() {
-                    outputs[0][i] = l;
+                    outputs[0][i] = (in_l + l).clamp(-1.0, 1.0);
                 }
                 if i < outputs[1].len() {
-                    outputs[1][i] = r;
+                    outputs[1][i] = (in_r + r).clamp(-1.0, 1.0);
                 }
             } else if !outputs.is_empty() && i < outputs[0].len() {
-                outputs[0][i] = (l + r) * 0.5;
+                outputs[0][i] = (in_l + (l + r) * 0.5).clamp(-1.0, 1.0);
             }
         }
     }

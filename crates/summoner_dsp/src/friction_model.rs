@@ -213,9 +213,9 @@ impl FrictionModel {
         let target_adhesion = if is_sticking { 1.0 } else { 0.35 };
         self.hysteresis_adhesion += (target_adhesion - self.hysteresis_adhesion) * (dt * 15.0);
 
-        // Scattering wave reflections
-        let out_nut = v_string - in_bridge;
-        let out_bridge = v_string - in_nut;
+        // Scattering wave reflections (velocity continuity: v_str = in + out on each side)
+        let out_nut = v_string - in_nut;
+        let out_bridge = v_string - in_bridge;
 
         FrictionResult {
             string_velocity: v_string,
