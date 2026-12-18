@@ -407,15 +407,22 @@ mod tests {
         let mut string = KarplusStrongString::new(440.0, 44100, 0.95);
         string.pluck(1.0);
 
-        let initial_sample = string.process_sample();
-        assert!(initial_sample.abs() > 0.0);
+        let initial_peak = (0..128)
+            .map(|_| string.process_sample().abs())
+            .fold(0.0f32, f32::max);
+        assert!(initial_peak > 0.01);
 
         for _ in 0..10000 {
             string.process_sample();
         }
 
-        let decayed_sample = string.process_sample();
-        assert!(decayed_sample.abs() < initial_sample.abs());
+        let decayed_peak = (0..128)
+            .map(|_| string.process_sample().abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            decayed_peak < initial_peak * 0.25,
+            "expected decay: initial_peak={initial_peak}, decayed_peak={decayed_peak}"
+        );
     }
 
     #[test]

@@ -78,7 +78,7 @@ impl IdiophoneInstrumentProfile {
     /// Returns nominal modal decay times $T_{60}$ in seconds for each mode.
     pub fn modal_t60s(&self) -> [f32; NUM_IDIOPHONE_MODES] {
         match self {
-            Self::MarimbaWood => [3.2, 1.4, 0.6, 0.3, 0.15, 0.08, 0.04, 0.02],
+            Self::MarimbaWood => [1.4, 0.55, 0.28, 0.14, 0.08, 0.04, 0.025, 0.015],
             Self::XylophoneRosewood => [1.8, 0.8, 0.35, 0.18, 0.09, 0.05, 0.025, 0.012],
             Self::VibraphoneAluminum => [6.5, 4.2, 2.8, 1.6, 0.9, 0.5, 0.25, 0.12],
             Self::SteelpanTrinidad => [4.0, 2.8, 2.0, 1.2, 0.7, 0.4, 0.2, 0.1],
@@ -437,17 +437,25 @@ impl StruckIdiophoneResonator {
         let mallet_force = self.mallet.step(dt);
         let total_excitation = mallet_force + external_excitation;
 
-        // 2. Process modal resonator filter bank
+        // 2. Process modal resonator filter bank with strike-position spatial weighting
+        let mut mode0_out = 0.0f32;
         let mut modal_sum = 0.0f32;
-        for mode in &mut self.modes {
-            modal_sum += mode.step(total_excitation);
+        let x_pos = self.mallet.strike_pos.clamp(0.05, 0.95);
+        for (i, mode) in self.modes.iter_mut().enumerate() {
+            let spatial_w = ((i + 1) as f32 * PI * x_pos).sin().abs().clamp(0.18, 1.0);
+            let m_out = mode.step(total_excitation * spatial_w);
+            if i == 0 {
+                mode0_out = m_out;
+            }
+            modal_sum += m_out;
         }
 
-        // 3. Acoustic resonator tube coupling
-        let tube_out = self.tube_filter.step(total_excitation);
-        let mixed = modal_sum + self.tube_mix * tube_out;
+        // 3. Acoustic resonator tube driven by fundamental bar motion (mode 0), NOT raw mallet force!
+        let tube_out = self
+            .tube_filter
+            .step(mode0_out * 1.8 + total_excitation * 0.15);
 
-        // 4. Vibraphone motorized rotating disc tremolo AM modulation
+        // 4. Vibraphone rotating butterfly-disc tremolo modulates primarily the resonator tube
         let tremolo_gain = if self.tremolo_enabled && self.tremolo_depth > 0.0 {
             self.tremolo_phase =
                 (self.tremolo_phase + 2.0 * PI * self.tremolo_rate_hz * dt) % (2.0 * PI);
@@ -455,9 +463,9 @@ impl StruckIdiophoneResonator {
         } else {
             1.0
         };
-
-        let out_sample = mixed * tremolo_gain;
-        out_sample.clamp(-1.0, 1.0)
+        let mixed =
+            modal_sum * (0.85 + 0.15 * tremolo_gain) + self.tube_mix * tube_out * tremolo_gain;
+        mixed.clamp(-1.0, 1.0)
     }
 }
 

@@ -24,54 +24,92 @@ pub struct KarplusStrongString {
     delay_line: [Sample; MAX_DELAY_SAMPLES],
     write_pos: usize,
     delay_length: usize,
+    delay_samples_f: f32,
+    sample_rate: u32,
+    frequency_hz: f32,
     feedback_decay: Sample,
     prev_filter_sample: Sample,
     dc_x1: Sample,
     dc_y1: Sample,
+    pluck_counter: u32,
+    // Compact spruce/mahogany guitar body biquad pair (A0 air ~105 Hz, T1 top ~205 Hz)
+    a0_x1: f32,
+    a0_x2: f32,
+    a0_y1: f32,
+    a0_y2: f32,
+    t1_x1: f32,
+    t1_x2: f32,
+    t1_y1: f32,
+    t1_y2: f32,
 }
 
 impl KarplusStrongString {
     pub fn new(frequency: f32, sample_rate: u32, feedback_decay: Sample) -> Self {
-        let delay_length = ((sample_rate as f32) / frequency.max(10.0)).round() as usize;
-        let delay_length = delay_length.clamp(2, MAX_DELAY_SAMPLES - 1);
+        let sr = sample_rate.max(8000);
+        let freq = frequency.max(20.0);
+        let exact = ((sr as f32) / freq - 0.72).clamp(2.0, (MAX_DELAY_SAMPLES - 5) as f32);
+        let delay_length = (exact.ceil() as usize).clamp(2, MAX_DELAY_SAMPLES - 2);
         Self {
             delay_line: [0.0; MAX_DELAY_SAMPLES],
             write_pos: 0,
             delay_length,
+            delay_samples_f: exact,
+            sample_rate: sr,
+            frequency_hz: freq,
             feedback_decay: feedback_decay.clamp(0.0, 0.999),
             prev_filter_sample: 0.0,
             dc_x1: 0.0,
             dc_y1: 0.0,
+            pluck_counter: 0x9E37_79B9,
+            a0_x1: 0.0,
+            a0_x2: 0.0,
+            a0_y1: 0.0,
+            a0_y2: 0.0,
+            t1_x1: 0.0,
+            t1_x2: 0.0,
+            t1_y1: 0.0,
+            t1_y2: 0.0,
         }
     }
 
-    /// Set frequency and recompute delay length.
+    /// Set frequency and recompute exact fractional delay length (eliminates tuning drift >400 Hz).
     pub fn set_frequency(&mut self, frequency: f32, sample_rate: u32) {
-        let length = ((sample_rate as f32) / frequency.max(10.0)).round() as usize;
-        self.delay_length = length.clamp(2, MAX_DELAY_SAMPLES - 1);
+        self.sample_rate = sample_rate.max(8000);
+        self.frequency_hz = frequency.max(20.0);
+        // Compensate 1-pole loop filter group delay (~0.72 samples)
+        let exact = ((self.sample_rate as f32) / self.frequency_hz - 0.72)
+            .clamp(2.0, (MAX_DELAY_SAMPLES - 5) as f32);
+        self.delay_samples_f = exact;
+        self.delay_length = (exact.ceil() as usize).clamp(2, MAX_DELAY_SAMPLES - 2);
     }
 
-    /// Pluck string by filling delay buffer with zero-mean lowpass-shaped pick excitation + comb.
+    /// Pluck string by filling delay buffer with varied zero-mean lowpass-shaped pick noise + comb.
     pub fn pluck(&mut self, amplitude: Sample) {
         let len = self.delay_length.max(2);
-        let mut seed: u32 = 0x12345678;
+        self.pluck_counter = self
+            .pluck_counter
+            .wrapping_mul(1664525)
+            .wrapping_add(1013904223);
+        let mut seed: u32 = self.pluck_counter ^ 0x1234_5678;
         let mut lp = 0.0f32;
         let mut sum = 0.0f32;
-        // Pick-position comb offset (~1/6 along string) for realistic acoustic body
+        // Pick-position comb offset (~1/6 along string) for authentic guitar soundhole tone
         let beta_off = (len / 6).max(1);
         for (i, slot) in self.delay_line.iter_mut().take(len).enumerate() {
             seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
             let raw_noise = (((seed >> 16) & 0x7FFF) as f32 / 32768.0) * 2.0 - 1.0;
-            // Warm 1-pole lowpass on pick noise kills >6 kHz aliasing fizz
-            lp = 0.78 * lp + 0.22 * raw_noise;
+            // Warm 1-pole lowpass models flesh/tortoiseshell pick width
+            lp = 0.74 * lp + 0.26 * raw_noise;
             let phase = (i as f32 / len as f32) * std::f32::consts::TAU;
-            let fund =
-                (phase.sin() + 0.42 * (2.0 * phase).sin() + 0.18 * (3.0 * phase).sin()) * 0.65;
-            let s = (0.72 * fund + 0.28 * lp) * amplitude;
+            let fund = (phase.sin()
+                + 0.45 * (2.0 * phase).sin()
+                + 0.20 * (3.0 * phase).sin()
+                + 0.09 * (4.0 * phase).sin())
+                * 0.58;
+            let s = (0.58 * fund + 0.42 * lp) * amplitude;
             *slot = s;
             sum += s;
         }
-        // Gentle pluck-position shaping and zero-mean normalization
         let mean = sum / len as f32;
         for s in &mut self.delay_line[..len] {
             *s -= mean;
@@ -90,31 +128,102 @@ impl KarplusStrongString {
         for s in &mut self.delay_line[..len] {
             *s -= mean2;
         }
-        self.write_pos = 0;
+        // Place write pointer right after the pre-filled period so Hermite read_delay reads the pluck immediately!
+        self.write_pos = len % MAX_DELAY_SAMPLES;
         self.prev_filter_sample = self.delay_line[len - 1];
         self.dc_x1 = 0.0;
         self.dc_y1 = 0.0;
     }
 
-    /// Compute next output sample from string waveguide model.
+    #[inline]
+    fn body_biquad(
+        x: f32,
+        fc: f32,
+        q: f32,
+        sr: f32,
+        state: (&mut f32, &mut f32, &mut f32, &mut f32),
+    ) -> f32 {
+        let (x1, x2, y1, y2) = state;
+        let w0 = std::f32::consts::TAU * (fc / sr).clamp(0.0005, 0.42);
+        let alpha = w0.sin() / (2.0 * q);
+        let cs = w0.cos();
+        let a0 = 1.0 + alpha;
+        let b0 = alpha / a0;
+        let b2 = -alpha / a0;
+        let a1 = (-2.0 * cs) / a0;
+        let a2 = (1.0 - alpha) / a0;
+        let y = b0 * x + b2 * *x2 - a1 * *y1 - a2 * *y2;
+        *x2 = *x1;
+        *x1 = x;
+        *y2 = *y1;
+        *y1 = if y.is_finite() { y } else { 0.0 };
+        *y1
+    }
+
+    /// Compute next output sample with 4-point Hermite fractional delay & guitar body modes.
     #[inline]
     pub fn process_sample(&mut self) -> Sample {
-        let delayed = self.delay_line[self.write_pos];
+        let cap = MAX_DELAY_SAMPLES;
+        let d = self.delay_samples_f.clamp(2.0, (cap - 5) as f32);
+        let int_d = d.floor() as usize;
+        let frac = d - d.floor();
+        let idx1 = (self.write_pos + cap - int_d) % cap;
+        let idx0 = (idx1 + 1) % cap;
+        let idx2 = (idx1 + cap - 1) % cap;
+        let idx3 = (idx2 + cap - 1) % cap;
+        let y0 = self.delay_line[idx0];
+        let y1 = self.delay_line[idx1];
+        let y2 = self.delay_line[idx2];
+        let y3 = self.delay_line[idx3];
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        let delayed = ((c3 * frac + c2) * frac + c1) * frac + y1;
 
-        // Tuned 1-pole IIR damping filter (~4 kHz cutoff) for natural warm decay
+        // Tuned 1-pole IIR damping filter (~4 kHz cutoff) for natural warm nylon/steel decay
         let filtered = 0.58 * delayed + 0.42 * self.prev_filter_sample;
         self.prev_filter_sample = filtered;
 
-        // DC blocker inside the feedback loop so positive offsets never accumulate
-        let dc = filtered - self.dc_x1 + 0.995 * self.dc_y1;
+        // Pitch-normalized decay so treble strings sustain musically relative to bass
+        let norm_decay = self
+            .feedback_decay
+            .powf((220.0 / self.frequency_hz.max(40.0)).clamp(0.25, 2.5))
+            .clamp(0.92, 0.9992);
+        // Write directly back without DC blocker in the loop (prevents phase-lead sharpening & >1 Nyquist gain).
+        self.delay_line[self.write_pos] = (filtered * norm_decay).clamp(-2.0, 2.0);
+        self.write_pos = (self.write_pos + 1) % cap;
+
+        // Apply DC blocker strictly on output path before body modes.
+        let dc = filtered - self.dc_x1 + 0.997 * self.dc_y1;
         self.dc_x1 = filtered;
-        self.dc_y1 = dc;
+        self.dc_y1 = if dc.is_finite() { dc } else { 0.0 };
 
-        let new_sample = dc * self.feedback_decay;
-        self.delay_line[self.write_pos] = new_sample;
-        self.write_pos = (self.write_pos + 1) % self.delay_length;
-
-        // Return filtered/DC-blocked sample rather than raw unfiltered buffer fizz
-        dc
+        // Parallel A0 (105 Hz Helmholtz air) + T1 (205 Hz spruce top plate) body warmth
+        let sr = self.sample_rate as f32;
+        let a0 = Self::body_biquad(
+            self.dc_y1,
+            105.0,
+            6.5,
+            sr,
+            (
+                &mut self.a0_x1,
+                &mut self.a0_x2,
+                &mut self.a0_y1,
+                &mut self.a0_y2,
+            ),
+        );
+        let t1 = Self::body_biquad(
+            self.dc_y1,
+            205.0,
+            8.0,
+            sr,
+            (
+                &mut self.t1_x1,
+                &mut self.t1_x2,
+                &mut self.t1_y1,
+                &mut self.t1_y2,
+            ),
+        );
+        (self.dc_y1 * 0.72 + (a0 * 0.45 + t1 * 0.40)).clamp(-1.0, 1.0)
     }
 }

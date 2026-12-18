@@ -468,15 +468,16 @@ impl VocalTract {
             }
         }
 
-        // 5. Lip radiation boundary: frequency-dependent LP open-end reflection kills the
-        //    23.5 kHz Kelly-Lochbaum Nyquist eigenmode while preserving speech formants F1-F4.
-        let r_lip = -0.82f32;
+        // 5. Lip radiation boundary: radius-coupled reflection + soft single-tilt radiation
+        //    (avoids +12 dB/oct double differentiation on top of GlottalPulse's dUg/dt!).
+        let lip_area = self.areas[NUM_CYLINDERS - 1].max(0.25) * self.lip_opening.max(0.2);
+        let r_lip = (-0.90 + 0.03 * lip_area).clamp(-0.92, -0.68);
         let lip_fwd = self.fwd[NUM_CYLINDERS - 1];
         self.lip_lp_state = 0.70 * lip_fwd + 0.30 * self.lip_lp_state;
         self.next_rev[NUM_CYLINDERS - 1] = (self.lip_lp_state * r_lip * wall_loss).clamp(-3.0, 3.0);
 
         let lip_trans = lip_fwd - self.lip_lp_state * r_lip;
-        let lip_radiated = (lip_trans - 0.85 * self.prev_lip_out).clamp(-2.0, 2.0);
+        let lip_radiated = (lip_trans - 0.38 * self.prev_lip_out).clamp(-2.0, 2.0);
         self.prev_lip_out = lip_trans.clamp(-3.0, 3.0);
 
         // 6. Nose radiation boundary with matching LP wall damping
@@ -608,6 +609,36 @@ impl AudioNode for VocalTractNode {
                     self.active_note = None;
                 }
             }
+            NodeEvent::SetParam { id: 0, value } => {
+                let preset = match value.round().clamp(0.0, 7.0) as u8 {
+                    0 => VowelPreset::A,
+                    1 => VowelPreset::E,
+                    2 => VowelPreset::I,
+                    3 => VowelPreset::O,
+                    4 => VowelPreset::U,
+                    5 => VowelPreset::Ash,
+                    6 => VowelPreset::OpenO,
+                    _ => VowelPreset::Schwa,
+                };
+                self.tract.set_vowel_preset(preset);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.tract
+                    .update_tongue_articulation(value, self.tract.tongue_height);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.tract
+                    .update_tongue_articulation(self.tract.tongue_position, value);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.tract.set_velum_opening(value);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.tract.set_lip_opening(value);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.tract.master_gain = value.clamp(0.0, 3.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -628,7 +659,9 @@ impl AudioNode for VocalTractNode {
 
         let num_samples = outputs[0].len();
         let sr = (ctx.sample_rate as f32).max(8000.0);
-        self.tract.sample_rate = ctx.sample_rate.max(8000);
+        let sr_u = ctx.sample_rate.max(8000);
+        self.tract.sample_rate = sr_u;
+        self.tract.glottis.sample_rate = sr_u;
         let atk = 1.0 - (-1.0 / (0.015 * sr)).exp();
         let rel = 1.0 - (-1.0 / (0.045 * sr)).exp();
 

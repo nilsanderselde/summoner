@@ -336,12 +336,17 @@ impl YarnDamper {
             return 0.0;
         }
 
-        let dt = 2.0 * PI * self.thud_freq / sample_rate as f32;
+        let dt = 2.0 * PI * self.thud_freq / sample_rate.max(8000) as f32;
         self.thud_phase = (self.thud_phase + dt) % (2.0 * PI);
 
-        let noise = (self.thud_phase * 17.123).sin() * 0.35;
-        let tone = self.thud_phase.sin() * 0.65;
-        let sample = (tone + noise) * self.thud_env * self.damping_amount * 0.4;
+        // Short yarn-felt release noise thump (replaces two-sine beep)
+        let hash =
+            ((self.thud_phase * 5717.13 + self.thud_env * 6947.3).sin() * 43_758.547).fract() * 2.0
+                - 1.0;
+        let sample = (self.thud_phase.sin() * 0.40 + hash * 0.60)
+            * self.thud_env.powi(2)
+            * self.damping_amount
+            * 0.28;
 
         self.thud_env *= self.thud_decay;
         sample
@@ -443,18 +448,37 @@ impl ClavinetVoice {
         voice
     }
 
-    /// Sets the fundamental frequency in Hz and calculates delay lengths.
+    /// Sets the fundamental frequency in Hz and calculates delay lengths with exact DC phase-delay compensation.
     pub fn set_frequency(&mut self, freq: f32) {
         self.frequency = freq.clamp(20.0, 5000.0);
         let period_samples = self.sample_rate as f32 / self.frequency;
-        let delay = (period_samples - 3.0).clamp(2.0, (MAX_CLAV_DELAY - 1) as f32);
+        let a = self.disp_coef.clamp(-0.65, 0.65);
+        let disp_delay = ((1.0 + a) / (1.0 - a).max(0.1)).clamp(0.2, 4.5);
+        let lp_delay = 0.28 / 0.72;
+        let delay =
+            (period_samples - disp_delay - lp_delay).clamp(2.0, (MAX_CLAV_DELAY - 4) as f32);
         self.delay_len = delay;
     }
 
     /// Triggers note on with velocity and anvil hardness.
     pub fn note_on(&mut self, note: u8, freq: f32, velocity: f32, hardness: f32) {
         self.note_number = note;
+        self.delay_buffer.fill(0.0);
+        self.write_pos = 0;
+        self.disp_x = 0.0;
+        self.disp_y = 0.0;
+        self.damping_state = 0.0;
+        self.prev_anvil = 0.0;
+        self.neck_prev = 0.0;
+        self.bridge_prev = 0.0;
+        // Positive disp_coef in y = -a*x + x1 + a*y1 stretches upper partials sharp (stiff steel string!)
+        self.disp_coef = (0.14 + 0.002 * (note as f32 - 36.0).max(0.0)).clamp(0.12, 0.42);
         self.set_frequency(freq);
+        // Pitch-calibrated T60 sustain (~2.8s bass down to ~0.7s treble)
+        let t60 = (2.8 * (261.63 / self.frequency.max(40.0)).powf(0.45)).clamp(0.55, 3.8);
+        self.loop_feedback = (-6.907_755 / (t60 * self.frequency.max(40.0)))
+            .exp()
+            .clamp(0.96, 0.9992);
         self.is_active = true;
         self.key_held = true;
         self.onset_env = 0.0;
@@ -477,25 +501,33 @@ impl ClavinetVoice {
             return (0.0, 0.0);
         }
 
-        // Read fundamental delayed sample
+        // Read fundamental delayed sample with 4-point Hermite cubic interpolation (preserves sparkle)
         let read_pos = (self.write_pos as f32 - self.delay_len + MAX_CLAV_DELAY as f32)
             % (MAX_CLAV_DELAY as f32);
-        let r0 = read_pos.floor() as usize % MAX_CLAV_DELAY;
-        let r1 = (r0 + 1) % MAX_CLAV_DELAY;
+        let r1 = read_pos.floor() as usize % MAX_CLAV_DELAY;
+        let r0 = (r1 + MAX_CLAV_DELAY - 1) % MAX_CLAV_DELAY;
+        let r2 = (r1 + 1) % MAX_CLAV_DELAY;
+        let r3 = (r1 + 2) % MAX_CLAV_DELAY;
         let frac = read_pos.fract();
+        let y0 = self.delay_buffer[r0];
+        let y1 = self.delay_buffer[r1];
+        let y2 = self.delay_buffer[r2];
+        let y3 = self.delay_buffer[r3];
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        let delayed_raw = ((c3 * frac + c2) * frac + c1) * frac + y1;
 
-        let delayed_raw = self.delay_buffer[r0] * (1.0 - frac) + self.delay_buffer[r1] * frac;
-
-        // Dispersion allpass filter for steel string stiffness
-        let dispersed = self.disp_coef * delayed_raw + self.disp_x - self.disp_coef * self.disp_y;
+        // Correct-sign dispersion allpass: y[n] = -a*x[n] + x[n-1] + a*y[n-1] with a > 0 stretches partials sharp
+        let dispersed = -self.disp_coef * delayed_raw + self.disp_x + self.disp_coef * self.disp_y;
         self.disp_x = delayed_raw;
         self.disp_y = dispersed;
 
         // 1-pole damping filter (higher coeff = brighter sustained steel string)
         let effective_damping = if self.key_held {
-            0.72
+            0.78
         } else {
-            0.88 * self.damper.damping_amount
+            0.42 * (1.0 - 0.5 * self.damper.damping_amount)
         };
         self.damping_state += effective_damping * (dispersed - self.damping_state);
         let damped = self.damping_state;
@@ -508,7 +540,7 @@ impl ClavinetVoice {
         let loop_gain = if self.key_held {
             self.loop_feedback
         } else {
-            0.65
+            0.62
         };
         let raw_in = damped * loop_gain + anvil_force * 0.22 + anvil_ac * 0.65;
         let dc_in = raw_in - self.dc_x1 + 0.995 * self.dc_y1;
@@ -518,23 +550,23 @@ impl ClavinetVoice {
 
         self.delay_buffer[self.write_pos] = new_string_sample;
 
-        // Sample Neck Pickup tap
-        let neck_delay = (self.delay_len * self.neck_tap_ratio).clamp(1.0, self.delay_len);
-        let neck_pos =
-            (self.write_pos as f32 - neck_delay + MAX_CLAV_DELAY as f32) % (MAX_CLAV_DELAY as f32);
-        let n0 = neck_pos.floor() as usize % MAX_CLAV_DELAY;
-        let n1 = (n0 + 1) % MAX_CLAV_DELAY;
-        let n_frac = neck_pos.fract();
-        let neck_sample = self.delay_buffer[n0] * (1.0 - n_frac) + self.delay_buffer[n1] * n_frac;
+        // Spatial standing-wave pickup comb: subtract opposite-phase reflected tap at x_p/L so
+        // Neck (0.22) and Bridge (0.88) produce genuinely distinct Hohner D6 harmonic combs!
+        let neck_d1 = (self.delay_len * self.neck_tap_ratio).clamp(1.0, self.delay_len);
+        let neck_d2 = (self.delay_len * (1.0 - self.neck_tap_ratio)).clamp(1.0, self.delay_len);
+        let n1p =
+            (self.write_pos as f32 - neck_d1 + MAX_CLAV_DELAY as f32) % (MAX_CLAV_DELAY as f32);
+        let n2p =
+            (self.write_pos as f32 - neck_d2 + MAX_CLAV_DELAY as f32) % (MAX_CLAV_DELAY as f32);
+        let neck_sample = 0.65 * self.delay_buffer[n1p.floor() as usize % MAX_CLAV_DELAY]
+            - 0.35 * self.delay_buffer[n2p.floor() as usize % MAX_CLAV_DELAY];
 
-        // Sample Bridge Pickup tap
-        let bridge_delay = (self.delay_len * self.bridge_tap_ratio).clamp(1.0, self.delay_len);
-        let bridge_pos = (self.write_pos as f32 - bridge_delay + MAX_CLAV_DELAY as f32)
-            % (MAX_CLAV_DELAY as f32);
-        let b0 = bridge_pos.floor() as usize % MAX_CLAV_DELAY;
-        let b1 = (b0 + 1) % MAX_CLAV_DELAY;
-        let b_frac = bridge_pos.fract();
-        let bridge_sample = self.delay_buffer[b0] * (1.0 - b_frac) + self.delay_buffer[b1] * b_frac;
+        let br_d1 = (self.delay_len * self.bridge_tap_ratio).clamp(1.0, self.delay_len);
+        let br_d2 = (self.delay_len * (1.0 - self.bridge_tap_ratio)).clamp(1.0, self.delay_len);
+        let b1p = (self.write_pos as f32 - br_d1 + MAX_CLAV_DELAY as f32) % (MAX_CLAV_DELAY as f32);
+        let b2p = (self.write_pos as f32 - br_d2 + MAX_CLAV_DELAY as f32) % (MAX_CLAV_DELAY as f32);
+        let bridge_sample = 0.62 * self.delay_buffer[b1p.floor() as usize % MAX_CLAV_DELAY]
+            - 0.52 * self.delay_buffer[b2p.floor() as usize % MAX_CLAV_DELAY];
 
         self.write_pos = (self.write_pos + 1) % MAX_CLAV_DELAY;
 
@@ -546,18 +578,23 @@ impl ClavinetVoice {
             self.is_active = false;
         }
 
-        let atk_inc = 1.0 / (0.0035 * self.sample_rate.max(8000) as f32);
+        // Ultra-crisp 0.2ms attack keeps the percussive clavinet funk snap intact
+        let atk_inc = 1.0 / (0.0002 * self.sample_rate.max(8000) as f32);
         if self.onset_env < 1.0 {
             self.onset_env = (self.onset_env + atk_inc).min(1.0);
         }
 
-        // AC-coupled magnetic pickup output (EMF proportional to slope + displacement)
+        // AC-coupled magnetic pickup output with realistic ~4.5 kHz coil-aperture lowpass
+        // (keeps funky Hohner D6 midrange bite without harsh >8 kHz Nyquist fizz)
         let neck_ac = neck_sample - self.neck_prev;
-        self.neck_prev = neck_sample;
         let bridge_ac = bridge_sample - self.bridge_prev;
+        let neck_raw = neck_sample * 0.60 + neck_ac * 1.15;
+        let bridge_raw = bridge_sample * 0.60 + bridge_ac * 1.15;
+        let lp_a = (2.0 * PI * 4500.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.10, 0.62);
+        let neck_emf = self.neck_prev + lp_a * (neck_raw - self.neck_prev);
+        let bridge_emf = self.bridge_prev + lp_a * (bridge_raw - self.bridge_prev);
+        self.neck_prev = neck_sample;
         self.bridge_prev = bridge_sample;
-        let neck_emf = neck_sample * 0.45 + neck_ac * 2.2;
-        let bridge_emf = bridge_sample * 0.45 + bridge_ac * 2.2;
 
         (
             (neck_emf + thud) * self.onset_env,

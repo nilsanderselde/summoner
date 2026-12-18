@@ -334,6 +334,10 @@ pub struct PipeOrgan {
     dc_x1: f32,
     #[serde(skip)]
     dc_y1: f32,
+    #[serde(skip)]
+    dc_x1_r: f32,
+    #[serde(skip)]
+    dc_y1_r: f32,
 }
 
 impl Default for PipeOrgan {
@@ -366,6 +370,8 @@ impl PipeOrgan {
             voice_age_counter: 0,
             dc_x1: 0.0,
             dc_y1: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -456,12 +462,15 @@ impl PipeOrgan {
     pub fn process_sample(&mut self) -> (f32, f32) {
         let dt = 1.0 / self.sample_rate as f32;
 
-        // Calculate total instantaneous air demand from sounding pipes
+        // Calculate octave-weighted instantaneous air demand (bass pipes draw far more wind than treble!)
         let mut total_air_demand = 0.0f32;
         let active_ranks = self.stops.active_rank_count() as f32;
         for voice in self.voices.iter() {
             if voice.active && voice.pallet_envelope > 0.001 {
-                total_air_demand += voice.pallet_envelope * (0.8 + 0.15 * active_ranks);
+                let scale_w = 2.0_f32
+                    .powf((60.0 - voice.note as f32) / 24.0)
+                    .clamp(0.45, 2.5);
+                total_air_demand += voice.pallet_envelope * scale_w * (0.65 + 0.14 * active_ranks);
             }
         }
 
@@ -472,7 +481,8 @@ impl PipeOrgan {
         let pressure_ratio = (effective_p / nominal_p).clamp(0.5, 1.8);
         let pitch_mod = (pressure_ratio - 1.0) * 0.035; // Slight pneumatic pitch droop/rise
 
-        let mut mix_mono = 0.0f32;
+        let mut mix_left = 0.0f32;
+        let mut mix_right = 0.0f32;
         let pallet_attack_rate = dt / (0.012 / self.tracker_speed).max(0.001);
         let pallet_release_rate = dt / (0.025 / self.tracker_speed).max(0.001);
 
@@ -516,30 +526,38 @@ impl PipeOrgan {
             let sr = self.sample_rate as f32;
             let nyq = sr * 0.45;
 
-            // 1. Principal 8' (Open metal flue, rich in all harmonics, band-limited below Nyquist)
+            // 1. Principal 8' (Open metal flue with Töpfer pipe scaling & asymmetric jet saturation)
             if self.stops.principal_8 && note_freq < nyq {
                 let f = note_freq;
                 let inc = (TAU * f) / sr;
                 voice.phase_principal_8 = (voice.phase_principal_8 + inc) % TAU;
                 let p = voice.phase_principal_8;
+                // Treble pipes scale warmer; bass pipes carry richer upper partials
+                let bright = ((84.0 - voice.note as f32) / 48.0).clamp(0.35, 1.25)
+                    * (1.15 - 0.55 * self.cutup_ratio);
                 let mut raw = p.sin();
                 if f * 2.0 < nyq {
-                    raw += 0.55 * (2.0 * p).sin();
+                    raw += 0.55 * bright * (2.0 * p).sin();
                 }
                 if f * 3.0 < nyq {
-                    raw += 0.35 * (3.0 * p).sin();
+                    raw += 0.35 * bright * (3.0 * p).sin();
                 }
                 if f * 4.0 < nyq {
-                    raw += 0.20 * (4.0 * p).sin();
+                    raw += 0.22 * bright * (4.0 * p).sin();
                 }
                 if f * 5.0 < nyq {
-                    raw += 0.12 * (5.0 * p).sin();
+                    raw += 0.14 * bright * (5.0 * p).sin();
                 }
                 if f * 6.0 < nyq {
-                    raw += 0.07 * (6.0 * p).sin();
+                    raw += 0.09 * bright * (6.0 * p).sin();
                 }
-                let jet_sat = (raw * (air_vel / 35.0)).tanh();
-                voice_out += jet_sat * 0.45;
+                if f * 7.0 < nyq {
+                    raw += 0.05 * bright * (7.0 * p).sin();
+                }
+                // Mild asymmetry models open-mouth Helmholtz jet-offset even harmonics (exact zero mean when raw = 0)
+                let jet_scale = air_vel / 35.0;
+                let jet_sat = ((raw + 0.12) * jet_scale).tanh() - (0.12 * jet_scale).tanh();
+                voice_out += jet_sat * 0.40;
             }
 
             // 2. Bourdon 16' (Stopped wooden flue, sub-octave, odd harmonics only)
@@ -737,18 +755,26 @@ impl PipeOrgan {
                 voice_out += vox_sig * 0.40;
             }
 
-            // Mix flue/reed audio with initial chiff transient, scaled by pallet envelope
+            // Mix flue/reed audio with initial chiff transient, C/C#-side cathedral windchest panning!
             let final_voice = (voice_out + chiff_signal) * env * (0.5 + 0.5 * vel);
-            mix_mono += final_voice;
+            let pan: f32 = if voice.note % 2 == 0 { -0.42 } else { 0.42 };
+            mix_left += final_voice * ((1.0_f32 - pan) * 0.5).sqrt();
+            mix_right += final_voice * ((1.0_f32 + pan) * 0.5).sqrt();
         }
 
-        // DC blocker + stereo output
-        let scaled = mix_mono * self.master_gain;
-        let dc_out = scaled - self.dc_x1 + 0.995 * self.dc_y1;
-        self.dc_x1 = scaled;
-        self.dc_y1 = if dc_out.is_finite() { dc_out } else { 0.0 };
-        let clean = self.dc_y1.clamp(-1.0, 1.0);
-        (clean, clean)
+        // Soft-limit windchest output BEFORE DC blockers so heavy chords stay zero-mean without hard clipping
+        let scaled_l = (mix_left * self.master_gain * 0.65).tanh();
+        let scaled_r = (mix_right * self.master_gain * 0.65).tanh();
+        let r_dc = (1.0 - TAU * 12.0 / self.sample_rate.max(1) as f32).clamp(0.98, 0.9995);
+        let dc_out_l = scaled_l - self.dc_x1 + r_dc * self.dc_y1;
+        self.dc_x1 = scaled_l;
+        self.dc_y1 = if dc_out_l.is_finite() { dc_out_l } else { 0.0 };
+        let dc_out_r = scaled_r - self.dc_x1_r + r_dc * self.dc_y1_r;
+        self.dc_x1_r = scaled_r;
+        self.dc_y1_r = if dc_out_r.is_finite() { dc_out_r } else { 0.0 };
+        let clean_l = self.dc_y1.clamp(-1.0, 1.0);
+        let clean_r = self.dc_y1_r.clamp(-1.0, 1.0);
+        (clean_l, clean_r)
     }
 }
 

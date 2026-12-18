@@ -209,14 +209,14 @@ impl CassottoChamber {
         let (f1, f2, fc_base, q, _) = self.profile.nominal_acoustics();
         let sr = self.sample_rate;
 
-        // Mode 1: Primary chamber resonance
-        self.chamber_modes[0].set_peak(sr, f1, 6.0 * self.wood_warmth, q);
+        // Mode 1: Primary Helmholtz chamber resonance (bounded so wood_warmth=2.0 stays musical)
+        self.chamber_modes[0].set_peak(sr, f1, 3.8 * self.wood_warmth.min(1.5), q);
         // Mode 2: Secondary tone chamber harmonic formant
-        self.chamber_modes[1].set_peak(sr, f2, 4.5 * self.wood_warmth, q * 1.2);
+        self.chamber_modes[1].set_peak(sr, f2, 2.8 * self.wood_warmth.min(1.5), q * 1.2);
         // Mode 3: Soundbox lower cavity warmth mode (~240 Hz)
-        self.chamber_modes[2].set_peak(sr, 240.0, 3.5 * self.wood_warmth, 2.5);
-        // Mode 4: High air cavity damping notch / peak (~3400 Hz)
-        self.chamber_modes[3].set_peak(sr, 3400.0, -4.0 * (1.0 - self.aperture), 2.0);
+        self.chamber_modes[2].set_peak(sr, 240.0, 2.4 * self.wood_warmth.min(1.5), 2.2);
+        // Mode 4: Signature Cassotto quarter-wave cancellation notch (~1.65 kHz)
+        self.chamber_modes[3].set_peak(sr, 1650.0, -5.5 * (1.0 - 0.5 * self.aperture), 2.6);
 
         // Cassotto low-pass filter tracking aperture opening
         let effective_cutoff =

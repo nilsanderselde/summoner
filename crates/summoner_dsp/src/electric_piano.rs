@@ -472,18 +472,23 @@ impl ElectricPiano {
     /// Processes one stereo sample pair through polyphonic voices, preamp, and optical tremolo.
     #[inline]
     pub fn process_sample(&mut self) -> (f32, f32) {
-        let mut raw_mono = 0.0f32;
+        let mut sum_l = 0.0f32;
+        let mut sum_r = 0.0f32;
 
+        // Subtle bass-left / treble-right keyboard stereo imaging like a close-mic'd Rhodes suitcase
         for voice in self.voices.iter_mut() {
             if voice.is_active {
-                raw_mono += voice.process_sample();
+                let s = voice.process_sample();
+                let pan = ((voice.note_number as f32 - 60.0) / 42.0).clamp(-0.65, 0.65);
+                let gl = ((1.0 - pan) * 0.5).sqrt();
+                let gr = ((1.0 + pan) * 0.5).sqrt();
+                sum_l += s * gl;
+                sum_r += s * gr;
             }
         }
 
         // Preamp & Tone Control
-        let (sat_l, sat_r) = self
-            .tone_control
-            .process(raw_mono, raw_mono, self.sample_rate);
+        let (sat_l, sat_r) = self.tone_control.process(sum_l, sum_r, self.sample_rate);
 
         // Stereo Optical Tremolo / Panner
         let (trem_l, trem_r) = self.tremolo.process(sat_l, sat_r, self.sample_rate);

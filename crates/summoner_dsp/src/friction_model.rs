@@ -99,6 +99,12 @@ pub struct FrictionModel {
     pub hysteresis_adhesion: f32,
     /// Audio sample rate.
     pub sample_rate: u32,
+    #[serde(skip, default = "default_rosin_seed")]
+    prng_state: u32,
+}
+
+fn default_rosin_seed() -> u32 {
+    0xC051_B04F
 }
 
 impl Default for FrictionModel {
@@ -116,6 +122,7 @@ impl FrictionModel {
             rosin_temperature: 0.0,
             hysteresis_adhesion: 1.0,
             sample_rate: sample_rate.max(8000),
+            prng_state: default_rosin_seed(),
         };
         model.set_rosin(RosinType::LightViolin);
         model
@@ -141,11 +148,13 @@ impl FrictionModel {
         v_rel.signum() * (mu_d + (mu_s_eff - mu_d) / (1.0 + alpha * abs_v))
     }
 
-    /// Returns the effective static friction coefficient taking thermal softening into account.
+    /// Returns the effective static friction coefficient including thermal softening and adhesion hysteresis.
     #[inline]
     pub fn effective_mu_static(&self) -> f32 {
         let thermal_drop = self.rosin_temperature * self.params.thermal_sensitivity;
-        (self.params.mu_static * (1.0 - thermal_drop)).max(self.params.mu_dynamic + 0.05)
+        let adhesion_boost = 0.90 + 0.14 * self.hysteresis_adhesion;
+        (self.params.mu_static * (1.0 - thermal_drop) * adhesion_boost)
+            .max(self.params.mu_dynamic + 0.05)
     }
 
     /// Solves the non-linear digital waveguide bow-string scattering junction.
@@ -166,7 +175,19 @@ impl FrictionModel {
         let z2 = 2.0 * self.params.string_impedance; // 2 * Z_0
         let v_h = in_nut + in_bridge; // Unperturbed wave velocity
         let v_diff = v_h - v_bow;
-        let mu_s = self.effective_mu_static();
+        // Deterministic zero-alloc xorshift rosin grain micro-jitter (organic horsehair slip variation)
+        let mut x = self.prng_state;
+        if x == 0 {
+            x = default_rosin_seed();
+        }
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.prng_state = x;
+        let rosin_rand = ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0;
+
+        let mu_s = (self.effective_mu_static() * (1.0 + 0.035 * rosin_rand))
+            .max(self.params.mu_dynamic + 0.04);
         let mu_d = self.params.mu_dynamic;
         let alpha = self.params.velocity_slope;
 
@@ -213,9 +234,14 @@ impl FrictionModel {
         let target_adhesion = if is_sticking { 1.0 } else { 0.35 };
         self.hysteresis_adhesion += (target_adhesion - self.hysteresis_adhesion) * (dt * 15.0);
 
-        // Scattering wave reflections (velocity continuity: v_str = in + out on each side)
-        let out_nut = v_string - in_nut;
-        let out_bridge = v_string - in_bridge;
+        // Rosin micro-asperity hiss proportional to sliding power (gives bow-on-string breath/texture)
+        let rosin_hiss = if !is_sticking && fn_clamped > 1e-4 {
+            rosin_rand * (v_rel.abs() * fn_clamped).min(1.5) * 0.0085
+        } else {
+            0.0
+        };
+        let out_nut = v_string - in_nut + rosin_hiss;
+        let out_bridge = v_string - in_bridge + rosin_hiss;
 
         FrictionResult {
             string_velocity: v_string,

@@ -309,6 +309,14 @@ pub struct GlassArmonica {
 
     /// Wooden case & trough acoustic cavity resonator.
     pub chassis: ArmonicaChassisResonator,
+    #[serde(skip)]
+    dc_x1_l: f32,
+    #[serde(skip)]
+    dc_y1_l: f32,
+    #[serde(skip)]
+    dc_x1_r: f32,
+    #[serde(skip)]
+    dc_y1_r: f32,
 }
 
 impl Default for GlassArmonica {
@@ -345,6 +353,10 @@ impl GlassArmonica {
             chassis_coupling_gain: chassis_gain,
             bowls,
             chassis: ArmonicaChassisResonator::new(sample_rate),
+            dc_x1_l: 0.0,
+            dc_y1_l: 0.0,
+            dc_x1_r: 0.0,
+            dc_y1_r: 0.0,
         }
     }
 
@@ -445,10 +457,20 @@ impl GlassArmonica {
         total_left += chassis_out * 0.30;
         total_right += chassis_out * 0.30;
 
-        let out_l = (total_left * self.master_gain).clamp(-1.0, 1.0);
-        let out_r = (total_right * self.master_gain).clamp(-1.0, 1.0);
+        let raw_l = total_left * self.master_gain;
+        let raw_r = total_right * self.master_gain;
 
-        (out_l, out_r)
+        // Stereo DC blocker (~12 Hz) eliminates slow wet-finger friction DC drift.
+        let r = (1.0 - std::f32::consts::TAU * 12.0 / self.sample_rate.max(1) as f32)
+            .clamp(0.98, 0.9995);
+        let out_l = raw_l - self.dc_x1_l + r * self.dc_y1_l;
+        self.dc_x1_l = raw_l;
+        self.dc_y1_l = out_l;
+        let out_r = raw_r - self.dc_x1_r + r * self.dc_y1_r;
+        self.dc_x1_r = raw_r;
+        self.dc_y1_r = out_r;
+
+        (out_l.clamp(-1.0, 1.0), out_r.clamp(-1.0, 1.0))
     }
 
     pub fn reset(&mut self) {
@@ -456,6 +478,10 @@ impl GlassArmonica {
             bowl.reset();
         }
         self.chassis.reset();
+        self.dc_x1_l = 0.0;
+        self.dc_y1_l = 0.0;
+        self.dc_x1_r = 0.0;
+        self.dc_y1_r = 0.0;
     }
 }
 

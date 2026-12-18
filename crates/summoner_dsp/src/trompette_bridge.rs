@@ -170,8 +170,11 @@ impl TrompetteChienJunction {
             }
             self.displacement_mm = self.displacement_mm.max(-self.clearance_gap_mm - 0.15);
 
-            // Smoothly bounded buzz component (no raw rectangular spike)
+            // Smoothly bounded asymmetric buzz component (zero-mean chatter, no DC buildup)
             buzz_out = (contact_force * 0.012 * self.buzz_gain).tanh() * 0.55;
+            if (self.collision_count & 1) == 1 {
+                buzz_out = -buzz_out * 0.72;
+            }
         }
 
         // 1-pole smooth lowpass (~2.2 kHz) inside last_contact_force prevents Nyquist hiss

@@ -110,14 +110,20 @@ impl FormantMorphFilterNode {
         let frac = pos - (idx0 as f32);
 
         let shift_ratio = 2.0_f32.powf(self.formant_shift.clamp(-12.0, 12.0) / 12.0);
-        let q = self.resonance.clamp(2.0, 20.0);
+        let q_scale = (self.resonance.clamp(2.0, 20.0) / 8.0).clamp(0.4, 2.5);
         let sr = self.sample_rate as f32;
+        // Realistic Klatt formant bandwidths (Hz): F1 ~60 Hz, F2 ~90 Hz, F3 ~120 Hz
+        let bws = [60.0_f32, 90.0_f32, 120.0_f32];
 
         let (f_a, g_a) = VOWEL_FORMANTS[idx0];
         let (f_b, g_b) = VOWEL_FORMANTS[idx1];
 
         for band_idx in 0..3 {
-            let freq = (f_a[band_idx] + frac * (f_b[band_idx] - f_a[band_idx])) * shift_ratio;
+            // Log-Hz (perceptual) vowel interpolation + constant-bandwidth Q = f / BW
+            let freq =
+                (f_a[band_idx] * (f_b[band_idx] / f_a[band_idx].max(1.0)).powf(frac)) * shift_ratio;
+            let bw = (bws[band_idx] / q_scale).clamp(25.0, 450.0);
+            let q = (freq / bw).clamp(2.0, 32.0);
             let gain = g_a[band_idx] + frac * (g_b[band_idx] - g_a[band_idx]);
             self.bands[0][band_idx].configure_bandpass(freq, q, gain, sr);
             self.bands[1][band_idx].configure_bandpass(freq, q, gain, sr);
@@ -184,8 +190,9 @@ impl AudioNode for FormantMorphFilterNode {
                 let b0 = bank[0].process_sample(dry);
                 let b1 = bank[1].process_sample(dry);
                 let b2 = bank[2].process_sample(dry);
-                let wet = ((b0 + b1 + b2) * 0.55).tanh();
-                *dst = dry * dry_mix + wet * wet_mix;
+                // Klatt alternating-sign parallel sum eliminates deep inter-formant cancellation zeros
+                let wet = (b0 - b1 + b2) * 0.58;
+                *dst = (dry * dry_mix + wet * wet_mix).clamp(-1.0, 1.0);
             }
         }
     }
