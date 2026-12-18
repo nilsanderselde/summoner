@@ -1,6 +1,6 @@
 # Summoner DAW Makefile
 
-.PHONY: help vibe vibe-py run build release test check clippy verify fmt fmt-fix generate presets clean
+.PHONY: help vibe vibe-py run build release test check clippy verify fmt fmt-fix generate presets clean clean-temp clean-temp-dry
 
 # Default target
 .DEFAULT_GOAL := help
@@ -109,3 +109,11 @@ presets:
 ## clean: Remove cargo build target directory
 clean:
 	cargo clean
+
+## clean-temp-dry: Preview reclaimable temp/staging/debug disk usage without deleting
+clean-temp-dry:
+	python scripts/cleanup_temp.py --dry-run
+
+## clean-temp: Safely prune packs_staging, stale %TEMP%, and oversized target/debug (never interferes with active runs)
+clean-temp:
+	python scripts/cleanup_temp.py

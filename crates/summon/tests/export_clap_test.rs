@@ -1,8 +1,17 @@
 use std::env;
 use std::fs;
+use std::path::PathBuf;
 use std::process::Command;
 use summoner_project::create_default_project;
 use summoner_project::serialize_project_toml;
+
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 #[test]
 fn test_export_clap_plugin() {
@@ -12,6 +21,7 @@ fn test_export_clap_plugin() {
         let _ = fs::remove_dir_all(&temp_dir);
     }
     fs::create_dir_all(&temp_dir).unwrap();
+    let _temp_guard = TempDirGuard(temp_dir.clone());
 
     let project_path = temp_dir.join("test_session.toml");
     let project = create_default_project("Test Session");
