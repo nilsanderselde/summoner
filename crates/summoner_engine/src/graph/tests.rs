@@ -286,10 +286,8 @@ fn test_runner_respects_solo_pan_connections_and_automation() {
     project.automation_lanes.push(AutomationLaneConfig {
         param_id: "gain".to_string(),
         track_id: 1,
-        events: vec![AutomationEventConfig {
-            frame: 512,
-            value: 0.0,
-        }],
+        node_idx: None,
+        events: vec![AutomationEventConfig::at_frame(512, 0.0)],
     });
 
     let mut runner = GraphRunner::new(&project);

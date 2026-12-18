@@ -59,24 +59,7 @@ pub(super) fn eval_sorted_events_at_frame(
     events: &[summoner_project::schema::AutomationEventConfig],
     frame: u64,
 ) -> Option<f32> {
-    if events.is_empty() {
-        return None;
-    }
-    if frame <= events[0].frame {
-        return Some(events[0].value);
-    }
-    let last = &events[events.len() - 1];
-    if frame >= last.frame {
-        return Some(last.value);
-    }
-    let idx = events.partition_point(|e| e.frame <= frame);
-    let a = &events[idx - 1];
-    let b = &events[idx];
-    if b.frame <= a.frame {
-        return Some(b.value);
-    }
-    let t = (frame - a.frame) as f32 / (b.frame - a.frame) as f32;
-    Some(a.value + (b.value - a.value) * t)
+    summoner_project::schema::evaluate_automation_events_at_frame(events, frame)
 }
 
 /// Resolve track-level Scala (`.scl`) tuning from `"preset:<id>"`, preset name, or `.scl` file path.
@@ -108,22 +91,19 @@ pub(super) fn build_schedule_with_transport(
     let sample_rate = transport.sample_rate;
     let bpm = transport.bpm;
     let frames_per_beat = sample_rate as f64 * 60.0 / bpm.max(1.0);
-    let mut events = vec![ScheduledEvent {
-        frame: 0,
-        event: NodeEvent::NoteOff { note: 0 },
-    }];
+    let mut events = vec![ScheduledEvent::broadcast(0, NodeEvent::NoteOff { note: 0 })];
     let mut track_root_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
     let mut track_scale_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
     if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
         for lane in automation_lanes.iter().filter(|l| l.track_id == tc.id) {
-            if lane.param_id.eq_ignore_ascii_case("track.root_note") && !lane.events.is_empty() {
-                let mut ev = lane.events.clone();
-                ev.sort_by_key(|e| e.frame);
-                track_root_lane = Some(ev);
-            } else if lane.param_id.eq_ignore_ascii_case("track.scale") && !lane.events.is_empty() {
-                let mut ev = lane.events.clone();
-                ev.sort_by_key(|e| e.frame);
-                track_scale_lane = Some(ev);
+            let (target_node, clean_param) = lane.resolved_target();
+            if target_node.is_some() {
+                continue;
+            }
+            if clean_param.eq_ignore_ascii_case("track.root_note") && !lane.events.is_empty() {
+                track_root_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
+            } else if clean_param.eq_ignore_ascii_case("track.scale") && !lane.events.is_empty() {
+                track_scale_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
             }
         }
     }
@@ -224,13 +204,13 @@ pub(super) fn build_schedule_with_transport(
                     * frames_per_beat)
                     .round()
                     .max(0.0) as u64;
-                events.push(ScheduledEvent {
-                    frame: on,
-                    event: NodeEvent::NoteOn {
+                events.push(ScheduledEvent::broadcast(
+                    on,
+                    NodeEvent::NoteOn {
                         note,
                         velocity: vel,
                     },
-                });
+                ));
                 if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() {
                     let ref_hz = tc.tuning_root_hz.unwrap_or(440.0) as f64;
                     let base_hz = if let Some(ref scl) = track_scl {
@@ -258,32 +238,32 @@ pub(super) fn build_schedule_with_transport(
                             let bent_hz = (base_hz * 2.0f64.powf(bend_st / 12.0))
                                 .clamp(16.0, 20_000.0)
                                 as f32;
-                            events.push(ScheduledEvent {
-                                frame: on + offset,
-                                event: NodeEvent::SetParam {
+                            events.push(ScheduledEvent::broadcast(
+                                on + offset,
+                                NodeEvent::SetParam {
                                     id: 0,
                                     value: bent_hz,
                                 },
-                            });
+                            ));
                             if offset >= gate_frames {
                                 break;
                             }
                             offset = (offset + MPE_STEP_FRAMES).min(gate_frames);
                         }
                     } else {
-                        events.push(ScheduledEvent {
-                            frame: on,
-                            event: NodeEvent::SetParam {
+                        events.push(ScheduledEvent::broadcast(
+                            on,
+                            NodeEvent::SetParam {
                                 id: 0,
                                 value: base_hz.clamp(16.0, 20_000.0) as f32,
                             },
-                        });
+                        ));
                     }
                 }
-                events.push(ScheduledEvent {
-                    frame: off.max(on + 1),
-                    event: NodeEvent::NoteOff { note },
-                });
+                events.push(ScheduledEvent::broadcast(
+                    off.max(on + 1),
+                    NodeEvent::NoteOff { note },
+                ));
             }
         }
     }
@@ -291,24 +271,25 @@ pub(super) fn build_schedule_with_transport(
         events.clear();
     }
     if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
-        for lane in automation_lanes.iter().filter(|l| {
-            l.track_id == tc.id
-                && !is_mixer_automation_param(&l.param_id)
-                && !is_track_scale_automation_param(&l.param_id)
-        }) {
-            let param_id = match lane.param_id.to_lowercase().as_str() {
+        for lane in automation_lanes.iter().filter(|l| l.track_id == tc.id) {
+            let (target_node, clean_param) = lane.resolved_target();
+            if target_node.is_none()
+                && (is_mixer_automation_param(clean_param)
+                    || is_track_scale_automation_param(clean_param))
+            {
+                continue;
+            }
+            let param_id = match clean_param.to_lowercase().as_str() {
                 "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" => 0,
-                "1" | "res" | "resonance" | "pw" | "pulse_width" | "depth" | "mix" | "feedback" => {
-                    1
-                }
+                "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix"
+                | "feedback" => 1,
                 "2" | "attack" | "damping" | "room_size" | "env_mod" => 2,
                 "3" | "decay" => 3,
                 "4" | "sustain" | "accent" => 4,
                 "5" | "release" | "waveform" => 5,
                 other => other.parse::<u32>().unwrap_or(0),
             };
-            let mut sorted_events = lane.events.clone();
-            sorted_events.sort_by_key(|e| e.frame);
+            let sorted_events = lane.resolved_sorted_events(sample_rate, bpm);
             const INTERP_STEP_FRAMES: u64 = 64;
             for idx in 0..sorted_events.len() {
                 let ev0 = &sorted_events[idx];
@@ -318,19 +299,27 @@ pub(super) fn build_schedule_with_transport(
                         id: param_id,
                         value: ev0.value,
                     },
+                    target_node,
                 });
+                if ev0.curve == summoner_project::schema::AutomationCurve::Hold {
+                    continue;
+                }
                 if let Some(ev1) = sorted_events.get(idx + 1) {
                     if ev1.frame > ev0.frame + INTERP_STEP_FRAMES {
                         let span = (ev1.frame - ev0.frame) as f32;
                         let mut f = ev0.frame + INTERP_STEP_FRAMES;
                         while f < ev1.frame {
                             let t = (f - ev0.frame) as f32 / span;
+                            let val = summoner_project::schema::interpolate_automation_segment(
+                                ev0, ev1, t,
+                            );
                             events.push(ScheduledEvent {
                                 frame: f,
                                 event: NodeEvent::SetParam {
                                     id: param_id,
-                                    value: ev0.value + (ev1.value - ev0.value) * t,
+                                    value: val,
                                 },
+                                target_node,
                             });
                             f += INTERP_STEP_FRAMES;
                         }

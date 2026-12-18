@@ -195,8 +195,12 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             if let Ok(content) = fs::read_to_string(path_str) {
                 if let Ok(mut proj) = parse_project_toml(&content) {
                     proj.tracks.sort_by_key(|t| t.id);
-                    proj.automation_lanes
-                        .sort_by(|a, b| a.param_id.cmp(&b.param_id));
+                    proj.automation_lanes.sort_by(|a, b| {
+                        a.track_id
+                            .cmp(&b.track_id)
+                            .then_with(|| a.node_idx.cmp(&b.node_idx))
+                            .then_with(|| a.param_id.cmp(&b.param_id))
+                    });
                     if let Ok(serialized) = serialize_project_toml(&proj) {
                         let _ = fs::write(path_str, serialized);
                         println!("Canonicalized TOML written back to '{}'.", path_str);
@@ -488,23 +492,25 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                         let orig_len = lane.events.len();
                         if orig_len > 2 {
                             let mut thinned = Vec::with_capacity(orig_len);
-                            thinned.push(lane.events[0].clone());
+                            thinned.push(lane.events[0]);
                             for i in 1..orig_len {
-                                let prev_val = thinned.last().unwrap().value;
-                                let curr_val = lane.events[i].value;
+                                let prev = *thinned.last().unwrap();
+                                let curr = lane.events[i];
                                 let next_val = if i + 1 < orig_len {
                                     Some(lane.events[i + 1].value)
                                 } else {
                                     None
                                 };
-                                if let Some(next) = next_val {
-                                    if (curr_val - prev_val).abs() < 1e-4
-                                        && (next - curr_val).abs() < 1e-4
-                                    {
-                                        continue;
+                                if prev.is_plain_linear() && curr.is_plain_linear() {
+                                    if let Some(next) = next_val {
+                                        if (curr.value - prev.value).abs() < 1e-4
+                                            && (next - curr.value).abs() < 1e-4
+                                        {
+                                            continue;
+                                        }
                                     }
                                 }
-                                thinned.push(lane.events[i].clone());
+                                thinned.push(curr);
                             }
                             removed_total += orig_len - thinned.len();
                             lane.events = thinned;

@@ -356,19 +356,24 @@ impl ProjectMutationDispatcher {
                 frame,
                 value,
             } => {
+                let (parsed_node, clean_param) =
+                    AutomationLaneConfig::parse_node_param_prefix(&param_id);
                 if let Some(lane) = project
                     .automation_lanes
                     .iter_mut()
-                    .find(|l| l.track_id == track_id && l.param_id == param_id)
+                    .find(|l| l.matches_target(track_id, parsed_node, clean_param))
                 {
-                    lane.events.push(AutomationEventConfig { frame, value });
+                    lane.events
+                        .push(AutomationEventConfig::at_frame(frame, value));
                 } else {
                     let mut lane = AutomationLaneConfig {
                         track_id,
-                        param_id,
+                        param_id: clean_param.to_string(),
+                        node_idx: parsed_node,
                         events: Vec::new(),
                     };
-                    lane.events.push(AutomationEventConfig { frame, value });
+                    lane.events
+                        .push(AutomationEventConfig::at_frame(frame, value));
                     project.automation_lanes.push(lane);
                 }
             }

@@ -412,37 +412,21 @@ fn test_piano_roll_per_beat_scale_automation_guides_and_snap() {
         AutomationLaneConfig {
             param_id: "track.root_note".to_string(),
             track_id: track.id,
+            node_idx: None,
             events: vec![
-                AutomationEventConfig {
-                    frame: 0,
-                    value: 0.0,
-                }, // C
-                AutomationEventConfig {
-                    frame: 4 * fpb,
-                    value: 2.0,
-                }, // D
-                AutomationEventConfig {
-                    frame: 8 * fpb,
-                    value: 6.0,
-                }, // F#
+                AutomationEventConfig::at_frame(0, 0.0),       // C
+                AutomationEventConfig::at_frame(4 * fpb, 2.0), // D
+                AutomationEventConfig::at_frame(8 * fpb, 6.0), // F#
             ],
         },
         AutomationLaneConfig {
             param_id: "track.scale".to_string(),
             track_id: track.id,
+            node_idx: None,
             events: vec![
-                AutomationEventConfig {
-                    frame: 0,
-                    value: 0.0,
-                }, // Major
-                AutomationEventConfig {
-                    frame: 4 * fpb,
-                    value: 2.0,
-                }, // Dorian
-                AutomationEventConfig {
-                    frame: 8 * fpb,
-                    value: 10.0,
-                }, // WholeTone
+                AutomationEventConfig::at_frame(0, 0.0),        // Major
+                AutomationEventConfig::at_frame(4 * fpb, 2.0),  // Dorian
+                AutomationEventConfig::at_frame(8 * fpb, 10.0), // WholeTone
             ],
         },
     ];

@@ -23,6 +23,31 @@ pub type TrackId = u64;
 pub struct ScheduledEvent {
     pub frame: u64,
     pub event: NodeEvent,
+    /// Optional 0-based index into `Track::nodes`. When `None`, the event is
+    /// broadcast to all nodes on the track (notes, legacy untargeted automation).
+    pub target_node: Option<usize>,
+}
+
+impl ScheduledEvent {
+    /// Create a scheduled event broadcast to all nodes on the track.
+    #[inline]
+    pub const fn broadcast(frame: u64, event: NodeEvent) -> Self {
+        Self {
+            frame,
+            event,
+            target_node: None,
+        }
+    }
+
+    /// Create a scheduled event routed exclusively to `Track::nodes[node_idx]`.
+    #[inline]
+    pub const fn for_node(frame: u64, node_idx: usize, event: NodeEvent) -> Self {
+        Self {
+            frame,
+            event,
+            target_node: Some(node_idx),
+        }
+    }
 }
 
 /// Track representation holding node graph chain, routing, and channel layout.
@@ -101,7 +126,7 @@ impl Track {
         self.last_pos = 0;
     }
 
-    /// Deliver all events due before the end of this block to every node.
+    /// Deliver all events due before the end of this block to their target node(s).
     fn dispatch_events(&mut self, block_size: usize, ctx: &crate::node::ProcessContext) {
         if self.schedule.is_empty() || !ctx.is_playing {
             return;
@@ -117,8 +142,14 @@ impl Track {
             if se.frame >= end {
                 break;
             }
-            for node in self.nodes.iter_mut() {
-                node.handle_event(&se.event, ctx);
+            if let Some(node_idx) = se.target_node {
+                if let Some(node) = self.nodes.get_mut(node_idx) {
+                    node.handle_event(&se.event, ctx);
+                }
+            } else {
+                for node in self.nodes.iter_mut() {
+                    node.handle_event(&se.event, ctx);
+                }
             }
             self.cursor += 1;
         }
@@ -244,5 +275,106 @@ impl Track {
                 out[..block_size].fill(0.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::allocator::AllocGuard;
+    use crate::node::{AudioNode, NodeEvent, ProcessContext};
+    use std::sync::{
+        atomic::{AtomicU32, Ordering},
+        Arc,
+    };
+
+    struct ParamProbeNode {
+        last_p0: Arc<AtomicU32>,
+    }
+
+    impl AudioNode for ParamProbeNode {
+        fn name(&self) -> &str {
+            "ParamProbeNode"
+        }
+
+        fn process(
+            &mut self,
+            input: &[&[crate::audio::Sample]],
+            output: &mut [&mut [crate::audio::Sample]],
+            _ctx: &ProcessContext,
+        ) {
+            for (ch, out) in output.iter_mut().enumerate() {
+                if let Some(inp) = input.get(ch) {
+                    let len = out.len().min(inp.len());
+                    out[..len].copy_from_slice(&inp[..len]);
+                } else {
+                    out.fill(0.0);
+                }
+            }
+        }
+
+        fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+            if let NodeEvent::SetParam { id: 0, value } = *event {
+                self.last_p0.store(value.to_bits(), Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[test]
+    fn test_targeted_node_dispatch_isolates_sibling_nodes_zero_alloc() {
+        let p0_synth = Arc::new(AtomicU32::new(440.0f32.to_bits()));
+        let p0_filter_a = Arc::new(AtomicU32::new(1000.0f32.to_bits()));
+        let p0_filter_b = Arc::new(AtomicU32::new(2000.0f32.to_bits()));
+
+        let mut track = Track::new(1, "Dual Filter Synth", 2);
+        track.add_node(Box::new(ParamProbeNode {
+            last_p0: Arc::clone(&p0_synth),
+        }));
+        track.add_node(Box::new(ParamProbeNode {
+            last_p0: Arc::clone(&p0_filter_a),
+        }));
+        track.add_node(Box::new(ParamProbeNode {
+            last_p0: Arc::clone(&p0_filter_b),
+        }));
+
+        track.set_schedule(vec![
+            ScheduledEvent::for_node(
+                0,
+                1,
+                NodeEvent::SetParam {
+                    id: 0,
+                    value: 320.0,
+                },
+            ),
+            ScheduledEvent::for_node(
+                0,
+                2,
+                NodeEvent::SetParam {
+                    id: 0,
+                    value: 5400.0,
+                },
+            ),
+            // Out-of-bounds target must be safely ignored without panicking or allocating.
+            ScheduledEvent::for_node(
+                0,
+                99,
+                NodeEvent::SetParam {
+                    id: 0,
+                    value: 9999.0,
+                },
+            ),
+        ]);
+
+        let mut out_l = [0.0f32; 64];
+        let mut out_r = [0.0f32; 64];
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        {
+            let _guard = AllocGuard::new();
+            track.process(64, &ctx, &mut [&mut out_l, &mut out_r]);
+        }
+
+        assert_eq!(f32::from_bits(p0_synth.load(Ordering::Relaxed)), 440.0);
+        assert_eq!(f32::from_bits(p0_filter_a.load(Ordering::Relaxed)), 320.0);
+        assert_eq!(f32::from_bits(p0_filter_b.load(Ordering::Relaxed)), 5400.0);
     }
 }

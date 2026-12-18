@@ -67,15 +67,10 @@ fn test_scale_lock_and_chord_track_in_schedule_and_smooth_automation() {
     let lanes = vec![AutomationLaneConfig {
         param_id: "cutoff".to_string(),
         track_id: 7,
+        node_idx: None,
         events: vec![
-            AutomationEventConfig {
-                frame: 0,
-                value: 0.0,
-            },
-            AutomationEventConfig {
-                frame: 256,
-                value: 1.0,
-            },
+            AutomationEventConfig::at_frame(0, 0.0),
+            AutomationEventConfig::at_frame(256, 1.0),
         ],
     }];
 
@@ -126,15 +121,10 @@ fn test_frozen_track_playback_zero_alloc_and_mixer_automation() {
     project.automation_lanes.push(AutomationLaneConfig {
         param_id: "track.gain".to_string(),
         track_id: 1,
+        node_idx: None,
         events: vec![
-            AutomationEventConfig {
-                frame: 0,
-                value: 0.25,
-            },
-            AutomationEventConfig {
-                frame: 200,
-                value: 0.75,
-            },
+            AutomationEventConfig::at_frame(0, 0.25),
+            AutomationEventConfig::at_frame(200, 0.75),
         ],
     });
 
@@ -608,29 +598,19 @@ fn test_per_track_dynamic_scale_and_root_automation() {
         AutomationLaneConfig {
             param_id: "track.root_note".to_string(),
             track_id: 42,
+            node_idx: None,
             events: vec![
-                AutomationEventConfig {
-                    frame: 0,
-                    value: 0.0, // C
-                },
-                AutomationEventConfig {
-                    frame: beat4_frame,
-                    value: 0.0, // C
-                },
+                AutomationEventConfig::at_frame(0, 0.0),           // C
+                AutomationEventConfig::at_frame(beat4_frame, 0.0), // C
             ],
         },
         AutomationLaneConfig {
             param_id: "track.scale".to_string(),
             track_id: 42,
+            node_idx: None,
             events: vec![
-                AutomationEventConfig {
-                    frame: 0,
-                    value: 0.0, // Major
-                },
-                AutomationEventConfig {
-                    frame: beat4_frame,
-                    value: 1.0, // Minor
-                },
+                AutomationEventConfig::at_frame(0, 0.0),           // Major
+                AutomationEventConfig::at_frame(beat4_frame, 1.0), // Minor
             ],
         },
     ];
@@ -707,4 +687,167 @@ fn test_catalog_alias_tables_are_sorted_and_non_passthrough() {
     }
 
     assert!(NodeFactory::resolve_canonical("CompletelyUnknownNodeKind123").is_none());
+}
+
+#[test]
+fn test_two_independent_filters_on_single_synth_track_with_beats_and_curves() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::NodeEvent;
+    use summoner_project::schema::{
+        AutomationCurve, AutomationEventConfig, AutomationLaneConfig, AutomationMode, NodeConfig,
+        SequenceConfig, TrackConfig, TrackerStepConfig, TransportConfig,
+    };
+
+    let mut project = create_default_project("Dual Filter Independent Automation");
+    project.transport = TransportConfig {
+        sample_rate: 48000,
+        bpm: 120.0, // 24,000 frames/beat
+        time_signature: "4/4".to_string(),
+        ..Default::default()
+    };
+    project.tracks.clear();
+
+    let mut tc = TrackConfig {
+        id: 1,
+        name: "Dual Filter Synth".to_string(),
+        channels: 2,
+        gain: 1.0,
+        automation_mode: AutomationMode::Read,
+        send_to_master: true,
+        nodes: vec![
+            NodeConfig {
+                kind: "OscSaw".to_string(),
+                params: Default::default(),
+                plugin_state: None,
+            },
+            NodeConfig {
+                kind: "FilterLadder".to_string(),
+                params: Default::default(),
+                plugin_state: None,
+            },
+            NodeConfig {
+                kind: "FilterSVF".to_string(),
+                params: Default::default(),
+                plugin_state: None,
+            },
+        ],
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![TrackerStepConfig {
+                note: 48.0,
+                velocity: 0.9,
+                gate: 4.0,
+                active: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // Filter A (node_idx = 1): exponential cutoff sweep 200 Hz -> 3200 Hz over beats 0..2
+    // Filter B (node.2.cutoff prefix): Hold curve jumping from 6000 Hz at beat 0 to 500 Hz at beat 2
+    // Track mixer gain: beat-stamped Bezier fade-in over beats 0..2
+    project.automation_lanes = vec![
+        AutomationLaneConfig {
+            track_id: 1,
+            node_idx: Some(1),
+            param_id: "cutoff".to_string(),
+            events: vec![
+                AutomationEventConfig::at_beat(0.0, 200.0).with_curve(AutomationCurve::Exponential),
+                AutomationEventConfig::at_beat(2.0, 3200.0),
+            ],
+        },
+        AutomationLaneConfig {
+            track_id: 1,
+            node_idx: None,
+            param_id: "node.2.cutoff".to_string(),
+            events: vec![
+                AutomationEventConfig::at_beat(0.0, 6000.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_beat(2.0, 500.0),
+            ],
+        },
+        AutomationLaneConfig {
+            track_id: 1,
+            node_idx: None,
+            param_id: "track.gain".to_string(),
+            events: vec![
+                AutomationEventConfig::at_beat(0.0, 0.2).with_bezier(0.8, 0.9),
+                AutomationEventConfig::at_beat(2.0, 1.0),
+            ],
+        },
+    ];
+
+    let sched = build_schedule_with_transport(&tc, &project.automation_lanes, &project.transport);
+
+    // 1. Zero SetParam events may target node 0 (SubSynth) or broadcast untargeted!
+    assert!(
+        !sched
+            .iter()
+            .any(|s| matches!(s.event, NodeEvent::SetParam { .. })
+                && s.target_node != Some(1)
+                && s.target_node != Some(2)),
+        "targeted filter automation must not broadcast to node 0 (synth)"
+    );
+
+    // 2. Node 1 exponential sweep midpoint (beat 1.0 = frame 24,000): sqrt(200 * 3200) = 800 Hz
+    let node1_mid = sched
+        .iter()
+        .filter(|s| s.target_node == Some(1))
+        .min_by_key(|s| s.frame.abs_diff(24_000))
+        .expect("node 1 midpoint event");
+    if let NodeEvent::SetParam { id: 0, value } = node1_mid.event {
+        assert!(
+            (value - 800.0).abs() < 15.0,
+            "expected ~800 Hz exponential midpoint, got {value}"
+        );
+    } else {
+        panic!("expected SetParam id 0 for node 1");
+    }
+
+    // 3. Node 2 Hold curve must emit ONLY the two breakpoint events (frame 0 and frame 48,000)
+    let node2_events: Vec<(u64, f32)> = sched
+        .iter()
+        .filter(|s| s.target_node == Some(2))
+        .filter_map(|s| match s.event {
+            NodeEvent::SetParam { id: 0, value } => Some((s.frame, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(node2_events, vec![(0, 6000.0), (48_000, 500.0)]);
+
+    // 4. Changing BPM to 240.0 halves the beat-resolved frame positions automatically
+    let mut fast_transport = project.transport.clone();
+    fast_transport.bpm = 240.0;
+    let fast_sched = build_schedule_with_transport(&tc, &project.automation_lanes, &fast_transport);
+    let fast_node2: Vec<(u64, f32)> = fast_sched
+        .iter()
+        .filter(|s| s.target_node == Some(2))
+        .filter_map(|s| match s.event {
+            NodeEvent::SetParam { id: 0, value } => Some((s.frame, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fast_node2, vec![(0, 6000.0), (24_000, 500.0)]);
+
+    // 5. Full GraphRunner execution is audible and strictly zero-allocation on the RT thread
+    tc.gain = 1.0;
+    project.tracks.push(tc);
+    let mut runner = GraphRunner::new(&project);
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let mut peak = 0.0f32;
+    for blk in 0..8u64 {
+        let ctx = summoner_core::node::ProcessContext::new(48000, 120.0, blk * 256);
+        {
+            let _guard = AllocGuard::new();
+            runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+        }
+        for &s in out_l.iter().chain(out_r.iter()) {
+            assert!(s.is_finite());
+            peak = peak.max(s.abs());
+        }
+    }
+    assert!(peak > 1e-4, "dual-filter track must produce audible signal");
 }
