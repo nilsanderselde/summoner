@@ -870,7 +870,17 @@ impl AwardWinningGuiView {
                         }
 
                         // Clip fill with soft color glow & selected highlight
-                        let fill_alpha = if is_this_clip_sel { 70 } else { 40 };
+                        let fill_alpha = if dark_mode {
+                            if is_this_clip_sel {
+                                70
+                            } else {
+                                40
+                            }
+                        } else if is_this_clip_sel {
+                            85
+                        } else {
+                            55
+                        };
                         painter.rect_filled(
                             clip_rect,
                             4.0,
@@ -982,7 +992,11 @@ impl AwardWinningGuiView {
                             egui::Align2::LEFT_TOP,
                             &clip.name,
                             FontId::proportional(10.0),
-                            Color32::from_rgb(241, 245, 249),
+                            if dark_mode {
+                                Color32::from_rgb(241, 245, 249)
+                            } else {
+                                Color32::from_rgb(15, 23, 42)
+                            },
                         );
                     }
 
