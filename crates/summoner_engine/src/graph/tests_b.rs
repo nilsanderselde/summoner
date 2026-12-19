@@ -1371,3 +1371,89 @@ fn test_dynamic_mid_song_tuning_morphing() {
         freqs[1]
     );
 }
+
+#[test]
+fn test_cross_track_modulation_link_envelope_follower_zero_alloc() {
+    use summoner_project::schema::{
+        ModulationLinkConfig, ModulationLinkMode, NodeConfig, ProjectConfig, TrackConfig,
+    };
+
+    let build_proj = |mod_enabled: bool| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![
+            TrackConfig {
+                id: 1,
+                name: "ModSource".into(),
+                channels: 2,
+                gain: 0.9,
+                send_to_master: false,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 110.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "ModTarget".into(),
+                channels: 2,
+                gain: 0.8,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+        ];
+        if mod_enabled {
+            project.modulation_links.push(ModulationLinkConfig {
+                source_track_id: 1,
+                dest_track_id: 2,
+                dest_node_idx: Some(0),
+                param_id: "freq".into(),
+                min: 220.0,
+                max: 880.0,
+                attack_ms: 1.0,
+                release_ms: 40.0,
+                depth: 1.5,
+                inverted: false,
+                mode: ModulationLinkMode::EnvelopeFollower,
+                enabled: true,
+            });
+        }
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        for b in 0..4 {
+            ctx.frame_position = b * 512;
+            runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        }
+        drop(_guard);
+        (out_l, runner.modulation_links.first().map(|l| l.last_value))
+    };
+
+    let (base, _) = render(&build_proj(false));
+    let (modded, last_freq) = render(&build_proj(true));
+    let max_diff = base
+        .iter()
+        .zip(modded.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    let lf = last_freq.expect("Expected compiled modulation link");
+    assert!(
+        lf > 400.0 && max_diff > 0.2,
+        "EnvelopeFollower mod link must sweep target freq above 400 Hz under AllocGuard, last_freq={lf}, max_diff={max_diff}"
+    );
+}

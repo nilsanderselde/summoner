@@ -38,6 +38,7 @@ pub struct GraphRunner {
     pub frozen_buffers: Vec<Option<Vec<f32>>>,
     pub track_mixer_lanes: Vec<Vec<summoner_project::schema::AutomationLaneConfig>>,
     pub sidechain_routes: Vec<CompiledSidechainRoute>,
+    pub modulation_links: Vec<super::schedule::CompiledModulationLink>,
     pub track_telemetry: Vec<[ChannelMeter; 2]>,
     pub reference_track_idx: Option<usize>,
     pub reference_ab_active: bool,
@@ -857,6 +858,70 @@ impl GraphRunner {
                         for i in 0..block_size {
                             out_buffers[out_ch_l][i] += self.scratch_l[i] * effective_gain;
                         }
+                    }
+                }
+            }
+        }
+
+        // Cross-Track Control-Rate Modulation Matrix (zero-alloc, updates dest node params for next block)
+        if !self.modulation_links.is_empty() && block_size > 0 {
+            let sr = ctx.sample_rate.max(1) as f32;
+            let block_s = block_size as f32 / sr;
+            for link in &mut self.modulation_links {
+                if link.source_idx >= self.track_buffers.len() || link.dest_idx >= self.tracks.len()
+                {
+                    continue;
+                }
+                let src_l = &self.track_buffers[link.source_idx][0][..block_size];
+                let src_r = &self.track_buffers[link.source_idx][1][..block_size];
+                let norm = match link.mode {
+                    summoner_project::schema::ModulationLinkMode::EnvelopeFollower => {
+                        let mut sq = 0.0f32;
+                        for i in 0..block_size {
+                            let mono = (src_l[i] + src_r[i]) * 0.5;
+                            sq += mono * mono;
+                        }
+                        let rms = (sq / block_size as f32).sqrt();
+                        let tau_s = if rms > link.env_state {
+                            (link.attack_ms * 0.001).max(0.0005)
+                        } else {
+                            (link.release_ms * 0.001).max(0.001)
+                        };
+                        let alpha = 1.0 - (-block_s / tau_s).exp();
+                        link.env_state += alpha * (rms - link.env_state);
+                        (link.env_state * link.depth).clamp(0.0, 1.0)
+                    }
+                    summoner_project::schema::ModulationLinkMode::BipolarAudio => {
+                        let mut sum = 0.0f32;
+                        for i in 0..block_size {
+                            sum += (src_l[i] + src_r[i]) * 0.5;
+                        }
+                        let avg = (sum / block_size as f32) * link.depth;
+                        ((avg + 1.0) * 0.5).clamp(0.0, 1.0)
+                    }
+                    summoner_project::schema::ModulationLinkMode::UnipolarPositive => {
+                        let mut sum = 0.0f32;
+                        for i in 0..block_size {
+                            sum += ((src_l[i] + src_r[i]) * 0.5).max(0.0);
+                        }
+                        ((sum / block_size as f32) * link.depth).clamp(0.0, 1.0)
+                    }
+                };
+                let t = if link.inverted { 1.0 - norm } else { norm };
+                let value = link.min + t * (link.max - link.min);
+                link.last_value = value;
+                let ev = summoner_core::node::NodeEvent::SetParam {
+                    id: link.param_id,
+                    value,
+                };
+                let dest_track = &mut self.tracks[link.dest_idx];
+                if let Some(node_idx) = link.dest_node_idx {
+                    if let Some(node) = dest_track.nodes.get_mut(node_idx) {
+                        node.handle_event(&ev, ctx);
+                    }
+                } else {
+                    for node in &mut dest_track.nodes {
+                        node.handle_event(&ev, ctx);
                     }
                 }
             }

@@ -13,7 +13,8 @@ use super::super::pdc::{
 };
 use super::super::schedule::{
     build_schedule_with_transport, decode_wav_stereo_at_rate, is_mixer_automation_param,
-    parse_node_port, CompiledAudioClip, CompiledSidechainRoute, TrackMeta,
+    parse_node_port, resolve_param_id, CompiledAudioClip, CompiledModulationLink,
+    CompiledSidechainRoute, TrackMeta,
 };
 use super::super::worker_pool::RtWorkerPool;
 use super::{GraphRunner, TrackFilters, MAX_RUNNER_BLOCK_SIZE};
@@ -450,6 +451,36 @@ impl GraphRunner {
             .and_then(|id| project.tracks.iter().position(|t| t.id == id));
         let reference_ab_active = project.reference_ab_active;
 
+        let mut modulation_links = Vec::new();
+        for m in &project.modulation_links {
+            if !m.enabled {
+                continue;
+            }
+            if let (Some(src_idx), Some(dest_idx)) = (
+                project
+                    .tracks
+                    .iter()
+                    .position(|t| t.id == m.source_track_id),
+                project.tracks.iter().position(|t| t.id == m.dest_track_id),
+            ) {
+                modulation_links.push(CompiledModulationLink {
+                    source_idx: src_idx,
+                    dest_idx,
+                    dest_node_idx: m.dest_node_idx,
+                    param_id: resolve_param_id(&m.param_id),
+                    min: m.min,
+                    max: m.max,
+                    attack_ms: m.attack_ms,
+                    release_ms: m.release_ms,
+                    depth: m.depth.clamp(0.0, 2.0),
+                    inverted: m.inverted,
+                    mode: m.mode,
+                    env_state: 0.0,
+                    last_value: m.min,
+                });
+            }
+        }
+
         let mut master_nodes = Vec::with_capacity(project.master_nodes.len());
         for nc in &project.master_nodes {
             if let Some(node) =
@@ -474,6 +505,7 @@ impl GraphRunner {
             frozen_buffers,
             track_mixer_lanes,
             sidechain_routes,
+            modulation_links,
             track_telemetry,
             reference_track_idx,
             reference_ab_active,
