@@ -352,12 +352,8 @@ pub fn draw_tactile_dial(
     painter.line_segment([center, ind_pos], Stroke::new(2.0_f32, accent));
     painter.circle_filled(ind_pos, 2.5, accent);
 
-    // Label below
-    let short_label = if label.len() > 7 {
-        &label[..7]
-    } else {
-        label
-    };
+    // Label below (UTF-8-safe truncation)
+    let short_label: String = label.chars().take(7).collect();
     painter.text(
         egui::pos2(rect.center().x, rect.bottom() - 4.0),
         egui::Align2::CENTER_CENTER,

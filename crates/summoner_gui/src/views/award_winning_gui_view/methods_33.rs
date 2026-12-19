@@ -960,8 +960,9 @@ impl AwardWinningGuiView {
                         .first()
                         .map(|d| d.display_name.as_str())
                         .unwrap_or("Master EQ");
-                    let m_dev0_short = if m_dev0_name.len() > 6 {
-                        format!("{}..", &m_dev0_name[..5])
+                    let m_dev0_short = if m_dev0_name.chars().count() > 6 {
+                        let pfx: String = m_dev0_name.chars().take(5).collect();
+                        format!("{}..", pfx)
                     } else {
                         m_dev0_name.to_string()
                     };
@@ -1001,8 +1002,9 @@ impl AwardWinningGuiView {
                             .get(1)
                             .map(|d| d.display_name.as_str())
                             .unwrap_or("Limiter");
-                        let m_dev1_short = if m_dev1_name.len() > 6 {
-                            format!("{}..", &m_dev1_name[..5])
+                        let m_dev1_short = if m_dev1_name.chars().count() > 6 {
+                            let pfx: String = m_dev1_name.chars().take(5).collect();
+                            format!("{}..", pfx)
                         } else {
                             m_dev1_name.to_string()
                         };

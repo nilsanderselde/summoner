@@ -510,8 +510,9 @@ impl AwardWinningGuiView {
                                 Vec2::new(38.0, 10.0),
                             );
                             let d_name = track.primary_device_name();
-                            let d_short = if d_name.len() > 5 {
-                                format!("{}..", &d_name[..4])
+                            let d_short = if d_name.chars().count() > 5 {
+                                let pfx: String = d_name.chars().take(4).collect();
+                                format!("{}..", pfx)
                             } else {
                                 d_name.to_string()
                             };
@@ -564,8 +565,9 @@ impl AwardWinningGuiView {
                         } else {
                             for d_i in 0..2 {
                                 let dev_name = track.device_name_at(d_i).unwrap_or("FX");
-                                let d_short = if dev_name.len() > 3 {
-                                    format!("{}..", &dev_name[..2])
+                                let d_short = if dev_name.chars().count() > 3 {
+                                    let pfx: String = dev_name.chars().take(2).collect();
+                                    format!("{}..", pfx)
                                 } else {
                                     dev_name.to_string()
                                 };
