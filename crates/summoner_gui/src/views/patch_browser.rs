@@ -293,7 +293,7 @@ pub fn show_patch_browser(
                     state.scan_default_presets();
                 }
                 // Step 720: What's New changelog viewer button
-                if ui.button("✨ What's New").clicked() {
+                if ui.button("What's New").clicked() {
                     state.show_whats_new = !state.show_whats_new;
                 }
             }
@@ -311,7 +311,7 @@ pub fn show_patch_browser(
             if ui.text_edit_singleline(&mut state.search_query).changed() {
                 state.apply_sorting();
             }
-            if !state.search_query.is_empty() && ui.button("❌").clicked() {
+            if !state.search_query.is_empty() && ui.button("x").clicked() {
                 state.search_query.clear();
             }
         });
@@ -364,7 +364,7 @@ pub fn show_patch_browser(
 
         // Tag filter chips & Favorites checkbox
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut state.favorites_only, "⭐ Favorites");
+            ui.checkbox(&mut state.favorites_only, "★ Favorites");
             let tags = state.available_tags();
             for tag in tags.iter().take(6) {
                 let selected = state.selected_tag.as_deref() == Some(tag);
@@ -442,7 +442,7 @@ pub fn show_patch_browser(
                 ui.group(|ui| {
                     ui.horizontal(|ui| {
                         // Favorite Star Button
-                        let star = if patch.is_favorite { "⭐" } else { "☆" };
+                        let star = if patch.is_favorite { "★" } else { "☆" };
                         if ui.button(star).clicked() {
                             patch.is_favorite = !patch.is_favorite;
                         }
@@ -569,7 +569,7 @@ pub fn show_patch_browser(
         if state.show_whats_new {
             ui.separator();
             ui.group(|ui| {
-                ui.heading("✨ What's New in Summoner DAW");
+                ui.heading("What's New in Summoner DAW");
                 ui.label("• Tier 32: Multiband Compressor, Tape & Tube Saturation, Console Emulation (Neve/SSL/API)");
                 ui.label("• Presets: Rating, Comments, Forking, Side-by-Side Diff, Collections");
                 ui.label("• Import & Export: ZIP Bundling, Dependency Auditing, URL Imports, PNG Thumbnails");

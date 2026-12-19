@@ -236,7 +236,7 @@ impl SummonerApp {
             ui.horizontal(|ui| {
                 if ui
                     .button(if self.transport_running {
-                        "⏹ Stop"
+                        "Stop"
                     } else {
                         "▶ Play"
                     })

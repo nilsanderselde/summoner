@@ -637,7 +637,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_rank_voicing_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⛪ Physical Modeling Pipe Organ Rank Voicing & Flue Cutup HUD")
+        egui::Window::new("Physical Modeling Pipe Organ Rank Voicing & Flue Cutup HUD")
             .id(egui::Id::new("rank_voicing_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])

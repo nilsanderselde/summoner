@@ -512,7 +512,7 @@ impl DspRackDockView {
                     });
 
                 let add_btn = egui::Button::new(
-                    egui::RichText::new("➕ Add Module")
+                    egui::RichText::new("+ Add Module")
                         .size(12.0)
                         .strong()
                         .color(Color32::from_rgb(240, 245, 255)),

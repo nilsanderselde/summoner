@@ -749,7 +749,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_clipper_modal;
         let mut close_modal = false;
 
-        egui::Window::new("✂ Mastering Linear-Phase Dynamic Multiband Clipper HUD")
+        egui::Window::new("Mastering Linear-Phase Dynamic Multiband Clipper HUD")
             .id(egui::Id::new("multiband_clipper_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

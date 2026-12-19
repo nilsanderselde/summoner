@@ -87,7 +87,7 @@ fn get_node_icon_and_color(name: &str) -> (&'static str, egui::Color32, egui::Co
         )
     } else if name.starts_with("Math") || name.contains("Gain") || name.contains("Passthrough") {
         (
-            "⚡",
+            "FX",
             egui::Color32::from_rgb(60, 60, 70),
             egui::Color32::from_rgb(90, 90, 105),
         )
@@ -218,7 +218,7 @@ pub fn show_node_graph(
             painter.text(
                 banner_rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "⚠️ Cycle detected in DSP graph!",
+                "[WARN] Cycle detected in DSP graph!",
                 egui::FontId::proportional(12.0),
                 egui::Color32::WHITE,
             );

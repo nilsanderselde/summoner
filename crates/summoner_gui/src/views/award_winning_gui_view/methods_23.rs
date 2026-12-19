@@ -941,7 +941,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_harmonic_exciter_modal;
         let mut close_modal = false;
 
-        egui::Window::new("✨ Dynamic Harmonic Exciter & Psychoacoustic Brilliance HUD")
+        egui::Window::new("Dynamic Harmonic Exciter & Psychoacoustic Brilliance HUD")
             .id(egui::Id::new("harmonic_exciter_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

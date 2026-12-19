@@ -418,7 +418,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_raytraced_reverb_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚡ Acoustic Early Reflections Raytracer & Binaural HUD")
+        egui::Window::new("Acoustic Early Reflections Raytracer & Binaural HUD")
             .id(egui::Id::new("raytraced_reverb_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])

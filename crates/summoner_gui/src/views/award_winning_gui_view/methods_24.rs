@@ -761,7 +761,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_upward_compressor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⬆ Mastering Multiband Upward Compressor (OTT) HUD")
+        egui::Window::new("Mastering Multiband Upward Compressor (OTT) HUD")
             .id(egui::Id::new("upward_compressor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

@@ -826,7 +826,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_sympathetic_modal;
         let mut close_modal = false;
 
-        egui::Window::new("✨ Plucked String Sympathetic Resonance Coupling HUD")
+        egui::Window::new("Plucked String Sympathetic Resonance Coupling HUD")
             .id(egui::Id::new("sympathetic_coupling_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])

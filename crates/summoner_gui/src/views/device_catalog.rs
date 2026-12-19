@@ -638,7 +638,7 @@ impl DeviceCatalogView {
                                     |ui| {
                                         let insert_btn = ui.add(
                                             egui::Button::new(
-                                                RichText::new("➕ Insert")
+                                                RichText::new("+ Insert")
                                                     .font(FontId::proportional(10.0))
                                                     .strong()
                                                     .color(cat_col),

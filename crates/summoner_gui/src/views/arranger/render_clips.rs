@@ -98,7 +98,7 @@ pub(super) fn render_track_clips(
         clip_resp.context_menu(|ui| {
             if playhead_rel > 0.0
                 && playhead_rel < clip_beats
-                && ui.button("✂ Split at Playhead (S)").clicked()
+                && ui.button("Split at Playhead (S)").clicked()
             {
                 if let Some(new_seq) = split_clip_at(seq, playhead_rel) {
                     *ctx.split_clip_target = Some((track_id, new_seq));
@@ -176,12 +176,12 @@ pub(super) fn render_track_clips(
                 normalize_clip(seq);
                 ui.close_menu();
             }
-            if ui.button("✂ Trim Silence").clicked() {
+            if ui.button("Trim Silence").clicked() {
                 // Step 434
                 trim_silence(seq);
                 ui.close_menu();
             }
-            if ui.button("✨ Make Unique").clicked() {
+            if ui.button("Make Unique").clicked() {
                 seq.make_unique();
                 ui.close_menu();
             }
@@ -450,7 +450,7 @@ pub(super) fn render_track_clips(
         }
 
         clip_resp.context_menu(|ui| {
-            if ui.button("✂ Split at Playhead").clicked() {
+            if ui.button("Split at Playhead").clicked() {
                 let playhead_rel = ctx.playhead_beat;
                 if audio_clip.contains_beat(playhead_rel) {
                     if let Ok((_, p2)) = audio_clip.split_at_beat(playhead_rel, 44100, ctx.bpm) {

@@ -243,7 +243,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_transient_gate_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚡ Dynamic Transient Sidechain Expander/Gate & Hysteresis HUD")
+        egui::Window::new("Dynamic Transient Sidechain Expander/Gate & Hysteresis HUD")
             .id(egui::Id::new("transient_gate_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

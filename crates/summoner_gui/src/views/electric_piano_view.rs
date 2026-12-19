@@ -463,7 +463,7 @@ impl ElectricPianoView {
             // 1. Header Bar: Title, Profile Badge & Preamp Drive
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("⚡ ELECTROMECHANICAL TINE & REED ELECTRIC PIANO")
+                    egui::RichText::new("ELECTROMECHANICAL TINE & REED ELECTRIC PIANO")
                         .size(15.0)
                         .color(Color32::from_rgb(251, 191, 36))
                         .strong(),

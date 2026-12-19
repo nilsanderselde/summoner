@@ -347,9 +347,9 @@ impl LiveSessionRecorderView {
                 }
 
                 let rec_label = if self.is_recording {
-                    "⏹ STOP REC"
+                    "STOP REC"
                 } else {
-                    "⏺ ARM & RECORD"
+                    "ARM & RECORD"
                 };
                 let rec_btn = egui::Button::new(
                     RichText::new(rec_label)
