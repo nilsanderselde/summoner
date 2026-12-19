@@ -86,6 +86,11 @@ impl SignalProcessor for AetherSynth {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 self.vca.gain = velocity;
@@ -188,6 +193,11 @@ impl SignalProcessor for PluckSynth {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 self.comb_filter.frequency = ctx.note_to_hz(note as i32);
@@ -282,6 +292,11 @@ impl SignalProcessor for FmOperatorPair {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let freq = ctx.note_to_hz(note as i32);
@@ -382,6 +397,11 @@ impl SignalProcessor for GlitchAetherMachine {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 self.osc_saw.trigger(note, ctx);
@@ -484,6 +504,11 @@ impl SignalProcessor for CyberpunkSubSynth {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 let freq = ctx.note_to_hz(note as i32);
@@ -574,6 +599,11 @@ impl SignalProcessor for AtmosphericPadSynth {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 let freq = ctx.note_to_hz(note as i32);
@@ -701,6 +731,11 @@ impl SignalProcessor for GlitchPercussionSynth {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 let freq = ctx.note_to_hz(note as i32);
@@ -857,6 +892,11 @@ impl SignalProcessor for SamplerDevice {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
