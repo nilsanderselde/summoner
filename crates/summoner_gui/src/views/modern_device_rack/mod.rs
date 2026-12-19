@@ -804,6 +804,8 @@ mod drawer_10;
 #[cfg(feature = "gui")]
 mod drawer_11;
 #[cfg(feature = "gui")]
+mod drawer_11b;
+#[cfg(feature = "gui")]
 mod drawer_12;
 #[cfg(feature = "gui")]
 mod drawer_13;
@@ -811,6 +813,8 @@ mod drawer_13;
 mod drawer_13b;
 #[cfg(feature = "gui")]
 mod drawer_14;
+#[cfg(feature = "gui")]
+mod drawer_14b;
 #[cfg(feature = "gui")]
 mod drawer_15;
 #[cfg(feature = "gui")]
