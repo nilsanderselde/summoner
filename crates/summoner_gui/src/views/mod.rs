@@ -98,6 +98,7 @@ pub mod meter_bridge_view;
 pub mod midi_panel;
 pub mod midside_focuser_view;
 pub mod mixer;
+pub mod mixer_routing_popups;
 pub mod modal_synthesis_view;
 pub mod modern_asset_browser;
 pub mod modern_device_rack;
