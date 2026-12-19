@@ -42,9 +42,22 @@ fn is_track_scale_automation_param(param_id: &str) -> bool {
 
 pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
     match clean_param.to_lowercase().as_str() {
-        "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" | "p1" => 0,
+        "0"
+        | "freq"
+        | "frequency"
+        | "cutoff"
+        | "gain"
+        | "drive"
+        | "rate"
+        | "pitch"
+        | "p1"
+        | "threshold_db"
+        | "base_freq_hz"
+        | "rt60"
+        | "master_output_gain_db" => 0,
         "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback"
-        | "grain_duration_ms" | "decay_t60_sec" | "ground_damping" | "p2" => 1,
+        | "grain_duration_ms" | "decay_t60_sec" | "ground_damping" | "p2" | "ceiling_db"
+        | "master_dry_wet" => 1,
         "2"
         | "attack"
         | "damping"
@@ -53,13 +66,40 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "density"
         | "high_damping"
         | "duffing_nonlinearity"
-        | "p3" => 2,
-        "3" | "decay" | "scrub_position" | "dispersion_factor" | "boundary_tension" | "p4" => 3,
-        "4" | "sustain" | "accent" | "spray" | "wet_mix" | "p5" => 4,
-        "5" | "release" | "waveform" | "dry_wet" | "stereo_width" | "p6" => 5,
-        "6" | "freeze" | "p7" => 6,
-        "7" | "cloud_feedback" | "p8" => 7,
-        "8" | "reverse_probability" => 8,
+        | "p3"
+        | "tone"
+        | "warmth"
+        | "knee_db"
+        | "resonance_q"
+        | "horn_drum_balance_pct" => 2,
+        "3"
+        | "decay"
+        | "scrub_position"
+        | "dispersion_factor"
+        | "boundary_tension"
+        | "p4"
+        | "saturation"
+        | "sag_compression"
+        | "transformer_iron"
+        | "release_ms"
+        | "sensitivity"
+        | "drive_saturation_db" => 3,
+        "4"
+        | "sustain"
+        | "accent"
+        | "spray"
+        | "wet_mix"
+        | "p5"
+        | "bias"
+        | "asymmetry"
+        | "crosstalk"
+        | "isp_protection"
+        | "sweep_range_octaves"
+        | "mic_spread_deg" => 4,
+        "5" | "release" | "waveform" | "dry_wet" | "stereo_width" | "p6" | "head_bump" => 5,
+        "6" | "freeze" | "p7" | "wow_flutter" => 6,
+        "7" | "cloud_feedback" | "p8" | "hysteresis" => 7,
+        "8" | "reverse_probability" | "output_gain" => 8,
         "9" | "stereo_spread" => 9,
         other => other.parse::<u32>().unwrap_or(0),
     }
