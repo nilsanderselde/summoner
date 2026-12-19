@@ -171,11 +171,29 @@ pub fn show_co_producer_panel(
             for (role, msg) in &state.messages {
                 ui.horizontal(|ui| {
                     if role == "user" {
-                        ui.colored_label(egui::Color32::from_rgb(26, 140, 255), "You:");
+                        ui.colored_label(
+                            crate::theme::readable_accent(
+                                ui,
+                                egui::Color32::from_rgb(26, 140, 255),
+                            ),
+                            "You:",
+                        );
                     } else if role == "system" {
-                        ui.colored_label(egui::Color32::from_rgb(241, 196, 15), "System:");
+                        ui.colored_label(
+                            crate::theme::readable_accent(
+                                ui,
+                                egui::Color32::from_rgb(241, 196, 15),
+                            ),
+                            "System:",
+                        );
                     } else {
-                        ui.colored_label(egui::Color32::from_rgb(46, 204, 113), "Co-Producer:");
+                        ui.colored_label(
+                            crate::theme::readable_accent(
+                                ui,
+                                egui::Color32::from_rgb(46, 204, 113),
+                            ),
+                            "Co-Producer:",
+                        );
                     }
                     ui.label(msg);
                 });

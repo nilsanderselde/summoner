@@ -135,6 +135,14 @@ Step sequencers support non-standard meter and polymetric step divisions.
 - **`macro_bindings`**: Optional `Vec<MacroBindingConfig>` fanning normalized `0.0..=1.0` `macro.<name>` automation lanes (or static `value`) out across multiple tracks/nodes with per-target `min`, `max`, and `inverted` mapping.
 - **`modulation_links`**: Optional `Vec<ModulationLinkConfig>` driving continuous zero-alloc cross-track control-rate `SetParam` updates (`EnvelopeFollower`, `BipolarAudio`, or `UnipolarPositive`) from one track's output to target track/node parameters.
 
+### Automation Parameter Aliases & Microtonal Compliance
+
+- **`GranularCloudNode`**: `grain_duration_ms` (1), `density` (2), `scrub_position` (3), `spray` (4), `dry_wet` (5), `freeze` (6), `cloud_feedback` (7), `reverse_probability` (8), `stereo_spread` (9), plus pitch (0, Hz -> semitones).
+- **`PlateTank`**: `decay_t60_sec` (1), `high_damping` (2), `dispersion_factor` (3), `wet_mix` (4), `stereo_width` (5).
+- **`SpringLattice`**: frequency Hz (0), `ground_damping` (1), `duffing_nonlinearity` (2), `boundary_tension` (3).
+- **`GenCodeNode`**: `p1`..`p8` mapped directly to parameter slots `0`..`7` (zero-alloc, NaN-safe).
+- **Per-Track Microtonal Tuning**: `tuning_edo` and `tuning_root_hz` propagate via `ProcessContext::note_to_hz` into 25 pitched synth, tracker, vocal, granular, and physical-modeling nodes (`Acid303Synth`, `BowedStringNode`, `ChiptuneTrackerNode`, `Clavinet`, `CommutedPluckedStringNode`, `ConcertGrandPianoNode` with Railsback stretch, `ElectricPiano`, `FreeReedNode`, `GenCodeNode`, `GlottalPulseNode`, `GranularNode`, `ModalSynthesisNode`, `PercussionMembraneNode`, `PipeOrganNode`, `QuantumStateVectorOscillator`, `Shakuhachi`, `SimdPolyWavetableOscillator`, `Sitar`, `SpectrogramArtNode`, `SpringLatticeNode`, `StruckIdiophoneResonatorNode`, `VocalTractNode`, `VocoderNode`, `WaveguideBrassNode`, `BinauralEntrainmentGen`).
+
 ---
 
 ## 4. Key Schema Invariants
