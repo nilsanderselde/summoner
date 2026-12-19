@@ -17,6 +17,8 @@ mod schedule;
 mod tests;
 #[cfg(test)]
 mod tests_b;
+#[cfg(test)]
+mod tests_c;
 pub mod worker_pool;
 
 pub use factory::{

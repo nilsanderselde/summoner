@@ -166,6 +166,7 @@ pub(super) fn build_schedule_with_transport(
         }
     }
     let mut has_notes = false;
+    let mut prev_note_hz: Option<f64> = None;
     let track_scl = resolve_track_scl_tuning(tc);
     for seq in tc.sequence.iter().chain(tc.clips.iter()) {
         let stretch = if seq.time_stretch > 0.0 {
@@ -224,7 +225,14 @@ pub(super) fn build_schedule_with_transport(
                 }
             }
 
-            let vel = (actual_step.velocity * seq.gain as f32 * fade_mult).clamp(0.0, 1.0);
+            let vol_mult = actual_step
+                .param_locks
+                .get("fx.vol")
+                .copied()
+                .map(|v| v.clamp(0.0, 2.0))
+                .unwrap_or(1.0);
+            let vel =
+                (actual_step.velocity * seq.gain as f32 * fade_mult * vol_mult).clamp(0.0, 1.0);
             for r in 0..ratchet_count {
                 let beat = base_beat + r as f64 * sub_step_beats;
                 let on = beat_to_frame_with_tempo_map(beat, sample_rate, bpm, tempo_map.as_ref());
@@ -280,21 +288,20 @@ pub(super) fn build_schedule_with_transport(
                         velocity: vel,
                     },
                 ));
+                let base_hz = if let Some(ref scl) = track_scl {
+                    summoner_harmony::note_to_freq_scl(
+                        scl,
+                        pitched.round() as i32,
+                        69,
+                        active_root_hz,
+                    )
+                } else {
+                    let mpe_tuning =
+                        summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
+                    mpe_tuning.note_to_freq(pitched)
+                };
                 if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() || has_tuning_auto
                 {
-                    let base_hz = if let Some(ref scl) = track_scl {
-                        summoner_harmony::note_to_freq_scl(
-                            scl,
-                            pitched.round() as i32,
-                            69,
-                            active_root_hz,
-                        )
-                    } else {
-                        let mpe_tuning =
-                            summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
-                        mpe_tuning.note_to_freq(pitched)
-                    };
-
                     if !actual_step.mpe_pitch_curve.is_empty() {
                         let gate_end = off.max(on + 1);
                         let gate_frames = gate_end.saturating_sub(on).max(1);
@@ -331,8 +338,65 @@ pub(super) fn build_schedule_with_transport(
                         ));
                     }
                 }
+                // Classic tracker portamento glide (`fx.glide` = duration in ms) from previous note
+                if let (Some(&glide_ms), Some(start_hz)) =
+                    (actual_step.param_locks.get("fx.glide"), prev_note_hz)
+                {
+                    if glide_ms > 0.5 && (start_hz - base_hz).abs() > 0.01 {
+                        let glide_frames = ((glide_ms as f64 * 0.001) * sample_rate as f64)
+                            .round()
+                            .max(64.0) as u64;
+                        let max_frames = off.saturating_sub(on).max(64).min(glide_frames);
+                        const GLIDE_STEP: u64 = 64;
+                        let mut offset = 0u64;
+                        loop {
+                            let t = (offset as f64 / max_frames as f64).clamp(0.0, 1.0);
+                            let hz = (start_hz * (base_hz / start_hz).powf(t)).clamp(16.0, 20_000.0)
+                                as f32;
+                            events.push(ScheduledEvent::broadcast(
+                                on + offset,
+                                NodeEvent::SetParam { id: 0, value: hz },
+                            ));
+                            if offset >= max_frames {
+                                break;
+                            }
+                            offset = (offset + GLIDE_STEP).min(max_frames);
+                        }
+                    }
+                }
+                // Classic tracker chip arpeggio (`fx.arp` = x*16 + y, e.g. 0x37 = 55.0 -> [0, 3, 7] steps)
+                if let Some(&arp_code) = actual_step.param_locks.get("fx.arp") {
+                    let code = arp_code.round().clamp(0.0, 255.0) as u32;
+                    let x = ((code >> 4) & 0x0F) as f64;
+                    let y = (code & 0x0F) as f64;
+                    if x > 0.0 || y > 0.0 {
+                        let tick_frames = ((sample_rate as f64 / 50.0).round() as u64).max(64);
+                        let offsets = [0.0, x, y];
+                        let mut offset = 0u64;
+                        let mut idx = 0usize;
+                        let gate_end = off.max(on + 1);
+                        while on + offset < gate_end {
+                            let semi = offsets[idx % 3];
+                            let arp_hz = (base_hz * 2.0f64.powf(semi / active_edo as f64))
+                                .clamp(16.0, 20_000.0)
+                                as f32;
+                            events.push(ScheduledEvent::broadcast(
+                                on + offset,
+                                NodeEvent::SetParam {
+                                    id: 0,
+                                    value: arp_hz,
+                                },
+                            ));
+                            offset += tick_frames;
+                            idx += 1;
+                        }
+                    }
+                }
                 // Emit per-step parameter locks after NoteOn/tuning so explicit locks take precedence.
                 for (param_name, &param_val) in &actual_step.param_locks {
+                    if param_name.starts_with("fx.") {
+                        continue;
+                    }
                     events.push(ScheduledEvent::broadcast(
                         on,
                         NodeEvent::SetParam {
@@ -341,6 +405,7 @@ pub(super) fn build_schedule_with_transport(
                         },
                     ));
                 }
+                prev_note_hz = Some(base_hz);
                 events.push(ScheduledEvent::broadcast(
                     off.max(on + 1),
                     NodeEvent::NoteOff { note },
