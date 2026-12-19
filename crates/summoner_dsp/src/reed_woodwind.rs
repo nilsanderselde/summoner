@@ -1,0 +1,640 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+
+//! Literature-grounded physical models for single-reed (`Clarinet`, `Saxophone`)
+//! and double-reed (`Oboe`, `Bassoon`) woodwind instruments.
+//!
+//! Based on McIntyre, Schumacher & Woodhouse (1983), Smith (1986), and Scavone & Smith (1997):
+//! - Nonlinear pressure-controlled reed reflection table `r(Δp)` coupled to a fractional-delay
+//!   digital waveguide bore (4-point Hermite cubic interpolation + phase-lag compensation).
+//! - Cylindrical stopped-pipe bore (`Clarinet`) produces an inverting half-period round trip
+//!   that strongly emphasizes odd harmonics (`f0, 3*f0, 5*f0, ...`).
+//! - Conical bores (`Saxophone`, `Oboe`, `Bassoon`) yield full-period all-harmonic spectra
+//!   shaped by instrument-specific resonant formants and thermal-viscous bell losses.
+//! - Zero heap allocation in `process` / `process_block` / `handle_event`.
+
+use std::f32::consts::TAU;
+use summoner_core::audio::Sample;
+use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
+
+const MAX_REED_DELAY: usize = 4096;
+const ROOM_BUF_LEN: usize = 512;
+
+/// Reed woodwind bore and reed geometry profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReedInstrument {
+    /// Cylindrical stopped-pipe single reed (strong odd harmonics).
+    #[default]
+    Clarinet,
+    /// Conical brass-body single reed (warm full-harmonic spectrum).
+    Saxophone,
+    /// Conical narrow-bore double reed (focused nasal formants around 1.1 kHz & 2.9 kHz).
+    Oboe,
+    /// Long conical bass double reed (woody low formants around 450 Hz & 1.2 kHz).
+    Bassoon,
+}
+
+impl ReedInstrument {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::Saxophone,
+            2 => Self::Oboe,
+            3 => Self::Bassoon,
+            _ => Self::Clarinet,
+        }
+    }
+
+    #[inline]
+    fn is_cylindrical(self) -> bool {
+        matches!(self, Self::Clarinet)
+    }
+
+    #[inline]
+    fn reed_offset(self) -> f32 {
+        match self {
+            Self::Clarinet => 0.52,
+            Self::Saxophone => 0.50,
+            Self::Oboe => 0.46,
+            Self::Bassoon => 0.48,
+        }
+    }
+
+    #[inline]
+    fn reed_slope(self) -> f32 {
+        match self {
+            Self::Clarinet => -0.44,
+            Self::Saxophone => -0.48,
+            Self::Oboe => -0.54,
+            Self::Bassoon => -0.50,
+        }
+    }
+
+    #[inline]
+    fn bell_loss_coeff(self) -> f32 {
+        // One-pole lowpass coefficient in y = (1-a)*x + a*y_prev (higher = darker bore wall loss)
+        match self {
+            Self::Clarinet => 0.24,
+            Self::Saxophone => 0.18,
+            Self::Oboe => 0.14,
+            Self::Bassoon => 0.28,
+        }
+    }
+
+    #[inline]
+    fn reflection_gain(self) -> f32 {
+        match self {
+            Self::Clarinet => -0.95,
+            Self::Saxophone => -0.94,
+            Self::Oboe => -0.94,
+            Self::Bassoon => -0.95,
+        }
+    }
+
+    #[inline]
+    fn body_formant_hz(self) -> (f32, f32, f32, f32) {
+        // (f1_hz, f1_q, f2_hz, f2_q)
+        match self {
+            Self::Clarinet => (1500.0, 2.2, 3400.0, 2.6),
+            Self::Saxophone => (920.0, 1.8, 2250.0, 2.4),
+            Self::Oboe => (1150.0, 3.6, 2900.0, 4.0),
+            Self::Bassoon => (460.0, 2.8, 1220.0, 3.2),
+        }
+    }
+
+    #[inline]
+    fn body_formant_mix(self) -> f32 {
+        match self {
+            Self::Clarinet => 0.22,
+            Self::Saxophone => 0.28,
+            Self::Oboe => 0.44,
+            Self::Bassoon => 0.36,
+        }
+    }
+
+    #[inline]
+    fn default_breath_noise(self) -> f32 {
+        match self {
+            Self::Clarinet => 0.045,
+            Self::Saxophone => 0.065,
+            Self::Oboe => 0.035,
+            Self::Bassoon => 0.040,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BandpassBiquad {
+    b0: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    x1: f32,
+    x2: f32,
+    y1: f32,
+    y2: f32,
+}
+
+impl BandpassBiquad {
+    const fn new() -> Self {
+        Self {
+            b0: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            x1: 0.0,
+            x2: 0.0,
+            y1: 0.0,
+            y2: 0.0,
+        }
+    }
+
+    fn configure(&mut self, freq_hz: f32, q: f32, sample_rate: u32) {
+        let sr = sample_rate.max(8_000) as f32;
+        let f = freq_hz.clamp(40.0, sr * 0.44);
+        let w0 = TAU * f / sr;
+        let (sin_w, cos_w) = w0.sin_cos();
+        let alpha = sin_w / (2.0 * q.max(0.5));
+        let a0 = 1.0 + alpha;
+        self.b0 = alpha / a0;
+        self.b2 = -alpha / a0;
+        self.a1 = (-2.0 * cos_w) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
+        self.x2 = self.x1;
+        self.x1 = x;
+        self.y2 = self.y1;
+        self.y1 = if y.is_finite() { y } else { 0.0 };
+        self.y1
+    }
+
+    fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.x2 = 0.0;
+        self.y1 = 0.0;
+        self.y2 = 0.0;
+    }
+}
+
+/// Zero-allocation single/double-reed digital waveguide synthesizer node.
+#[derive(Debug, Clone)]
+pub struct ReedWoodwindNode {
+    pub instrument: ReedInstrument,
+    pub frequency_hz: f32,
+    pub sample_rate: u32,
+    pub target_pressure: f32,
+    pub reed_stiffness: f32,
+    pub breath_noise: f32,
+    pub vibrato_depth: f32,
+    pub vibrato_rate_hz: f32,
+    delay: [f32; MAX_REED_DELAY],
+    write_idx: usize,
+    loss_state: f32,
+    rad_prev: f32,
+    back_dc_x1: f32,
+    back_dc_y1: f32,
+    dc_x1: f32,
+    dc_y1: f32,
+    formant1: BandpassBiquad,
+    formant2: BandpassBiquad,
+    current_pressure: f32,
+    amp_env: f32,
+    vibrato_phase: f32,
+    vibrato_delay_env: f32,
+    tongue_env: f32,
+    rng_state: u64,
+    gate: bool,
+    active_note: Option<u8>,
+    stereo_buf: [f32; ROOM_BUF_LEN],
+    stereo_pos: usize,
+}
+
+impl ReedWoodwindNode {
+    pub fn new(sample_rate: u32, instrument: ReedInstrument) -> Self {
+        let sr = sample_rate.max(8_000);
+        let mut node = Self {
+            instrument,
+            frequency_hz: match instrument {
+                ReedInstrument::Bassoon => 146.83,
+                ReedInstrument::Saxophone => 233.08,
+                _ => 261.63,
+            },
+            sample_rate: sr,
+            target_pressure: 0.0,
+            reed_stiffness: 1.0,
+            breath_noise: instrument.default_breath_noise(),
+            vibrato_depth: 0.14,
+            vibrato_rate_hz: 5.2,
+            delay: [0.0; MAX_REED_DELAY],
+            write_idx: 0,
+            loss_state: 0.0,
+            rad_prev: 0.0,
+            back_dc_x1: 0.0,
+            back_dc_y1: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
+            formant1: BandpassBiquad::new(),
+            formant2: BandpassBiquad::new(),
+            current_pressure: 0.0,
+            amp_env: 0.0,
+            vibrato_phase: 0.0,
+            vibrato_delay_env: 0.0,
+            tongue_env: 0.0,
+            rng_state: 0x517C_C1B7_2722_0A95,
+            gate: false,
+            active_note: None,
+            stereo_buf: [0.0; ROOM_BUF_LEN],
+            stereo_pos: 0,
+        };
+        node.reconfigure_formants();
+        node
+    }
+
+    pub fn set_instrument(&mut self, instrument: ReedInstrument) {
+        self.instrument = instrument;
+        self.breath_noise = instrument.default_breath_noise();
+        self.reconfigure_formants();
+    }
+
+    fn reconfigure_formants(&mut self) {
+        let (f1, q1, f2, q2) = self.instrument.body_formant_hz();
+        self.formant1.configure(f1, q1, self.sample_rate);
+        self.formant2.configure(f2, q2, self.sample_rate);
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        self.rng_state = self
+            .rng_state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.rng_state >> 40) as f32 / 16_777_215.0) * 2.0 - 1.0
+    }
+
+    #[inline]
+    fn read_hermite(&self, delay_samples: f32) -> f32 {
+        let int_d = delay_samples.floor() as usize;
+        let frac = delay_samples - int_d as f32;
+        let base = (self.write_idx + MAX_REED_DELAY - (int_d % MAX_REED_DELAY)) % MAX_REED_DELAY;
+        let i0 = (base + MAX_REED_DELAY - 1) % MAX_REED_DELAY;
+        let i1 = base;
+        let i2 = (base + 1) % MAX_REED_DELAY;
+        let i3 = (base + 2) % MAX_REED_DELAY;
+        let y0 = self.delay[i0];
+        let y1 = self.delay[i1];
+        let y2 = self.delay[i2];
+        let y3 = self.delay[i3];
+        let c0 = y1;
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * frac + c2) * frac + c1) * frac + c0
+    }
+
+    #[inline]
+    fn reed_reflection(&self, dp: f32) -> f32 {
+        // McIntyre/Smith piecewise-clamped pressure-controlled reed table
+        let slope = self.instrument.reed_slope() * self.reed_stiffness.clamp(0.4, 2.0);
+        let offset = self.instrument.reed_offset();
+        let raw = offset + slope * dp;
+        raw.clamp(-1.0, 1.0)
+    }
+
+    #[inline]
+    pub fn process_sample(&mut self, external_exc: f32) -> f32 {
+        let sr = self.sample_rate.max(8_000) as f32;
+        // Delayed expressive vibrato
+        let vib_ramp = 1.0 / (0.28 * sr);
+        if self.gate {
+            self.vibrato_delay_env = (self.vibrato_delay_env + vib_ramp).min(1.0);
+        } else {
+            self.vibrato_delay_env = (self.vibrato_delay_env - vib_ramp * 4.0).max(0.0);
+        }
+        self.vibrato_phase = (self.vibrato_phase + TAU * self.vibrato_rate_hz / sr) % TAU;
+        let vib_semi = self.vibrato_phase.sin() * self.vibrato_depth * self.vibrato_delay_env;
+        let eff_hz = (self.frequency_hz * 2.0f32.powf(vib_semi / 12.0)).clamp(30.0, sr * 0.42);
+
+        // Phase-lag compensation for the 1-pole bell loss filter
+        let a_loss = self.instrument.bell_loss_coeff();
+        let w = (TAU * eff_hz / sr).max(1e-5);
+        let (sw, cw) = w.sin_cos();
+        let loss_phase = (a_loss * sw).atan2(1.0 - a_loss * cw);
+        let loss_delay = (loss_phase / w).max(0.0);
+
+        // Stopped cylindrical pipe (Clarinet) has a 2-pass inverting round trip -> half-period delay!
+        // Conical pipe (Sax/Oboe/Bassoon) completes one full cycle per round trip -> full-period delay!
+        let nominal_delay = if self.instrument.is_cylindrical() {
+            (0.5 * sr / eff_hz) - loss_delay
+        } else {
+            (sr / eff_hz) - loss_delay
+        };
+        let delay_samples = nominal_delay.clamp(2.0, (MAX_REED_DELAY - 4) as f32);
+
+        let delayed = self.read_hermite(delay_samples);
+        // Bell lowpass loss + inverting open-end reflection (cylindrical) or coherent reflection (conical)
+        let lp = (1.0 - a_loss) * delayed + a_loss * self.loss_state;
+        self.loss_state = if lp.is_finite() { lp } else { 0.0 };
+        let bell_out = self.loss_state;
+        let bore_back = if self.instrument.is_cylindrical() {
+            // Cylindrical stopped pipe: inverting reflection (-R) with T/2 delay -> odd harmonics
+            bell_out * self.instrument.reflection_gain()
+        } else {
+            // Conical pipe: coherent reflection (+R) with AC coupling to avoid DC latchup
+            let raw_back = bell_out * self.instrument.reflection_gain().abs();
+            let r_back = (1.0 - TAU * 16.0 / sr).clamp(0.990, 0.9995);
+            let ac = raw_back - self.back_dc_x1 + r_back * self.back_dc_y1;
+            self.back_dc_x1 = raw_back;
+            self.back_dc_y1 = if ac.is_finite() { ac } else { 0.0 };
+            self.back_dc_y1
+        };
+
+        // Tongue burst and breath turbulence noise
+        self.tongue_env *= (-1.0 / (0.008 * sr)).exp();
+        let noise = self.next_noise() * self.breath_noise;
+        let mouth_p = (self.current_pressure + external_exc + self.tongue_env * 0.14).max(0.0);
+        let p_in = mouth_p * (1.0 + noise * 0.45);
+
+        // Exact STK / Smith (1986) single- and double-reed scattering junction:
+        // Small-signal slope at pd = -p_in exceeds 1.0, driving clean self-sustained oscillation!
+        let pd = (bore_back - p_in).clamp(-2.5, 2.5);
+        let r_reed = self.reed_reflection(pd);
+        let out_bore = (p_in + pd * r_reed).clamp(-1.8, 1.8);
+
+        self.delay[self.write_idx] = if out_bore.is_finite() { out_bore } else { 0.0 };
+        self.write_idx = (self.write_idx + 1) % MAX_REED_DELAY;
+
+        // Bell spherical radiation (gentle high-pass blend) + instrument body formants
+        let rad = (self.loss_state - 0.68 * self.rad_prev) * 1.15;
+        self.rad_prev = self.loss_state;
+        let body = (self.formant1.process(rad) + 0.65 * self.formant2.process(rad)) * 0.9;
+        let mix = self.instrument.body_formant_mix();
+        let raw_out = ((1.0 - mix) * rad + mix * body) * self.amp_env;
+
+        // Post-envelope 28 Hz DC blocker
+        let r_dc = (1.0 - TAU * 28.0 / sr).clamp(0.990, 0.9995);
+        let dc = raw_out - self.dc_x1 + r_dc * self.dc_y1;
+        self.dc_x1 = raw_out;
+        self.dc_y1 = if dc.is_finite() { dc } else { 0.0 };
+        (self.dc_y1 * 1.15).clamp(-1.0, 1.0)
+    }
+
+    pub fn reset(&mut self) {
+        self.delay.fill(0.0);
+        self.write_idx = 0;
+        self.loss_state = 0.0;
+        self.rad_prev = 0.0;
+        self.back_dc_x1 = 0.0;
+        self.back_dc_y1 = 0.0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
+        self.formant1.reset();
+        self.formant2.reset();
+        self.stereo_buf.fill(0.0);
+        self.stereo_pos = 0;
+    }
+}
+
+impl AudioNode for ReedWoodwindNode {
+    fn name(&self) -> &str {
+        match self.instrument {
+            ReedInstrument::Clarinet => "Clarinet",
+            ReedInstrument::Saxophone => "Saxophone",
+            ReedInstrument::Oboe => "Oboe",
+            ReedInstrument::Bassoon => "Bassoon",
+        }
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let vel = velocity.clamp(0.0, 1.0);
+                if vel <= 0.001 {
+                    if self.active_note == Some(note) {
+                        self.gate = false;
+                        self.target_pressure = 0.0;
+                    }
+                    return;
+                }
+                self.frequency_hz = ctx.note_to_hz(note as i32).clamp(35.0, 4200.0);
+                self.target_pressure = (0.48 + vel * 0.42).clamp(0.0, 1.25);
+                self.tongue_env = vel;
+                self.active_note = Some(note);
+                self.gate = true;
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note.is_none() || self.active_note == Some(note) {
+                    self.gate = false;
+                    self.target_pressure = 0.0;
+                }
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.frequency_hz = value.clamp(35.0, 4200.0);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.target_pressure = value.clamp(0.0, 1.4);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.reed_stiffness = value.clamp(0.4, 2.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.breath_noise = value.clamp(0.0, 0.35);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.vibrato_depth = value.clamp(0.0, 1.5);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.set_instrument(ReedInstrument::from_param(value));
+            }
+            NodeEvent::SetParam { .. } => {}
+        }
+    }
+
+    fn process(
+        &mut self,
+        inputs: &[&[Sample]],
+        outputs: &mut [&mut [Sample]],
+        ctx: &ProcessContext,
+    ) {
+        if outputs.is_empty() {
+            return;
+        }
+        let frames = outputs[0].len();
+        if !self.gate && self.amp_env < 1e-5 && self.current_pressure < 1e-5 {
+            for ch in outputs.iter_mut() {
+                ch.fill(0.0);
+            }
+            return;
+        }
+        let sr = ctx.sample_rate.max(8_000);
+        if self.sample_rate != sr {
+            self.sample_rate = sr;
+            self.reconfigure_formants();
+        }
+        let sr_f = sr as f32;
+        let atk = 1.0 - (-1.0 / (0.014 * sr_f)).exp();
+        let rel = 1.0 - (-1.0 / (0.042 * sr_f)).exp();
+        let tap_l = ((0.0041 * sr_f) as usize).clamp(16, ROOM_BUF_LEN - 1);
+        let tap_r = ((0.0069 * sr_f) as usize).clamp(24, ROOM_BUF_LEN - 1);
+
+        for i in 0..frames {
+            let coeff = if self.gate { atk } else { rel };
+            self.current_pressure += (self.target_pressure - self.current_pressure) * coeff;
+            let target_env = if self.gate { 1.0 } else { 0.0 };
+            self.amp_env += (target_env - self.amp_env) * coeff;
+
+            let ext = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+                inputs[0][i]
+            } else {
+                0.0
+            };
+            let mono = self.process_sample(ext);
+            self.stereo_buf[self.stereo_pos] = mono;
+            let ref_l =
+                self.stereo_buf[(self.stereo_pos + ROOM_BUF_LEN - tap_l) & (ROOM_BUF_LEN - 1)];
+            let ref_r =
+                self.stereo_buf[(self.stereo_pos + ROOM_BUF_LEN - tap_r) & (ROOM_BUF_LEN - 1)];
+            self.stereo_pos = (self.stereo_pos + 1) & (ROOM_BUF_LEN - 1);
+            let out_l = (mono + 0.13 * (ref_l - ref_r)).clamp(-1.0, 1.0);
+            let out_r = (mono + 0.13 * (ref_r - ref_l)).clamp(-1.0, 1.0);
+            for (ch_idx, ch) in outputs.iter_mut().enumerate() {
+                if i < ch.len() {
+                    ch[i] = if ch_idx == 1 { out_r } else { out_l };
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use summoner_core::allocator::AllocGuard;
+
+    fn goertzel_mag(samples: &[f32], sr: f32, target_hz: f32) -> f32 {
+        let w = TAU * target_hz / sr;
+        let coeff = 2.0 * w.cos();
+        let mut s1 = 0.0f32;
+        let mut s2 = 0.0f32;
+        for &x in samples {
+            let s0 = x + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0).sqrt()
+    }
+
+    #[test]
+    fn test_all_reed_instruments_audible_dc_clean_stereo_and_zero_alloc() {
+        let sr = 48_000;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        for inst in [
+            ReedInstrument::Clarinet,
+            ReedInstrument::Saxophone,
+            ReedInstrument::Oboe,
+            ReedInstrument::Bassoon,
+        ] {
+            let mut node = ReedWoodwindNode::new(sr, inst);
+            let mut l = [0.0f32; 512];
+            let mut r = [0.0f32; 512];
+
+            // Quiescent before NoteOn
+            node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+            assert!(l.iter().all(|&s| s == 0.0));
+
+            let note = if inst == ReedInstrument::Bassoon {
+                50
+            } else {
+                62
+            };
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note,
+                    velocity: 0.9,
+                },
+                &ctx,
+            );
+            let mut sum_l = 0.0f64;
+            let mut mid_sq = 0.0f64;
+            let mut side_sq = 0.0f64;
+            let mut total = 0usize;
+            {
+                let _guard = AllocGuard::new();
+                for _ in 0..48 {
+                    node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                    for (&sl, &sr_s) in l.iter().zip(r.iter()) {
+                        assert!(sl.is_finite() && sr_s.is_finite());
+                        sum_l += sl as f64;
+                        let m = 0.5 * (sl + sr_s) as f64;
+                        let s = 0.5 * (sl - sr_s) as f64;
+                        mid_sq += m * m;
+                        side_sq += s * s;
+                        total += 1;
+                    }
+                }
+            }
+            let rms = (mid_sq / total as f64).sqrt();
+            let side_rms = (side_sq / total as f64).sqrt();
+            let dc = (sum_l / total as f64).abs();
+            assert!(rms > 0.01, "{inst:?} too quiet: rms={rms}");
+            assert!(side_rms > 1e-4, "{inst:?} should have stereo room width");
+            assert!(dc < 1e-3, "{inst:?} DC offset too high: dc={dc}");
+
+            // NoteOff decays cleanly to silence
+            node.handle_event(&NodeEvent::NoteOff { note }, &ctx);
+            for _ in 0..64 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+            }
+            assert!(
+                l.iter().all(|&s| s.abs() < 1e-3),
+                "{inst:?} should decay after NoteOff"
+            );
+        }
+    }
+
+    #[test]
+    fn test_clarinet_emphasizes_odd_harmonics() {
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        let mut node = ReedWoodwindNode::new(sr, ReedInstrument::Clarinet);
+        node.breath_noise = 0.0;
+        node.vibrato_depth = 0.0;
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        let mut l = [0.0f32; 512];
+        let mut r = [0.0f32; 512];
+        let mut steady = Vec::new();
+        for blk in 0..40 {
+            node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+            if blk >= 16 {
+                steady.extend_from_slice(&l);
+            }
+        }
+        let f0 = ctx.note_to_hz(60);
+        let h1 = goertzel_mag(&steady, sr as f32, f0);
+        let h2 = goertzel_mag(&steady, sr as f32, f0 * 2.0);
+        let h3 = goertzel_mag(&steady, sr as f32, f0 * 3.0);
+        assert!(h1 > 1.0, "Clarinet fundamental missing: h1={h1}");
+        assert!(
+            h3 > h2,
+            "Cylindrical clarinet bore should emphasize odd harmonic H3 ({h3}) over even H2 ({h2})"
+        );
+    }
+}

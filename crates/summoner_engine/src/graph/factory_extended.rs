@@ -14,6 +14,62 @@ use super::factory::NodeRegistration;
 
 pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     // =========================================================================
+    // Single- & Double-Reed Physical Woodwind Waveguides (5)
+    // =========================================================================
+    NodeRegistration {
+        canonical: "ReedWoodwindNode",
+        aliases: &["SingleReed", "DoubleReed", "ReedWoodwind"],
+        create: |config, sample_rate| {
+            let inst = config
+                .params
+                .get("instrument")
+                .copied()
+                .map(summoner_dsp::ReedInstrument::from_param)
+                .unwrap_or(summoner_dsp::ReedInstrument::Clarinet);
+            Box::new(summoner_dsp::ReedWoodwindNode::new(sample_rate, inst))
+        },
+    },
+    NodeRegistration {
+        canonical: "Clarinet",
+        aliases: &["ClarinetNode", "BassClarinet"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ReedWoodwindNode::new(
+                sample_rate,
+                summoner_dsp::ReedInstrument::Clarinet,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "Saxophone",
+        aliases: &["SaxophoneNode", "AltoSax", "TenorSax"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ReedWoodwindNode::new(
+                sample_rate,
+                summoner_dsp::ReedInstrument::Saxophone,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "Oboe",
+        aliases: &["OboeNode", "EnglishHorn"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ReedWoodwindNode::new(
+                sample_rate,
+                summoner_dsp::ReedInstrument::Oboe,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "Bassoon",
+        aliases: &["BassoonNode", "Contrabassoon"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ReedWoodwindNode::new(
+                sample_rate,
+                summoner_dsp::ReedInstrument::Bassoon,
+            ))
+        },
+    },
+    // =========================================================================
     // AI / Neural Mixing Nodes (7)
     // =========================================================================
     NodeRegistration {

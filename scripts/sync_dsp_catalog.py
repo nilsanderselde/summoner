@@ -91,6 +91,14 @@ def choose_canonical(name: str, category: str) -> str:
             return "TonewheelOrganNode"
         if has_any("rotary", "leslie"):
             return "RotarySpeakerNode"
+        if has_any("clarinet"):
+            return "Clarinet"
+        if has_any("saxophone", "altosax", "tenorsax", "baritonesax", "sopranosax"):
+            return "Saxophone"
+        if has_any("oboe", "englishhorn", "coranglais", "duduk"):
+            return "Oboe"
+        if has_any("bassoon", "contrabassoon"):
+            return "Bassoon"
         if has_any("organ", "windchest", "harmonium", "accordion", "bandoneon", "reed"):
             return "PipeOrgan"
         if has_any("hurdy", "trompette"):
@@ -105,7 +113,7 @@ def choose_canonical(name: str, category: str) -> str:
             return "BowedString"
         if has_any("shakuhachi"):
             return "Shakuhachi"
-        if has_any("flute", "ney", "woodwind", "clarinet", "oboe", "bassoon", "recorder", "airreed", "whistle", "panpipe", "duduk", "bansuri", "ocarina", "bagpipe"):
+        if has_any("flute", "ney", "woodwind", "recorder", "airreed", "whistle", "panpipe", "bansuri", "ocarina", "bagpipe"):
             return "WoodwindJet"
         if has_any("brass", "horn", "trumpet", "trombone", "tuba", "cornett", "didgeridoo", "bugle", "flugelhorn", "euphonium", "alphorn"):
             return "WaveguideBrass"
