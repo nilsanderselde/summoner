@@ -560,7 +560,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_clavinet {
                     if ui
                         .button(
-                            RichText::new("⚡ HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(249, 115, 22)),
@@ -573,7 +573,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_electric_piano {
                     if ui
                         .button(
-                            RichText::new("⚡ HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(251, 191, 36)),
@@ -612,7 +612,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_pipe_organ {
                     if ui
                         .button(
-                            RichText::new("⛪ HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 180, 50)),
@@ -768,7 +768,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_sympathetic {
                     if ui
                         .button(
-                            RichText::new("✨ HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -859,7 +859,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_rank_voicing {
                     if ui
                         .button(
-                            RichText::new("⛪ HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 180, 50)),
@@ -1086,8 +1086,8 @@ pub(super) fn show_collapsed_drawer(
                 };
                 if ui
                     .button(
-                        RichText::new("⏻")
-                            .font(FontId::proportional(12.0))
+                        RichText::new(if state.is_enabled { "ON" } else { "OFF" })
+                            .font(FontId::proportional(10.0))
                             .color(pwr_col),
                     )
                     .clicked()

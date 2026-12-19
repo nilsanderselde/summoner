@@ -124,7 +124,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tube_bias_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚡ Physical Vacuum Tube Triode Bias & Harmonic Distortion HUD")
+        egui::Window::new("Physical Vacuum Tube Triode Bias & Harmonic Distortion HUD")
             .id(egui::Id::new("tube_bias_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -584,7 +584,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_granular_freeze_modal;
         let mut close_modal = false;
 
-        egui::Window::new("❄ Granular Spectral Cloud Freeze & Grain Trajectory HUD")
+        egui::Window::new("Granular Spectral Cloud Freeze & Grain Trajectory HUD")
             .id(egui::Id::new("granular_freeze_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

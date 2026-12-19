@@ -257,19 +257,19 @@ pub fn show_custom_scale_builder_panel(
     });
 
     ui.horizontal(|ui| {
-        if ui.button("➕ Add Step").clicked() {
+        if ui.button("+ Add Step").clicked() {
             builder.add_step();
         }
-        if ui.button("➖ Remove Step").clicked() {
+        if ui.button("- Remove Step").clicked() {
             builder.remove_step();
         }
-        if ui.button("⚖ Even 12-EDO").clicked() {
+        if ui.button("Even 12-EDO").clicked() {
             builder.reset_even_cents(12);
         }
-        if ui.button("⚖ Even 19-EDO").clicked() {
+        if ui.button("Even 19-EDO").clicked() {
             builder.reset_even_cents(19);
         }
-        if ui.button("⚖ Even 31-EDO").clicked() {
+        if ui.button("Even 31-EDO").clicked() {
             builder.reset_even_cents(31);
         }
     });

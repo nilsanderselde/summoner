@@ -528,7 +528,7 @@ impl StemsExportView {
             let peak = self.highest_true_peak_dbtp();
             let excess = peak - limit;
             Some(format!(
-                "⚠️ True Peak Warning: {:.1} dBTP exceeds {:.1} dBTP limit by +{:.1} dB. Risk of inter-sample clipping on DAC playback.",
+                "[WARN] True Peak Warning: {:.1} dBTP exceeds {:.1} dBTP limit by +{:.1} dB. Risk of inter-sample clipping on DAC playback.",
                 peak, limit, excess
             ))
         } else {
@@ -722,7 +722,7 @@ impl StemsExportView {
         ));
 
         let compliance_badge = if self.has_true_peak_warning() {
-            "[⚠️ TRUE PEAK WARNING]"
+            "[WARN: TRUE PEAK WARNING]"
         } else {
             "[✓ COMPLIANT]"
         };

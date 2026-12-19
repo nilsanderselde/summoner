@@ -333,7 +333,7 @@ impl BciEegDecoderView {
                 );
                 let presets = [
                     (BciEegPreset::DeepAlphaFlow, "Alpha Flow"),
-                    (BciEegPreset::HighGammaInsight, "⚡ Gamma Insight"),
+                    (BciEegPreset::HighGammaInsight, "Gamma Insight"),
                     (BciEegPreset::ThetaDreamTrance, "Theta Trance"),
                     (BciEegPreset::ActiveBetaFocus, "Beta Focus"),
                 ];
@@ -360,7 +360,7 @@ impl BciEegDecoderView {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .button(
-                            RichText::new("⚡ Stimulate Alpha")
+                            RichText::new("Stimulate Alpha")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(34, 197, 94)),
@@ -420,7 +420,7 @@ impl BciEegDecoderView {
                 puck_painter.text(
                     egui::pos2(puck_rect.left() + 6.0, puck_rect.top() + 6.0),
                     egui::Align2::LEFT_TOP,
-                    "Beta Focus β (Concentration ⬆)",
+                    "Beta Focus β (Concentration Up)",
                     FontId::proportional(8.0),
                     Color32::from_rgb(245, 158, 11),
                 );

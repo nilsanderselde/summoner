@@ -42,7 +42,7 @@ pub fn show_chord_suggestion_panel(
 
         ui.horizontal_wrapped(|ui| {
             for (label, notes) in suggestions {
-                let btn = ui.button(format!("➕ {}", label));
+                let btn = ui.button(format!("+ {}", label));
                 if btn.clicked() {
                     insert_chord_at_playhead(sequence, &notes, playhead_beat);
                 }

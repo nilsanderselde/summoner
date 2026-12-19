@@ -625,7 +625,7 @@ pub fn show_audio_driver_selector_panel(ui: &mut egui::Ui, panel: &mut AudioDriv
         ui.checkbox(&mut panel.exclusive_mode, "Exclusive Hardware Mode");
 
         ui.separator();
-        if ui.button("⚡ Apply & Re-initialize Engine").clicked() {
+        if ui.button("Apply & Re-initialize Engine").clicked() {
             panel.apply_requested = true;
         }
     });

@@ -257,10 +257,7 @@ impl TransportBarView {
                         self.toggle_play();
                     }
 
-                    if ui
-                        .add_sized(btn_size, egui::Button::new("⏹ Stop"))
-                        .clicked()
-                    {
+                    if ui.add_sized(btn_size, egui::Button::new("Stop")).clicked() {
                         self.stop();
                     }
 
@@ -272,7 +269,7 @@ impl TransportBarView {
                     if ui
                         .add_sized(
                             btn_size,
-                            egui::Button::new(egui::RichText::new("⏺ Rec").strong().color(
+                            egui::Button::new(egui::RichText::new("REC").strong().color(
                                 if self.is_recording {
                                     Color32::WHITE
                                 } else {

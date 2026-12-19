@@ -538,7 +538,7 @@ pub fn show_modern_inspector_with_context(
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let byp_col = if !dev.is_bypassed { Color32::from_rgb(34, 197, 94) } else { Color32::from_rgb(100, 116, 139) };
-                                if ui.small_button(RichText::new("⏻").font(FontId::proportional(8.5)).color(byp_col)).on_hover_text(if dev.is_bypassed { "Device Bypassed" } else { "Device Active" }).clicked() {
+                                if ui.small_button(RichText::new(if !dev.is_bypassed { "ON" } else { "OFF" }).font(FontId::proportional(8.0)).color(byp_col)).on_hover_text(if dev.is_bypassed { "Device Bypassed" } else { "Device Active" }).clicked() {
                                     dev_to_toggle_bypass = Some(d_i);
                                 }
                                 let short_name: String = if dev.display_name.chars().count() > 22 {
@@ -570,7 +570,7 @@ pub fn show_modern_inspector_with_context(
 
             ui.add_space(4.0);
 
-            // [➕ Add Device ▾] Dropdown Menu across DSP categories
+            // [+ Add Device ▾] Dropdown Menu across DSP categories
             let mut module_to_add: Option<String> = None;
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Add:").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));

@@ -158,7 +158,7 @@ pub(super) fn show_rack_chain_and_body(
 
         ui.add_space(4.0);
 
-        // [➕ Add Device] dropdown menu across all DSP categories
+        // [+ Add Device] dropdown menu across all DSP categories
         let mut module_to_add: Option<String> = None;
         egui::ComboBox::from_id_source("add_device_to_chain_combo")
             .selected_text(
@@ -242,7 +242,7 @@ pub(super) fn show_rack_chain_and_body(
     if !state.is_enabled {
         ui.centered_and_justified(|ui| {
             ui.label(
-                RichText::new("DEVICE BYPASSED — Click ⏻ to Enable")
+                RichText::new("DEVICE BYPASSED — Click ON/OFF to Enable")
                     .font(FontId::proportional(13.0))
                     .color(Color32::from_rgb(148, 163, 184)),
             );
@@ -945,7 +945,7 @@ pub(super) fn show_rack_chain_and_body(
                                     .color(Color32::from_rgb(200, 215, 235)),
                             );
                             ui.label(
-                                RichText::new("⚡")
+                                RichText::new("FX")
                                     .font(FontId::proportional(10.0))
                                     .color(cat_accent),
                             );

@@ -578,7 +578,7 @@ pub fn show_arranger(
                                     String::new()
                                 };
                                 let name_text = if track.is_frozen {
-                                    format!("❄ {}{}", track.name, group_tag)
+                                    format!("[F] {}{}", track.name, group_tag)
                                 } else {
                                     format!("{}{}", track.name, group_tag)
                                 };
@@ -624,7 +624,7 @@ pub fn show_arranger(
                                         .button(if track.is_frozen {
                                             "Unfreeze Track"
                                         } else {
-                                            "❄ Freeze Track"
+                                            "Freeze Track"
                                         })
                                         .clicked()
                                     {
@@ -656,11 +656,11 @@ pub fn show_arranger(
                                         track.group_bus = None;
                                         ui.close_menu();
                                     }
-                                    if t_idx > 0 && ui.button("⬆ Move Up").clicked() {
+                                    if t_idx > 0 && ui.button("^ Move Up").clicked() {
                                         reorder_swap = Some((t_idx, t_idx - 1));
                                         ui.close_menu();
                                     }
-                                    if t_idx + 1 < num_tracks && ui.button("⬇ Move Down").clicked()
+                                    if t_idx + 1 < num_tracks && ui.button("v Move Down").clicked()
                                     {
                                         reorder_swap = Some((t_idx, t_idx + 1));
                                         ui.close_menu();
@@ -828,7 +828,7 @@ pub fn show_arranger(
 
                 // Context menu on empty track lane area (Step 589)
                 lane_resp.context_menu(|ui| {
-                    if ui.button("➕ Add Pattern Clip").clicked() {
+                    if ui.button("+ Add Pattern Clip").clicked() {
                         let click_pos =
                             ui.input(|i| i.pointer.hover_pos()).unwrap_or(lane_rect.min);
                         let clicked_beat = ((click_pos.x - lane_rect.left()) / ppb).max(0.0) as f64;

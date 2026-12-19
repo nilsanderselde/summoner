@@ -10,7 +10,7 @@ impl SummonerApp {
                         self.new_session();
                         ui.close_menu();
                     }
-                    ui.menu_button("✨ New From Template...", |ui| {
+                    ui.menu_button("New From Template...", |ui| {
                         for template_name in &[
                             "Synth + Drums",
                             "Microtonal Exploration",
@@ -89,7 +89,7 @@ impl SummonerApp {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("❌ Quit").clicked() {
+                    if ui.button("Quit").clicked() {
                         self.save_gui_state();
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -105,7 +105,7 @@ impl SummonerApp {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("✂ Cut (Ctrl+X)").clicked() {
+                    if ui.button("Cut (Ctrl+X)").clicked() {
                         self.handle_cut(ctx);
                         ui.close_menu();
                     }
@@ -118,7 +118,7 @@ impl SummonerApp {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("⚙ Preferences... (Ctrl+,)").clicked() {
+                    if ui.button("Preferences... (Ctrl+,)").clicked() {
                         self.show_preferences_window = true;
                         ui.close_menu();
                     }
@@ -130,7 +130,7 @@ impl SummonerApp {
                         ui.close_menu();
                     }
                     if ui
-                        .selectable_label(!self.dark_theme, "☀️ Light Theme")
+                        .selectable_label(!self.dark_theme, "Light Theme")
                         .clicked()
                     {
                         self.dark_theme = false;
@@ -507,7 +507,7 @@ impl SummonerApp {
                             });
                     });
                     ui.add(egui::Slider::new(&mut self.style_transfer_mix, 0.0..=1.0).text("Mix"));
-                    if ui.button("⚡ Render Style Transfer Preview").clicked() {
+                    if ui.button("Render Style Transfer Preview").clicked() {
                         self.status_message = Some(format!(
                             "Rendered style transfer preview with preset {:?}",
                             self.style_transfer_preset
@@ -566,7 +566,7 @@ impl SummonerApp {
         // Sample Editor & Transient Slicer Modal (Step 1302)
         if self.show_sample_editor_modal {
             let mut is_open = self.show_sample_editor_modal;
-            egui::Window::new("✂ Sample Editor & Transient Slicer")
+            egui::Window::new("Sample Editor & Transient Slicer")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([600.0, 400.0])
@@ -605,7 +605,7 @@ impl SummonerApp {
         // Keybinding Editor Modal (Step 1323)
         if self.show_keybinding_editor_modal {
             let mut is_open = self.show_keybinding_editor_modal;
-            egui::Window::new("⌨ DAW Shortcuts & Keybinding Editor")
+            egui::Window::new("DAW Shortcuts & Keybinding Editor")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([700.0, 460.0])
@@ -644,7 +644,7 @@ impl SummonerApp {
         // Keyboard Shortcuts searchable modal (step 312)
         if self.show_shortcuts_modal {
             let mut is_open = self.show_shortcuts_modal;
-            egui::Window::new("⌨ Keyboard Shortcuts")
+            egui::Window::new("Keyboard Shortcuts")
                 .open(&mut is_open)
                 .collapsible(false)
                 .resizable(true)
@@ -838,7 +838,7 @@ impl SummonerApp {
                             );
                         } else {
                             ui.label(
-                                egui::RichText::new("⚠ WCAG AA Warning")
+                                egui::RichText::new("[WARN] WCAG AA Warning")
                                     .color(egui::Color32::YELLOW),
                             );
                         }
@@ -880,7 +880,7 @@ impl SummonerApp {
         // Crash Recovery Dialog (Step 413)
         if self.show_crash_recovery_dialog {
             let mut is_open = self.show_crash_recovery_dialog;
-            egui::Window::new("⚠️ Crash Recovery")
+            egui::Window::new("[WARN] Crash Recovery")
                 .open(&mut is_open)
                 .resizable(false)
                 .collapsible(false)
@@ -900,7 +900,7 @@ impl SummonerApp {
                             }
                             self.show_crash_recovery_dialog = false;
                         }
-                        if ui.button("❌ Discard").clicked() {
+                        if ui.button("Discard").clicked() {
                             let _ = std::fs::remove_file(summoner_core::paths::state_file(
                                 ".summoner_dirty.lock",
                             ));
@@ -914,7 +914,7 @@ impl SummonerApp {
         // First-Run Wizard Modal (Step 408)
         if self.show_first_run_wizard {
             let mut is_open = self.show_first_run_wizard;
-            egui::Window::new("✨ Welcome to Summoner DAW -- Quick Start Wizard")
+            egui::Window::new("Welcome to Summoner DAW -- Quick Start Wizard")
                 .open(&mut is_open)
                 .resizable(false)
                 .collapsible(false)
@@ -993,10 +993,10 @@ impl SummonerApp {
                     ui.add_space(16.0);
                     ui.separator();
                     ui.horizontal(|ui| {
-                        if self.wizard_step > 0 && ui.button("⬅ Back").clicked() {
+                        if self.wizard_step > 0 && ui.button("< Back").clicked() {
                             self.wizard_step -= 1;
                         }
-                        if self.wizard_step < 3 && ui.button("Next ➡").clicked() {
+                        if self.wizard_step < 3 && ui.button("Next >").clicked() {
                             self.wizard_step += 1;
                         }
                         if self.wizard_step == 3 && ui.button("Launch Session").clicked() {
@@ -1093,7 +1093,7 @@ impl SummonerApp {
                     ui.add_space(16.0);
                     ui.separator();
                     ui.horizontal(|ui| {
-                        if ui.button("⬅ Previous").clicked() {
+                        if ui.button("< Previous").clicked() {
                             if self.current_tip_index == 0 {
                                 self.current_tip_index = PRODUCTIVITY_TIPS.len() - 1;
                             } else {
@@ -1104,7 +1104,7 @@ impl SummonerApp {
                             self.current_tip_index =
                                 (self.current_tip_index + 3) % PRODUCTIVITY_TIPS.len();
                         }
-                        if ui.button("Next ➡").clicked() {
+                        if ui.button("Next >").clicked() {
                             self.current_tip_index =
                                 (self.current_tip_index + 1) % PRODUCTIVITY_TIPS.len();
                         }
