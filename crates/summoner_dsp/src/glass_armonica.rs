@@ -546,10 +546,18 @@ impl AudioNode for GlassArmonica {
         "GlassArmonicaSynthesizer"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                if ctx.tuning_edo_divisions != 12 || (ctx.tuning_root_hz - 440.0).abs() >= 1e-3 {
+                    let folded = fold_midi_to_bowls(note);
+                    let idx = (folded - ARMONICA_BASE_MIDI) as usize;
+                    let hz = ctx.note_to_hz(folded as i32);
+                    self.bowls[idx].resonator.set_root_freq(hz);
+                }
+                self.note_on(note, velocity);
+            }
             NodeEvent::NoteOff { note } => self.note_off(note),
             NodeEvent::SetParam { id: 0, value } => self.set_spindle_speed(value),
             NodeEvent::SetParam { id: 1, value } => self.set_water_fill(value),
@@ -677,6 +685,34 @@ mod tests {
         assert!(
             mean_l < 1e-3 && mean_r < 1e-3,
             "GlassArmonica DC offset must be near zero, got L={mean_l}, R={mean_r}"
+        );
+    }
+
+    #[test]
+    fn test_glass_armonica_microtonal_note_on_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let mut armonica = GlassArmonica::new(48000);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
+
+        let idx = (fold_midi_to_bowls(69) - ARMONICA_BASE_MIDI) as usize;
+        let _guard = AllocGuard::new();
+        summoner_core::node::AudioNode::handle_event(
+            &mut armonica,
+            &NodeEvent::NoteOn {
+                note: 69,
+                velocity: 0.85,
+            },
+            &ctx,
+        );
+        drop(_guard);
+
+        let expected = ctx.note_to_hz(fold_midi_to_bowls(69) as i32);
+        assert!(
+            (armonica.bowls[idx].resonator.root_freq_hz - expected).abs() < 1e-2,
+            "Expected microtonal bowl freq {expected}, got {}",
+            armonica.bowls[idx].resonator.root_freq_hz
         );
     }
 }
