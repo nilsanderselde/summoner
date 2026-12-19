@@ -434,13 +434,37 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "RingModulator",
         aliases: &[],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(RingModulator::new())),
+        create: |config, _sample_rate| {
+            let mut rm = RingModulator::new();
+            if let Some(&v) = config.params.get("freq").or(config.params.get("frequency")) {
+                if v.is_finite() {
+                    rm.freq = v.clamp(0.1, 8000.0);
+                }
+            }
+            if let Some(&v) = config.params.get("waveform") {
+                if v.is_finite() {
+                    rm.waveform = match v.round() as i32 {
+                        1 => summoner_dsp::ring_mod::RingModWaveform::Triangle,
+                        2 => summoner_dsp::ring_mod::RingModWaveform::Saw,
+                        3 => summoner_dsp::ring_mod::RingModWaveform::Square,
+                        _ => summoner_dsp::ring_mod::RingModWaveform::Sine,
+                    };
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(rm))
+        },
     },
     NodeRegistration {
         canonical: "FrequencyShifter",
         aliases: &[],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(FrequencyShifter::new()))
+        create: |config, _sample_rate| {
+            let mut fs = FrequencyShifter::new();
+            if let Some(&v) = config.params.get("freq").or(config.params.get("frequency")) {
+                if v.is_finite() {
+                    fs.freq = v.clamp(-4000.0, 4000.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(fs))
         },
     },
     NodeRegistration {
@@ -489,11 +513,17 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(WavefolderNode::new(
+            let mut node = WavefolderNode::new(
                 *params.get("threshold").unwrap_or(&0.5),
                 *params.get("folds").unwrap_or(&4.0) as u8,
                 *params.get("drive").unwrap_or(&2.0),
-            )))
+            );
+            if let Some(&mix) = params.get("mix") {
+                if mix.is_finite() {
+                    node.mix = mix.clamp(0.0, 1.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
@@ -501,9 +531,13 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(PitchShifterNode::new(
-                *params.get("semitones").unwrap_or(&0.0),
-            )))
+            let mut node = PitchShifterNode::new(*params.get("semitones").unwrap_or(&0.0));
+            if let Some(&mix) = params.get("mix") {
+                if mix.is_finite() {
+                    node.mix = mix.clamp(0.0, 1.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
@@ -511,10 +545,19 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(BitcrusherNode::new(
+            let mut node = BitcrusherNode::new(
                 *params.get("bit_depth").unwrap_or(&8.0) as u8,
-                *params.get("sample_reduction").unwrap_or(&4.0) as u32,
-            )))
+                *params
+                    .get("sample_reduction")
+                    .or_else(|| params.get("sample_rate_reduction"))
+                    .unwrap_or(&4.0) as u32,
+            );
+            if let Some(&mix) = params.get("mix") {
+                if mix.is_finite() {
+                    node.mix = mix.clamp(0.0, 1.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {

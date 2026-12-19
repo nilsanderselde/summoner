@@ -61,6 +61,27 @@ impl SignalProcessor for RingModulator {
     fn name(&self) -> &str {
         "RingModulator"
     }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.freq = value.clamp(0.1, 8000.0),
+                1 => {
+                    self.waveform = match value.round() as i32 {
+                        1 => RingModWaveform::Triangle,
+                        2 => RingModWaveform::Saw,
+                        3 => RingModWaveform::Square,
+                        _ => RingModWaveform::Sine,
+                    };
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         input: &[&[Sample]],
@@ -70,14 +91,26 @@ impl SignalProcessor for RingModulator {
         if input.is_empty() || output.is_empty() {
             return;
         }
+        let sr = (ctx.sample_rate as f32).max(1.0);
         let num_samples = input[0].len().min(output[0].len());
-        let dt = 1.0 / ctx.sample_rate as f32;
+        let dt = 1.0 / sr;
         for i in 0..num_samples {
-            let x = input[0][i];
             let mod_sig = self.carrier_sample(self.phase);
             self.phase = (self.phase + self.freq * dt).fract();
-            for out_ch in output.iter_mut() {
-                out_ch[i] = x * mod_sig;
+            let in_l = input[0][i];
+            let in_r = if input.len() > 1 && i < input[1].len() {
+                input[1][i]
+            } else {
+                in_l
+            };
+            output[0][i] = in_l * mod_sig;
+            if output.len() > 1 && i < output[1].len() {
+                output[1][i] = in_r * mod_sig;
+            }
+            for ch in 2..output.len() {
+                if i < output[ch].len() {
+                    output[ch][i] = in_l * mod_sig;
+                }
             }
         }
     }
@@ -137,6 +170,15 @@ impl SignalProcessor for FrequencyShifter {
     fn name(&self) -> &str {
         "FrequencyShifter"
     }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.freq = value.clamp(-4000.0, 4000.0);
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         input: &[&[Sample]],
@@ -176,5 +218,60 @@ impl SignalProcessor for FrequencyShifter {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ring_mod_and_freq_shifter_stereo_and_set_param() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let in_l = [0.7f32; 64];
+        let in_r = [0.0f32; 64];
+        let mut out_l = [0.0f32; 64];
+        let mut out_r = [0.0f32; 64];
+
+        let mut rm = RingModulator::new();
+        rm.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        assert!((rm.freq - 100.0).abs() < 1e-6);
+        rm.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: 440.0,
+            },
+            &ctx,
+        );
+        rm.handle_event(&NodeEvent::SetParam { id: 1, value: 3.0 }, &ctx);
+        assert_eq!(rm.waveform, RingModWaveform::Square);
+        rm.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.5));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut fs = FrequencyShifter::new();
+        fs.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::INFINITY,
+            },
+            &ctx,
+        );
+        assert!((fs.freq - 24.0).abs() < 1e-6);
+        fs.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: -120.0,
+            },
+            &ctx,
+        );
+        assert!((fs.freq + 120.0).abs() < 1e-6);
     }
 }
