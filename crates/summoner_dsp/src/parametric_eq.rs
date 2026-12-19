@@ -79,17 +79,19 @@ impl ParametricEqNode {
         enabled: bool,
     ) {
         if idx < 8 {
+            let c_freq = freq.clamp(20.0, 20000.0);
+            let c_q = q.max(0.1);
             self.bands[idx] = EqBand {
                 filter_type,
-                freq: freq.clamp(20.0, 20000.0),
-                gain_db,
-                q: q.max(0.1),
+                freq: c_freq,
+                gain_db: gain_db.clamp(-24.0, 24.0),
+                q: c_q,
                 enabled,
             };
             self.biquads[idx].filter_type = filter_type;
-            self.biquads[idx].freq = freq;
-            self.biquads[idx].gain_db = gain_db;
-            self.biquads[idx].q = q;
+            self.biquads[idx].freq = c_freq;
+            self.biquads[idx].gain_db = gain_db.clamp(-24.0, 24.0);
+            self.biquads[idx].q = c_q;
             self.biquads[idx].calculate_coeffs();
         }
     }
@@ -154,6 +156,27 @@ impl SignalProcessor for ParametricEqNode {
         "ParametricEqNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            if id < 8 {
+                let idx = id as usize;
+                let g = value.clamp(-24.0, 24.0);
+                self.bands[idx].gain_db = g;
+                self.biquads[idx].gain_db = g;
+                self.biquads[idx].calculate_coeffs();
+            } else if (10..18).contains(&id) {
+                let idx = (id - 10) as usize;
+                let f = value.clamp(20.0, (self.biquads[idx].sample_rate * 0.49).max(20.0));
+                self.bands[idx].freq = f;
+                self.biquads[idx].freq = f;
+                self.biquads[idx].calculate_coeffs();
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -179,21 +202,33 @@ impl SignalProcessor for ParametricEqNode {
         }
 
         for i in 0..num_samples {
-            let mut sample = if !inputs[0].is_empty() && i < inputs[0].len() {
+            let mut sample_l = if !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let mut sample_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                sample_l
+            };
 
             for (b_idx, band) in self.bands.iter().enumerate() {
                 if band.enabled {
-                    sample = self.biquads[b_idx].process_sample(sample);
+                    sample_l = self.biquads[b_idx].process_sample(sample_l);
+                    sample_r = self.biquads[b_idx].process_sample_r(sample_r);
                 }
             }
 
-            for out_ch in outputs.iter_mut() {
+            if i < outputs[0].len() {
+                outputs[0][i] = sample_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = sample_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = sample_l;
                 }
             }
         }
@@ -217,5 +252,31 @@ mod tests {
             (curve[1] - 6.0).abs() < 0.1,
             "1000Hz response should match peak gain"
         );
+    }
+
+    #[test]
+    fn test_parametric_eq_stereo_and_set_param() {
+        use std::f32::consts::TAU;
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut eq = ParametricEqNode::new();
+        eq.handle_event(
+            &NodeEvent::SetParam {
+                id: 3,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        assert!((eq.bands[3].gain_db).abs() < 1e-6);
+        eq.handle_event(&NodeEvent::SetParam { id: 3, value: 6.0 }, &ctx);
+        let in_l: Vec<f32> = (0..1024)
+            .map(|i| (TAU * 1000.0 * i as f32 / 48000.0).sin() * 0.25)
+            .collect();
+        let in_r = vec![0.0f32; 1024];
+        let mut out_l = vec![0.0f32; 1024];
+        let mut out_r = vec![0.0f32; 1024];
+        eq.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.35));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
     }
 }
