@@ -148,6 +148,10 @@ pub struct SidechainRouteConfig {
     pub attack_ms: f32,
     #[serde(default = "default_sc_release")]
     pub release_ms: f32,
+    /// When `true`, routes the source track audio into the destination track's auxiliary input
+    /// channel (`in[1]`, e.g. external carrier for `VocoderNode`) instead of ducking gain.
+    #[serde(default)]
+    pub route_to_aux_input: bool,
 }
 
 impl Default for SidechainRouteConfig {
@@ -165,6 +169,7 @@ impl Default for SidechainRouteConfig {
             ratio: 4.0,
             attack_ms: 5.0,
             release_ms: 120.0,
+            route_to_aux_input: false,
         }
     }
 }
