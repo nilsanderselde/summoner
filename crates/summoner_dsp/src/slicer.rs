@@ -660,11 +660,11 @@ impl AudioNode for ChiptuneTrackerNode {
         "ChiptuneTrackerNode"
     }
 
-    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 self.active_note = note;
-                self.target_freq_hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.target_freq_hz = ctx.note_to_hz(note as i32);
                 if self.portamento_rate <= 0.001 || !self.gate {
                     self.freq_hz = self.target_freq_hz;
                 }
@@ -913,10 +913,10 @@ impl AudioNode for VocoderNode {
         "VocoderNode"
     }
 
-    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
         match *event {
             NodeEvent::NoteOn { note, .. } => {
-                self.carrier_base_hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.carrier_base_hz = ctx.note_to_hz(note as i32);
             }
             NodeEvent::SetParam { id, value } => match id {
                 0 => self.formant_shift_bands = value.clamp(-4.0, 4.0),
