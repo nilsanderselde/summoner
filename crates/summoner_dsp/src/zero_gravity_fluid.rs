@@ -90,15 +90,25 @@ impl AudioNode for NavierStokesFluidNode {
         "NavierStokesFluidNode"
     }
 
-    fn process(
-        &mut self,
-        input: &[&[Sample]],
-        output: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
-    ) {
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.viscosity = value.clamp(0.0001, 1.0),
+                1 => self.pressure_damping = value.clamp(0.8, 0.9999),
+                2 => self.sound_speed = value.clamp(100.0, 2000.0),
+                _ => {}
+            }
+        }
+    }
+
+    fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         if output.is_empty() {
             return;
         }
+        let sample_rate = ctx.sample_rate.max(8000) as f32;
         let num_samples = output[0].len();
         for i in 0..num_samples {
             let in_sample = if !input.is_empty() && i < input[0].len() {
@@ -107,7 +117,7 @@ impl AudioNode for NavierStokesFluidNode {
                 0.0
             };
             self.step_solver(in_sample);
-            self.phase += 2.0 * PI * 440.0 / 44100.0;
+            self.phase += 2.0 * PI * 440.0 / sample_rate;
             if self.phase > 2.0 * PI {
                 self.phase -= 2.0 * PI;
             }
@@ -167,6 +177,21 @@ impl MolecularVibrationResonatorNode {
 impl AudioNode for MolecularVibrationResonatorNode {
     fn name(&self) -> &str {
         "MolecularVibrationResonatorNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        match *event {
+            NodeEvent::NoteOn { note, .. } => {
+                self.fundamental_hz = ctx.note_to_hz(note as i32).clamp(20.0, 10000.0);
+            }
+            NodeEvent::SetParam { id: 0, value } if value.is_finite() => {
+                self.fundamental_hz = value.clamp(20.0, 10000.0);
+            }
+            NodeEvent::SetParam { id: 1, value } if value.is_finite() => {
+                self.resonance = value.clamp(0.0, 1.5);
+            }
+            _ => {}
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -278,6 +303,12 @@ impl AudioNode for PlasmaArcSynthesizerNode {
             NodeEvent::NoteOff { .. } if self.midi_gated => {
                 self.gate_open = false;
             }
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
+                0 => self.spark_rate_hz = value.clamp(1.0, 2000.0),
+                1 => self.breakdown_voltage_kv = value.clamp(1.0, 100.0),
+                2 => self.plasma_heat = value.clamp(0.0, 2.0),
+                _ => {}
+            },
             _ => {}
         }
     }
@@ -375,6 +406,20 @@ impl AudioNode for AtmosphericDensityNode {
         "AtmosphericDensityNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.pressure_kpa = value.clamp(1.0, 500.0),
+                1 => self.temperature_c = value.clamp(-200.0, 200.0),
+                2 => self.helium_ratio = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         input: &[&[Sample]],
@@ -445,6 +490,19 @@ impl AudioNode for QuantumDotTransducerNode {
         "QuantumDotTransducerNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.wavelength_nm = value.clamp(380.0, 780.0),
+                1 => self.quantum_yield = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         if output.is_empty() {
             return;
@@ -509,6 +567,19 @@ impl AcousticLevitationTrapNode {
 impl AudioNode for AcousticLevitationTrapNode {
     fn name(&self) -> &str {
         "AcousticLevitationTrapNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.ultrasound_freq_khz = value.clamp(20.0, 100.0),
+                1 => self.particle_mass_mg = value.clamp(0.01, 100.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -582,6 +653,20 @@ impl AudioNode for SupercriticalFluidNoiseNode {
         "SupercriticalFluidNoiseNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.critical_temp_k = value.clamp(1.0, 2000.0),
+                1 => self.critical_pressure_bar = value.clamp(1.0, 500.0),
+                2 => self.turbulence_index = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         _input: &[&[Sample]],
@@ -637,6 +722,20 @@ impl MhdPlasmaWaveModulatorNode {
 impl AudioNode for MhdPlasmaWaveModulatorNode {
     fn name(&self) -> &str {
         "MhdPlasmaWaveModulatorNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.magnetic_field_tesla = value.clamp(0.01, 50.0),
+                1 => self.plasma_density = value.clamp(0.01, 100.0),
+                2 => self.alfven_velocity = value.clamp(0.01, 100.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -699,6 +798,19 @@ impl AudioNode for SonoluminescenceSonifierNode {
         "SonoluminescenceSonifierNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive_freq_hz = value.clamp(20.0, 20000.0),
+                1 => self.bubble_radius_um = value.clamp(0.1, 100.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         _input: &[&[Sample]],
@@ -758,6 +870,19 @@ impl MetamaterialRefractionFilterNode {
 impl AudioNode for MetamaterialRefractionFilterNode {
     fn name(&self) -> &str {
         "MetamaterialRefractionFilterNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.resonance_freq_hz = value.clamp(20.0, 18000.0),
+                1 => self.refractive_index = value.clamp(-5.0, 5.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
@@ -825,6 +950,19 @@ impl IsmShockwaveReverbNode {
 impl AudioNode for IsmShockwaveReverbNode {
     fn name(&self) -> &str {
         "IsmShockwaveReverbNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.shock_velocity_kms = value.clamp(1.0, 10000.0),
+                1 => self.blast_radius_pc = value.clamp(0.01, 1000.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
@@ -905,6 +1043,20 @@ impl AudioNode for GravitationalWaveChirpNode {
         "GravitationalWaveChirpNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.mass1_solar = value.clamp(1.0, 100.0),
+                1 => self.mass2_solar = value.clamp(1.0, 100.0),
+                2 => self.chirp_progress = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         _input: &[&[Sample]],
@@ -981,6 +1133,14 @@ impl AudioNode for CasimirVacuumNoiseNode {
         "CasimirVacuumNoiseNode"
     }
 
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.plate_distance_nm = value.clamp(1.0, 1000.0);
+            }
+        }
+    }
+
     fn process(
         &mut self,
         _input: &[&[Sample]],
@@ -1030,6 +1190,20 @@ impl AcousticCloakingSpatializerNode {
 impl AudioNode for AcousticCloakingSpatializerNode {
     fn name(&self) -> &str {
         "AcousticCloakingSpatializerNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.cloaking_factor = value.clamp(0.0, 1.0),
+                1 => self.inner_radius_m = value.clamp(0.05, 10.0),
+                2 => self.outer_radius_m = value.clamp(0.1, 20.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
@@ -1096,6 +1270,19 @@ impl FusionResonanceSynthNode {
 impl AudioNode for FusionResonanceSynthNode {
     fn name(&self) -> &str {
         "FusionResonanceSynthNode"
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.ion_temperature_kev = value.clamp(0.1, 100.0),
+                1 => self.icrf_freq_mhz = value.clamp(1.0, 500.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
@@ -1239,5 +1426,35 @@ mod tests {
 
         n14.process(&empty_in, &mut [&mut out[..]], &ctx);
         assert!(out.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn test_zero_gravity_set_param_zero_alloc_and_microtonal() {
+        let mut fluid = NavierStokesFluidNode::new(0.05, 343.0);
+        let mut mol = MolecularVibrationResonatorNode::new(CrystallineLattice::Quartz, 220.0);
+        let mut plasma = PlasmaArcSynthesizerNode::new(12.0, 200.0);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        fluid.handle_event(&NodeEvent::SetParam { id: 0, value: 0.2 }, &ctx);
+        fluid.handle_event(
+            &NodeEvent::SetParam {
+                id: 2,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        mol.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.8,
+            },
+            &ctx,
+        );
+        plasma.handle_event(&NodeEvent::SetParam { id: 2, value: 1.25 }, &ctx);
+        drop(_guard);
+        assert!((fluid.viscosity - 0.2).abs() < 1e-5);
+        assert!((mol.fundamental_hz - ctx.note_to_hz(60)).abs() < 1e-3);
+        assert!((plasma.plasma_heat - 1.25).abs() < 1e-5);
     }
 }
