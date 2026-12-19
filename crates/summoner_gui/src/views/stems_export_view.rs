@@ -689,7 +689,7 @@ impl StemsExportView {
                 .to_string(),
         );
         lines.push(format!(
-            "│ 📦 MULTI-TRACK STEMS EXPORT & LOUDNESS INSPECTOR [{:<20}] │",
+            "│ MULTI-TRACK STEMS EXPORT & LOUDNESS INSPECTOR [{:<20}] │",
             self.preset.short_name()
         ));
         lines.push(
@@ -802,10 +802,10 @@ impl StemsExportView {
             // Tab Navigation Bar
             ui.horizontal(|ui| {
                 let tabs = [
-                    (StemsExportTab::FormatQuality, "🎚 Format & Quality"),
-                    (StemsExportTab::TracksSelection, "🎵 Stem Tracks"),
-                    (StemsExportTab::LoudnessCompliance, "📊 Loudness Compliance"),
-                    (StemsExportTab::NamingOutput, "📁 Naming & Output"),
+                    (StemsExportTab::FormatQuality, "Format & Quality"),
+                    (StemsExportTab::TracksSelection, "Stem Tracks"),
+                    (StemsExportTab::LoudnessCompliance, "Loudness Compliance"),
+                    (StemsExportTab::NamingOutput, "Naming & Output"),
                 ];
                 for (tab, label) in tabs {
                     let is_active = self.active_tab == tab;
@@ -985,7 +985,7 @@ impl StemsExportView {
                 self.deselect_all();
             }
             if ui
-                .add_sized(Vec2::new(100.0, 32.0), egui::Button::new("🔄 Invert"))
+                .add_sized(Vec2::new(100.0, 32.0), egui::Button::new("Invert"))
                 .clicked()
             {
                 self.invert_selection();
@@ -1219,7 +1219,7 @@ impl StemsExportView {
                 );
                 #[cfg(feature = "gui")]
                 if ui
-                    .add_sized(Vec2::new(90.0, 32.0), egui::Button::new("📂 Browse..."))
+                    .add_sized(Vec2::new(90.0, 32.0), egui::Button::new("Browse..."))
                     .clicked()
                 {
                     #[cfg(feature = "rfd")]

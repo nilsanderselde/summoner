@@ -94,7 +94,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_glass_armonica_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🍷 Physical Modeling Glass Armonica & Spindle Resonance HUD")
+        egui::Window::new("Physical Modeling Glass Armonica & Spindle Resonance HUD")
             .id(egui::Id::new("glass_armonica_hud_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -103,7 +103,7 @@ impl AwardWinningGuiView {
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("🍷 Physical Modeling Franklin Glass Armonica Resonance HUD")
+                        RichText::new("Physical Modeling Franklin Glass Armonica Resonance HUD")
                             .font(FontId::proportional(12.0))
                             .strong()
                             .color(Color32::from_rgb(245, 158, 11)),
@@ -218,7 +218,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hurdy_gurdy_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎻 Physical Modeling Hurdy-Gurdy (Vielle à roue) Performance HUD")
+        egui::Window::new("Physical Modeling Hurdy-Gurdy (Vielle à roue) Performance HUD")
             .id(egui::Id::new("hurdy_gurdy_hud_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -227,7 +227,7 @@ impl AwardWinningGuiView {
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("🎻 Physical Modeling Hurdy-Gurdy (Vielle à roue)")
+                        RichText::new("Physical Modeling Hurdy-Gurdy (Vielle à roue)")
                             .font(FontId::proportional(12.0))
                             .strong()
                             .color(Color32::from_rgb(16, 185, 129)),
@@ -368,7 +368,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_trompette_bridge_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🐕 Trompette Chien (Buzzing Dog Bridge) Collision HUD")
+        egui::Window::new("Trompette Chien (Buzzing Dog Bridge) Collision HUD")
             .id(egui::Id::new("trompette_bridge_hud_modal"))
             .open(&mut is_open)
             .default_size([700.0, 500.0])
@@ -378,7 +378,7 @@ impl AwardWinningGuiView {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(
-                            "🐕 Trompette Chien (Buzzing Dog Bridge) Obstacle Collision Canvas",
+                            "Trompette Chien (Buzzing Dog Bridge) Obstacle Collision Canvas",
                         )
                         .font(FontId::proportional(12.0))
                         .strong()
@@ -481,7 +481,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hoa5_radar_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 5th-Order Ambisonics (HOA5) 3D Radar HUD")
+        egui::Window::new("5th-Order Ambisonics (HOA5) 3D Radar HUD")
             .id(egui::Id::new("hoa5_radar_hud_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -621,7 +621,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_morph_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧬 2D Latent Timbre Morphing Orb & Spectral Trajectory HUD")
+        egui::Window::new("2D Latent Timbre Morphing Orb & Spectral Trajectory HUD")
             .id(egui::Id::new("neural_morph_hud_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -763,7 +763,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_stems_export_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📦 Advanced Multi-Track Stems Batch Exporter & Loudness Inspector")
+        egui::Window::new("Advanced Multi-Track Stems Batch Exporter & Loudness Inspector")
             .id(egui::Id::new("stems_export_modal_window"))
             .open(&mut is_open)
             .default_size([760.0, 560.0])
@@ -811,7 +811,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_bowed_string_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎻 Physical Modeling Bowed String Acoustic Friction HUD")
+        egui::Window::new("Physical Modeling Bowed String Acoustic Friction HUD")
             .id(egui::Id::new("bowed_string_hud_modal"))
             .open(&mut is_open)
             .default_size([740.0, 540.0])
@@ -960,7 +960,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_shakuhachi_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎍 Physical Modeling Shakuhachi Bamboo Flute HUD")
+        egui::Window::new("Physical Modeling Shakuhachi Bamboo Flute HUD")
             .id(egui::Id::new("shakuhachi_hud_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])

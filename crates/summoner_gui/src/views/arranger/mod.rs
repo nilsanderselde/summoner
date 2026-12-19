@@ -214,16 +214,16 @@ pub fn show_automation_lane(
                 let first_interp = lane.curve.points.first().map(|p| p.interp);
                 let shape_icon = match first_interp {
                     Some(summoner_sequencer::automation_timeline::Interpolation::Linear) | None => {
-                        "📈"
+                        "/"
                     }
                     Some(summoner_sequencer::automation_timeline::Interpolation::Exponential) => {
-                        "📈²"
+                        "/^"
                     }
                     Some(summoner_sequencer::automation_timeline::Interpolation::Logarithmic) => {
-                        "📉"
+                        "/v"
                     }
                     Some(summoner_sequencer::automation_timeline::Interpolation::Step) => "⎍",
-                    Some(summoner_sequencer::automation_timeline::Interpolation::Smooth) => "🌊",
+                    Some(summoner_sequencer::automation_timeline::Interpolation::Smooth) => "~",
                     Some(summoner_sequencer::automation_timeline::Interpolation::Bezier(_, _)) => {
                         "➰"
                     }
@@ -298,11 +298,11 @@ pub fn show_automation_lane(
 
                 // Draw curve shape icon on segment (Step 599)
                 let icon = match pt.interp {
-                    summoner_sequencer::automation_timeline::Interpolation::Linear => "📈",
-                    summoner_sequencer::automation_timeline::Interpolation::Exponential => "📈²",
-                    summoner_sequencer::automation_timeline::Interpolation::Logarithmic => "📉",
+                    summoner_sequencer::automation_timeline::Interpolation::Linear => "/",
+                    summoner_sequencer::automation_timeline::Interpolation::Exponential => "/^",
+                    summoner_sequencer::automation_timeline::Interpolation::Logarithmic => "/v",
                     summoner_sequencer::automation_timeline::Interpolation::Step => "⎍",
-                    summoner_sequencer::automation_timeline::Interpolation::Smooth => "🌊",
+                    summoner_sequencer::automation_timeline::Interpolation::Smooth => "~",
                     summoner_sequencer::automation_timeline::Interpolation::Bezier(_, _) => "➰",
                 };
                 let label_text = if lane.param_id.eq_ignore_ascii_case("track.scale")

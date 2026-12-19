@@ -219,15 +219,11 @@ pub fn show_arranger(
             AutomationToolMode::Draw,
             "✏ Draw",
         );
-        ui.selectable_value(
-            &mut state.automation_tool,
-            AutomationToolMode::Line,
-            "📈 Line",
-        );
+        ui.selectable_value(&mut state.automation_tool, AutomationToolMode::Line, "Line");
         ui.selectable_value(
             &mut state.automation_tool,
             AutomationToolMode::Curve,
-            "🌊 Curve",
+            "Curve",
         );
         ui.toggle_value(&mut state.snap_automation, "Snap Auto");
     });
@@ -256,11 +252,11 @@ pub fn show_arranger(
         ui.separator();
         if !project.markers.is_empty() {
             egui::ComboBox::from_id_source("jump_marker_select")
-                .selected_text("🚩 Jump to Marker")
+                .selected_text("Jump to Marker")
                 .show_ui(ui, |ui| {
                     for m in &project.markers {
                         if ui
-                            .selectable_label(false, format!("🚩 {} ({:.1} beat)", m.name, m.beat))
+                            .selectable_label(false, format!("{} ({:.1} beat)", m.name, m.beat))
                             .clicked()
                         {
                             *playhead_beat = m.beat;
@@ -471,7 +467,7 @@ pub fn show_arranger(
                 ruler_painter.text(
                     egui::pos2(mx + 3.0, ruler_rect.top() + 14.0),
                     egui::Align2::LEFT_TOP,
-                    format!("🚩 {}", marker.name),
+                    marker.name.clone(),
                     egui::FontId::proportional(10.0),
                     m_color,
                 );
@@ -626,7 +622,7 @@ pub fn show_arranger(
                                     }
                                     if ui
                                         .button(if track.is_frozen {
-                                            "🔥 Unfreeze Track"
+                                            "Unfreeze Track"
                                         } else {
                                             "❄ Freeze Track"
                                         })
@@ -637,9 +633,9 @@ pub fn show_arranger(
                                     }
                                     if ui
                                         .button(if track.send_to_master {
-                                            "🔇 Bypass Master"
+                                            "Bypass Master"
                                         } else {
-                                            "🔊 Send to Master"
+                                            "Send to Master"
                                         })
                                         .clicked()
                                     {
