@@ -64,6 +64,21 @@ impl SignalProcessor for WavefolderNode {
         "WavefolderNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive = value.clamp(1.0, 16.0),
+                1 => self.threshold = value.clamp(0.05, 1.0),
+                2 => self.folds = value.round().clamp(1.0, 16.0) as u8,
+                3 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -76,17 +91,24 @@ impl SignalProcessor for WavefolderNode {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let out_sample = self.process_sample(in_sample);
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample(in_r);
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
@@ -102,5 +124,28 @@ mod tests {
         let out = node.process_sample(0.8);
         assert!(out.is_finite());
         assert!(out.abs() <= 1.0);
+    }
+
+    #[test]
+    fn test_wavefolder_stereo_and_set_param() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut node = WavefolderNode::new(0.5, 4, 2.0);
+        node.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::INFINITY,
+            },
+            &ctx,
+        );
+        assert!((node.drive - 2.0).abs() < 1e-6);
+        node.handle_event(&NodeEvent::SetParam { id: 0, value: 4.0 }, &ctx);
+        let in_l = [0.4f32; 8];
+        let in_r = [0.0f32; 8];
+        let mut out_l = [0.0f32; 8];
+        let mut out_r = [0.0f32; 8];
+        node.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().all(|v| v.abs() > 0.1));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
     }
 }
