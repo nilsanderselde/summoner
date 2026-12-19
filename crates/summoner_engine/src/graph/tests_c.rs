@@ -92,3 +92,111 @@ fn test_tracker_fx_arp_glide_and_vol_commands() {
     assert!((*glide_freqs.first().unwrap() - 440.0).abs() < 1.0);
     assert!((*glide_freqs.last().unwrap() - 880.0).abs() < 1.0);
 }
+
+#[test]
+fn test_voice_mode_mono_legato_and_fx_offset() {
+    use summoner_project::schema::{NodeConfig, VoiceMode};
+
+    let transport = TransportConfig {
+        sample_rate: 48_000,
+        bpm: 120.0,
+        ..Default::default()
+    };
+
+    // Overlapping notes: step 0 lasts 1.5 beats, step 1 begins at beat 1.0.
+    let mut step0 = TrackerStepConfig {
+        note: 60.0,
+        velocity: 0.9,
+        gate: 1.5,
+        active: true,
+        ..Default::default()
+    };
+    step0.param_locks.insert("fx.offset".into(), 0.5);
+    let step1 = TrackerStepConfig {
+        note: 67.0,
+        velocity: 0.85,
+        gate: 1.0,
+        active: true,
+        ..Default::default()
+    };
+
+    let base_nodes = vec![
+        NodeConfig {
+            kind: "SamplerNode".into(),
+            params: Default::default(),
+            plugin_state: None,
+        },
+        NodeConfig {
+            kind: "EffectFilter".into(),
+            params: Default::default(),
+            plugin_state: None,
+        },
+    ];
+
+    let make_track = |voice_mode: VoiceMode| TrackConfig {
+        id: 1,
+        name: "MonoTest".into(),
+        channels: 2,
+        gain: 1.0,
+        send_to_master: true,
+        nodes: base_nodes.clone(),
+        voice_mode,
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![step0.clone(), step1.clone()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // Mono: step 0 NoteOff is clamped to beat 1.0 (frame 24_000) before step 1 NoteOn.
+    let mono_sched = build_schedule_with_transport(&make_track(VoiceMode::Mono), &[], &transport);
+    let note_offs_mono: Vec<(u64, u8)> = mono_sched
+        .iter()
+        .filter_map(|e| match e.event {
+            NodeEvent::NoteOff { note } if note != 0 => Some((e.frame, note)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(note_offs_mono.len(), 2);
+    assert_eq!(note_offs_mono[0], (24_000, 60));
+
+    // fx.offset targets ONLY node index 0 (SamplerNode), never index 1 (EffectFilter).
+    let offset_evs: Vec<(Option<usize>, f32)> = mono_sched
+        .iter()
+        .filter_map(|e| match e.event {
+            NodeEvent::SetParam { id: 1, value } => Some((e.target_node, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offset_evs, vec![(Some(0), 0.5)]);
+
+    // Legato: single NoteOn + single NoteOff spanning both notes, pitch updated via SetParam id=0.
+    let legato_sched =
+        build_schedule_with_transport(&make_track(VoiceMode::Legato), &[], &transport);
+    let on_count = legato_sched
+        .iter()
+        .filter(|e| matches!(e.event, NodeEvent::NoteOn { .. }))
+        .count();
+    let off_count = legato_sched
+        .iter()
+        .filter(|e| matches!(e.event, NodeEvent::NoteOff { note } if note != 0))
+        .count();
+    assert_eq!(on_count, 1, "Legato must not retrigger overlapping NoteOn");
+    assert_eq!(
+        off_count, 1,
+        "Legato must emit a single NoteOff at phrase end"
+    );
+    let retune = legato_sched
+        .iter()
+        .find_map(|e| match e.event {
+            NodeEvent::SetParam { id: 0, value } if e.frame == 24_000 => Some(value),
+            _ => None,
+        })
+        .expect("Legato should emit SetParam id=0 at overlapping note onset");
+    assert!(
+        (retune - 391.995).abs() < 0.5,
+        "Expected G4 Hz, got {retune}"
+    );
+}

@@ -487,6 +487,15 @@ impl SignalProcessor for SamplerNode {
             NodeEvent::SetParam { id: 0, value } => {
                 self.playback_rate = (value as f64).max(0.01);
             }
+            NodeEvent::SetParam { id: 1, value } => {
+                if let Some(buf) = &self.buffer {
+                    let total_frames = buf.data.len() / buf.channels.max(1);
+                    if total_frames > 0 {
+                        let frac = (value as f64).clamp(0.0, 0.999);
+                        self.playback_position = frac * total_frames as f64;
+                    }
+                }
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -685,6 +694,19 @@ impl SignalProcessor for MultiSamplerNode {
             }
             NodeEvent::SetParam { id: 0, value } => {
                 self.playback_rate = (value as f64).max(0.01);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                if let Some(idx) = self.active_region_idx {
+                    if let Some(region) = self.bank.regions.get(idx) {
+                        if let Some(buf) = &region.buffer {
+                            let total_frames = buf.data.len() / buf.channels.max(1);
+                            if total_frames > 0 {
+                                let frac = (value as f64).clamp(0.0, 0.999);
+                                self.playback_position = frac * total_frames as f64;
+                            }
+                        }
+                    }
+                }
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -1078,5 +1100,53 @@ mod tests {
         };
         let sf2_bank = MultiSampleBank::from_sf2(&empty_sf2, 44100);
         assert_eq!(sf2_bank.regions.len(), 4);
+    }
+
+    #[test]
+    fn test_sampler_and_multi_sampler_start_offset_param() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let data: Vec<f32> = (0..1000).map(|i| i as f32 / 1000.0).collect();
+
+        let mut sampler = SamplerNode::new();
+        sampler.set_buffer(Arc::new(SampleBuffer::new(data.clone(), 48_000, 1)));
+        sampler.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 1.0,
+            },
+            &ctx,
+        );
+        sampler.handle_event(&NodeEvent::SetParam { id: 1, value: 0.5 }, &ctx);
+        let inputs: [&[f32]; 0] = [];
+        let mut out = [0.0f32; 4];
+        sampler.process_block(&inputs, &mut [&mut out[..]], &ctx);
+        assert!(
+            (out[0] - 0.5).abs() < 0.01,
+            "Expected SamplerNode offset start at ~0.5, got {}",
+            out[0]
+        );
+
+        let mut bank = MultiSampleBank::new_default_gm_bank(48_000);
+        bank.regions[0].buffer = Some(Arc::new(SampleBuffer::new(data, 48_000, 1)));
+        bank.regions[0].loop_mode = LoopMode::NoLoop;
+        bank.regions[0].lokey = 0;
+        bank.regions[0].hikey = 127;
+        let mut multi = MultiSamplerNode::new(bank);
+        multi.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 1.0,
+            },
+            &ctx,
+        );
+        multi.handle_event(&NodeEvent::SetParam { id: 1, value: 0.75 }, &ctx);
+        let mut out_m = [0.0f32; 4];
+        multi.process_block(&inputs, &mut [&mut out_m[..]], &ctx);
+        assert!(
+            (out_m[0] - 0.75).abs() < 0.01,
+            "Expected MultiSamplerNode offset start at ~0.75, got {}",
+            out_m[0]
+        );
     }
 }

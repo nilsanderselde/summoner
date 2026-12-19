@@ -165,6 +165,24 @@ pub(super) fn build_schedule_with_transport(
             }
         }
     }
+    struct PendingNote {
+        on: u64,
+        off: u64,
+        note: u8,
+        vel: f32,
+        hz: f64,
+        pitch_events: Vec<ScheduledEvent>,
+        lock_events: Vec<ScheduledEvent>,
+    }
+
+    let sampler_node_indices: Vec<usize> = tc
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.kind.to_ascii_lowercase().contains("sampler"))
+        .map(|(idx, _)| idx)
+        .collect();
+    let mut pending_notes: Vec<PendingNote> = Vec::new();
     let mut has_notes = false;
     let mut prev_note_hz: Option<f64> = None;
     let track_scl = resolve_track_scl_tuning(tc);
@@ -281,13 +299,8 @@ pub(super) fn build_schedule_with_transport(
                     bpm,
                     tempo_map.as_ref(),
                 );
-                events.push(ScheduledEvent::broadcast(
-                    on,
-                    NodeEvent::NoteOn {
-                        note,
-                        velocity: vel,
-                    },
-                ));
+                let mut pitch_events = Vec::new();
+                let mut lock_events = Vec::new();
                 let base_hz = if let Some(ref scl) = track_scl {
                     summoner_harmony::note_to_freq_scl(
                         scl,
@@ -316,7 +329,7 @@ pub(super) fn build_schedule_with_transport(
                             let bent_hz = (base_hz * 2.0f64.powf(bend_st / 12.0))
                                 .clamp(16.0, 20_000.0)
                                 as f32;
-                            events.push(ScheduledEvent::broadcast(
+                            pitch_events.push(ScheduledEvent::broadcast(
                                 on + offset,
                                 NodeEvent::SetParam {
                                     id: 0,
@@ -329,7 +342,7 @@ pub(super) fn build_schedule_with_transport(
                             offset = (offset + MPE_STEP_FRAMES).min(gate_frames);
                         }
                     } else {
-                        events.push(ScheduledEvent::broadcast(
+                        pitch_events.push(ScheduledEvent::broadcast(
                             on,
                             NodeEvent::SetParam {
                                 id: 0,
@@ -353,7 +366,7 @@ pub(super) fn build_schedule_with_transport(
                             let t = (offset as f64 / max_frames as f64).clamp(0.0, 1.0);
                             let hz = (start_hz * (base_hz / start_hz).powf(t)).clamp(16.0, 20_000.0)
                                 as f32;
-                            events.push(ScheduledEvent::broadcast(
+                            pitch_events.push(ScheduledEvent::broadcast(
                                 on + offset,
                                 NodeEvent::SetParam { id: 0, value: hz },
                             ));
@@ -380,7 +393,7 @@ pub(super) fn build_schedule_with_transport(
                             let arp_hz = (base_hz * 2.0f64.powf(semi / active_edo as f64))
                                 .clamp(16.0, 20_000.0)
                                 as f32;
-                            events.push(ScheduledEvent::broadcast(
+                            pitch_events.push(ScheduledEvent::broadcast(
                                 on + offset,
                                 NodeEvent::SetParam {
                                     id: 0,
@@ -392,12 +405,26 @@ pub(super) fn build_schedule_with_transport(
                         }
                     }
                 }
+                // Classic tracker sample-start offset (`fx.offset` = 0.0..=0.999), targeted only to sampler nodes.
+                if let Some(&start_offset) = actual_step.param_locks.get("fx.offset") {
+                    let clamped = start_offset.clamp(0.0, 0.999);
+                    for &node_idx in &sampler_node_indices {
+                        lock_events.push(ScheduledEvent::for_node(
+                            on,
+                            node_idx,
+                            NodeEvent::SetParam {
+                                id: 1,
+                                value: clamped,
+                            },
+                        ));
+                    }
+                }
                 // Emit per-step parameter locks after NoteOn/tuning so explicit locks take precedence.
                 for (param_name, &param_val) in &actual_step.param_locks {
                     if param_name.starts_with("fx.") {
                         continue;
                     }
-                    events.push(ScheduledEvent::broadcast(
+                    lock_events.push(ScheduledEvent::broadcast(
                         on,
                         NodeEvent::SetParam {
                             id: resolve_param_id(param_name),
@@ -406,14 +433,109 @@ pub(super) fn build_schedule_with_transport(
                     ));
                 }
                 prev_note_hz = Some(base_hz);
-                events.push(ScheduledEvent::broadcast(
-                    off.max(on + 1),
-                    NodeEvent::NoteOff { note },
-                ));
+                pending_notes.push(PendingNote {
+                    on,
+                    off: off.max(on + 1),
+                    note,
+                    vel,
+                    hz: base_hz,
+                    pitch_events,
+                    lock_events,
+                });
             }
         }
     }
-    if !has_notes {
+    if has_notes {
+        use summoner_project::schema::VoiceMode;
+        pending_notes.sort_by_key(|n| n.on);
+        match tc.voice_mode {
+            VoiceMode::Poly => {
+                for pn in pending_notes {
+                    events.push(ScheduledEvent::broadcast(
+                        pn.on,
+                        NodeEvent::NoteOn {
+                            note: pn.note,
+                            velocity: pn.vel,
+                        },
+                    ));
+                    events.extend(pn.pitch_events);
+                    events.extend(pn.lock_events);
+                    events.push(ScheduledEvent::broadcast(
+                        pn.off,
+                        NodeEvent::NoteOff { note: pn.note },
+                    ));
+                }
+            }
+            VoiceMode::Mono => {
+                let len = pending_notes.len();
+                for i in 0..len {
+                    let next_on = pending_notes.get(i + 1).map(|n| n.on);
+                    let pn = &pending_notes[i];
+                    let off = next_on.map_or(pn.off, |nxt| pn.off.min(nxt.max(pn.on)));
+                    events.push(ScheduledEvent::broadcast(
+                        pn.on,
+                        NodeEvent::NoteOn {
+                            note: pn.note,
+                            velocity: pn.vel,
+                        },
+                    ));
+                    events.extend(pn.pitch_events.iter().copied().filter(|e| e.frame <= off));
+                    events.extend(pn.lock_events.iter().copied());
+                    events.push(ScheduledEvent::broadcast(
+                        off,
+                        NodeEvent::NoteOff { note: pn.note },
+                    ));
+                }
+            }
+            VoiceMode::Legato => {
+                let mut active: Option<(u8, u64)> = None;
+                for pn in pending_notes {
+                    if let Some((active_note, active_end)) = active {
+                        if pn.on < active_end {
+                            // Overlapping legato note: retune without retriggering NoteOn/NoteOff.
+                            let has_onset_pitch = pn.pitch_events.iter().any(|e| {
+                                e.frame == pn.on
+                                    && matches!(e.event, NodeEvent::SetParam { id: 0, .. })
+                            });
+                            if !has_onset_pitch {
+                                events.push(ScheduledEvent::broadcast(
+                                    pn.on,
+                                    NodeEvent::SetParam {
+                                        id: 0,
+                                        value: pn.hz.clamp(16.0, 20_000.0) as f32,
+                                    },
+                                ));
+                            }
+                            events.extend(pn.pitch_events);
+                            events.extend(pn.lock_events);
+                            active = Some((active_note, active_end.max(pn.off)));
+                            continue;
+                        }
+                        events.push(ScheduledEvent::broadcast(
+                            active_end,
+                            NodeEvent::NoteOff { note: active_note },
+                        ));
+                    }
+                    events.push(ScheduledEvent::broadcast(
+                        pn.on,
+                        NodeEvent::NoteOn {
+                            note: pn.note,
+                            velocity: pn.vel,
+                        },
+                    ));
+                    events.extend(pn.pitch_events);
+                    events.extend(pn.lock_events);
+                    active = Some((pn.note, pn.off));
+                }
+                if let Some((active_note, active_end)) = active {
+                    events.push(ScheduledEvent::broadcast(
+                        active_end,
+                        NodeEvent::NoteOff { note: active_note },
+                    ));
+                }
+            }
+        }
+    } else {
         events.clear();
     }
     if tc.automation_mode != summoner_project::schema::AutomationMode::Off {

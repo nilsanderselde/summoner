@@ -56,6 +56,7 @@ struct WorkerPoolState {
     task_fn: AtomicPtr<()>,
     task_ctx: AtomicPtr<()>,
     worker_batches_executed: AtomicU64,
+    panicked_batches: AtomicU64,
 }
 
 struct StageJoinGuard<'a> {
@@ -103,6 +104,7 @@ impl RtWorkerPool {
             task_fn: AtomicPtr::new(std::ptr::null_mut()),
             task_ctx: AtomicPtr::new(std::ptr::null_mut()),
             worker_batches_executed: AtomicU64::new(0),
+            panicked_batches: AtomicU64::new(0),
         });
 
         let mut handles = Vec::with_capacity(background_workers);
@@ -146,11 +148,17 @@ impl RtWorkerPool {
                         // Safety: `fn_ptr` was stored from `trampoline::<F> as *mut ()` and
                         // `ctx_ptr` remains valid until `completed_workers` reaches `num_workers`.
                         let func: fn(*const ()) = unsafe { std::mem::transmute(fn_ptr) };
-                        {
+                        // Catch worker panics so the thread stays alive rather than leaving
+                        // `StageJoinGuard` spinning forever on future stages.
+                        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                             let _guard = AllocGuard::new();
                             func(ctx_ptr);
+                        }));
+                        if res.is_err() {
+                            st.panicked_batches.fetch_add(1, Ordering::Relaxed);
+                        } else {
+                            st.worker_batches_executed.fetch_add(1, Ordering::Relaxed);
                         }
-                        st.worker_batches_executed.fetch_add(1, Ordering::Relaxed);
                     }
                 }
             }) {
@@ -171,6 +179,12 @@ impl RtWorkerPool {
     #[inline]
     pub fn worker_batches_executed(&self) -> u64 {
         self.state.worker_batches_executed.load(Ordering::Relaxed)
+    }
+
+    /// Total number of stage batches where a background worker panicked and was recovered.
+    #[inline]
+    pub fn panicked_batches(&self) -> u64 {
+        self.state.panicked_batches.load(Ordering::Relaxed)
     }
 
     /// Dispatch a topological stage synchronously across caller + pre-spawned RT workers.
@@ -263,5 +277,29 @@ mod tests {
             assert_eq!(*val, idx * 3 + 7 + 1);
         }
         assert!(pool.worker_batches_executed() > 0);
+    }
+
+    #[test]
+    fn test_rt_worker_pool_survives_worker_panic_without_deadlock() {
+        let pool = RtWorkerPool::new(2);
+        let hit = AtomicUsize::new(0);
+        let panic_work = || {
+            let n = hit.fetch_add(1, Ordering::AcqRel);
+            if n == 1 {
+                panic!("simulated worker panic");
+            }
+        };
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pool.execute_stage(&panic_work);
+        }));
+        assert_eq!(pool.worker_count(), 2);
+
+        // Subsequent normal stage must complete without deadlocking on a lost worker.
+        let ok_hits = AtomicUsize::new(0);
+        let ok_work = || {
+            ok_hits.fetch_add(1, Ordering::AcqRel);
+        };
+        pool.execute_stage(&ok_work);
+        assert_eq!(ok_hits.load(Ordering::Acquire), 3);
     }
 }
