@@ -717,7 +717,7 @@ impl AudioNode for VocalTractNode {
                 let dc = raw - self.out_dc_x1 + r_dc * self.out_dc_y1;
                 self.out_dc_x1 = raw;
                 self.out_dc_y1 = if dc.is_finite() { dc } else { 0.0 };
-                let mono = self.out_dc_y1;
+                let mono = self.out_dc_y1 * 0.30;
                 self.stereo_buf[self.stereo_pos] = mono;
                 let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
                 let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];

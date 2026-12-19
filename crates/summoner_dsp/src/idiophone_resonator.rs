@@ -555,7 +555,7 @@ impl AudioNode for StruckIdiophoneResonatorNode {
             } else {
                 0.0
             };
-            let mono = self.resonator.process_sample(ext);
+            let mono = (self.resonator.process_sample(ext) * 0.25).clamp(-1.0, 1.0);
             self.room.write_sample(outputs, i, mono);
         }
     }

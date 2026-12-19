@@ -445,8 +445,11 @@ impl AudioNode for GlottalPulseNode {
                 1.0
             };
             let sample = if env_gain > 1e-6 {
-                self.dc_blocker
+                (self
+                    .dc_blocker
                     .process(self.pulse.process_sample() * env_gain)
+                    * 0.50)
+                    .clamp(-1.0, 1.0)
             } else {
                 0.0
             };
