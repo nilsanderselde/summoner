@@ -640,7 +640,9 @@ pub fn drum_pad_name(pitch: usize) -> &'static str {
 
 pub mod harmony_mpe;
 mod render;
+mod toolbar;
 pub use render::show_piano_roll;
+use toolbar::show_piano_roll_toolbar;
 
 #[cfg(test)]
 mod tests;
