@@ -386,7 +386,7 @@ impl AudioNode for WaveguideMeshNode {
             } else {
                 0.0
             };
-            let out_sample = self.mesh.process_sample(ext + strike_exc);
+            let out_sample = (self.mesh.process_sample(ext + strike_exc) * 32.0).clamp(-1.0, 1.0);
             self.room.write_sample(output, i, out_sample);
         }
     }

@@ -683,7 +683,7 @@ impl AudioNode for PercussionMembraneNode {
             } else {
                 0.0
             };
-            let mono = self.membrane.process_sample(ext);
+            let mono = (self.membrane.process_sample(ext) * 3.2).clamp(-1.0, 1.0);
             self.room.write_sample(outputs, i, mono);
         }
     }
