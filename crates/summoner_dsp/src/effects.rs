@@ -17,15 +17,17 @@ use crate::traits::SignalProcessor;
 use summoner_core::audio::Sample;
 use summoner_core::node::ProcessContext;
 
-/// Stereo ping-pong delay with feedback damping.
+const MAX_DELAY_SAMPLES: usize = 96000;
+
+/// Stereo ping-pong delay with feedback damping (supports up to 1.0 s at 96 kHz).
 #[derive(Debug)]
 pub struct EffectDelay {
     pub delay_time_sec: f32,
     pub feedback: f32,
     pub damp: f32,
     pub mix: f32,
-    buffer_l: [f32; 44100],
-    buffer_r: [f32; 44100],
+    buffer_l: Box<[f32]>,
+    buffer_r: Box<[f32]>,
     write_pos: usize,
     damp_l: f32,
     damp_r: f32,
@@ -38,8 +40,8 @@ impl EffectDelay {
             feedback: feedback.clamp(0.0, 0.95),
             damp: 0.2,
             mix: mix.clamp(0.0, 1.0),
-            buffer_l: [0.0; 44100],
-            buffer_r: [0.0; 44100],
+            buffer_l: vec![0.0; MAX_DELAY_SAMPLES].into_boxed_slice(),
+            buffer_r: vec![0.0; MAX_DELAY_SAMPLES].into_boxed_slice(),
             write_pos: 0,
             damp_l: 0.0,
             damp_r: 0.0,
@@ -83,14 +85,16 @@ impl SignalProcessor for EffectDelay {
             return;
         }
 
-        let delay_samples = (self.delay_time_sec * ctx.sample_rate as f32).clamp(1.0, 44099.0);
+        let buf_len = MAX_DELAY_SAMPLES as f32;
+        let delay_samples =
+            (self.delay_time_sec * ctx.sample_rate as f32).clamp(1.0, buf_len - 1.0);
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let read_pos = (self.write_pos as f32 + 44100.0 - delay_samples) % 44100.0;
+            let read_pos = (self.write_pos as f32 + buf_len - delay_samples) % buf_len;
             let read_idx = read_pos.floor() as usize;
             let frac = read_pos % 1.0;
-            let next_idx = (read_idx + 1) % 44100;
+            let next_idx = (read_idx + 1) % MAX_DELAY_SAMPLES;
             let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
@@ -116,7 +120,7 @@ impl SignalProcessor for EffectDelay {
             let out_l = in_l * (1.0 - self.mix) + delayed_l * self.mix;
             let out_r = in_r * (1.0 - self.mix) + delayed_r * self.mix;
 
-            self.write_pos = (self.write_pos + 1) % 44100;
+            self.write_pos = (self.write_pos + 1) % MAX_DELAY_SAMPLES;
 
             if !outputs.is_empty() && i < outputs[0].len() {
                 outputs[0][i] = out_l;
@@ -571,5 +575,28 @@ mod tests {
 
         assert!(out_delay.iter().any(|v| *v != 0.0));
         assert!(out_rev.iter().any(|v| *v != 0.0));
+    }
+
+    #[test]
+    fn test_effect_delay_full_time_at_96khz() {
+        let ctx = ProcessContext::new(96000, 120.0, 0);
+        let mut delay = EffectDelay::new(0.8, 0.0, 1.0);
+        let total = 80000;
+        let mut in_buf = vec![0.0f32; total];
+        in_buf[0] = 1.0;
+        let mut out_l = vec![0.0f32; total];
+        let mut out_r = vec![0.0f32; total];
+        delay.process_block(
+            &[&in_buf[..], &in_buf[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+        // 0.8 s at 96 kHz = 76800 samples (previously truncated to 44099 samples)
+        assert!(
+            out_l[76800].abs() > 0.1,
+            "expected echo at 76800, got {}",
+            out_l[76800]
+        );
+        assert!(out_l[44099].abs() < 1e-5);
     }
 }
