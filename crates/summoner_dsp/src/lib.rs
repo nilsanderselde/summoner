@@ -79,6 +79,7 @@ pub mod neural_timbre;
 pub mod neuro_synthesis;
 pub mod onnx_runtime;
 pub mod oscillators;
+pub mod oscillators_wavetable;
 pub mod oversampling;
 pub mod parametric_eq;
 pub mod percussion_membrane;
