@@ -829,4 +829,33 @@ mod tests {
         tri.process_block(&[], &mut [&mut buf[..]], &ctx);
         assert!(buf[256..].iter().all(|&s| s == 0.0));
     }
+
+    #[test]
+    fn test_set_param_ignores_nan_and_inf() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut saw = OscSaw::new(440.0);
+        saw.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        saw.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::INFINITY,
+            },
+            &ctx,
+        );
+        saw.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NEG_INFINITY,
+            },
+            &ctx,
+        );
+        assert_eq!(saw.frequency, 440.0);
+    }
 }

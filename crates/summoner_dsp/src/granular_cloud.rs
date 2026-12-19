@@ -631,6 +631,11 @@ impl AudioNode for GranularCloudNode {
     }
 
     fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 self.midi_active = true;
