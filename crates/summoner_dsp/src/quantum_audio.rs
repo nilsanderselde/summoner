@@ -279,10 +279,11 @@ impl HyperDimensionalTensorSpatializer {
             return;
         }
 
-        let mut gains = vec![0.0f32; num_channels];
+        let ch_count = num_channels.min(64);
+        let mut gains = [0.0f32; 64];
         let mut sum_gains = 0.0f32;
 
-        for (ch, spk) in self.speaker_nodes_11d.iter().take(num_channels).enumerate() {
+        for (ch, spk) in self.speaker_nodes_11d.iter().take(ch_count).enumerate() {
             let dist_sq: f32 = self
                 .position_11d
                 .iter()
@@ -301,7 +302,7 @@ impl HyperDimensionalTensorSpatializer {
             1.0
         };
 
-        for ch in 0..num_channels {
+        for ch in 0..ch_count {
             let g = gains[ch] * norm_factor;
             for (i, &in_s) in input.iter().enumerate() {
                 if i < outputs[ch].len() {
