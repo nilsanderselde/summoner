@@ -49,6 +49,10 @@ pub struct DistortionNode {
     downsample_counter: u32,
     held_sample: f32,
     oversampler: Option<Oversampler>,
+    lp_state_r: f32,
+    downsample_counter_r: u32,
+    held_sample_r: f32,
+    oversampler_r: Option<Oversampler>,
 }
 
 impl DistortionNode {
@@ -65,6 +69,10 @@ impl DistortionNode {
             downsample_counter: 0,
             held_sample: 0.0,
             oversampler: None,
+            lp_state_r: 0.0,
+            downsample_counter_r: 0,
+            held_sample_r: 0.0,
+            oversampler_r: None,
         }
     }
 
@@ -72,8 +80,10 @@ impl DistortionNode {
         self.oversample_factor = factor;
         if factor > 1 {
             self.oversampler = Some(Oversampler::new(factor as usize));
+            self.oversampler_r = Some(Oversampler::new(factor as usize));
         } else {
             self.oversampler = None;
+            self.oversampler_r = None;
         }
     }
 
@@ -171,6 +181,60 @@ impl DistortionNode {
         // Dry/Wet mix
         input * (1.0 - self.mix) + filtered * self.mix
     }
+
+    /// Process the right stereo channel with independent filter/bitcrusher/oversampler state.
+    pub fn process_sample_r(&mut self, input: f32) -> f32 {
+        let driven = input * self.drive;
+
+        let processed = if self.oversample_factor > 1 {
+            let factor = (self.oversample_factor as usize).clamp(2, 16);
+            let mut up_buf = [0.0f32; 16];
+            let mut sub_out = [0.0f32; 16];
+
+            let dist_type = self.distortion_type;
+            let b_depth = self.bit_depth;
+            let s_red = self.sample_reduction;
+
+            if let Some(ref mut os) = self.oversampler_r {
+                os.process_up(driven, &mut up_buf[..factor]);
+                for sub in 0..factor {
+                    sub_out[sub] = Self::apply_distortion(
+                        dist_type,
+                        up_buf[sub],
+                        b_depth,
+                        s_red,
+                        &mut self.downsample_counter_r,
+                        &mut self.held_sample_r,
+                    );
+                }
+                os.process_down(&sub_out[..factor])
+            } else {
+                Self::apply_distortion(
+                    dist_type,
+                    driven,
+                    b_depth,
+                    s_red,
+                    &mut self.downsample_counter_r,
+                    &mut self.held_sample_r,
+                )
+            }
+        } else {
+            Self::apply_distortion(
+                self.distortion_type,
+                driven,
+                self.bit_depth,
+                self.sample_reduction,
+                &mut self.downsample_counter_r,
+                &mut self.held_sample_r,
+            )
+        };
+
+        let alpha = self.tone.clamp(0.05, 1.0);
+        self.lp_state_r += alpha * (processed - self.lp_state_r);
+        let filtered = self.lp_state_r;
+
+        input * (1.0 - self.mix) + filtered * self.mix
+    }
 }
 
 impl SignalProcessor for DistortionNode {
@@ -206,16 +270,28 @@ impl SignalProcessor for DistortionNode {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let out_sample = self.process_sample(in_sample);
-            for out_ch in outputs.iter_mut() {
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample_r(in_r);
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -256,5 +332,22 @@ mod tests {
         drop(_guard);
         assert!(out.is_finite());
         assert!(out.abs() <= 1.0);
+    }
+
+    #[test]
+    fn test_distortion_preserves_stereo_separation() {
+        let mut dist = DistortionNode::new(DistortionType::SoftClipping, 4.0);
+        dist.set_oversample_factor(4);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let in_l: Vec<f32> = (0..256).map(|i| (i as f32 * 0.1).sin() * 0.7).collect();
+        let in_r = vec![0.0f32; 256];
+        let mut out_l = vec![0.0f32; 256];
+        let mut out_r = vec![0.0f32; 256];
+        dist.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.1));
+        assert!(
+            out_r.iter().all(|v| v.abs() < 1e-6),
+            "Silent right channel must remain silent through stereo DistortionNode"
+        );
     }
 }
