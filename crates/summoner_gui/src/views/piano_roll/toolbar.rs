@@ -488,7 +488,7 @@ pub(super) fn show_piano_roll_toolbar(
     }
 
     if let Some(hc) = harmonic_ctx {
-        ui.collapsing("🎼 Real-Time Chord Suggestions", |ui| {
+        ui.collapsing("Real-Time Chord Suggestions", |ui| {
             crate::views::chord_suggestion_panel::show_chord_suggestion_panel(
                 ui, hc, sequence, 0.0,
             );
