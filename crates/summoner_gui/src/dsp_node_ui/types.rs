@@ -73,19 +73,19 @@ impl DspNodeCategory {
 
     pub fn icon(&self) -> &'static str {
         match self {
-            Self::Oscillator => "🌊",
-            Self::AcousticPhysicalModel => "🎻",
-            Self::FilterEq => "🎛️",
-            Self::DynamicsMaster => "📊",
-            Self::DistortionSaturation => "🔥",
-            Self::Modulation => "🔄",
-            Self::TimeSpace => "🌌",
-            Self::SpatialSurround => "🌐",
-            Self::SpectralResynthesis => "✨",
-            Self::NeuralAi => "🧠",
-            Self::SamplerSlicer => "✂️",
-            Self::CompositeSynth => "🎹",
-            Self::Utility => "🛠️",
+            Self::Oscillator => "OSC",
+            Self::AcousticPhysicalModel => "PHY",
+            Self::FilterEq => "FLT",
+            Self::DynamicsMaster => "DYN",
+            Self::DistortionSaturation => "SAT",
+            Self::Modulation => "MOD",
+            Self::TimeSpace => "DLY",
+            Self::SpatialSurround => "3D",
+            Self::SpectralResynthesis => "SPC",
+            Self::NeuralAi => "AI",
+            Self::SamplerSlicer => "SMP",
+            Self::CompositeSynth => "SYN",
+            Self::Utility => "UTL",
         }
     }
 }

@@ -31,11 +31,11 @@ impl BrowserCategory {
 
     pub fn icon(&self) -> &'static str {
         match self {
-            BrowserCategory::Instruments => "🎹",
-            BrowserCategory::AudioFx => "🎛",
-            BrowserCategory::MidiFx => "🎼",
-            BrowserCategory::Samples => "📁",
-            BrowserCategory::Soundbanks => "📦",
+            BrowserCategory::Instruments => "SYN",
+            BrowserCategory::AudioFx => "FX",
+            BrowserCategory::MidiFx => "MID",
+            BrowserCategory::Samples => "SMP",
+            BrowserCategory::Soundbanks => "BNK",
         }
     }
 

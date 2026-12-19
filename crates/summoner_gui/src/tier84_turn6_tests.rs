@@ -250,7 +250,7 @@ pub mod gui_tests {
     fn test_asset_browser_soundbank_category() {
         let cat = BrowserCategory::Soundbanks;
         assert_eq!(cat.name(), "Soundbanks");
-        assert_eq!(cat.icon(), "📦");
+        assert_eq!(cat.icon(), "BNK");
 
         let folders = cat.default_folders();
         assert!(

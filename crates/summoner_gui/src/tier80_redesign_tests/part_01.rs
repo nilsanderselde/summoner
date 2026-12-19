@@ -44,7 +44,7 @@ fn test_award_winning_gui_asset_browser_and_inspector() {
 
     browser.selected_category = BrowserCategory::Instruments;
     assert_eq!(browser.selected_category.name(), "Instruments");
-    assert_eq!(browser.selected_category.icon(), "🎹");
+    assert_eq!(browser.selected_category.icon(), "SYN");
 
     let mut inspector = ModernInspectorState::default();
     assert_eq!(inspector.target_name, "Synth 1");
