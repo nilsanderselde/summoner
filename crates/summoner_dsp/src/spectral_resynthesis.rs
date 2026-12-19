@@ -528,6 +528,30 @@ impl AudioNode for SpectralResynthesisEngine {
         "SpectralResynthesisEngine"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        use summoner_core::node::NodeEvent;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                self.fundamental_hz = ctx.note_to_hz(note as i32).clamp(20.0, 12000.0);
+                self.amplitude_envelope = velocity.clamp(0.0, 1.0);
+            }
+            NodeEvent::NoteOff { .. } => {
+                self.amplitude_envelope = 0.0;
+            }
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
+                0 => self.fundamental_hz = value.clamp(20.0, 12000.0),
+                1 => self.morph_amount = value.clamp(0.0, 1.0),
+                2 => self.inharmonicity = value.clamp(0.0, 1.0),
+                3 => self.odd_even_balance = value.clamp(-1.0, 1.0),
+                4 => self.spectral_tilt_db = value.clamp(-24.0, 24.0),
+                5 => self.formant_shift = value.clamp(-24.0, 24.0),
+                6 => self.noise_residual_gain = value.clamp(0.0, 2.0),
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -602,5 +626,39 @@ mod tests {
             assert!(l.is_finite() && (-1.0..=1.0).contains(&l));
             assert!(r.is_finite() && (-1.0..=1.0).contains(&r));
         }
+    }
+
+    #[test]
+    fn test_spectral_resynthesis_set_param_zero_alloc_and_microtonal() {
+        use summoner_core::node::NodeEvent;
+        let mut engine = SpectralResynthesisEngine::new(48000);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        let _guard = AllocGuard::new();
+        AudioNode::handle_event(
+            &mut engine,
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        AudioNode::handle_event(
+            &mut engine,
+            &NodeEvent::SetParam { id: 1, value: 0.65 },
+            &ctx,
+        );
+        AudioNode::handle_event(
+            &mut engine,
+            &NodeEvent::SetParam {
+                id: 2,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        drop(_guard);
+        assert!((engine.fundamental_hz - ctx.note_to_hz(60)).abs() < 1e-3);
+        assert!((engine.morph_amount - 0.65).abs() < 1e-5);
+        assert!(engine.inharmonicity.is_finite());
     }
 }
