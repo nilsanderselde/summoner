@@ -18,7 +18,7 @@ pub fn show_chord_suggestion_panel(
     playhead_beat: f64,
 ) {
     ui.group(|ui| {
-        ui.heading("🎼 Real-Time Chord Suggestions");
+        ui.heading("Real-Time Chord Suggestions");
 
         let active_chord = harmonic_ctx.analyze_active_chord();
         ui.horizontal(|ui| {

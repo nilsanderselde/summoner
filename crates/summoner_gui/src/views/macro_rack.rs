@@ -299,7 +299,7 @@ pub fn show_macro_rack(
                                 }
                             });
 
-                            ui.collapsing("📊 Real-time Spectrum & Harmonics", |ui| {
+                            ui.collapsing("Real-time Spectrum & Harmonics", |ui| {
                                 let dummy_spectrum = [0.1, 0.4, 0.7, 0.5, 0.3, 0.2, 0.15, 0.08];
                                 show_spectral_display(ui, &dummy_spectrum, 200.0, 40.0);
                                 ui.add_space(4.0);
@@ -627,7 +627,7 @@ pub fn show_macro_rack(
             });
 
             if add_open {
-                egui::Window::new("🎛️ Add DSP Module to Chain")
+                egui::Window::new("Add DSP Module to Chain")
                     .id(add_popup_id)
                     .collapsible(false)
                     .resizable(true)
@@ -887,7 +887,7 @@ pub fn show_convolution_reverb_block(ui: &mut egui::Ui, ir_filename: &mut String
         ui.horizontal(|ui| {
             ui.label("IR File:");
             ui.text_edit_singleline(ir_filename);
-            if ui.button("📂 Browse IR...").clicked() {
+            if ui.button("Browse IR...").clicked() {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Audio IR", &["wav", "flac"])
                     .pick_file()

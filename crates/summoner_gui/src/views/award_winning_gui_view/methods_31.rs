@@ -10,7 +10,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_plugin_host_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔌 VST3 / CLAP / WebAssembly Plugin Host & Automapper HUD")
+        egui::Window::new("VST3 / CLAP / WebAssembly Plugin Host & Automapper HUD")
             .id(egui::Id::new("plugin_host_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -132,7 +132,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_ai_autonomous_mastering_modal;
         let mut close_modal = false;
 
-        egui::Window::new("👑 AI Autonomous Mastering, Drum Replacer & Room Acoustic Matcher HUD")
+        egui::Window::new("AI Autonomous Mastering, Drum Replacer & Room Acoustic Matcher HUD")
             .id(egui::Id::new("ai_autonomous_mastering_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -254,7 +254,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hardware_control_surface_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Hardware Control Surface, CV/Gate Modular Output & DIN Sync24 Bridge HUD")
+        egui::Window::new("Hardware Control Surface, CV/Gate Modular Output & DIN Sync24 Bridge HUD")
             .id(egui::Id::new("hardware_control_surface_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -376,7 +376,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_parametric_eq_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎚 8-Band Parametric Equalizer & Biquad Magnitude Response HUD")
+        egui::Window::new("8-Band Parametric Equalizer & Biquad Magnitude Response HUD")
             .id(egui::Id::new("parametric_eq_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -614,7 +614,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_aether_synth_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌌 Aether Subtractive & Glitch Composite Synthesizer HUD")
+        egui::Window::new("Aether Subtractive & Glitch Composite Synthesizer HUD")
             .id(egui::Id::new("aether_synth_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -736,7 +736,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_polyphase_oversampler_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📈 Polyphase 12-Tap Half-Band FIR Anti-Aliasing Oversampler HUD")
+        egui::Window::new("Polyphase 12-Tap Half-Band FIR Anti-Aliasing Oversampler HUD")
             .id(egui::Id::new("polyphase_oversampler_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -858,7 +858,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_simd_poly_wavetable_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 SIMD 4-Wide Polyphonic Wavetable Oscillator HUD")
+        egui::Window::new("SIMD 4-Wide Polyphonic Wavetable Oscillator HUD")
             .id(egui::Id::new("simd_poly_wavetable_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -980,7 +980,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_compressor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎚 3-Band SVF Multiband Compressor HUD")
+        egui::Window::new("3-Band SVF Multiband Compressor HUD")
             .id(egui::Id::new("multiband_compressor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

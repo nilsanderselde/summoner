@@ -584,19 +584,19 @@ impl SummonerApp {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(140.0);
-                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Audio, "🔊 Audio").clicked() {
+                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Audio, "Audio").clicked() {
                             self.preferences_state.active_category = crate::param_controls::PreferencesCategory::Audio;
                         }
-                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Midi, "🎹 MIDI").clicked() {
+                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Midi, "MIDI").clicked() {
                             self.preferences_state.active_category = crate::param_controls::PreferencesCategory::Midi;
                         }
-                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Appearance, "🎨 Appearance").clicked() {
+                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Appearance, "Appearance").clicked() {
                             self.preferences_state.active_category = crate::param_controls::PreferencesCategory::Appearance;
                         }
                         if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Shortcuts, "⌨ Shortcuts").clicked() {
                             self.preferences_state.active_category = crate::param_controls::PreferencesCategory::Shortcuts;
                         }
-                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Plugins, "🔌 Plugins").clicked() {
+                        if ui.selectable_label(self.preferences_state.active_category == crate::param_controls::PreferencesCategory::Plugins, "Plugins").clicked() {
                             self.preferences_state.active_category = crate::param_controls::PreferencesCategory::Plugins;
                         }
                     });
@@ -627,7 +627,7 @@ impl SummonerApp {
                                 ui.label("Customize themes, high-DPI scaling, and accessibility options.");
                                 ui.add_space(8.0);
                                 ui.horizontal(|ui| {
-                                    if ui.selectable_label(self.dark_theme, "🌙 Dark Theme").clicked() {
+                                    if ui.selectable_label(self.dark_theme, "Dark Theme").clicked() {
                                         self.dark_theme = true;
                                     }
                                     if ui.selectable_label(!self.dark_theme, "☀️ Light Theme").clicked() {

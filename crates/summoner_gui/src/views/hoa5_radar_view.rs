@@ -506,7 +506,7 @@ impl Hoa5RadarView {
     fn show_header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("🌐 5th-Order Ambisonics (HOA5) 3D Radar HUD")
+                egui::RichText::new("5th-Order Ambisonics (HOA5) 3D Radar HUD")
                     .font(FontId::proportional(15.0))
                     .strong()
                     .color(Color32::from_rgb(56, 189, 248)),
@@ -515,11 +515,11 @@ impl Hoa5RadarView {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Wavefront Ripples Toggle
                 let wave_btn = if self.wavefront_anim_enabled {
-                    egui::RichText::new("🌊 Wavefronts ON")
+                    egui::RichText::new("Wavefronts ON")
                         .color(Color32::from_rgb(34, 211, 238))
                         .strong()
                 } else {
-                    egui::RichText::new("🌊 Wavefronts OFF").color(Color32::from_rgb(148, 163, 184))
+                    egui::RichText::new("Wavefronts OFF").color(Color32::from_rgb(148, 163, 184))
                 };
                 if ui.button(wave_btn).clicked() {
                     self.wavefront_anim_enabled = !self.wavefront_anim_enabled;
@@ -1046,11 +1046,11 @@ impl Hoa5RadarView {
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("🎯 Center Origin").clicked() {
+                if ui.button("Center Origin").clicked() {
                     self.set_azimuth_elevation_distance(0.0, 0.0, 2.0);
                 }
 
-                if ui.button("🔄 Reset Preset").clicked() {
+                if ui.button("Reset Preset").clicked() {
                     self.set_preset(self.preset);
                 }
             });

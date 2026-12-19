@@ -338,7 +338,7 @@ impl DeviceCatalogView {
         }
 
         let mut is_open = self.is_open;
-        egui::Window::new("🎛 Unified DSP Device Catalog & Module Palette")
+        egui::Window::new("Unified DSP Device Catalog & Module Palette")
             .id(egui::Id::new("device_catalog_palette_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -374,7 +374,7 @@ impl DeviceCatalogView {
 
         // 2. Search Bar & View Mode Controls
         ui.horizontal(|ui| {
-            ui.label(RichText::new("🔍").font(FontId::proportional(14.0)));
+            ui.label(RichText::new("").font(FontId::proportional(14.0)));
             let search_edit = ui.add(
                 egui::TextEdit::singleline(&mut self.search_query)
                     .hint_text("Instant fuzzy search 1,090+ DSP modules (e.g., 'Moog', 'Plate', 'FM', 'Binaural')...")
@@ -391,7 +391,7 @@ impl DeviceCatalogView {
             }
 
             // View toggle (List vs Detailed Cards)
-            let view_icon = if self.is_detailed_view { "📋 Detail" } else { "📑 Compact" };
+            let view_icon = if self.is_detailed_view { "Detail" } else { "Compact" };
             if ui.selectable_label(self.is_detailed_view, view_icon).clicked() {
                 self.is_detailed_view = !self.is_detailed_view;
             }
@@ -532,7 +532,7 @@ impl DeviceCatalogView {
                     ui.vertical_centered(|ui| {
                         ui.add_space(30.0);
                         ui.label(
-                            RichText::new("🔍 No DSP modules matched your query")
+                            RichText::new("No DSP modules matched your query")
                                 .font(FontId::proportional(12.0))
                                 .color(Color32::from_rgb(148, 163, 184)),
                         );

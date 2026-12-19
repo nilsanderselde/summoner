@@ -259,7 +259,7 @@ impl GlottalPulseView {
             // Header Strip
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("🗣 Rosenberg Glottal Flow Waveguide Pulse Oscillator")
+                    RichText::new("Rosenberg Glottal Flow Waveguide Pulse Oscillator")
                         .font(FontId::proportional(14.0))
                         .strong()
                         .color(Color32::from_rgb(52, 211, 153)),

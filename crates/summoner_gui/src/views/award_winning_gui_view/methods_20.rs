@@ -120,7 +120,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_radiance_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 Continuous Spatial Neural Radiance Field & HRTF/BRIR HUD")
+        egui::Window::new("Continuous Spatial Neural Radiance Field & HRTF/BRIR HUD")
             .id(egui::Id::new("neural_radiance_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -269,7 +269,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_vocal_stylizer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎤 Neural Polyphonic Vocal Stylizer & Microtonal Ornament HUD")
+        egui::Window::new("Neural Polyphonic Vocal Stylizer & Microtonal Ornament HUD")
             .id(egui::Id::new("neural_vocal_stylizer_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -430,7 +430,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_speech_to_singing_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎙 Neural Speech-to-Singing Synthesis & Pitch Retuning HUD")
+        egui::Window::new("Neural Speech-to-Singing Synthesis & Pitch Retuning HUD")
             .id(egui::Id::new("neural_speech_to_singing_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -566,7 +566,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_choir_formant_modal;
         let mut close_modal = false;
 
-        egui::Window::new("👥 Neural Polyphonic Choir Formant Morpher HUD")
+        egui::Window::new("Neural Polyphonic Choir Formant Morpher HUD")
             .id(egui::Id::new("neural_choir_formant_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -715,7 +715,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_vocoder_morph_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎙 Multi-Stage Neural Vocoder Formant Morpher HUD")
+        egui::Window::new("Multi-Stage Neural Vocoder Formant Morpher HUD")
             .id(egui::Id::new("neural_vocoder_morph_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -870,7 +870,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_wavetable_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 Neural Wavetable Morphing Synthesizer HUD")
+        egui::Window::new("Neural Wavetable Morphing Synthesizer HUD")
             .id(egui::Id::new("neural_wavetable_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -1019,7 +1019,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_phoneme_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🗣 Neural Audio Latent Style Transfer & Phoneme Morphing Vocoder HUD")
+        egui::Window::new("Neural Audio Latent Style Transfer & Phoneme Morphing Vocoder HUD")
             .id(egui::Id::new("neural_phoneme_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

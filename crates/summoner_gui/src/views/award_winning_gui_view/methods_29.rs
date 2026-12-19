@@ -107,7 +107,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_biwa_sawari_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪕 Japanese Satsuma Biwa Silk String & Sawari Buzzing Bridge HUD")
+        egui::Window::new("Japanese Satsuma Biwa Silk String & Sawari Buzzing Bridge HUD")
             .id(egui::Id::new("biwa_sawari_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -379,7 +379,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_windchest_reservoir_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💨 Pipe Organ Windchest Aerodynamics & Dynamic Reservoir HUD")
+        egui::Window::new("Pipe Organ Windchest Aerodynamics & Dynamic Reservoir HUD")
             .id(egui::Id::new("windchest_reservoir_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -515,7 +515,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tape_stop_glitch_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Vinyl Turntable Inertial Motor Brake Tape Stop & Stutter HUD")
+        egui::Window::new("Vinyl Turntable Inertial Motor Brake Tape Stop & Stutter HUD")
             .id(egui::Id::new("tape_stop_glitch_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -780,7 +780,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_chaotic_attractor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🦋 Chaotic Fractal Attractor & Dynamic Systems Modulation HUD")
+        egui::Window::new("Chaotic Fractal Attractor & Dynamic Systems Modulation HUD")
             .id(egui::Id::new("chaotic_attractor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -909,7 +909,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spectrogram_art_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎨 Visual Spectrogram Art & Sonification Engine HUD")
+        egui::Window::new("Visual Spectrogram Art & Sonification Engine HUD")
             .id(egui::Id::new("spectrogram_art_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

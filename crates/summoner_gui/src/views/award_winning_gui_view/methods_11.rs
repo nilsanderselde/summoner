@@ -120,7 +120,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_sitar_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪕 Physical Modeling Sitar Curved Jawari Bridge HUD")
+        egui::Window::new("Physical Modeling Sitar Curved Jawari Bridge HUD")
             .id(egui::Id::new("sitar_hud_modal"))
             .open(&mut is_open)
             .default_size([760.0, 560.0])
@@ -273,7 +273,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_turkish_ney_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪈 Physical Modeling Turkish Ney Reed Flute HUD")
+        egui::Window::new("Physical Modeling Turkish Ney Reed Flute HUD")
             .id(egui::Id::new("turkish_ney_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])
@@ -422,7 +422,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_steelpan_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🛢 Physical Modeling Caribbean Steelpan Annular Resonance HUD")
+        egui::Window::new("Physical Modeling Caribbean Steelpan Annular Resonance HUD")
             .id(egui::Id::new("steelpan_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])
@@ -597,7 +597,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_mbira_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎵 Physical Modeling Lamellophone Mbira & Kalimba Tine HUD")
+        egui::Window::new("Physical Modeling Lamellophone Mbira & Kalimba Tine HUD")
             .id(egui::Id::new("mbira_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])
@@ -947,7 +947,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_gamelan_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔔 Physical Modeling Balinese Gamelan Gender Metallophone HUD")
+        egui::Window::new("Physical Modeling Balinese Gamelan Gender Metallophone HUD")
             .id(egui::Id::new("gamelan_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])

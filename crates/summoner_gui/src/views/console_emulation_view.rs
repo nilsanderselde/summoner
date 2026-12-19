@@ -265,7 +265,7 @@ impl ConsoleEmulationView {
             // Header Bar & Desk Mode Selector
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("🎚 Analog Console Desk Emulation")
+                    RichText::new("Analog Console Desk Emulation")
                         .font(FontId::proportional(14.0))
                         .strong()
                         .color(Color32::from_rgb(249, 115, 22)),

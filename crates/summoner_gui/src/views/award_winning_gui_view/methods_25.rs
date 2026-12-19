@@ -10,7 +10,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_fm_matrix_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 6-Operator Frequency Modulation (FM) Matrix Synthesizer HUD")
+        egui::Window::new("6-Operator Frequency Modulation (FM) Matrix Synthesizer HUD")
             .id(egui::Id::new("fm_matrix_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -151,7 +151,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spectral_deesser_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎙 Dynamic Spectral De-Esser & Sibilance Reduction HUD")
+        egui::Window::new("Dynamic Spectral De-Esser & Sibilance Reduction HUD")
             .id(egui::Id::new("spectral_deesser_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -298,7 +298,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spectral_matching_eq_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📊 64-Band Dynamic Linear-Phase Spectral Matching EQ HUD")
+        egui::Window::new("64-Band Dynamic Linear-Phase Spectral Matching EQ HUD")
             .id(egui::Id::new("spectral_matching_eq_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -449,7 +449,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_saturator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔥 Master Bus Dynamic Multiband Saturator & Harmonic Warmth HUD")
+        egui::Window::new("Master Bus Dynamic Multiband Saturator & Harmonic Warmth HUD")
             .id(egui::Id::new("multiband_saturator_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -606,7 +606,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_imager_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 Multiband Stereo Imager & Correlation Matrix HUD")
+        egui::Window::new("Multiband Stereo Imager & Correlation Matrix HUD")
             .id(egui::Id::new("multiband_imager_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -898,7 +898,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_expander_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📈 4-Band Dynamic Expander & Noise Gate HUD")
+        egui::Window::new("4-Band Dynamic Expander & Noise Gate HUD")
             .id(egui::Id::new("multiband_expander_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

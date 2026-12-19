@@ -864,7 +864,7 @@ pub fn show_mixer_impl(
             .default_size(egui::vec2(400.0, 420.0))
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("🔍 Search:").size(11.0));
+                    ui.label(egui::RichText::new("Search:").size(11.0));
                     ui.text_edit_singleline(&mut state.fx_search_query);
                     if ui.button("✕").on_hover_text("Clear search").clicked() {
                         state.fx_search_query.clear();
