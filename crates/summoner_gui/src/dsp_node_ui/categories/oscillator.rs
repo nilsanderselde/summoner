@@ -203,7 +203,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("drone_bourdon_mix", "Drone Bourdon Strings Acoustic Mix", 0.0, 1.0, 0.45, "mix", MacroRole::Tone, "Balance of Gros Bourdon, Petit Bourdon, and Mouche drone strings"))
         .with_param(DspParamSchema::knob("sympathetic_tarab_resonance", "Sympathetic Strings Resonant Coupling", 0.0, 1.0, 0.35, "res", MacroRole::Space, "Internal sympathetic strings acoustic coupling and sustain"))
     );
-    descriptors.insert("BilinearAirReedJet".to_string(), DspNodeDescriptor::new("BilinearAirReedJet", "Non-Linear Flue Air-Reed Jet Excitation Generator", DspNodeCategory::Oscillator, "Acoustic modeling of woodwind air-jet flue dynamics (recorders, transverse flutes, organ flue pipes) including vortex shedding across labium edge, jet delay travel time, and non-linear polynomial drive")
+    descriptors.insert("BilinearAirReedJet".to_string(), DspNodeDescriptor::new("BilinearAirReedJet", "Non-Linear Flue Air-Reed Jet Excitation Generator", DspNodeCategory::AcousticPhysicalModel, "Acoustic modeling of woodwind air-jet flue dynamics (recorders, transverse flutes, organ flue pipes) including vortex shedding across labium edge, jet delay travel time, and non-linear polynomial drive")
         .with_param(DspParamSchema::knob("blowing_jet_velocity_m_s", "Flue Air-Jet Stream Velocity", 5.0, 80.0, 24.0, "m/s", MacroRole::Punch, "Stream velocity of air escaping windway fissure toward labium edge"))
         .with_param(DspParamSchema::knob("jet_to_labium_distance_mm", "Windway to Labium Edge Distance", 2.0, 20.0, 7.5, "mm", MacroRole::Tone, "Physical transit distance between flue exit and sharp labium edge"))
         .with_param(DspParamSchema::knob("labium_edge_splitting_offset", "Jet-to-Labium Transverse Alignment", -1.0, 1.0, 0.05, "offset", MacroRole::Character, "Transverse alignment of air jet center relative to labium knife-edge"))
@@ -211,7 +211,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::choice("jet_drive_polynomial_order", "Nonlinear Jet Saturation Curve", &["Cubic Symmetrical Saturation", "Quintic Sharp Flue Curve", "Bilinear Piecewise Linear"], 0, "Nonlinear saturation curve modeling jet switching across edge"))
         .with_param(DspParamSchema::knob("feedback_bore_pressure_coupling", "Acoustic Bore Feedback Pressure", 0.1, 2.0, 1.0, "gain", MacroRole::Punch, "Acoustic feedback gain from bore standing wave onto exiting jet"))
     );
-    descriptors.insert("ModalIdiophoneResonator".to_string(), DspNodeDescriptor::new("ModalIdiophoneResonator", "Undercut Tuned Idiophone Bar & Resonator Tube Bank", DspNodeCategory::Oscillator, "Physical acoustic synthesis of undercut wooden and metallic idiophone bars (marimba, xylophone, vibraphone, celesta) with tuned 1:4:10 modal ratios and coupled Helmholtz tubular resonators")
+    descriptors.insert("ModalIdiophoneResonator".to_string(), DspNodeDescriptor::new("ModalIdiophoneResonator", "Undercut Tuned Idiophone Bar & Resonator Tube Bank", DspNodeCategory::AcousticPhysicalModel, "Physical acoustic synthesis of undercut wooden and metallic idiophone bars (marimba, xylophone, vibraphone, celesta) with tuned 1:4:10 modal ratios and coupled Helmholtz tubular resonators")
         .with_param(DspParamSchema::choice("idiophone_bar_material", "Resonant Bar Material & Hardness", &["Honduran Rosewood (Marimba)", "Padauk African Hardwood (Xylophone)", "Tempered Aluminum Alloy (Vibraphone)", "Hardened High-Carbon Steel (Glockenspiel)"], 0, "Elastic modulus, sound speed, and internal damping of bar material"))
         .with_param(DspParamSchema::choice("undercut_tuning_profile", "Undercut Arch Modal Tuning Ratio", &["Quint Tuning (1:3:9)", "Octave Tuning (1:4:10)", "Harmonic Triple Octave (1:4:8)", "Untuned Free Bar"], 1, "Arch undercut carving geometry tuning the first two overtone modes"))
         .with_param(DspParamSchema::knob("resonator_tube_coupling", "Tubular Air Resonator Coupling", 0.0, 1.0, 0.75, "gain", MacroRole::Space, "Acoustic coupling into tuned quarter-wave tubular air resonator"))
@@ -219,7 +219,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("strike_mallet_hardness", "Mallet Yarn/Rubber Strike Hardness", 0.1, 1.0, 0.45, "hard", MacroRole::Punch, "Mallet yarn/rubber stiffness exciting high frequency bar modes"))
         .with_param(DspParamSchema::knob("vibraphone_tremolo_fan_speed_hz", "Vibraphone Tremolo Butterfly Fan Speed", 0.0, 8.0, 0.0, "Hz", MacroRole::Character, "Rotary butterfly damper fan speed inside tubular resonators"))
     );
-    descriptors.insert("TineResonatorPickup".to_string(), DspNodeDescriptor::new("TineResonatorPickup", "Asymmetric Tine-Tonebar Electro-Acoustic Pickup Engine", DspNodeCategory::Oscillator, "Physical modeling of the asymmetric Rhodes tine and heavy steel tonebar resonator assembly, variable reluctance magnetic coil pickup geometry, and non-linear bark overdrive under heavy hammer strikes")
+    descriptors.insert("TineResonatorPickup".to_string(), DspNodeDescriptor::new("TineResonatorPickup", "Asymmetric Tine-Tonebar Electro-Acoustic Pickup Engine", DspNodeCategory::AcousticPhysicalModel, "Physical modeling of the asymmetric Rhodes tine and heavy steel tonebar resonator assembly, variable reluctance magnetic coil pickup geometry, and non-linear bark overdrive under heavy hammer strikes")
         .with_param(DspParamSchema::knob("tine_to_pickup_gap_mm", "Tine Tip to Pickup Air Gap", 0.5, 10.0, 2.2, "mm", MacroRole::Punch, "Clearance gap between vibrating tine tip and magnetic pickup pole piece"))
         .with_param(DspParamSchema::knob("pickup_vertical_alignment", "Pickup Neutral Axis Vertical Offset", -1.0, 1.0, 0.25, "align", MacroRole::Character, "Vertical offset of pickup axis relative to tine neutral plane (governs 2nd harmonic bark)"))
         .with_param(DspParamSchema::knob("tonebar_mass_ratio", "Tonebar to Tine Mass Ratio", 5.0, 50.0, 22.0, "ratio", MacroRole::Tone, "Mass ratio of resonant tonebar to flexible tine governing sustain envelope"))
@@ -227,7 +227,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("pickup_coil_inductance_h", "Electromagnetic Coil Inductance", 0.5, 5.0, 1.8, "H", MacroRole::Tone, "Electromagnetic pickup coil inductance shaping high-frequency resonant peak"))
         .with_param(DspParamSchema::knob("magnetic_reluctance_distortion", "Magnetic Reluctance Bark Overdrive", 0.0, 1.0, 0.4, "drive", MacroRole::Character, "Nonlinear reluctance saturation and bell-like tonal distortion"))
     );
-    descriptors.insert("PercussionMembrane2D".to_string(), DspNodeDescriptor::new("PercussionMembrane2D", "2D Circular Bessel Drumhead Membrane & Air-Loaded Cavity", DspNodeCategory::Oscillator, "Physical modal synthesis of circular tensioned percussion membranes (snare head, kettledrum, tom-tom) solving 2D wave equations with Bessel J_m(alpha r) eigenvalues and enclosed kettle air loading")
+    descriptors.insert("PercussionMembrane2D".to_string(), DspNodeDescriptor::new("PercussionMembrane2D", "2D Circular Bessel Drumhead Membrane & Air-Loaded Cavity", DspNodeCategory::AcousticPhysicalModel, "Physical modal synthesis of circular tensioned percussion membranes (snare head, kettledrum, tom-tom) solving 2D wave equations with Bessel J_m(alpha r) eigenvalues and enclosed kettle air loading")
         .with_param(DspParamSchema::choice("membrane_skin_material", "Drumhead Membrane Skin Material", &["Single-Ply 10-Mil Mylar", "Two-Ply Coated Hydraulic", "Natural Calfskin Vellum", "Woven Kevlar Marching Snare"], 0, "Membrane areal density, elasticity, and internal frictional damping"))
         .with_param(DspParamSchema::knob("membrane_tuning_tension_n_m", "Radial Tension Lug Tuning Force", 500.0, 8000.0, 2400.0, "N/m", MacroRole::Tone, "Uniform radial tension applied by tension lugs anchoring base pitch"))
         .with_param(DspParamSchema::knob("kettle_air_cavity_depth_cm", "Enclosed Shell Air Cavity Depth", 5.0, 80.0, 32.0, "cm", MacroRole::Space, "Enclosed shell cavity air depth coupling air stiffness and lowering (0,1) mode"))
@@ -235,7 +235,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("rimshot_hoop_impact_mix", "Rimshot Hoop Strike Transient Mix", 0.0, 1.0, 0.0, "mix", MacroRole::Punch, "Simultaneous metallic rim hoop strike transient mix"))
         .with_param(DspParamSchema::knob("bottom_resonant_head_coupling", "Resonant Bottom Head & Snare Coupling", 0.0, 1.0, 0.7, "ratio", MacroRole::Tone, "Acoustic air-coupling into lower resonant drumhead and snare wire bed"))
     );
-    descriptors.insert("WaveguideBrassMouthpiece".to_string(), DspNodeDescriptor::new("WaveguideBrassMouthpiece", "Lip-Reed Waveguide Brass Acoustic Mouthpiece Exciter", DspNodeCategory::Oscillator, "Acoustic physical modeling of human lip vibrations (outward-striking mass-spring lip reed) coupled to cup-shaped brass instrument mouthpieces (trumpet, trombone, French horn, tuba)")
+    descriptors.insert("WaveguideBrassMouthpiece".to_string(), DspNodeDescriptor::new("WaveguideBrassMouthpiece", "Lip-Reed Waveguide Brass Acoustic Mouthpiece Exciter", DspNodeCategory::AcousticPhysicalModel, "Acoustic physical modeling of human lip vibrations (outward-striking mass-spring lip reed) coupled to cup-shaped brass instrument mouthpieces (trumpet, trombone, French horn, tuba)")
         .with_param(DspParamSchema::choice("mouthpiece_cup_profile", "Brass Mouthpiece Cup Profile", &["Shallow Trumpet Cup (14A4a)", "Standard Medium Bowl (Bach 7C)", "Deep Symphonic Horn Funnel", "Wide Tuba Cavern"], 1, "Mouthpiece cup volume, throat diameter, and backbore taper"))
         .with_param(DspParamSchema::knob("lip_reed_equilibrium_bias", "Lip Embouchure Equilibrium Opening", 0.05, 0.8, 0.28, "bias", MacroRole::Character, "Player lip embouchure tension and resting aperture opening"))
         .with_param(DspParamSchema::knob("player_mouth_blowing_pressure_kpa", "Mouth Blowing Air Pressure", 0.5, 15.0, 4.2, "kPa", MacroRole::Punch, "Subglottal mouth blowing air pressure driving lip oscillation"))
@@ -243,7 +243,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("lip_reed_q_factor", "Lip Tissue Mechanical Q Factor", 2.0, 20.0, 6.5, "Q", MacroRole::Tone, "Mechanical sharpness of lip tissue resonance"))
         .with_param(DspParamSchema::knob("bernoulli_flow_nonlinearity", "Bernoulli Hydrodynamic Closing Force", 0.1, 1.0, 0.75, "coeff", MacroRole::Punch, "Nonlinear Bernoulli hydrodynamic flow force pulling lips shut"))
     );
-    descriptors.insert("GlottalPulseGenerator".to_string(), DspNodeDescriptor::new("GlottalPulseGenerator", "Liljencrants-Fant (LF) Glottal Flow Acoustic Voice Source", DspNodeCategory::Oscillator, "Physiologically accurate Liljencrants-Fant (LF) parametric glottal waveform generator modeling vocal fold open quotient, return phase, dynamic jitter, shimmer, and vocal tract aspiration noise")
+    descriptors.insert("GlottalPulseGenerator".to_string(), DspNodeDescriptor::new("GlottalPulseGenerator", "Liljencrants-Fant (LF) Glottal Flow Acoustic Voice Source", DspNodeCategory::AcousticPhysicalModel, "Physiologically accurate Liljencrants-Fant (LF) parametric glottal waveform generator modeling vocal fold open quotient, return phase, dynamic jitter, shimmer, and vocal tract aspiration noise")
         .with_param(DspParamSchema::knob("open_quotient_oq", "Vocal Fold Open Quotient (OQ)", 0.3, 0.9, 0.58, "OQ", MacroRole::Character, "Fraction of glottal cycle during which vocal folds are parted (warmth vs brassiness)"))
         .with_param(DspParamSchema::knob("return_phase_abruptness_rg", "Closure Abruptness Return Phase", 0.005, 0.2, 0.04, "Ta", MacroRole::Tone, "Vocal fold closure abruptness setting high-frequency spectral tilt slope"))
         .with_param(DspParamSchema::knob("speed_quotient_opening_asymmetry", "Opening/Closing Speed Quotient", 1.0, 3.5, 2.2, "ratio", MacroRole::Character, "Ratio of opening duration to closing duration of glottal aperture"))
@@ -883,7 +883,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("sympathetic_tarab_resonance", "Sympathetic Strings Resonant Coupling", 0.0, 1.0, 0.35, "res", (14, 165, 233)))
         ),
         "BilinearAirReedJet" => Box::new(
-            GenericDspNodeUi::new("BilinearAirReedJet", "Non-Linear Flue Air-Reed Jet Excitation Generator", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("BilinearAirReedJet", "Non-Linear Flue Air-Reed Jet Excitation Generator", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("blowing_jet_velocity_m_s", "Flue Air-Jet Stream Velocity", 5.0, 80.0, 24.0, "m/s", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("jet_to_labium_distance_mm", "Windway to Labium Edge Distance", 2.0, 20.0, 7.5, "mm", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("labium_edge_splitting_offset", "Jet-to-Labium Transverse Alignment", -1.0, 1.0, 0.05, "offset", (239, 68, 68)))
@@ -892,7 +892,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("feedback_bore_pressure_coupling", "Acoustic Bore Feedback Pressure", 0.1, 2.0, 1.0, "gain", (14, 165, 233)))
         ),
         "ModalIdiophoneResonator" => Box::new(
-            GenericDspNodeUi::new("ModalIdiophoneResonator", "Undercut Tuned Idiophone Bar & Resonator Tube Bank", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("ModalIdiophoneResonator", "Undercut Tuned Idiophone Bar & Resonator Tube Bank", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("idiophone_bar_material", "Resonant Bar Material & Hardness", 0.0, 3.0, 0.0, "mat", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("undercut_tuning_profile", "Undercut Arch Modal Tuning Ratio", 0.0, 3.0, 1.0, "tuning", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("resonator_tube_coupling", "Tubular Air Resonator Coupling", 0.0, 1.0, 0.75, "gain", (239, 68, 68)))
@@ -901,7 +901,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("vibraphone_tremolo_fan_speed_hz", "Vibraphone Tremolo Butterfly Fan Speed", 0.0, 8.0, 0.0, "Hz", (14, 165, 233)))
         ),
         "TineResonatorPickup" => Box::new(
-            GenericDspNodeUi::new("TineResonatorPickup", "Asymmetric Tine-Tonebar Electro-Acoustic Pickup Engine", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("TineResonatorPickup", "Asymmetric Tine-Tonebar Electro-Acoustic Pickup Engine", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("tine_to_pickup_gap_mm", "Tine Tip to Pickup Air Gap", 0.5, 10.0, 2.2, "mm", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("pickup_vertical_alignment", "Pickup Neutral Axis Vertical Offset", -1.0, 1.0, 0.25, "align", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("tonebar_mass_ratio", "Tonebar to Tine Mass Ratio", 5.0, 50.0, 22.0, "ratio", (239, 68, 68)))
@@ -910,7 +910,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("magnetic_reluctance_distortion", "Magnetic Reluctance Bark Overdrive", 0.0, 1.0, 0.4, "drive", (14, 165, 233)))
         ),
         "PercussionMembrane2D" => Box::new(
-            GenericDspNodeUi::new("PercussionMembrane2D", "2D Circular Bessel Drumhead Membrane & Air-Loaded Cavity", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("PercussionMembrane2D", "2D Circular Bessel Drumhead Membrane & Air-Loaded Cavity", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("membrane_skin_material", "Drumhead Membrane Skin Material", 0.0, 3.0, 0.0, "skin", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("membrane_tuning_tension_n_m", "Radial Tension Lug Tuning Force", 500.0, 8000.0, 2400.0, "N/m", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("kettle_air_cavity_depth_cm", "Enclosed Shell Air Cavity Depth", 5.0, 80.0, 32.0, "cm", (239, 68, 68)))
@@ -919,7 +919,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("bottom_resonant_head_coupling", "Resonant Bottom Head & Snare Coupling", 0.0, 1.0, 0.7, "ratio", (14, 165, 233)))
         ),
         "WaveguideBrassMouthpiece" => Box::new(
-            GenericDspNodeUi::new("WaveguideBrassMouthpiece", "Lip-Reed Waveguide Brass Acoustic Mouthpiece Exciter", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("WaveguideBrassMouthpiece", "Lip-Reed Waveguide Brass Acoustic Mouthpiece Exciter", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("mouthpiece_cup_profile", "Brass Mouthpiece Cup Profile", 0.0, 3.0, 1.0, "cup", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("lip_reed_equilibrium_bias", "Lip Embouchure Equilibrium Opening", 0.05, 0.8, 0.28, "bias", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("player_mouth_blowing_pressure_kpa", "Mouth Blowing Air Pressure", 0.5, 15.0, 4.2, "kPa", (239, 68, 68)))
@@ -928,7 +928,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("bernoulli_flow_nonlinearity", "Bernoulli Hydrodynamic Closing Force", 0.1, 1.0, 0.75, "coeff", (14, 165, 233)))
         ),
         "GlottalPulseGenerator" => Box::new(
-            GenericDspNodeUi::new("GlottalPulseGenerator", "Liljencrants-Fant (LF) Glottal Flow Acoustic Voice Source", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("GlottalPulseGenerator", "Liljencrants-Fant (LF) Glottal Flow Acoustic Voice Source", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("open_quotient_oq", "Vocal Fold Open Quotient (OQ)", 0.3, 0.9, 0.58, "OQ", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("return_phase_abruptness_rg", "Closure Abruptness Return Phase", 0.005, 0.2, 0.04, "Ta", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("speed_quotient_opening_asymmetry", "Opening/Closing Speed Quotient", 1.0, 3.5, 2.2, "ratio", (239, 68, 68)))

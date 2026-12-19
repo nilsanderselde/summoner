@@ -21,6 +21,7 @@ fn test_piano_roll_renders_without_panic() {
                 pan: 0.0,
                 pitch_offset: 0.0,
                 mpe_pitch_curve: Vec::new(),
+                param_locks: std::collections::BTreeMap::new(),
                 active: true,
                 muted: false,
             };
@@ -64,6 +65,7 @@ fn test_piano_roll_note_add_delete() {
                 pan: 0.0,
                 pitch_offset: 0.0,
                 mpe_pitch_curve: Vec::new(),
+                param_locks: std::collections::BTreeMap::new(),
                 active: false,
                 muted: false,
             };
@@ -111,6 +113,7 @@ fn test_piano_roll_velocity_bars_render() {
                 pan: 0.0,
                 pitch_offset: 0.0,
                 mpe_pitch_curve: Vec::new(),
+                param_locks: std::collections::BTreeMap::new(),
                 active: true,
                 muted: false,
             };
@@ -167,6 +170,7 @@ fn test_pattern_version_history_undo_redo() {
         pan: 0.0,
         pitch_offset: 0.0,
         mpe_pitch_curve: Vec::new(),
+        param_locks: std::collections::BTreeMap::new(),
         active: true,
         muted: false,
     }];
@@ -211,6 +215,7 @@ fn test_arpeggiator_selected_notes() {
                 pan: 0.0,
                 pitch_offset: 0.0,
                 mpe_pitch_curve: Vec::new(),
+                param_locks: std::collections::BTreeMap::new(),
                 active: true,
                 muted: false,
             },
@@ -225,6 +230,7 @@ fn test_arpeggiator_selected_notes() {
                 pan: 0.0,
                 pitch_offset: 0.0,
                 mpe_pitch_curve: Vec::new(),
+                param_locks: std::collections::BTreeMap::new(),
                 active: true,
                 muted: false,
             },
@@ -239,6 +245,7 @@ fn test_arpeggiator_selected_notes() {
                 pan: 0.0,
                 pitch_offset: 0.0,
                 mpe_pitch_curve: Vec::new(),
+                param_locks: std::collections::BTreeMap::new(),
                 active: true,
                 muted: false,
             },

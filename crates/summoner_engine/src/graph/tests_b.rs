@@ -1033,3 +1033,68 @@ fn test_master_nodes_insert_chain_zero_alloc_and_audible() {
         "master_nodes chain must process audio cleanly, peak={peak}"
     );
 }
+
+#[test]
+fn test_step_param_locks_modulate_synth_deterministically() {
+    use summoner_project::schema::{
+        NodeConfig, ProjectConfig, SequenceConfig, TrackConfig, TrackerStepConfig,
+    };
+
+    let build_proj = |lock_cutoff: bool| {
+        let mut step = TrackerStepConfig {
+            note: 60.0,
+            velocity: 0.9,
+            gate: 1.0,
+            active: true,
+            ..Default::default()
+        };
+        if lock_cutoff {
+            step.param_locks.insert("freq".into(), 880.0);
+        }
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![TrackConfig {
+            id: 1,
+            name: "PLockTone".into(),
+            channels: 2,
+            gain: 0.8,
+            send_to_master: true,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 220.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 1.0,
+                steps: vec![step],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        out_l
+    };
+
+    let unlocked = render(&build_proj(false));
+    let locked = render(&build_proj(true));
+    let max_diff = unlocked
+        .iter()
+        .zip(locked.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.2,
+        "param_locks freq=880 must audibly override OscSine freq=220, max_diff={max_diff}"
+    );
+}

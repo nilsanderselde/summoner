@@ -37,6 +37,18 @@ fn is_track_scale_automation_param(param_id: &str) -> bool {
     param_id.eq_ignore_ascii_case("track.root_note") || param_id.eq_ignore_ascii_case("track.scale")
 }
 
+fn resolve_param_id(clean_param: &str) -> u32 {
+    match clean_param.to_lowercase().as_str() {
+        "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" => 0,
+        "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback" => 1,
+        "2" | "attack" | "damping" | "room_size" | "env_mod" => 2,
+        "3" | "decay" => 3,
+        "4" | "sustain" | "accent" => 4,
+        "5" | "release" | "waveform" => 5,
+        other => other.parse::<u32>().unwrap_or(0),
+    }
+}
+
 fn scale_name_from_automation_value(val: f32) -> &'static str {
     match val.round() as i32 {
         0 => "Major",
@@ -228,6 +240,17 @@ pub(super) fn build_schedule_with_transport(
                         velocity: vel,
                     },
                 ));
+                // Emit per-step parameter locks after NoteOn so locks (including pitch/freq
+                // and envelope/filter overrides) take precedence on the trigger frame.
+                for (param_name, &param_val) in &actual_step.param_locks {
+                    events.push(ScheduledEvent::broadcast(
+                        on,
+                        NodeEvent::SetParam {
+                            id: resolve_param_id(param_name),
+                            value: param_val,
+                        },
+                    ));
+                }
                 if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() {
                     let ref_hz = tc.tuning_root_hz.unwrap_or(440.0) as f64;
                     let base_hz = if let Some(ref scl) = track_scl {
@@ -296,16 +319,7 @@ pub(super) fn build_schedule_with_transport(
             {
                 continue;
             }
-            let param_id = match clean_param.to_lowercase().as_str() {
-                "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" => 0,
-                "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix"
-                | "feedback" => 1,
-                "2" | "attack" | "damping" | "room_size" | "env_mod" => 2,
-                "3" | "decay" => 3,
-                "4" | "sustain" | "accent" => 4,
-                "5" | "release" | "waveform" => 5,
-                other => other.parse::<u32>().unwrap_or(0),
-            };
+            let param_id = resolve_param_id(clean_param);
             let mut sorted_events = lane.resolved_sorted_events(sample_rate, bpm);
             if let Some(ref map) = tempo_map {
                 for ev in &mut sorted_events {

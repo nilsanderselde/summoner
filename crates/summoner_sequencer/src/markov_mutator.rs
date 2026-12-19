@@ -123,6 +123,7 @@ impl MarkovStepEvent {
             pan: 0.0,
             pitch_offset: self.pitch_offset,
             mpe_pitch_curve: Vec::new(),
+            param_locks: std::collections::BTreeMap::new(),
             active: self.active,
             muted: false,
         }
