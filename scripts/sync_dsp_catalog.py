@@ -83,7 +83,9 @@ def choose_canonical(name: str, category: str) -> str:
     if category == "AcousticPhysicalModel":
         if has_any("electricpiano", "rhodes", "wurlitzer", "tine"):
             return "ElectricPianoNode"
-        if has_any("piano", "celesta", "harpsichord", "clavichord"):
+        if has_any("celesta"):
+            return "StruckIdiophoneResonator"
+        if has_any("piano", "harpsichord", "clavichord"):
             return "ConcertGrandPiano"
         if has_any("clavinet"):
             return "Clavinet"
@@ -99,24 +101,26 @@ def choose_canonical(name: str, category: str) -> str:
             return "Oboe"
         if has_any("bassoon", "contrabassoon"):
             return "Bassoon"
-        if has_any("airreed", "jet"):
+        if has_any("organ", "windchest", "harmonium", "accordion", "bandoneon"):
+            return "PipeOrgan"
+        if has_any("shakuhachi"):
+            return "Shakuhachi"
+        if has_any("airreed", "jet", "flute", "ney", "woodwind", "recorder", "whistle", "panpipe", "bansuri", "ocarina", "bagpipe"):
             return "WoodwindJet"
-        if has_any("organ", "windchest", "harmonium", "accordion", "bandoneon", "reed"):
+        if has_any("reed"):
             return "PipeOrgan"
         if has_any("hurdy", "trompette"):
             return "HurdyGurdy"
         if has_any("glass"):
             return "GlassArmonica"
+        if has_any("nyckelharpa", "violin", "cello", "bowed", "erhu", "fiddle", "viola", "rebab", "sarangi", "morin"):
+            return "BowedString"
         if has_any("koto"):
             return "Koto"
-        if has_any("sitar", "biwa", "oud", "harp", "lute", "guitar", "plectrum", "pluck", "mandolin", "banjo", "zither", "santoor", "shamisen", "balalaika", "dulcimer", "tarab", "jawari"):
+        if has_any("sitar", "jawari", "tarab", "mizrab"):
             return "SitarNode"
-        if has_any("violin", "cello", "bowed", "erhu", "fiddle", "viola", "rebab", "sarangi", "morin"):
-            return "BowedString"
-        if has_any("shakuhachi"):
-            return "Shakuhachi"
-        if has_any("flute", "ney", "woodwind", "recorder", "airreed", "whistle", "panpipe", "bansuri", "ocarina", "bagpipe"):
-            return "WoodwindJet"
+        if has_any("biwa", "oud", "harp", "lute", "guitar", "plectrum", "pluck", "mandolin", "banjo", "zither", "santoor", "shamisen", "balalaika", "dulcimer", "cimbalom"):
+            return "CommutedPluckedString"
         if has_any("brass", "horn", "trumpet", "trombone", "tuba", "cornett", "didgeridoo", "bugle", "flugelhorn", "euphonium", "alphorn"):
             return "WaveguideBrass"
         if has_any("gamelan", "marimba", "xylophone", "vibraphone", "bell", "gong", "chime", "steelpan", "kalimba", "mbira", "mallet", "idiophone", "metallophone", "glockenspiel", "hang", "handpan", "carillon", "singingbowl"):
