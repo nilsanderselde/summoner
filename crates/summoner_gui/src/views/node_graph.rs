@@ -193,15 +193,16 @@ pub fn show_node_graph(
         let offset_x = (state.pan_offset.x % grid_size + grid_size) % grid_size;
         let offset_y = (state.pan_offset.y % grid_size + grid_size) % grid_size;
 
+        let dot_color = if ui.visuals().dark_mode {
+            egui::Color32::from_gray(50)
+        } else {
+            egui::Color32::from_gray(195)
+        };
         let mut x = rect.left() + offset_x;
         while x < rect.right() {
             let mut y = rect.top() + offset_y;
             while y < rect.bottom() {
-                painter.circle_filled(
-                    egui::pos2(x, y),
-                    1.5 * state.zoom,
-                    egui::Color32::from_gray(50),
-                );
+                painter.circle_filled(egui::pos2(x, y), 1.5 * state.zoom, dot_color);
                 y += grid_size;
             }
             x += grid_size;

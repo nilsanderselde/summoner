@@ -426,12 +426,21 @@ impl SummonerApp {
                 ViewMode::Arranger => {
                     if self.show_tutorial_tooltips {
                         egui::Frame::none()
-                            .fill(egui::Color32::from_rgb(25, 40, 65))
+                            .fill(crate::theme::tinted_surface(
+                                ui,
+                                egui::Color32::from_rgb(56, 189, 248),
+                            ))
                             .rounding(4.0)
                             .inner_margin(6.0)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new("Arranger Tip: Drag clips to reorder | Shift+Scroll to pan | Ctrl+Scroll to zoom | Double click clip to edit notes").color(egui::Color32::from_rgb(125, 211, 252)));
+                                    ui.label(
+                                        egui::RichText::new("Arranger Tip: Drag clips to reorder | Shift+Scroll to pan | Ctrl+Scroll to zoom | Double click clip to edit notes")
+                                            .color(crate::theme::readable_accent(
+                                                ui,
+                                                egui::Color32::from_rgb(56, 189, 248),
+                                            )),
+                                    );
                                 });
                             });
                         ui.add_space(4.0);
@@ -525,12 +534,21 @@ impl SummonerApp {
                     }
                     if self.show_tutorial_tooltips {
                         egui::Frame::none()
-                            .fill(egui::Color32::from_rgb(25, 40, 65))
+                            .fill(crate::theme::tinted_surface(
+                                ui,
+                                egui::Color32::from_rgb(56, 189, 248),
+                            ))
                             .rounding(4.0)
                             .inner_margin(6.0)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new("Node Graph Tip: Right-click background to add DSP nodes | Drag ports to connect | Right-click node to inspect").color(egui::Color32::from_rgb(125, 211, 252)));
+                                    ui.label(
+                                        egui::RichText::new("Node Graph Tip: Right-click background to add DSP nodes | Drag ports to connect | Right-click node to inspect")
+                                            .color(crate::theme::readable_accent(
+                                                ui,
+                                                egui::Color32::from_rgb(56, 189, 248),
+                                            )),
+                                    );
                                 });
                             });
                         ui.add_space(4.0);
