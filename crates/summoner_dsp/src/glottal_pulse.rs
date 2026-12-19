@@ -343,6 +343,8 @@ pub struct GlottalPulseNode {
     active_note: Option<u8>,
     amp_env: f32,
     velocity: f32,
+    dc_blocker: crate::stereo_room::DcBlocker1Pole,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl GlottalPulseNode {
@@ -354,6 +356,8 @@ impl GlottalPulseNode {
             active_note: None,
             amp_env: 1.0,
             velocity: 1.0,
+            dc_blocker: crate::stereo_room::DcBlocker1Pole::new(22.0, sample_rate),
+            room: crate::stereo_room::StereoRoomDecorrelator::new(163, 271, 0.15, 0.06),
         }
     }
 
@@ -370,6 +374,8 @@ impl GlottalPulseNode {
             active_note: None,
             amp_env: 0.0,
             velocity: 0.0,
+            dc_blocker: crate::stereo_room::DcBlocker1Pole::new(22.0, sample_rate),
+            room: crate::stereo_room::StereoRoomDecorrelator::new(163, 271, 0.15, 0.06),
         }
     }
 }
@@ -424,6 +430,8 @@ impl AudioNode for GlottalPulseNode {
         let num_samples = outputs[0].len();
         let sr = (ctx.sample_rate as f32).max(8000.0);
         self.pulse.sample_rate = ctx.sample_rate.max(8000);
+        self.dc_blocker
+            .set_sample_rate(22.0, ctx.sample_rate.max(8000));
         let atk = 1.0 - (-1.0 / (0.010 * sr)).exp();
         let rel = 1.0 - (-1.0 / (0.035 * sr)).exp();
 
@@ -437,15 +445,12 @@ impl AudioNode for GlottalPulseNode {
                 1.0
             };
             let sample = if env_gain > 1e-6 {
-                self.pulse.process_sample() * env_gain
+                self.dc_blocker
+                    .process(self.pulse.process_sample() * env_gain)
             } else {
                 0.0
             };
-            for ch in outputs.iter_mut() {
-                if i < ch.len() {
-                    ch[i] = sample;
-                }
-            }
+            self.room.write_sample(outputs, i, sample);
         }
     }
 }

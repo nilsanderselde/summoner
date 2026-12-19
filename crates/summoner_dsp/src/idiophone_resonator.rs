@@ -506,12 +506,14 @@ impl SignalProcessor for StruckIdiophoneResonator {
 #[derive(Debug)]
 pub struct StruckIdiophoneResonatorNode {
     pub resonator: StruckIdiophoneResonator,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl StruckIdiophoneResonatorNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             resonator: StruckIdiophoneResonator::new(sample_rate),
+            room: crate::stereo_room::StereoRoomDecorrelator::new(191, 311, 0.16, 0.07),
         }
     }
 }
@@ -541,9 +543,21 @@ impl AudioNode for StruckIdiophoneResonatorNode {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        ctx: &ProcessContext,
+        _ctx: &ProcessContext,
     ) {
-        self.resonator.process_block(inputs, outputs, ctx);
+        if outputs.is_empty() {
+            return;
+        }
+        let num_samples = outputs[0].len();
+        for i in 0..num_samples {
+            let ext = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+                inputs[0][i]
+            } else {
+                0.0
+            };
+            let mono = self.resonator.process_sample(ext);
+            self.room.write_sample(outputs, i, mono);
+        }
     }
 }
 

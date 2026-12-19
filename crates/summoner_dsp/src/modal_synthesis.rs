@@ -279,12 +279,14 @@ impl SignalProcessor for ModalSynthesisEngine {
 #[derive(Debug)]
 pub struct ModalSynthesisNode {
     pub engine: ModalSynthesisEngine,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl ModalSynthesisNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             engine: ModalSynthesisEngine::new(sample_rate),
+            room: crate::stereo_room::StereoRoomDecorrelator::new(211, 347, 0.16, 0.07),
         }
     }
 }
@@ -321,8 +323,25 @@ impl AudioNode for ModalSynthesisNode {
         }
     }
 
-    fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
-        self.engine.process_block(input, output, ctx);
+    fn process(
+        &mut self,
+        input: &[&[Sample]],
+        output: &mut [&mut [Sample]],
+        _ctx: &ProcessContext,
+    ) {
+        if output.is_empty() {
+            return;
+        }
+        let num_samples = output[0].len();
+        for i in 0..num_samples {
+            let ext = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
+                input[0][i]
+            } else {
+                0.0
+            };
+            let mono = self.engine.process_sample(ext);
+            self.room.write_sample(output, i, mono);
+        }
     }
 }
 

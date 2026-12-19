@@ -625,13 +625,17 @@ impl SignalProcessor for PercussionMembrane {
 #[derive(Debug)]
 pub struct PercussionMembraneNode {
     pub membrane: PercussionMembrane,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl PercussionMembraneNode {
     pub fn new(sample_rate: u32) -> Self {
         let mut membrane = PercussionMembrane::new(sample_rate);
         membrane.set_instrument(MembraneInstrumentProfile::BongosCongas);
-        Self { membrane }
+        Self {
+            membrane,
+            room: crate::stereo_room::StereoRoomDecorrelator::new(131, 229, 0.14, 0.06),
+        }
     }
 }
 
@@ -667,9 +671,21 @@ impl AudioNode for PercussionMembraneNode {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        ctx: &ProcessContext,
+        _ctx: &ProcessContext,
     ) {
-        self.membrane.process_block(inputs, outputs, ctx);
+        if outputs.is_empty() {
+            return;
+        }
+        let num_samples = outputs[0].len();
+        for i in 0..num_samples {
+            let ext = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+                inputs[0][i]
+            } else {
+                0.0
+            };
+            let mono = self.membrane.process_sample(ext);
+            self.room.write_sample(outputs, i, mono);
+        }
     }
 }
 
