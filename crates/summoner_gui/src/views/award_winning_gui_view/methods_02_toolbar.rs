@@ -139,37 +139,34 @@ impl AwardWinningGuiView {
                         .color(crate::theme::accent_text(ui)),
                 )
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(false, "📈 Gain (Volume)").clicked() {
+                    if ui.selectable_label(false, "Gain (Volume)").clicked() {
                         auto_param_req = Some("gain".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Stereo Pan").clicked() {
+                    if ui.selectable_label(false, "Stereo Pan").clicked() {
                         auto_param_req = Some("pan".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Mute Gate").clicked() {
+                    if ui.selectable_label(false, "Mute Gate").clicked() {
                         auto_param_req = Some("mute".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Solo Audition").clicked() {
+                    if ui.selectable_label(false, "Solo Audition").clicked() {
                         auto_param_req = Some("solo".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Phase Invert (Ø)").clicked() {
+                    if ui.selectable_label(false, "Phase Invert (Ø)").clicked() {
                         auto_param_req = Some("phase".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Input Trim (dB)").clicked() {
+                    if ui.selectable_label(false, "Input Trim (dB)").clicked() {
                         auto_param_req = Some("trim".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Filter Cutoff").clicked() {
+                    if ui.selectable_label(false, "Filter Cutoff").clicked() {
                         auto_param_req = Some("cutoff".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Resonance").clicked() {
+                    if ui.selectable_label(false, "Resonance").clicked() {
                         auto_param_req = Some("resonance".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Decay Time").clicked() {
+                    if ui.selectable_label(false, "Decay Time").clicked() {
                         auto_param_req = Some("decay".to_string());
                     }
-                    if ui
-                        .selectable_label(false, "📈 Drive / Saturation")
-                        .clicked()
-                    {
+                    if ui.selectable_label(false, "Drive / Saturation").clicked() {
                         auto_param_req = Some("drive".to_string());
                     }
                     let registry = crate::dsp_node_ui::DspNodeRegistry::new();
@@ -191,9 +188,7 @@ impl AwardWinningGuiView {
                                         .color(Color32::from_rgb(56, 189, 248)),
                                     );
                                     for p in &desc.params {
-                                        if ui
-                                            .selectable_label(false, format!("📈 {}", p.name))
-                                            .clicked()
+                                        if ui.selectable_label(false, p.name.to_string()).clicked()
                                         {
                                             auto_param_req =
                                                 Some(format!("node_{}_{}", slot_idx, p.id));
@@ -222,10 +217,7 @@ impl AwardWinningGuiView {
                                     .color(Color32::from_rgb(56, 189, 248)),
                                 );
                                 for p in &desc.params {
-                                    if ui
-                                        .selectable_label(false, format!("📈 {}", p.name))
-                                        .clicked()
-                                    {
+                                    if ui.selectable_label(false, p.name.to_string()).clicked() {
                                         auto_param_req = Some(p.id.clone());
                                     }
                                 }
@@ -240,22 +232,16 @@ impl AwardWinningGuiView {
                             .font(FontId::proportional(9.0))
                             .color(Color32::from_rgb(245, 158, 11)),
                     );
-                    if ui
-                        .selectable_label(false, "👑 Master Volume Gain")
-                        .clicked()
-                    {
+                    if ui.selectable_label(false, "Master Volume Gain").clicked() {
                         auto_param_req = Some("master_gain".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Trim (dB)").clicked() {
+                    if ui.selectable_label(false, "Master Trim (dB)").clicked() {
                         auto_param_req = Some("master_trim".to_string());
                     }
-                    if ui
-                        .selectable_label(false, "👑 Master Mono Audition")
-                        .clicked()
-                    {
+                    if ui.selectable_label(false, "Master Mono Audition").clicked() {
                         auto_param_req = Some("master_mono".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Mute").clicked() {
+                    if ui.selectable_label(false, "Master Mute").clicked() {
                         auto_param_req = Some("master_mute".to_string());
                     }
                     if !self.master_chain_devices.is_empty() {
@@ -264,7 +250,7 @@ impl AwardWinningGuiView {
                                 if !desc.params.is_empty() {
                                     ui.label(
                                         RichText::new(format!(
-                                            "👑 {}. {}",
+                                            "{}. {}",
                                             m_slot + 1,
                                             dev.display_name
                                         ))
@@ -272,9 +258,7 @@ impl AwardWinningGuiView {
                                         .color(Color32::from_rgb(251, 191, 36)),
                                     );
                                     for p in &desc.params {
-                                        if ui
-                                            .selectable_label(false, format!("📈 {}", p.name))
-                                            .clicked()
+                                        if ui.selectable_label(false, p.name.to_string()).clicked()
                                         {
                                             auto_param_req =
                                                 Some(format!("master_node_{}_{}", m_slot, p.id));

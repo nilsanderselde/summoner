@@ -81,7 +81,7 @@ pub fn show_macro_rack(
                     Some(scl_path.clone())
                 };
             }
-            if ui.button("📂 Browse...").clicked() {
+            if ui.button("Browse...").clicked() {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Scala SCL", &["scl"])
                     .pick_file()
