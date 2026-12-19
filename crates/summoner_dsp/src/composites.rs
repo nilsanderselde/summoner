@@ -855,12 +855,12 @@ impl SignalProcessor for SamplerDevice {
         "SamplerDevice"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-                self.sampler.trigger_note_zero_alloc(note, vel_u8.max(1));
+                self.sampler.trigger_note_with_ctx(note, vel_u8.max(1), ctx);
                 self.amp_env.trigger(true);
             }
             NodeEvent::NoteOff { .. } => {
