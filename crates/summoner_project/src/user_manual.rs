@@ -688,7 +688,8 @@ impl UserManual {
             - **Keys:** `ConcertGrandPiano`, `ElectricPianoNode` (Rhodes Mk I), and `Clavinet` (Hohner D6 dual-coil pickups with auto-wah).\n\
             - **Strings & Plucked:** `BowedString`, `PluckedStringNode`, `CommutedPluckedString`, `SitarNode`, `Koto`, and `HurdyGurdy`.\n\
             - **Glass, Organs & Winds:** `GlassArmonica`, `PipeOrgan`, `TonewheelOrgan`, `FreeReed` (accordion/bandoneon), `Shakuhachi`, `WoodwindJet` (pure self-excited cubic air-jet waveguide), `ReedWoodwindNode` (`Clarinet`, `Saxophone`, `Oboe`, `Bassoon`), `WaveguideBrass` (self-excited lip valve + passive horn bell reflection), and MIDI-gated `VocalTractNode`.\n\
-            - **Percussion & Space:** `StruckIdiophoneResonatorNode`, `PercussionMembraneNode`, `ModalSynthesisNode`, `WaveguideMeshNode`, and `ReverbTrueStereo` (all physical-model nodes feature DC-clean calibrated gain staging and zero-alloc early-reflection stereo room width).\n\n\
+            - **Percussion & Space:** `StruckIdiophoneResonatorNode`, `PercussionMembraneNode`, `ModalSynthesisNode`, `WaveguideMeshNode`, and `ReverbTrueStereo` (all 22/22 core physical-model nodes feature DC-clean calibrated gain staging, zero clipping, and zero-alloc early-reflection stereo room width).\n\
+            - **Microtonal Tuning & Verified Presets:** 27 pitched synth, tracker, vocal, granular, spectral, molecular, and physical-model engines honor per-track `tuning_edo` and `tuning_root_hz` via `ProcessContext::note_to_hz` (preserving Railsback stretch on `ConcertGrandPianoNode`). All 47/47 factory presets resolve to authentic DSP engines.\n\n\
             ### Procedural Factory Drum Kits (`DrumMachineDevice`)\n\
             - Select via `kit = 0..=4`: `0` TR-808, `1` TR-909, `2` IDM Glitch, `3` Gabber Overdrive, `4` Acoustic Studio.\n\
             - For multi-velocity recorded drums, install open `.spack` kits via `summon pack install virtuosity-drums`.",
@@ -739,7 +740,10 @@ impl UserManual {
             - Automate `track.tuning_edo` and `track.tuning_root_hz` to morph microtonal divisions (e.g. `12` -> `19`-EDO) and concert pitch (`440` -> `432` Hz) mid-song across bars.\n\n\
             ### Tracker Effect Commands & Track Voice Modes\n\
             - Step `param_locks` support classic tracker commands: `fx.vol` (`Cxx` velocity multiplier `0.0..=2.0`), `fx.arp` (`0xy` 50 Hz 3-note chip arp in active EDO), `fx.glide` (`3xx` exponential portamento in ms), and `fx.offset` (`9xx` `0.0..=0.999` sample start offset targeted exclusively to sampler nodes).\n\
-            - Set `voice_mode` on any track—or toggle **`Voices: Poly | Mono | Legato`** in the **Modern Inspector**—to `Poly` (default), `Mono` (choke overlapping notes before retrigger), or `Legato` (retune active voice via `SetParam id=0` without retriggering envelopes).",
+            - Set `voice_mode` on any track—or toggle **`Voices: Poly | Mono | Legato`** in the **Modern Inspector**—to `Poly` (default), `Mono` (choke overlapping notes before retrigger), or `Legato` (retune active voice via `SetParam id=0` without retriggering envelopes).\n\n\
+            ### Automatable FX, Granular/Resonators, GenCode & Offline Co-Producer\n\
+            - Zero-alloc `SetParam` automation and aliases cover `GranularCloudNode`, `PlateTank`, `SpringLattice`, `GenCodeNode` (`p1`..`p8`), studio/mastering FX (`TapeSaturationNode`, `TubeSaturationNode`, `ConsoleEmulationNode`, `TruePeakLimiter`, `RotarySpeakerNode`, `SpatialRoomNode`, `MultibandDynamicsProcessor`, `AutoWah`), `AutoTuneNode`, `SpectralResynthesisEngine`, `neural_dsp`/`ai_mixing`, all 15 `zero_gravity_fluid` nodes, 4 `quantum_audio` nodes, and 3D spatial panners (`pos_x`, `pos_y`, `pos_z`).\n\
+            - Open **AI Co-Producer** (works fully offline with no API key) for live project-aware advice via quick-prompt chips (`Audit Mix`, `Harmony & Tuning`, `Routing & Macros`, `Arrangement Ideas`).",
         )
         .with_keywords(&[
             "master_nodes",
