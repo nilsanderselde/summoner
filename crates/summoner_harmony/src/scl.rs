@@ -35,13 +35,16 @@ impl SclTuning {
             if val_str.contains('.') {
                 // Cents
                 let cents: f64 = val_str.parse().map_err(|_| "Invalid cents value")?;
+                if !cents.is_finite() {
+                    return Err("Non-finite cents value");
+                }
                 cents_or_ratios.push(cents);
             } else if val_str.contains('/') {
                 // Ratio
                 let mut parts = val_str.split('/');
                 let num: f64 = parts
                     .next()
-                    .unwrap()
+                    .ok_or("Invalid ratio num")?
                     .parse()
                     .map_err(|_| "Invalid ratio num")?;
                 let den: f64 = parts
@@ -49,11 +52,20 @@ impl SclTuning {
                     .unwrap_or("1")
                     .parse()
                     .map_err(|_| "Invalid ratio den")?;
+                if !num.is_finite() || !den.is_finite() || num <= 0.0 || den <= 0.0 {
+                    return Err("Ratio numerator and denominator must be positive");
+                }
                 let cents = 1200.0 * (num / den).log2();
+                if !cents.is_finite() {
+                    return Err("Non-finite ratio");
+                }
                 cents_or_ratios.push(cents);
             } else {
                 // Integer ratio
                 let num: f64 = val_str.parse().map_err(|_| "Invalid integer ratio")?;
+                if !num.is_finite() || num <= 0.0 {
+                    return Err("Integer ratio must be positive");
+                }
                 let cents = 1200.0 * num.log2();
                 cents_or_ratios.push(cents);
             }
@@ -64,5 +76,24 @@ impl SclTuning {
             num_notes,
             cents_or_ratios,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_scl_rejects_invalid_and_non_finite_values() {
+        assert!(SclTuning::parse("bad\n1\n3/0\n").is_err());
+        assert!(SclTuning::parse("bad\n1\n-5/4\n").is_err());
+        assert!(SclTuning::parse("bad\n1\n0\n").is_err());
+        assert!(SclTuning::parse("bad\n1\nNaN.\n").is_err());
+        assert!(SclTuning::parse("bad\n1\ninf.\n").is_err());
+
+        let valid = SclTuning::parse("JI\n2\n3/2\n2/1\n").unwrap();
+        assert_eq!(valid.num_notes, 2);
+        assert!((valid.cents_or_ratios[0] - 701.955).abs() < 1e-2);
+        assert!((valid.cents_or_ratios[1] - 1200.0).abs() < 1e-6);
     }
 }
