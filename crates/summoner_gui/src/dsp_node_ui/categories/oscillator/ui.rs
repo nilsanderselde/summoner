@@ -282,7 +282,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("chaotic_trajectory_drift", "Chaotic Orbit Precession Drift", 0.0, 1.0, 0.25, "drift", (14, 165, 233)))
         ),
         "AcousticSoundboardResonator" => Box::new(
-            GenericDspNodeUi::new("AcousticSoundboardResonator", "Orthotropic Spruce Soundboard Finite-Element Resonator", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("AcousticSoundboardResonator", "Orthotropic Spruce Soundboard Finite-Element Resonator", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("wood_grain_anisotropy_ratio", "Spruce Grain Acoustic Anisotropy", 1.5, 6.0, 3.8, "ratio", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("soundboard_surface_area_m2", "Soundboard Total Radiating Area", 0.2, 4.0, 1.6, "m^2", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("rib_stiffening_factor", "Perpendicular Rib Reinforcement", 0.1, 2.0, 0.85, "stiff", (239, 68, 68)))

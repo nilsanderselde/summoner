@@ -56,7 +56,7 @@ pub(super) const CATALOG_ALIASES_A: &[(&str, &str)] = &[
     ("AcousticRoomRaytracer", "SpatialRoomNode"),
     ("AcousticSnareDrumPhysicalModel", "PercussionMembrane"),
     ("AcousticSnareDrumWireSnares", "PercussionMembrane"),
-    ("AcousticSoundboardResonator", "OscWavetable"),
+    ("AcousticSoundboardResonator", "ModalSynthesis"),
     ("AcousticSpruceClassicalGuitarBody", "CommutedPluckedString"),
     ("AcousticSpruceViolinBodyResonator", "BowedString"),
     ("AcousticSteelStringAcousticGuitarTop", "CommutedPluckedString"),
