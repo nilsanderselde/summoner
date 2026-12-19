@@ -501,8 +501,13 @@ impl DspNodeDescriptor {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
+                                        let formatted = if unit == "%" && *max <= 1.01 {
+                                            format!("{:.0}%", *val * 100.0)
+                                        } else {
+                                            format!("{:.2} {}", *val, unit)
+                                        };
                                         ui.label(
-                                            RichText::new(format!("{:.2} {}", *val, unit))
+                                            RichText::new(formatted)
                                                 .font(FontId::proportional(9.5))
                                                 .color(crate::theme::primary_text(ui)),
                                         );
@@ -532,8 +537,13 @@ impl DspNodeDescriptor {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
+                                        let formatted = if unit == "%" && *max <= 1.01 {
+                                            format!("{:.0}%", *val * 100.0)
+                                        } else {
+                                            format!("{:.1} {}", *val, unit)
+                                        };
                                         ui.label(
-                                            RichText::new(format!("{:.1} {}", *val, unit))
+                                            RichText::new(formatted)
                                                 .font(FontId::proportional(9.5))
                                                 .color(crate::theme::primary_text(ui)),
                                         );
@@ -576,7 +586,7 @@ impl DspNodeDescriptor {
                             ui.label(
                                 RichText::new(&p.name)
                                     .font(FontId::proportional(9.5))
-                                    .color(Color32::from_rgb(226, 232, 240)),
+                                    .color(ui.visuals().text_color()),
                             );
                             egui::ComboBox::from_id_source(format!("combo_{}_{}", self.kind_id, p.id))
                                 .width((ui.available_width() - 6.0).max(80.0))
@@ -608,13 +618,13 @@ impl DspNodeDescriptor {
                 .spacing([12.0, 8.0])
                 .striped(true)
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Parameter").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(203, 213, 225)));
-                    ui.label(RichText::new("Value").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(203, 213, 225)));
-                    ui.label(RichText::new("Control").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(203, 213, 225)));
+                    ui.label(RichText::new("Parameter").font(FontId::proportional(10.0)).strong().color(ui.visuals().strong_text_color()));
+                    ui.label(RichText::new("Value").font(FontId::proportional(10.0)).strong().color(ui.visuals().strong_text_color()));
+                    ui.label(RichText::new("Control").font(FontId::proportional(10.0)).strong().color(ui.visuals().strong_text_color()));
                     ui.end_row();
 
                     for (p_i, p) in self.params.iter().enumerate() {
-                        ui.label(RichText::new(&p.name).font(FontId::proportional(10.0)).color(Color32::from_rgb(226, 232, 240)));
+                        ui.label(RichText::new(&p.name).font(FontId::proportional(10.0)).color(ui.visuals().text_color()));
 
                         let default_val = match &p.widget {
                             DspWidgetKind::RotaryKnob { default, .. } => *default,
@@ -627,7 +637,12 @@ impl DspNodeDescriptor {
 
                         match &p.widget {
                             DspWidgetKind::RotaryKnob { min, max, unit, is_logarithmic, .. } => {
-                                ui.label(RichText::new(format!("{:.2} {}", *val, unit)).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)));
+                                let formatted = if unit == "%" && *max <= 1.01 {
+                                    format!("{:.0}%", *val * 100.0)
+                                } else {
+                                    format!("{:.2} {}", *val, unit)
+                                };
+                                ui.label(RichText::new(formatted).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)));
                                 let slider = if *is_logarithmic {
                                     egui::Slider::new(val, *min..=*max).logarithmic(true).show_value(false)
                                 } else {
@@ -636,12 +651,22 @@ impl DspNodeDescriptor {
                                 ui.add(slider);
                             }
                             DspWidgetKind::VerticalFader { min, max, unit, .. } => {
-                                ui.label(RichText::new(format!("{:.1} {}", *val, unit)).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)));
+                                let formatted = if unit == "%" && *max <= 1.01 {
+                                    format!("{:.0}%", *val * 100.0)
+                                } else {
+                                    format!("{:.1} {}", *val, unit)
+                                };
+                                ui.label(RichText::new(formatted).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)));
                                 ui.add(egui::Slider::new(val, *min..=*max).show_value(false));
                             }
                             DspWidgetKind::Toggle { .. } => {
                                 let mut b = *val >= 0.5;
-                                ui.label(RichText::new(if b { "ON" } else { "OFF" }).font(FontId::proportional(10.0)).color(if b { Color32::from_rgb(34, 197, 94) } else { Color32::from_rgb(148, 163, 184) }));
+                                let toggle_col = if b {
+                                    crate::theme::readable_accent(ui, Color32::from_rgb(34, 197, 94))
+                                } else {
+                                    ui.visuals().weak_text_color()
+                                };
+                                ui.label(RichText::new(if b { "ON" } else { "OFF" }).font(FontId::proportional(10.0)).color(toggle_col));
                                 if ui.checkbox(&mut b, "").changed() {
                                     *val = if b { 1.0 } else { 0.0 };
                                 }
@@ -649,7 +674,7 @@ impl DspNodeDescriptor {
                             DspWidgetKind::EnumChoice { choices, .. } => {
                                 let idx = (*val as usize).min(choices.len().saturating_sub(1));
                                 let current_str = choices.get(idx).cloned().unwrap_or_default();
-                                ui.label(RichText::new(&current_str).font(FontId::proportional(10.0)).color(Color32::from_rgb(245, 158, 11)));
+                                ui.label(RichText::new(&current_str).font(FontId::proportional(10.0)).color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))));
                                 egui::ComboBox::from_id_source(format!("combo_{}_{}", self.kind_id, p.id))
                                     .selected_text(&current_str)
                                     .show_ui(ui, |ui| {
@@ -689,10 +714,16 @@ impl DspNodeDescriptor {
     ) {
         let (r, g, b) = self.category.color_rgb();
         let stroke_color = Color32::from_rgb(r, g, b);
-        let frame_bg = if *is_bypassed {
-            Color32::from_rgb(15, 23, 42)
+        let frame_bg = if ui.visuals().dark_mode {
+            if *is_bypassed {
+                Color32::from_rgb(15, 23, 42)
+            } else {
+                Color32::from_rgb(18, 26, 44)
+            }
+        } else if *is_bypassed {
+            ui.visuals().faint_bg_color
         } else {
-            Color32::from_rgb(18, 26, 44)
+            ui.visuals().extreme_bg_color
         };
 
         egui::Frame::none()
@@ -713,14 +744,14 @@ impl DspNodeDescriptor {
                         RichText::new(&self.display_name)
                             .font(FontId::proportional(11.0))
                             .strong()
-                            .color(if *is_bypassed { Color32::from_rgb(100, 116, 139) } else { Color32::from_rgb(241, 245, 249) }),
+                            .color(if *is_bypassed { ui.visuals().weak_text_color() } else { ui.visuals().strong_text_color() }),
                     );
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let bypass_color = if *is_bypassed {
-                            Color32::from_rgb(239, 68, 68)
+                            crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68))
                         } else {
-                            Color32::from_rgb(34, 197, 94)
+                            crate::theme::readable_accent(ui, Color32::from_rgb(34, 197, 94))
                         };
                         let bypass_text = if *is_bypassed { "BYP" } else { "ON" };
                         if ui.button(RichText::new(bypass_text).font(FontId::proportional(9.0)).color(bypass_color)).clicked() {

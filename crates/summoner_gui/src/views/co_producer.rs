@@ -180,10 +180,7 @@ pub fn show_co_producer_panel(
                         );
                     } else if role == "system" {
                         ui.colored_label(
-                            crate::theme::readable_accent(
-                                ui,
-                                egui::Color32::from_rgb(241, 196, 15),
-                            ),
+                            crate::theme::readable_accent(ui, egui::Color32::from_rgb(217, 119, 6)),
                             "System:",
                         );
                     } else {
