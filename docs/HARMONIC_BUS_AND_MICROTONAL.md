@@ -70,8 +70,8 @@ use summoner_harmony::bus::HarmonicContext;
 use summoner_harmony::edo::EdoTuning;
 use summoner_harmony::scale::Scale;
 
-// Create a 19-EDO tuning bus centered at A4 = 440 Hz
-let bus = HarmonicContext::new(EdoTuning::new(19), 60, Scale::major_12_tet());
+// Create a 19-EDO tuning bus centered at A4 (MIDI 69) = 440 Hz
+let bus = HarmonicContext::new(EdoTuning::new(19, 440.0, 69.0), 60, Scale::major_12_tet());
 
 // Convert note index 69.0 to Hz frequency
 let freq = bus.freq_from_note(69.0);
@@ -95,3 +95,4 @@ Sequencers and MIDI controllers can query `snap_to_scale` to quantize incoming n
 - **Voice-Led Progression Generator (`Gen Prog` / `summon harmonize`)**: Deterministic voice-leading chord progression generation in `summoner_harmony::progression_gen` supports `idm-modal`, `dark-techno`, `neo-soul`, `cinematic-dorian`, and `bohlen-pierce-alien`. Launch from the Piano Roll `Chords:` bar (`Gen Prog`) or via `summon harmonize <PROJECT_PATH> [--style=...] [--tonic=N] [--bars=N] [--seed=N] [--output=OUT_TOML]`.
 - **Per-Note MPE Pitch Curves**: `TrackerStepConfig::mpe_pitch_curve` enables continuous 64-frame interpolated microtonal glides per note inside `GraphRunner`.
 - **Dynamic Mid-Song Tuning Morphing**: Track-level automation lanes targeting `track.tuning_edo` and `track.tuning_root_hz` morph EDO divisions (e.g. 12-EDO -> 19-EDO) and concert reference pitch (e.g. 440 Hz -> 432 Hz) dynamically per note across bars, respecting `TempoMap` when beat-stamped.
+- **Per-Track DSP Tuning Compliance (`ProcessContext::note_to_hz`)**: `track_dsp.rs` propagates each track's `tuning_edo` and `tuning_root_hz` into `ProcessContext`, honored natively by 27 pitched synth, tracker, vocal, granular, spectral, molecular, and physical-modeling DSP nodes (including `ConcertGrandPianoNode` with Railsback stretch preserved on top of custom EDO/root tunings).
