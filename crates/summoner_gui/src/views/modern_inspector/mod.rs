@@ -713,7 +713,12 @@ pub fn show_modern_inspector_with_context(
                         .id_source("modern_inspector_scroll")
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
+                            let inner_w = (panel_w - 14.0).max(180.0);
+                            ui.set_width(inner_w);
+                            ui.set_max_width(inner_w);
+                            ui.spacing_mut().slider_width = (inner_w - 10.0).max(80.0);
                             ui.vertical(|ui| {
+                                ui.set_max_width(inner_w);
                                 // Header
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Inspector").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
@@ -953,53 +958,100 @@ pub fn show_modern_inspector_with_context(
 
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Scale").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                let scale_w = (ui.available_width() - 4.0).max(90.0);
                 egui::ComboBox::from_id_source("inspector_scale_combo")
+                    .width(scale_w)
                     .selected_text(RichText::new(&state.scale_name).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut state.scale_name, "A Minor Pentatonic".to_string(), "A Minor Pentatonic");
-                        ui.selectable_value(&mut state.scale_name, "19-EDO Equal".to_string(), "19-EDO Equal");
-                        ui.selectable_value(&mut state.scale_name, "31-EDO Fokker".to_string(), "31-EDO Fokker");
-                        ui.selectable_value(&mut state.scale_name, "Bohlen-Pierce".to_string(), "Bohlen-Pierce");
-                        ui.selectable_value(&mut state.scale_name, "Just Intonation 5-Limit".to_string(), "Just Intonation 5-Limit");
+                        for scale_opt in [
+                            "12-EDO Major",
+                            "12-EDO Natural Minor",
+                            "Dorian",
+                            "Phrygian",
+                            "Lydian",
+                            "Mixolydian",
+                            "Harmonic Minor",
+                            "Melodic Minor",
+                            "A Minor Pentatonic",
+                            "Whole Tone",
+                            "19-EDO Equal",
+                            "24-EDO Quarter-Tone",
+                            "31-EDO Fokker",
+                            "53-EDO Mercator",
+                            "Bohlen-Pierce",
+                            "Just Intonation 5-Limit",
+                            "Pythagorean",
+                            "Maqam Hijaz",
+                            "Raga Bhairav",
+                        ] {
+                            ui.selectable_value(&mut state.scale_name, scale_opt.to_string(), scale_opt);
+                        }
                     });
             });
 
             ui.add_space(8.0);
 
-            // Ratio Grid
-            ui.columns(3, |cols| {
-                egui::Frame::none()
-                    .fill(Color32::from_rgb(20, 28, 44))
-                    .rounding(Rounding::same(4.0))
-                    .inner_margin(egui::Margin::symmetric(4.0, 4.0))
-                    .show(&mut cols[0], |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.label(RichText::new("Ratio").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
-                            ui.label(RichText::new(format!("{}:{}", state.scale_ratio_num, state.scale_ratio_den)).font(FontId::proportional(10.0)).color(Color32::from_rgb(241, 245, 249)));
-                        });
-                    });
-
-                egui::Frame::none()
-                    .fill(Color32::from_rgb(20, 28, 44))
-                    .rounding(Rounding::same(4.0))
-                    .inner_margin(egui::Margin::symmetric(4.0, 4.0))
-                    .show(&mut cols[1], |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.label(RichText::new("Root").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
-                            ui.label(RichText::new(format!("{:.0}", state.root_ratio)).font(FontId::proportional(10.0)).color(Color32::from_rgb(241, 245, 249)));
-                        });
-                    });
-
-                egui::Frame::none()
-                    .fill(Color32::from_rgb(20, 28, 44))
-                    .rounding(Rounding::same(4.0))
-                    .inner_margin(egui::Margin::symmetric(4.0, 4.0))
-                    .show(&mut cols[2], |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.label(RichText::new("Octave").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
-                            ui.label(RichText::new(format!("{}", state.octave_offset)).font(FontId::proportional(10.0)).color(Color32::from_rgb(241, 245, 249)));
-                        });
-                    });
+            // Interactive Microtonal Ratio Grid (explicit widths so ScrollArea max_rect never expands)
+            let col_gap = 4.0;
+            let col_w = ((inner_w - col_gap * 2.0) / 3.0).max(56.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = col_gap;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(col_w, 42.0),
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(20, 28, 44))
+                            .rounding(Rounding::same(4.0))
+                            .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                            .show(ui, |ui| {
+                                ui.set_width((col_w - 8.0).max(40.0));
+                                ui.vertical_centered(|ui| {
+                                    ui.label(RichText::new("Ratio").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 1.0;
+                                        ui.add(egui::DragValue::new(&mut state.scale_ratio_num).speed(0.1).range(1..=64));
+                                        ui.label(RichText::new(":").font(FontId::proportional(9.0)));
+                                        ui.add(egui::DragValue::new(&mut state.scale_ratio_den).speed(0.1).range(1..=64));
+                                    });
+                                });
+                            });
+                    },
+                );
+                ui.allocate_ui_with_layout(
+                    egui::vec2(col_w, 42.0),
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(20, 28, 44))
+                            .rounding(Rounding::same(4.0))
+                            .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                            .show(ui, |ui| {
+                                ui.set_width((col_w - 8.0).max(40.0));
+                                ui.vertical_centered(|ui| {
+                                    ui.label(RichText::new("Root").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                                    ui.add(egui::DragValue::new(&mut state.root_ratio).speed(0.05).range(0.1..=16.0).max_decimals(2));
+                                });
+                            });
+                    },
+                );
+                ui.allocate_ui_with_layout(
+                    egui::vec2(col_w, 42.0),
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(20, 28, 44))
+                            .rounding(Rounding::same(4.0))
+                            .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                            .show(ui, |ui| {
+                                ui.set_width((col_w - 8.0).max(40.0));
+                                ui.vertical_centered(|ui| {
+                                    ui.label(RichText::new("Octave").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                                    ui.add(egui::DragValue::new(&mut state.octave_offset).speed(0.05).range(-4..=4));
+                                });
+                            });
+                    },
+                );
             });
 
             // Surgical DSP Node Inspector Section
@@ -1010,10 +1062,12 @@ pub fn show_modern_inspector_with_context(
             state.ensure_chain();
             let registry = crate::dsp_node_ui::DspNodeRegistry::new();
 
+            ui.set_max_width(inner_w);
             ui.horizontal(|ui| {
+                ui.set_max_width(inner_w);
                 ui.label(RichText::new("DSP Params").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(200, 215, 235)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(RichText::new("📈 Auto").font(FontId::proportional(9.0)).color(Color32::from_rgb(234, 179, 8)))
+                    if ui.small_button(RichText::new("📈 Auto").font(FontId::proportional(8.5)).color(Color32::from_rgb(234, 179, 8)))
                         .on_hover_text("Open Live Bézier Automation Lane for current DSP module primary parameter")
                         .clicked()
                     {
@@ -1090,8 +1144,17 @@ pub fn show_modern_inspector_with_context(
                                 if ui.small_button(RichText::new("⏻").font(FontId::proportional(8.5)).color(byp_col)).on_hover_text(if dev.is_bypassed { "Device Bypassed" } else { "Device Active" }).clicked() {
                                     dev_to_toggle_bypass = Some(d_i);
                                 }
-                                let badge_text = format!("{} {}. {}", d_icon, d_i + 1, dev.display_name);
-                                let badge_resp = ui.selectable_label(is_sel, RichText::new(badge_text).font(FontId::proportional(9.0)).strong().color(if is_sel { Color32::WHITE } else { Color32::from_rgb(200, 215, 235) }));
+                                let short_name: String = if dev.display_name.chars().count() > 22 {
+                                    let mut s: String = dev.display_name.chars().take(21).collect();
+                                    s.push('…');
+                                    s
+                                } else {
+                                    dev.display_name.clone()
+                                };
+                                let badge_text = format!("{} {}. {}", d_icon, d_i + 1, short_name);
+                                let badge_resp = ui
+                                    .selectable_label(is_sel, RichText::new(badge_text).font(FontId::proportional(9.0)).strong().color(if is_sel { Color32::WHITE } else { Color32::from_rgb(200, 215, 235) }))
+                                    .on_hover_text(&dev.display_name);
                                 if badge_resp.clicked() {
                                     dev_to_select = Some(d_i);
                                 }
@@ -1114,7 +1177,9 @@ pub fn show_modern_inspector_with_context(
             let mut module_to_add: Option<String> = None;
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Add:").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                let add_w = (ui.available_width() - 4.0).max(90.0);
                 egui::ComboBox::from_id_source("inspector_add_device_combo")
+                    .width(add_w)
                     .selected_text(RichText::new("+ Add Device").font(FontId::proportional(9.5)).color(Color32::from_rgb(56, 189, 248)))
                     .show_ui(ui, |ui| {
                         for cat in [
@@ -1173,11 +1238,20 @@ pub fn show_modern_inspector_with_context(
 
             // Module Type Swap Selector Dropdown
             let cur_selection = state.selected_node_kind.clone().unwrap_or_else(|| "AetherSynth".to_string());
-            let cur_display = registry.get(&cur_selection).map(|d| format!("{} {}", d.category.icon(), d.display_name)).unwrap_or_else(|| cur_selection.clone());
+            let cur_full_display = registry.get(&cur_selection).map(|d| format!("{} {}", d.category.icon(), d.display_name)).unwrap_or_else(|| cur_selection.clone());
+            let cur_display: String = if cur_full_display.chars().count() > 22 {
+                let mut s: String = cur_full_display.chars().take(21).collect();
+                s.push('…');
+                s
+            } else {
+                cur_full_display.clone()
+            };
 
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Module:").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                let mod_w = (ui.available_width() - 4.0).max(90.0);
                 egui::ComboBox::from_id_source("modern_inspector_node_selector")
+                    .width(mod_w)
                     .selected_text(RichText::new(cur_display).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)))
                     .show_ui(ui, |ui| {
                         for desc in registry.list_all() {
@@ -1213,7 +1287,20 @@ pub fn show_modern_inspector_with_context(
 
             if let Some(ref node_kind) = state.selected_node_kind {
                 if let Some(descriptor) = registry.get(node_kind) {
-                    descriptor.render_pro_inspector(ui, &mut state.node_param_values, param_bus, track_id, state.selected_chain_idx);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(inner_w, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_max_width(inner_w);
+                            descriptor.render_pro_inspector(
+                                ui,
+                                &mut state.node_param_values,
+                                param_bus,
+                                track_id,
+                                state.selected_chain_idx,
+                            );
+                        },
+                    );
                 }
             }
                             });
