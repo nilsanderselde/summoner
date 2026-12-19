@@ -117,11 +117,12 @@ fn render_chord_strip_contents(
     ui.label(
         egui::RichText::new("Chords:")
             .strong()
-            .color(egui::Color32::from_rgb(148, 163, 184)),
+            .color(ui.visuals().strong_text_color()),
     );
 
+    let add_chord_accent = crate::theme::readable_accent(ui, egui::Color32::from_rgb(56, 189, 248));
     if ui
-        .button(egui::RichText::new("+ Chord").color(egui::Color32::from_rgb(56, 189, 248)))
+        .button(egui::RichText::new("+ Chord").color(add_chord_accent))
         .on_hover_text("Insert a 4-beat chord at the next available bar")
         .clicked()
     {
@@ -135,8 +136,9 @@ fn render_chord_strip_contents(
         changed = true;
     }
 
+    let gen_prog_accent = crate::theme::readable_accent(ui, egui::Color32::from_rgb(168, 85, 247));
     let gen_resp = ui.menu_button(
-        egui::RichText::new("Gen Prog").color(egui::Color32::from_rgb(168, 85, 247)),
+        egui::RichText::new("Gen Prog").color(gen_prog_accent),
         |ui| {
             let styles = [
                 ("IDM Modal (4 bars)", ProgressionStyle::IdmModal),
@@ -173,7 +175,7 @@ fn render_chord_strip_contents(
         let pill = ui
             .button(
                 egui::RichText::new(format!("b{:.0}: {}", chord.beat + 1.0, label))
-                    .color(egui::Color32::from_rgb(241, 245, 249)),
+                    .color(ui.visuals().strong_text_color()),
             )
             .on_hover_text("Left-click: cycle quality | Right-click: remove chord");
         if pill.clicked() {
@@ -240,12 +242,21 @@ pub fn render_chord_track_lane(
     let max_beats = total_beats.max(4.0);
     let _strip_hint = max_beats * beat_width.max(12.0) as f64;
 
+    let is_dark = ui.visuals().dark_mode;
+    let bar_fill = if is_dark {
+        egui::Color32::from_rgb(16, 20, 30)
+    } else {
+        ui.visuals().widgets.noninteractive.bg_fill
+    };
+    let bar_stroke = if is_dark {
+        egui::Color32::from_rgb(45, 55, 72)
+    } else {
+        ui.visuals().widgets.noninteractive.bg_stroke.color
+    };
+
     egui::Frame::none()
-        .fill(egui::Color32::from_rgb(16, 20, 30))
-        .stroke(egui::Stroke::new(
-            1.0_f32,
-            egui::Color32::from_rgb(45, 55, 72),
-        ))
+        .fill(bar_fill)
+        .stroke(egui::Stroke::new(1.0_f32, bar_stroke))
         .rounding(4.0)
         .inner_margin(egui::Margin::symmetric(8.0, 4.0))
         .show(ui, |ui| {
@@ -270,12 +281,21 @@ pub fn render_chord_and_tuning_bar(
     let max_beats = total_beats.max(4.0);
     let _strip_hint = max_beats * beat_width.max(12.0) as f64;
 
+    let is_dark = ui.visuals().dark_mode;
+    let bar_fill = if is_dark {
+        egui::Color32::from_rgb(16, 20, 30)
+    } else {
+        ui.visuals().widgets.noninteractive.bg_fill
+    };
+    let bar_stroke = if is_dark {
+        egui::Color32::from_rgb(45, 55, 72)
+    } else {
+        ui.visuals().widgets.noninteractive.bg_stroke.color
+    };
+
     egui::Frame::none()
-        .fill(egui::Color32::from_rgb(16, 20, 30))
-        .stroke(egui::Stroke::new(
-            1.0_f32,
-            egui::Color32::from_rgb(45, 55, 72),
-        ))
+        .fill(bar_fill)
+        .stroke(egui::Stroke::new(1.0_f32, bar_stroke))
         .rounding(4.0)
         .inner_margin(egui::Margin::symmetric(8.0, 4.0))
         .show(ui, |ui| {
@@ -284,7 +304,7 @@ pub fn render_chord_and_tuning_bar(
                 ui.label(
                     egui::RichText::new("Tuning:")
                         .strong()
-                        .color(egui::Color32::from_rgb(148, 163, 184)),
+                        .color(ui.visuals().strong_text_color()),
                 );
                 let active_label = active_tuning_preset_label(track);
                 let mut selected_preset_id: Option<&'static str> = None;
