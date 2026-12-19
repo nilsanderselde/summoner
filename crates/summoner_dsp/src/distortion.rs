@@ -121,16 +121,16 @@ impl DistortionNode {
             if self.oversampler.is_none() {
                 self.oversampler = Some(Oversampler::new(self.oversample_factor as usize));
             }
-            let factor = self.oversample_factor as usize;
-            let mut up_buf = vec![0.0f32; factor];
-            let mut sub_out = vec![0.0f32; factor];
+            let factor = (self.oversample_factor as usize).clamp(2, 16);
+            let mut up_buf = [0.0f32; 16];
+            let mut sub_out = [0.0f32; 16];
 
             let dist_type = self.distortion_type;
             let b_depth = self.bit_depth;
             let s_red = self.sample_reduction;
 
             if let Some(ref mut os) = self.oversampler {
-                os.process_up(driven, &mut up_buf);
+                os.process_up(driven, &mut up_buf[..factor]);
                 for sub in 0..factor {
                     sub_out[sub] = Self::apply_distortion(
                         dist_type,
@@ -141,7 +141,7 @@ impl DistortionNode {
                         &mut self.held_sample,
                     );
                 }
-                os.process_down(&sub_out)
+                os.process_down(&sub_out[..factor])
             } else {
                 Self::apply_distortion(
                     dist_type,
@@ -235,7 +235,9 @@ mod tests {
         let mut dist = DistortionNode::new(DistortionType::SoftClipping, 4.0);
         dist.set_oversample_factor(4);
 
+        let _guard = summoner_core::allocator::AllocGuard::new();
         let out = dist.process_sample(0.5);
+        drop(_guard);
         assert!(out.is_finite());
         assert!(out.abs() <= 1.0);
     }
