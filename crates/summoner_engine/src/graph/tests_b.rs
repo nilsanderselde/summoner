@@ -984,3 +984,52 @@ fn test_stereo_bus_compressor_preserves_stereo_width() {
         "Bus CompressorNode must preserve stereo width, side_energy={side_energy}"
     );
 }
+
+#[test]
+fn test_master_nodes_insert_chain_zero_alloc_and_audible() {
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = summoner_project::create_default_project("MasterNodesTest");
+    project.transport.sample_rate = 48_000;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".into(),
+        channels: 2,
+        gain: 0.9,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".into(),
+            params: [("freq".into(), 220.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+    // Add a master bus MultibandCompressor8Node + StereoCompressorNode insert chain
+    project.master_nodes = vec![
+        NodeConfig {
+            kind: "CompressorNode".into(),
+            params: Default::default(),
+            plugin_state: None,
+        },
+        NodeConfig {
+            kind: "MultibandCompressor8Node".into(),
+            params: [("drive_db".into(), 6.0)].into_iter().collect(),
+            plugin_state: None,
+        },
+    ];
+    let mut runner = GraphRunner::new(&project);
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    let _guard = summoner_core::allocator::AllocGuard::new();
+    runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+    drop(_guard);
+    let peak = out_l
+        .iter()
+        .chain(out_r.iter())
+        .fold(0.0f32, |m, &x| m.max(x.abs()));
+    assert!(
+        peak > 0.05 && out_l.iter().chain(out_r.iter()).all(|x| x.is_finite()),
+        "master_nodes chain must process audio cleanly, peak={peak}"
+    );
+}

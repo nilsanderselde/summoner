@@ -390,6 +390,17 @@ impl GraphRunner {
             .and_then(|id| project.tracks.iter().position(|t| t.id == id));
         let reference_ab_active = project.reference_ab_active;
 
+        let mut master_nodes = Vec::with_capacity(project.master_nodes.len());
+        for nc in &project.master_nodes {
+            if let Some(node) =
+                NodeFactory::create_node_with_rate(nc, project.transport.sample_rate)
+            {
+                master_nodes.push(node);
+            } else {
+                eprintln!("Warning: Unknown master_nodes kind '{}'", nc.kind);
+            }
+        }
+
         Self {
             tracks,
             track_meta,
@@ -407,6 +418,7 @@ impl GraphRunner {
             reference_track_idx,
             reference_ab_active,
             master_trim_db: project.transport.master_trim_db,
+            master_nodes,
             telemetry: MasterMeterTelemetry::default(),
             true_peak_meter: summoner_dsp::TruePeakMeter::new(),
             lufs_meter: summoner_dsp::EbuR128LoudnessMeter::default(),

@@ -69,6 +69,9 @@ pub struct ProjectConfig {
     pub k_system_scale: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub library_mounts: Vec<crate::library::LibraryMountConfig>,
+    /// Optional master bus insert DSP chain processed after summing all tracks (zero-alloc).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub master_nodes: Vec<NodeConfig>,
 }
 
 /// Solo listening mode for a mixer channel (MIX-4).
@@ -229,6 +232,7 @@ impl Default for ProjectConfig {
             reference_ab_active: false,
             k_system_scale: None,
             library_mounts: Vec::new(),
+            master_nodes: Vec::new(),
         }
     }
 }

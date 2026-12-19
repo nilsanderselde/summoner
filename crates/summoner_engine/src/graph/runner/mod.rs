@@ -42,6 +42,7 @@ pub struct GraphRunner {
     pub reference_track_idx: Option<usize>,
     pub reference_ab_active: bool,
     pub master_trim_db: f32,
+    pub master_nodes: Vec<Box<dyn summoner_core::node::AudioNode>>,
     pub telemetry: MasterMeterTelemetry,
     pub true_peak_meter: summoner_dsp::TruePeakMeter,
     pub lufs_meter: summoner_dsp::EbuR128LoudnessMeter,
@@ -826,6 +827,27 @@ impl GraphRunner {
                             out_buffers[out_ch_l][i] += self.scratch_l[i] * effective_gain;
                         }
                     }
+                }
+            }
+        }
+
+        // Master Bus Insert Chain (zero-alloc via pre-allocated scratch buffers)
+        if !self.master_nodes.is_empty() && !out_buffers.is_empty() {
+            let n_ch = out_buffers.len().min(2);
+            for node in &mut self.master_nodes {
+                self.scratch_l[..block_size].copy_from_slice(&out_buffers[0][..block_size]);
+                if n_ch > 1 {
+                    self.scratch_r[..block_size].copy_from_slice(&out_buffers[1][..block_size]);
+                    let (out0, rest) = out_buffers.split_at_mut(1);
+                    let inputs: [&[f32]; 2] =
+                        [&self.scratch_l[..block_size], &self.scratch_r[..block_size]];
+                    let mut outputs: [&mut [f32]; 2] =
+                        [&mut out0[0][..block_size], &mut rest[0][..block_size]];
+                    node.process(&inputs, &mut outputs, ctx);
+                } else {
+                    let inputs: [&[f32]; 1] = [&self.scratch_l[..block_size]];
+                    let mut outputs: [&mut [f32]; 1] = [&mut out_buffers[0][..block_size]];
+                    node.process(&inputs, &mut outputs, ctx);
                 }
             }
         }
