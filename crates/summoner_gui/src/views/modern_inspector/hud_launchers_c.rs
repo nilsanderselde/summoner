@@ -19,7 +19,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("💥 Open Transient Reconstructor HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(255, 180, 0)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(255, 180, 0),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -48,7 +51,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🌐 Open Transient Unwrapper HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(0, 229, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(0, 229, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -75,7 +81,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🌊 Open Spectral Unmasker HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(0, 255, 180)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(0, 255, 180),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -97,7 +106,7 @@ pub(super) fn show_hud_launchers_c(
         || active_kind.contains("LeakageSeparator")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🧹 Open Spectral De-Bleed HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
+        egui::Button::new(RichText::new("🧹 Open Spectral De-Bleed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -117,7 +126,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎛 Open Spectral Reshaper HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(255, 107, 43)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(255, 107, 43),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -144,7 +156,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🪗 Open Cassotto Chamber HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -174,7 +189,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🌊 Open Zero-Gravity Fluid HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(0, 229, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(0, 229, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -204,7 +222,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎺 Open Horn Flare HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(255, 215, 0)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(255, 215, 0),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -234,7 +255,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🗣 Open Glottal Pulse HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(52, 211, 153)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(52, 211, 153),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -257,7 +281,7 @@ pub(super) fn show_hud_launchers_c(
         || active_kind == "NonlinearHammerStrike"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎹 Open Hammer Strike HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(251, 191, 36)))
+        egui::Button::new(RichText::new("🎹 Open Hammer Strike HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(251, 191, 36)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(251, 191, 36)))
             .rounding(Rounding::same(4.0))
@@ -278,7 +302,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎚 Open Console Desk HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(249, 115, 22)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(249, 115, 22),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -304,7 +331,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🪕 Open Biwa Sawari HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -330,7 +360,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("⚡ Open Schottky Wavefolder HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(239, 68, 68)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(239, 68, 68),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -357,7 +390,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("💨 Open Windchest Reservoir HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(6, 182, 212)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(6, 182, 212),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -385,7 +421,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎛 Open Tape Stop & Stutter HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -412,7 +451,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("⚛ Open Quantum Bloch Sphere HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(168, 85, 247)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(168, 85, 247),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -439,7 +481,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🦋 Open Chaotic Strange Attractor HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(234, 179, 8)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(234, 179, 8),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -468,7 +513,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎨 Open Spectrogram Art HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(45, 212, 191)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(45, 212, 191),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -497,7 +545,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🧠 Open BCI EEG Brainwave HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(34, 197, 94)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(34, 197, 94),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -524,7 +575,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🔔 Open Ring Modulator HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(251, 146, 60)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(251, 146, 60),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -551,7 +605,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎚 Open Dither Quantizer HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(56, 189, 248),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -580,7 +637,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎋 Open Air-Jet Reed HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(52, 211, 153)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(52, 211, 153),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -607,7 +667,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🧬 Open Stem Separator HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(192, 132, 252)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(192, 132, 252),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -633,7 +696,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎯 Open Chromatic Tuner HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(56, 189, 248),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -661,7 +727,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🥁 Open Drum Machine HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(249, 115, 22)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(249, 115, 22),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -686,7 +755,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("⏺ Open Live Session Recorder HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(239, 68, 68)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(239, 68, 68),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -713,7 +785,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🔌 Open Plugin Host HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(16, 185, 129)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(16, 185, 129),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -739,7 +814,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("👑 Open AI Autonomous Mastering HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -769,7 +847,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎛 Open Hardware Control & CV/Gate HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(56, 189, 248),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -795,7 +876,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎚 Open 8-Band Parametric EQ HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(52, 211, 153)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(52, 211, 153),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -821,7 +905,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🎹 Open Multi-Sample SFZ Mapper HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(192, 132, 252)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(192, 132, 252),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -848,7 +935,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🌌 Open Aether Composite Synth HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(56, 189, 248),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -874,7 +964,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("📈 Open Polyphase FIR Oversampler HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -895,7 +988,7 @@ pub(super) fn show_hud_launchers_c(
         || active_kind == "PolyWavetableNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌊 Open SIMD Poly Wavetable HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(168, 85, 247)))
+        egui::Button::new(RichText::new("🌊 Open SIMD Poly Wavetable HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(168, 85, 247))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(168, 85, 247)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(168, 85, 247)))
             .rounding(Rounding::same(4.0))
@@ -912,8 +1005,7 @@ pub(super) fn show_hud_launchers_c(
                 egui::Button::new(
                     RichText::new("🎚 Open 3-Band Multiband Comp HUD")
                         .font(FontId::proportional(10.5))
-                        .strong()
-                        .color(Color32::from_rgb(16, 185, 129)),
+                        .strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))),
                 )
                 .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
@@ -936,7 +1028,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🛡 Open True-Peak ISP Limiter HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(244, 63, 94)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(244, 63, 94),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -963,7 +1058,10 @@ pub(super) fn show_hud_launchers_c(
                     RichText::new("🔔 Open 16-Mode Modal Synth HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -999,7 +1097,10 @@ pub(super) fn show_hud_launchers_c(
                 RichText::new("👾 Chiptune Tracker Waveform & 0xy Arp")
                     .font(FontId::proportional(10.5))
                     .strong()
-                    .color(Color32::from_rgb(239, 68, 68)),
+                    .color(crate::theme::readable_accent(
+                        ui,
+                        Color32::from_rgb(239, 68, 68),
+                    )),
             );
             ui.horizontal_wrapped(|ui| {
                 for (idx, lbl) in wf_labels {
