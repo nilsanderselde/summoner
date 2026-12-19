@@ -187,7 +187,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("hard_sync_frequency_ratio", "Slave Hard Sync Pitch Ratio", 1.0, 8.0, 1.0, "ratio", MacroRole::Character, "Forces phase reset at master cycle intervals to produce aggressive screaming sync sweeps"))
         .with_param(DspParamSchema::toggle("anti_aliasing_simd_oversample", "Polyphase Anti-Aliasing Oversampling", true, "Oversamples oscillator kernel 4x using AVX2 SIMD to suppress high-register foldover"))
     );
-    descriptors.insert("FranklinGlassArmonica".to_string(), DspNodeDescriptor::new("FranklinGlassArmonica", "37-Bowl Franklin Glass Armonica Physical Acoustic Resonator", DspNodeCategory::Oscillator, "Physical acoustic model of Benjamin Franklin's 1761 Glass Armonica featuring rotating quartz bowls, non-linear Stribeck stick-slip wet-finger friction, thin-shell doublet splitting, and hydro-acoustic water-tuning")
+    descriptors.insert("FranklinGlassArmonica".to_string(), DspNodeDescriptor::new("FranklinGlassArmonica", "37-Bowl Franklin Glass Armonica Physical Acoustic Resonator", DspNodeCategory::AcousticPhysicalModel, "Physical acoustic model of Benjamin Franklin's 1761 Glass Armonica featuring rotating quartz bowls, non-linear Stribeck stick-slip wet-finger friction, thin-shell doublet splitting, and hydro-acoustic water-tuning")
         .with_param(DspParamSchema::knob("spindle_rotation_speed_rad_s", "Spindle Rotational Speed", 0.0, 20.0, 6.28, "rad/s", MacroRole::Tone, "Horizontal spindle rotational angular velocity driving bowl contact speed"))
         .with_param(DspParamSchema::knob("finger_rubbing_pressure_n", "Finger Rubbing Contact Pressure", 0.01, 5.0, 0.85, "N", MacroRole::Punch, "Wet finger contact force onto rotating quartz rim"))
         .with_param(DspParamSchema::choice("quartz_material_preset", "Quartz Crystal Formulation Profile", &["Franklin Authentic 1761 Quartz", "Mesmer Healing Chalice", "Mozart Concert Armonica", "Ethereal Borosilicate", "Water-Tuned Crystal Chime"], 0, "Historical quartz crystal formulation and internal damping profile"))
@@ -195,7 +195,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("doublet_beating_shimmer_hz", "Thin-Shell Doublet Beating Shimmer", 0.0, 10.0, 1.8, "Hz", MacroRole::Character, "Acoustic beating frequency between orthogonal (2,0) circular hoop modes"))
         .with_param(DspParamSchema::knob("mahogany_chassis_coupling", "Resonant Mahogany Chassis Coupling", 0.0, 1.0, 0.6, "ratio", MacroRole::Tone, "Spindle vibrational acoustic transmission into resonant wooden case"))
     );
-    descriptors.insert("FrenchHurdyGurdy".to_string(), DspNodeDescriptor::new("FrenchHurdyGurdy", "French Vielle à Roue Hurdy-Gurdy Physical Synthesizer", DspNodeCategory::Oscillator, "Acoustic physical modeling of the French Hurdy-Gurdy featuring continuous rosined wheel friction, dual melody chanterelles, 3 drone strings, non-linear trompette buzzing dog bridge, and lute soundbox cavity")
+    descriptors.insert("FrenchHurdyGurdy".to_string(), DspNodeDescriptor::new("FrenchHurdyGurdy", "French Vielle à Roue Hurdy-Gurdy Physical Synthesizer", DspNodeCategory::AcousticPhysicalModel, "Acoustic physical modeling of the French Hurdy-Gurdy featuring continuous rosined wheel friction, dual melody chanterelles, 3 drone strings, non-linear trompette buzzing dog bridge, and lute soundbox cavity")
         .with_param(DspParamSchema::knob("wheel_crank_speed_rpm", "Rosined Wheel Cranking Speed", 20.0, 240.0, 110.0, "RPM", MacroRole::Tone, "Rosined wooden wheel rotational cranking speed"))
         .with_param(DspParamSchema::knob("wheel_rosin_friction_grip", "Rosin Stick-Slip Friction Grip", 0.1, 1.0, 0.72, "grip", MacroRole::Character, "Rosin stick-slip friction grip and bow-wheel bite onto strings"))
         .with_param(DspParamSchema::knob("trompette_buzz_dog_level", "Trompette Buzzing Dog Level", 0.0, 1.0, 0.55, "gain", MacroRole::Punch, "Unilateral chattering bridge buzz level driven by wrist accelerations"))
@@ -865,7 +865,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_bool("anti_aliasing_simd_oversample", "Polyphase Anti-Aliasing Oversampling", true, (14, 165, 233)))
         ),
         "FranklinGlassArmonica" => Box::new(
-            GenericDspNodeUi::new("FranklinGlassArmonica", "37-Bowl Franklin Glass Armonica Physical Acoustic Resonator", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("FranklinGlassArmonica", "37-Bowl Franklin Glass Armonica Physical Acoustic Resonator", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("spindle_rotation_speed_rad_s", "Spindle Rotational Speed", 0.0, 20.0, 6.28, "rad/s", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("finger_rubbing_pressure_n", "Finger Rubbing Contact Pressure", 0.01, 5.0, 0.85, "N", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("quartz_material_preset", "Quartz Formulation Profile", 0.0, 4.0, 0.0, "preset", (239, 68, 68)))
@@ -874,7 +874,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("mahogany_chassis_coupling", "Resonant Mahogany Chassis Coupling", 0.0, 1.0, 0.6, "ratio", (14, 165, 233)))
         ),
         "FrenchHurdyGurdy" => Box::new(
-            GenericDspNodeUi::new("FrenchHurdyGurdy", "French Vielle à Roue Hurdy-Gurdy Physical Synthesizer", DspNodeCategory::Oscillator)
+            GenericDspNodeUi::new("FrenchHurdyGurdy", "French Vielle à Roue Hurdy-Gurdy Physical Synthesizer", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("wheel_crank_speed_rpm", "Rosined Wheel Cranking Speed", 20.0, 240.0, 110.0, "RPM", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("wheel_rosin_friction_grip", "Rosin Stick-Slip Friction Grip", 0.1, 1.0, 0.72, "grip", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("trompette_buzz_dog_level", "Trompette Buzzing Dog Level", 0.0, 1.0, 0.55, "gain", (239, 68, 68)))
