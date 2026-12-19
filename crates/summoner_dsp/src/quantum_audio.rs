@@ -194,6 +194,9 @@ impl AudioNode for QuantumStateVectorOscillator {
                     self.active_note = None;
                 }
             }
+            NodeEvent::SetParam { id: 0, value } if value.is_finite() => {
+                self.frequency = value.clamp(20.0, 20000.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -455,6 +458,19 @@ impl AudioNode for SubHarmonicQuantumTunnelingFilter {
         "SubHarmonicQuantumTunnelingFilter"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.barrier_height = value.clamp(0.0, 10.0),
+                1 => self.subharmonic_ratio = value.clamp(0.0, 2.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         input: &[&[Sample]],
@@ -531,6 +547,14 @@ impl AudioNode for RelativisticDopplerShiftNode {
         "RelativisticDopplerShiftNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.beta = value.clamp(-0.95, 0.95);
+            }
+        }
+    }
+
     fn process(
         &mut self,
         input: &[&[Sample]],
@@ -590,6 +614,14 @@ impl StochasticQuantumDecoherenceNoise {
 impl AudioNode for StochasticQuantumDecoherenceNoise {
     fn name(&self) -> &str {
         "StochasticQuantumDecoherenceNoise"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.decoherence_rate = value.clamp(0.0, 1.0);
+            }
+        }
     }
 
     fn process(
