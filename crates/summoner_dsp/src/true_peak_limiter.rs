@@ -459,6 +459,22 @@ impl AudioNode for TruePeakLimiter {
         "TruePeakLimiter"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.threshold_db = value.clamp(-40.0, 0.0),
+                1 => self.ceiling_db = value.clamp(-12.0, 0.0),
+                2 => self.knee_db = value.clamp(0.0, 12.0),
+                3 => self.release_ms = value.clamp(5.0, 2000.0),
+                4 => self.isp_protection = value >= 0.5,
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }

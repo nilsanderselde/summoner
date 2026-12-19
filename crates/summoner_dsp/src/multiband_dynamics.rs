@@ -616,6 +616,19 @@ impl AudioNode for MultibandDynamicsProcessor {
         "MultibandDynamicsProcessor"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.master_output_gain_db = value.clamp(-24.0, 24.0),
+                1 => self.master_dry_wet = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
