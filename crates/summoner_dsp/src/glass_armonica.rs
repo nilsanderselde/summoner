@@ -544,6 +544,8 @@ impl AudioNode for GlassArmonica {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => self.set_spindle_speed(value),
+            NodeEvent::SetParam { id: 1, value } => self.set_water_fill(value),
             NodeEvent::SetParam { .. } => {}
         }
     }

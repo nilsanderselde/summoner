@@ -674,6 +674,7 @@ impl AudioNode for CommutedPluckedStringNode {
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.plucked_string.set_palm_mute(0.0);
                 self.plucked_string.set_frequency(hz);
                 let vel = velocity.clamp(0.15, 1.0);
                 let brightness = (0.45 + 0.45 * vel).clamp(0.1, 0.95);
@@ -682,8 +683,23 @@ impl AudioNode for CommutedPluckedStringNode {
             }
             NodeEvent::NoteOff { note } => {
                 if self.active_note == Some(note) {
+                    self.plucked_string.set_palm_mute(0.75);
                     self.active_note = None;
                 }
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.plucked_string.set_frequency(value.clamp(25.0, 4200.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.plucked_string
+                    .set_pluck_position(value.clamp(0.05, 0.5));
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.plucked_string.set_palm_mute(value.clamp(0.0, 1.0));
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.plucked_string
+                    .set_string_stiffness(value.clamp(0.0, 1.0));
             }
             NodeEvent::SetParam { .. } => {}
         }

@@ -642,6 +642,21 @@ impl AudioNode for Koto {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => {
+                for i in 0..13 {
+                    self.set_oshi_ite(i, value);
+                }
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                for i in 0..13 {
+                    self.set_hiki_iro(i, value);
+                }
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                for i in 0..13 {
+                    self.set_bridge_offset(i, value);
+                }
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }

@@ -396,6 +396,18 @@ impl AudioNode for GlottalPulseNode {
                     self.active_note = None;
                 }
             }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.pulse.set_frequency(value.clamp(30.0, 1600.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.pulse.open_quotient = value.clamp(0.2, 0.9);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.pulse.speed_quotient = value.clamp(0.5, 4.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.pulse.voicing_amplitude = value.clamp(0.0, 1.5);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }

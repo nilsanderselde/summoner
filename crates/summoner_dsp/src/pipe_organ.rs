@@ -845,6 +845,16 @@ impl AudioNode for PipeOrganNode {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.organ.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.organ.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => self.organ.master_gain = value.clamp(0.0, 2.0),
+            NodeEvent::SetParam { id: 1, value } => {
+                self.organ.cutup_ratio = value.clamp(0.15, 0.50)
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.organ.chiff_duration_ms = value.clamp(5.0, 80.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.organ.tracker_speed = value.clamp(0.5, 2.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }

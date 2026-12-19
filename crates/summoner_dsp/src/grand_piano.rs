@@ -1006,6 +1006,9 @@ impl AudioNode for ConcertGrandPianoNode {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.piano.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.piano.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => self.piano.set_sustain_pedal(value),
+            NodeEvent::SetParam { id: 1, value } => self.piano.set_una_corda_pedal(value),
+            NodeEvent::SetParam { id: 2, value } => self.piano.set_sostenuto_pedal(value > 0.5),
             NodeEvent::SetParam { .. } => {}
         }
     }

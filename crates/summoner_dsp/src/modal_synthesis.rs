@@ -305,6 +305,18 @@ impl AudioNode for ModalSynthesisNode {
                     self.engine.trigger_strike(vel);
                 }
             }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.engine.set_fundamental(value.clamp(25.0, 4200.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.engine.strike_position = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.engine.mallet_hardness = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.engine.bow_pressure = value.clamp(0.0, 1.0);
+            }
             NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }
     }
