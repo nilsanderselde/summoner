@@ -603,8 +603,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             }
 
             let project = if Path::new(path_str).exists() {
-                let content = fs::read_to_string(path_str).expect("Failed to read project file");
-                parse_project_toml(&content).expect("Failed to parse project TOML")
+                crate::load_project_or_exit(path_str)
             } else {
                 println!(
                     "Project file '{}' not found. Creating default session...",
@@ -644,8 +643,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             let file_bytes = fs::read(wav_path).expect("Failed to read audio asset file");
             let hash_hex = blake3::hash(&file_bytes).to_hex().to_string();
 
-            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
-            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let mut project = crate::load_project_or_exit(proj_path);
 
             let asset_id = Path::new(wav_path)
                 .file_stem()
@@ -680,8 +678,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
-            let project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let project = crate::load_project_or_exit(proj_path);
 
             println!(
                 "Verifying BLAKE3 integrity for {} assets in '{}':",
@@ -695,8 +692,16 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     all_valid = false;
                     continue;
                 }
-                let bytes = fs::read(&asset.path).expect("Failed to read asset file");
+                let bytes = match fs::read(&asset.path) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        eprintln!(" [ERROR] Failed to read asset '{}': {}", asset.path, e);
+                        all_valid = false;
+                        continue;
+                    }
+                };
                 let computed_hash = blake3::hash(&bytes).to_hex().to_string();
+                let exp_short = asset.hash.get(..12).unwrap_or(&asset.hash);
                 if computed_hash == asset.hash {
                     println!(
                         " [OK] {} -> BLAKE3 matched ({})",
@@ -707,7 +712,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     eprintln!(
                         " [HASH MISMATCH] {} expected {} got {}",
                         asset.id,
-                        &asset.hash[..12],
+                        exp_short,
                         &computed_hash[..12]
                     );
                     all_valid = false;
@@ -733,8 +738,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
-            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let mut project = crate::load_project_or_exit(proj_path);
 
             project.tuning_file = Some(scl_path.to_string());
             let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
@@ -848,8 +852,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             }
             #[allow(unused_variables)]
             let project = if Path::new(path_str).exists() {
-                let content = fs::read_to_string(path_str).expect("Failed to read project file");
-                parse_project_toml(&content).expect("Failed to parse project TOML")
+                crate::load_project_or_exit(path_str)
             } else {
                 println!(
                     "Project file '{}' not found. Creating default session...",
@@ -1006,8 +1009,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .map(|s| s.as_str())
                 .unwrap_or("spatial_session.adm.wav");
             let project = if Path::new(path_str).exists() {
-                let content = fs::read_to_string(path_str).expect("Failed to read project file");
-                parse_project_toml(&content).expect("Failed to parse project TOML")
+                crate::load_project_or_exit(path_str)
             } else {
                 create_default_project("Default Spatial Session")
             };
