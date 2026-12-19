@@ -54,10 +54,11 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "threshold_db"
         | "base_freq_hz"
         | "rt60"
-        | "master_output_gain_db" => 0,
+        | "master_output_gain_db"
+        | "pos_x" => 0,
         "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback"
         | "grain_duration_ms" | "decay_t60_sec" | "ground_damping" | "p2" | "ceiling_db"
-        | "master_dry_wet" => 1,
+        | "master_dry_wet" | "pos_y" => 1,
         "2"
         | "attack"
         | "damping"
@@ -71,7 +72,8 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "warmth"
         | "knee_db"
         | "resonance_q"
-        | "horn_drum_balance_pct" => 2,
+        | "horn_drum_balance_pct"
+        | "pos_z" => 2,
         "3"
         | "decay"
         | "scrub_position"

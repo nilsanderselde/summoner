@@ -159,6 +159,20 @@ impl AudioNode for BinauralSpatialPannerNode {
         "BinauralSpatialPannerNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.position.x = value.clamp(-50.0, 50.0),
+                1 => self.position.y = value.clamp(-50.0, 50.0),
+                2 => self.position.z = value.clamp(-50.0, 50.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         input: &[&[Sample]],

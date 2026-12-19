@@ -193,8 +193,8 @@ impl AmbisonicsBinauralConvolver3D {
             encoder: AmbisonicsEncoder3D::new(),
             virtual_decoders,
             convolvers,
-            temp_hoa_buffers: vec![vec![0.0; 256]; 16],
-            temp_speaker_buffer: vec![0.0; 256],
+            temp_hoa_buffers: vec![vec![0.0; 4096]; 16],
+            temp_speaker_buffer: vec![0.0; 4096],
         }
     }
 
@@ -273,6 +273,20 @@ impl AmbisonicsBinauralConvolver3D {
 impl AudioNode for AmbisonicsBinauralConvolver3D {
     fn name(&self) -> &str {
         "AmbisonicsBinauralConvolver3D"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.encoder.position.x = value.clamp(-50.0, 50.0),
+                1 => self.encoder.position.y = value.clamp(-50.0, 50.0),
+                2 => self.encoder.position.z = value.clamp(-50.0, 50.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
@@ -509,6 +523,20 @@ impl SignalProcessor for ContinuousSpatialPannerDoppler3D {
 impl AudioNode for ContinuousSpatialPannerDoppler3D {
     fn name(&self) -> &str {
         "ContinuousSpatialPannerDoppler3D"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.target_position.x = value.clamp(-50.0, 50.0),
+                1 => self.target_position.y = value.clamp(-50.0, 50.0),
+                2 => self.target_position.z = value.clamp(-50.0, 50.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
