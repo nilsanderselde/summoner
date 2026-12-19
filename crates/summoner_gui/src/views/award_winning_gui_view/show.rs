@@ -598,12 +598,29 @@ impl AwardWinningGuiView {
             show_modern_top_bar(ui, &mut self.top_bar_state, || {});
 
             // Main Workspace Frame (Zone 2: Left, Zone 3: Center Canvas + Bottom Rack, Zone 4: Right Inspector)
-            ui.horizontal(|ui| {
-                // Zone 2: Left Collapsible Asset Browser
+            ui.horizontal_top(|ui| {
+                // Zone 2: Left Collapsible Asset Browser (strictly width-bounded so center & inspector never clip)
+                let body_h = ui.available_height();
+                let left_w = if self.asset_browser_state.is_collapsed {
+                    72.0
+                } else {
+                    248.0
+                };
                 let mut selected_asset = None;
-                show_modern_asset_browser(ui, &mut self.asset_browser_state, |drag_preset| {
-                    selected_asset = Some(drag_preset.to_string());
-                });
+                ui.allocate_ui_with_layout(
+                    Vec2::new(left_w, body_h),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_max_width(left_w);
+                        show_modern_asset_browser(
+                            ui,
+                            &mut self.asset_browser_state,
+                            |drag_preset| {
+                                selected_asset = Some(drag_preset.to_string());
+                            },
+                        );
+                    },
+                );
                 if let Some(asset) = selected_asset {
                     if let Some(tmpl) = crate::factory_presets::find_demo_template(&asset) {
                         self.load_factory_demo_template(tmpl.id);
@@ -628,9 +645,9 @@ impl AwardWinningGuiView {
                 } else if self.inspector_state.is_collapsed {
                     38.0
                 } else {
-                    268.0
+                    264.0
                 };
-                let center_w = (ui.available_width() - right_reserve - 8.0).max(360.0);
+                let center_w = (ui.available_width() - right_reserve - 12.0).max(340.0);
                 ui.allocate_ui_with_layout(
                     Vec2::new(center_w, ui.available_height()),
                     egui::Layout::top_down(egui::Align::Min),

@@ -725,7 +725,7 @@ pub fn show_modern_top_bar(
                 } else {
                     Color32::from_rgb(16, 185, 129)
                 };
-                ui.label(RichText::new(format!("+{:.1}dB", state.master_peak_db)).font(FontId::proportional(10.0)).strong().color(peak_color));
+                ui.label(RichText::new(format!("{:+.1}dB", state.master_peak_db)).font(FontId::proportional(10.0)).strong().color(peak_color));
             });
 
             ui.add_space(4.0);
