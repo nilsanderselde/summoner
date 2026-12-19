@@ -19,12 +19,12 @@ Welcome to the official documentation for **Summoner DAW**, a headless-first, de
 | Document | Description |
 | :--- | :--- |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | High-level system architecture, crate topology, real-time audio thread rules, and content-addressed storage. |
-| [DSP_PRIMITIVES_AND_PRESETS.md](./DSP_PRIMITIVES_AND_PRESETS.md) | Atomic DSP nodes (`OscSaw`, `FilterLadder`, `FilterComb`, etc.), physical modeling engines, composite devices, and 47 verified factory presets. |
+| [DSP_PRIMITIVES_AND_PRESETS.md](./DSP_PRIMITIVES_AND_PRESETS.md) | Atomic DSP nodes (`OscSaw`, `FilterLadder`, `FilterComb`, etc.), 22/22 calibrated physical modeling engines, 27 microtonal `note_to_hz` instruments, zero-alloc `SetParam` automation, and 47 verified factory presets. |
 | [HARMONIC_BUS_AND_MICROTONAL.md](./HARMONIC_BUS_AND_MICROTONAL.md) | The reactive Global Harmonic Bus, 12-TET and arbitrary $N$-EDO microtonal tuning systems, and Scala (`.scl`/`.kbm`) integration. |
 | [PATCH_AND_SESSION_SPEC.md](./PATCH_AND_SESSION_SPEC.md) | Complete TOML session document schema, track pipelines, step sequencer ratchets/probabilities, and preset specifications. |
 | [SAMPLE_PACKS.md](./SAMPLE_PACKS.md) | End-user guide for open `.spack` sample packs, external library mounts (`pack://`, `lib://`), drop-in folders, and attribution. |
 | [VERSION_CONTROL_ENGINE.md](./VERSION_CONTROL_ENGINE.md) | The embedded `libgit2` micro-commit engine, DAG traversal for undo/redo, and patch export features. |
-| [CLI_AND_HEADLESS.md](./CLI_AND_HEADLESS.md) | CLI commands (`summon play`, `summon render-wav`, `summon export-stems`, `summon generate-template`, `summon harmonize`, `summon tuning-info`, `summon pack`, `summon capabilities`), UDP OSC remote server, and MIDI Clock synchronization. |
+| [CLI_AND_HEADLESS.md](./CLI_AND_HEADLESS.md) | CLI commands (`summon play`, `summon render-wav`, `summon export-stems`, `summon generate-template`, `summon harmonize`, `summon tuning-info`, `summon pack`, `summon validate`, `summon capabilities`, 18-view `--screenshot-tour`), UDP OSC remote server, and MIDI Clock synchronization. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Developer guide, coding standards, real-time safety guardrails, testing/doctests/fuzzing, and commit conventions. |
 
 ---
