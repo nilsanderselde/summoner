@@ -281,7 +281,7 @@ impl AwardWinningGuiView {
 
             // Stop All Clips Killswitch
             let stop_btn = egui::Button::new(
-                RichText::new("⏹ Stop All")
+                RichText::new("Stop All")
                     .font(FontId::proportional(10.0))
                     .color(Color32::from_rgb(251, 146, 60)),
             )
@@ -427,7 +427,7 @@ impl AwardWinningGuiView {
                 painter.text(
                     left_stop_rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    "⏹ Stop All",
+                    "Stop All",
                     FontId::proportional(8.5),
                     Color32::from_rgb(252, 165, 165),
                 );

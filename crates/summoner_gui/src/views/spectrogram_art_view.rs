@@ -409,7 +409,7 @@ impl SpectrogramArtView {
                 let presets = [
                     (SpectrogramArtPreset::AphexTwinFace, "Aphex Face"),
                     (SpectrogramArtPreset::GeometricFractal, "Fractal"),
-                    (SpectrogramArtPreset::CyberpunkMatrix, "⚡ Matrix"),
+                    (SpectrogramArtPreset::CyberpunkMatrix, "Matrix"),
                     (SpectrogramArtPreset::CosmicWaterfall, "Cosmic"),
                 ];
                 for (p, label) in presets {

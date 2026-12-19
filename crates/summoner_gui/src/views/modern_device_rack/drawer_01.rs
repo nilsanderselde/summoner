@@ -99,7 +99,7 @@ pub(super) fn show_drawer_01(
         c_painter.text(
             egui::pos2(c_rect.right() - 4.0, c_rect.top() + 4.0),
             egui::Align2::RIGHT_TOP,
-            format!("⚡ {:.0}%", friction * 100.0),
+            format!("{:.0}%", friction * 100.0),
             FontId::proportional(8.5),
             Color32::from_rgb(245, 158, 11),
         );

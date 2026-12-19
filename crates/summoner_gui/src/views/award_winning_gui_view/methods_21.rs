@@ -269,7 +269,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_super_resolution_modal;
         let mut close_modal = false;
 
-        egui::Window::new("✨ Neural Audio Super-Resolution & Bandwidth Extension HUD")
+        egui::Window::new("Neural Audio Super-Resolution & Bandwidth Extension HUD")
             .id(egui::Id::new("neural_super_resolution_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

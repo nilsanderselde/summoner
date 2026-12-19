@@ -243,7 +243,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_schottky_wavefolder_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚡ Discrete Schottky Diode Multi-Stage Wavefolder & Overdrive HUD")
+        egui::Window::new("Discrete Schottky Diode Multi-Stage Wavefolder & Overdrive HUD")
             .id(egui::Id::new("schottky_wavefolder_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -651,7 +651,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_quantum_bloch_sphere_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚛ Quantum Bloch Sphere & State Tomography HUD")
+        egui::Window::new("Quantum Bloch Sphere & State Tomography HUD")
             .id(egui::Id::new("quantum_bloch_sphere_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

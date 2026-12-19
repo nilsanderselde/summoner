@@ -704,10 +704,10 @@ impl AwardWinningGuiView {
 
                     ui.separator();
 
-                    // "➕ Add DSP Module..." Universal Catalog Launcher
+                    // "+ Add DSP Module..." Universal Catalog Launcher
                     let add_btn = ui.add(
                         egui::Button::new(
-                            RichText::new("➕ Add DSP Module...")
+                            RichText::new("+ Add DSP Module...")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(56, 189, 248)),
@@ -948,7 +948,7 @@ impl AwardWinningGuiView {
                     if ui.button("∿ Sine LFO").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::SineLfo);
                     }
-                    if ui.button("⚡ Exp Drop").clicked() {
+                    if ui.button("Exp Drop").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::ExpDrop);
                     }
                     if ui.button("〰 S-Curve").clicked() {
@@ -957,7 +957,7 @@ impl AwardWinningGuiView {
                     if ui.button("⇅ Invert").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::Invert);
                     }
-                    if ui.button("✨ Smooth").clicked() {
+                    if ui.button("Smooth").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::Smooth);
                     }
                     ui.separator();

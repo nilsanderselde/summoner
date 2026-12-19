@@ -325,7 +325,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_clavinet_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚡ Electromechanical Clavinet D6 String-Anvil Collision HUD")
+        egui::Window::new("Electromechanical Clavinet D6 String-Anvil Collision HUD")
             .id(egui::Id::new("clavinet_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])
@@ -683,7 +683,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_pipe_organ_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⛪ Physical Modeling Pipe Organ Windchest & Flue Acoustic Turbulence HUD")
+        egui::Window::new("Physical Modeling Pipe Organ Windchest & Flue Acoustic Turbulence HUD")
             .id(egui::Id::new("pipe_organ_hud_modal"))
             .open(&mut is_open)
             .default_size([800.0, 560.0])
@@ -858,7 +858,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_electric_piano_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⚡ Physical Modeling Electromechanical Tine & Reed Electric Piano HUD")
+        egui::Window::new("Physical Modeling Electromechanical Tine & Reed Electric Piano HUD")
             .id(egui::Id::new("electric_piano_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])

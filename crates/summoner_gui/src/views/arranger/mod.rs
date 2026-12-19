@@ -222,10 +222,10 @@ pub fn show_automation_lane(
                     Some(summoner_sequencer::automation_timeline::Interpolation::Logarithmic) => {
                         "/v"
                     }
-                    Some(summoner_sequencer::automation_timeline::Interpolation::Step) => "⎍",
+                    Some(summoner_sequencer::automation_timeline::Interpolation::Step) => "_|",
                     Some(summoner_sequencer::automation_timeline::Interpolation::Smooth) => "~",
                     Some(summoner_sequencer::automation_timeline::Interpolation::Bezier(_, _)) => {
-                        "➰"
+                        "S"
                     }
                 };
                 let auto_amber =
@@ -243,7 +243,7 @@ pub fn show_automation_lane(
                     if ui.button("Copy Lane").clicked() {
                         ui.close_menu();
                     }
-                    if ui.button("✖ Scale Automation (0.5x)").clicked() {
+                    if ui.button("x Scale Automation (0.5x)").clicked() {
                         ui.close_menu();
                     }
                     if ui.button("Invert Curve").clicked() {
@@ -301,9 +301,9 @@ pub fn show_automation_lane(
                     summoner_sequencer::automation_timeline::Interpolation::Linear => "/",
                     summoner_sequencer::automation_timeline::Interpolation::Exponential => "/^",
                     summoner_sequencer::automation_timeline::Interpolation::Logarithmic => "/v",
-                    summoner_sequencer::automation_timeline::Interpolation::Step => "⎍",
+                    summoner_sequencer::automation_timeline::Interpolation::Step => "_|",
                     summoner_sequencer::automation_timeline::Interpolation::Smooth => "~",
-                    summoner_sequencer::automation_timeline::Interpolation::Bezier(_, _) => "➰",
+                    summoner_sequencer::automation_timeline::Interpolation::Bezier(_, _) => "S",
                 };
                 let label_text = if lane.param_id.eq_ignore_ascii_case("track.scale")
                     || lane.param_id.eq_ignore_ascii_case("track.root_note")

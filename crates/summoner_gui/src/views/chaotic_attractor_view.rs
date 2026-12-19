@@ -415,7 +415,7 @@ impl ChaoticAttractorView {
                     .add_sized(
                         [120.0, 36.0],
                         egui::Button::new(
-                            RichText::new("⚡ Perturb Orbit")
+                            RichText::new("Perturb Orbit")
                                 .font(FontId::proportional(11.0))
                                 .strong()
                                 .color(Color32::from_rgb(250, 204, 21)),

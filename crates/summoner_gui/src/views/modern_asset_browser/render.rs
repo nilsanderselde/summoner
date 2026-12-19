@@ -67,7 +67,11 @@ pub fn show_modern_asset_browser(
                             !state.show_favorites_only
                                 && state.selected_category == BrowserCategory::Samples,
                         ),
-                        ("⚙", "Toggle Engine Internals", state.show_internal_entries),
+                        (
+                            "CFG",
+                            "Toggle Engine Internals",
+                            state.show_internal_entries,
+                        ),
                     ];
                     for (i, (icon, tooltip, is_active)) in dock_actions.iter().enumerate() {
                         let accent = if i == 1 || i == 5 {

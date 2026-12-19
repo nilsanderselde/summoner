@@ -53,7 +53,7 @@ pub fn show_midi_mapping_panel(ui: &mut egui::Ui, mappings: &mut Vec<MidiControl
         ui.horizontal(|ui| {
             ui.heading("MIDI Controller Mappings");
             ui.separator();
-            if ui.button("➕ Add Mapping").clicked() {
+            if ui.button("+ Add Mapping").clicked() {
                 mappings.push(MidiControllerMapping::new(
                     0,
                     MidiMappingType::CC(7),
@@ -102,7 +102,7 @@ pub fn show_midi_mapping_panel(ui: &mut egui::Ui, mappings: &mut Vec<MidiControl
                         ui.add(egui::DragValue::new(&mut map.min_val).speed(0.01));
                         ui.add(egui::DragValue::new(&mut map.max_val).speed(0.01));
 
-                        if ui.button("❌ Remove").clicked() {
+                        if ui.button("Remove").clicked() {
                             remove_idx = Some(idx);
                         }
                         ui.end_row();
@@ -180,11 +180,11 @@ pub fn show_virtual_keyboard_panel(
             ui.heading("Dedicated Virtual MIDI Keyboard");
             ui.separator();
             ui.label("Octave:");
-            if ui.button("➖ Oct -").clicked() && state.base_octave > 0 {
+            if ui.button("- Oct").clicked() && state.base_octave > 0 {
                 state.base_octave -= 1;
             }
             ui.label(format!("C{}", state.base_octave));
-            if ui.button("➕ Oct +").clicked() && state.base_octave < 8 {
+            if ui.button("+ Oct").clicked() && state.base_octave < 8 {
                 state.base_octave += 1;
             }
             ui.separator();
@@ -210,7 +210,7 @@ pub fn show_virtual_keyboard_panel(
                     );
                 });
 
-            ui.toggle_value(&mut state.qwerty_enabled, "⌨️ QWERTY Key Mode");
+            ui.toggle_value(&mut state.qwerty_enabled, "QWERTY Key Mode");
             ui.toggle_value(&mut state.show_window, "Pop Out Window");
         });
 

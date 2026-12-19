@@ -332,7 +332,7 @@ impl TapeStopGlitchView {
                             RichText::new(if self.is_stopped {
                                 "▶ Motor Start"
                             } else {
-                                "⏹ Brake Stop"
+                                "Brake Stop"
                             })
                             .font(FontId::proportional(11.0))
                             .strong()
@@ -353,7 +353,7 @@ impl TapeStopGlitchView {
 
                     if ui
                         .button(
-                            RichText::new("⚡ Tap Stutter")
+                            RichText::new("Tap Stutter")
                                 .font(FontId::proportional(11.0))
                                 .color(Color32::from_rgb(245, 158, 11)),
                         )

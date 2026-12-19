@@ -435,7 +435,10 @@ impl KeybindingEditorView {
         ));
         let conflicts = self.detect_conflicts();
         if !conflicts.is_empty() {
-            out.push_str(&format!("⚠️ CONFLICTS DETECTED ({}):\n", conflicts.len()));
+            out.push_str(&format!(
+                "[WARN] CONFLICTS DETECTED ({}):\n",
+                conflicts.len()
+            ));
             for c in &conflicts {
                 out.push_str(&format!(
                     " - Key '{}': {:?}\n",
@@ -443,7 +446,7 @@ impl KeybindingEditorView {
                 ));
             }
         } else {
-            out.push_str("✅ ZERO CONFLICTS DETECTED\n");
+            out.push_str("[OK] ZERO CONFLICTS DETECTED\n");
         }
         out.push_str("BINDINGS:\n");
         for act in &self.actions {
@@ -504,7 +507,7 @@ impl KeybindingEditorView {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "⚠️ {} SHORTCUT CONFLICT(S) DETECTED: {}",
+                                    "[WARN] {} SHORTCUT CONFLICT(S) DETECTED: {}",
                                     conflicts.len(),
                                     conflicts[0].shortcut_display
                                 ))

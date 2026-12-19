@@ -916,7 +916,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_live_session_recorder_modal;
         let mut close_modal = false;
 
-        egui::Window::new("⏺ Real-Time Master Bus Live Session Recorder & Disk Capture HUD")
+        egui::Window::new("Real-Time Master Bus Live Session Recorder & Disk Capture HUD")
             .id(egui::Id::new("live_session_recorder_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
