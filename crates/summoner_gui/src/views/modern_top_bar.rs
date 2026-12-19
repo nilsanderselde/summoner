@@ -448,8 +448,50 @@ pub fn show_modern_top_bar(
 
             ui.add_space(6.0);
 
+            let is_dark = ui.visuals().dark_mode;
+            let card_fill = if is_dark {
+                Color32::from_rgb(14, 20, 32)
+            } else {
+                ui.visuals().widgets.noninteractive.bg_fill
+            };
+            let card_stroke = if is_dark {
+                Color32::from_rgb(28, 40, 60)
+            } else {
+                ui.visuals().widgets.noninteractive.bg_stroke.color
+            };
+            let btn_fill = if is_dark {
+                Color32::from_rgb(24, 34, 52)
+            } else {
+                ui.visuals().widgets.inactive.bg_fill
+            };
+            let btn_stroke = if is_dark {
+                Color32::from_rgb(36, 50, 74)
+            } else {
+                ui.visuals().widgets.inactive.bg_stroke.color
+            };
+            let chip_fill = if is_dark {
+                Color32::from_rgb(18, 24, 36)
+            } else {
+                ui.visuals().widgets.inactive.bg_fill
+            };
+            let muted_col = if is_dark {
+                Color32::from_rgb(148, 163, 184)
+            } else {
+                ui.visuals().weak_text_color()
+            };
+            let stat_label_col = if is_dark {
+                Color32::from_rgb(100, 116, 139)
+            } else {
+                ui.visuals().weak_text_color()
+            };
+            let cyan_accent = crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248));
+            let purple_accent = crate::theme::readable_accent(ui, Color32::from_rgb(168, 85, 247));
+            let green_accent = crate::theme::readable_accent(ui, Color32::from_rgb(34, 197, 94));
+            let amber_accent = crate::theme::readable_accent(ui, Color32::from_rgb(234, 179, 8));
+            let red_accent = crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68));
+
             // Brand Logo & Menu Button
-            let logo_resp = ui.button(RichText::new("♦").font(FontId::proportional(16.0)).color(crate::theme::COLOR_PRIMARY));
+            let logo_resp = ui.button(RichText::new("♦").font(FontId::proportional(16.0)).color(crate::theme::primary_text(ui)));
             if logo_resp.clicked() {
                 on_menu_click();
             }
@@ -460,7 +502,7 @@ pub fn show_modern_top_bar(
                     egui::Button::new(
                         RichText::new("Undo")
                             .font(FontId::proportional(9.5))
-                            .color(crate::theme::COLOR_TEXT_SECONDARY),
+                            .color(ui.visuals().text_color()),
                     )
                     .min_size(Vec2::new(34.0, 22.0)),
                 )
@@ -474,7 +516,7 @@ pub fn show_modern_top_bar(
                     egui::Button::new(
                         RichText::new("Redo")
                             .font(FontId::proportional(9.5))
-                            .color(crate::theme::COLOR_TEXT_SECONDARY),
+                            .color(ui.visuals().text_color()),
                     )
                     .min_size(Vec2::new(34.0, 22.0)),
                 )
@@ -488,14 +530,14 @@ pub fn show_modern_top_bar(
 
             // Quick Preset Selector (Novice Top-Level UX)
             egui::Frame::none()
-                .fill(crate::theme::COLOR_SURFACE)
-                .stroke(Stroke::new(1.0_f32, crate::theme::COLOR_BORDER))
+                .fill(card_fill)
+                .stroke(Stroke::new(1.0_f32, card_stroke))
                 .rounding(Rounding::same(6.0))
                 .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_source("top_bar_preset_selector")
-                            .selected_text(RichText::new(&state.selected_preset).font(FontId::proportional(10.5)).strong().color(crate::theme::COLOR_PRIMARY))
+                            .selected_text(RichText::new(&state.selected_preset).font(FontId::proportional(10.5)).strong().color(crate::theme::primary_text(ui)))
                             .show_ui(ui, |ui| {
                                 for preset in &state.available_presets {
                                     let is_sel = state.selected_preset == *preset;
@@ -511,14 +553,14 @@ pub fn show_modern_top_bar(
 
             // Quick Demo Song / Template Selector (Out-of-the-box factory content)
             egui::Frame::none()
-                .fill(Color32::from_rgb(14, 20, 32))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                .fill(card_fill)
+                .stroke(Stroke::new(1.0_f32, card_stroke))
                 .rounding(Rounding::same(6.0))
                 .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_source("top_bar_demo_selector")
-                            .selected_text(RichText::new("♪ Demos").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(234, 179, 8)))
+                            .selected_text(RichText::new("♪ Demos").font(FontId::proportional(10.5)).strong().color(amber_accent))
                             .show_ui(ui, |ui| {
                                 for tmpl in crate::factory_presets::all_demo_templates() {
                                     let label = format!("♪ {} ({}, {} BPM)", tmpl.title, tmpl.tuning_name, tmpl.bpm as u32);
@@ -534,43 +576,43 @@ pub fn show_modern_top_bar(
 
             // Transport Stats Group (BPM, Key, Sig, Tuning, CPU)
             egui::Frame::none()
-                .fill(Color32::from_rgb(14, 20, 32))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                .fill(card_fill)
+                .stroke(Stroke::new(1.0_f32, card_stroke))
                 .rounding(Rounding::same(6.0))
                 .inner_margin(egui::Margin::symmetric(7.0, 4.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // BPM
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("BPM").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
-                            ui.label(RichText::new(format!("{:.2}", state.bpm)).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
+                            ui.label(RichText::new("BPM").font(FontId::proportional(9.0)).color(stat_label_col));
+                            ui.label(RichText::new(format!("{:.2}", state.bpm)).font(FontId::proportional(12.0)).strong().color(cyan_accent));
                         });
 
                         ui.add_space(5.0);
 
                         // Key
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("KEY").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
-                            ui.label(RichText::new(&state.key_signature).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
+                            ui.label(RichText::new("KEY").font(FontId::proportional(9.0)).color(stat_label_col));
+                            ui.label(RichText::new(&state.key_signature).font(FontId::proportional(12.0)).strong().color(cyan_accent));
                         });
 
                         ui.add_space(5.0);
 
                         // Time Sig
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("SIG").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
-                            ui.label(RichText::new(&state.time_signature).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
+                            ui.label(RichText::new("SIG").font(FontId::proportional(9.0)).color(stat_label_col));
+                            ui.label(RichText::new(&state.time_signature).font(FontId::proportional(12.0)).strong().color(cyan_accent));
                         });
 
                         ui.add_space(5.0);
 
                         // Active Tuning
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("TUNING").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                            ui.label(RichText::new("TUNING").font(FontId::proportional(9.0)).color(stat_label_col));
                             let tuning_color = if state.tuning_label != "12-TET" {
-                                Color32::from_rgb(168, 85, 247)
+                                purple_accent
                             } else {
-                                Color32::from_rgb(56, 189, 248)
+                                cyan_accent
                             };
                             ui.label(RichText::new(&state.tuning_label).font(FontId::proportional(11.5)).strong().color(tuning_color));
                         });
@@ -579,11 +621,11 @@ pub fn show_modern_top_bar(
 
                         // CPU Meter
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("CPU").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                            ui.label(RichText::new("CPU").font(FontId::proportional(9.0)).color(stat_label_col));
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(format!("{:.0}%", state.cpu_percent)).font(FontId::proportional(11.0)).color(Color32::from_rgb(56, 189, 248)));
+                                ui.label(RichText::new(format!("{:.0}%", state.cpu_percent)).font(FontId::proportional(11.0)).color(cyan_accent));
                                 let (cpu_resp, cpu_painter) = ui.allocate_painter(Vec2::new(18.0, 4.0), egui::Sense::hover());
-                                cpu_painter.rect_filled(cpu_resp.rect, 1.0, Color32::from_rgb(24, 34, 52));
+                                cpu_painter.rect_filled(cpu_resp.rect, 1.0, btn_fill);
                                 let fill_w = (state.cpu_percent / 100.0).clamp(0.0, 1.0) * 18.0;
                                 cpu_painter.rect_filled(
                                     Rect::from_min_size(cpu_resp.rect.min, Vec2::new(fill_w, 4.0)),
@@ -603,15 +645,15 @@ pub fn show_modern_top_bar(
                 let play_fill = if state.is_playing {
                     Color32::from_rgb(56, 189, 248)
                 } else {
-                    Color32::from_rgb(24, 34, 52)
+                    btn_fill
                 };
-                let play_text = if state.is_playing { Color32::BLACK } else { Color32::from_rgb(56, 189, 248) };
+                let play_text = if state.is_playing { Color32::BLACK } else { cyan_accent };
                 let play_btn = ui.add(
                     egui::Button::new(RichText::new("▶").font(FontId::proportional(12.0)).color(play_text))
                         .fill(play_fill)
                         .min_size(Vec2::new(28.0, 26.0))
                         .rounding(Rounding::same(4.0))
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
+                        .stroke(Stroke::new(1.0_f32, btn_stroke))
                 );
                 if play_btn.clicked() {
                     state.is_playing = !state.is_playing;
@@ -619,11 +661,11 @@ pub fn show_modern_top_bar(
 
                 // Pause / Stop
                 let stop_btn = ui.add(
-                    egui::Button::new(RichText::new("■").font(FontId::proportional(11.0)).color(Color32::from_rgb(200, 215, 235)))
-                        .fill(Color32::from_rgb(24, 34, 52))
+                    egui::Button::new(RichText::new("■").font(FontId::proportional(11.0)).color(ui.visuals().strong_text_color()))
+                        .fill(btn_fill)
                         .min_size(Vec2::new(28.0, 26.0))
                         .rounding(Rounding::same(4.0))
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
+                        .stroke(Stroke::new(1.0_f32, btn_stroke))
                 );
                 if stop_btn.clicked() {
                     state.is_playing = false;
@@ -632,15 +674,22 @@ pub fn show_modern_top_bar(
                 // Record (Red Pill)
                 let rec_fill = if state.is_recording {
                     Color32::from_rgb(239, 68, 68)
-                } else {
+                } else if is_dark {
                     Color32::from_rgb(45, 20, 25)
+                } else {
+                    crate::theme::tinted_surface(ui, Color32::from_rgb(239, 68, 68))
+                };
+                let rec_text = if state.is_recording {
+                    Color32::WHITE
+                } else {
+                    red_accent
                 };
                 let rec_btn = ui.add(
-                    egui::Button::new(RichText::new("REC").font(FontId::proportional(9.5)).strong().color(Color32::from_rgb(239, 68, 68)))
+                    egui::Button::new(RichText::new("REC").font(FontId::proportional(9.5)).strong().color(rec_text))
                         .fill(rec_fill)
                         .min_size(Vec2::new(32.0, 26.0))
                         .rounding(Rounding::same(4.0))
-                        .stroke(Stroke::new(1.0_f32, if state.is_recording { Color32::from_rgb(239, 68, 68) } else { Color32::from_rgb(80, 25, 30) }))
+                        .stroke(Stroke::new(1.0_f32, if state.is_recording { Color32::from_rgb(239, 68, 68) } else if is_dark { Color32::from_rgb(80, 25, 30) } else { red_accent }))
                 );
                 if rec_btn.clicked() {
                     state.is_recording = !state.is_recording;
@@ -648,17 +697,17 @@ pub fn show_modern_top_bar(
 
                 // Loop Toggle
                 let loop_fill = if state.is_looping {
-                    Color32::from_rgba_unmultiplied(56, 189, 248, 40)
+                    crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248))
                 } else {
-                    Color32::from_rgb(24, 34, 52)
+                    btn_fill
                 };
                 let loop_stroke = if state.is_looping {
-                    Stroke::new(1.5_f32, Color32::from_rgb(56, 189, 248))
+                    Stroke::new(1.5_f32, cyan_accent)
                 } else {
-                    Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74))
+                    Stroke::new(1.0_f32, btn_stroke)
                 };
                 let loop_btn = ui.add(
-                    egui::Button::new(RichText::new("⟳").font(FontId::proportional(12.0)).color(Color32::from_rgb(56, 189, 248)))
+                    egui::Button::new(RichText::new("⟳").font(FontId::proportional(12.0)).color(cyan_accent))
                         .fill(loop_fill)
                         .min_size(Vec2::new(28.0, 26.0))
                         .rounding(Rounding::same(4.0))
@@ -673,8 +722,8 @@ pub fn show_modern_top_bar(
             if state.is_novice_macro_visible {
                 ui.add_space(6.0);
                 egui::Frame::none()
-                    .fill(Color32::from_rgb(14, 20, 32))
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                    .fill(card_fill)
+                    .stroke(Stroke::new(1.0_f32, card_stroke))
                     .rounding(Rounding::same(6.0))
                     .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                     .show(ui, |ui| {
@@ -702,7 +751,7 @@ pub fn show_modern_top_bar(
 
             // Master Volume Fader & Multi-Segment Gradient VU Meter
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Mstr").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Mstr").font(FontId::proportional(10.0)).color(muted_col));
 
                 // Tactile Master Volume Slider
                 let mut norm_gain = (state.master_gain / 2.0).clamp(0.0, 1.0);
@@ -727,8 +776,8 @@ pub fn show_modern_top_bar(
                         norm_gain * 100.0
                     ));
                 }
-                gain_painter.rect_filled(gain_rect, 2.0, Color32::from_rgb(14, 20, 32));
-                gain_painter.rect_stroke(gain_rect, 2.0, Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)));
+                gain_painter.rect_filled(gain_rect, 2.0, card_fill);
+                gain_painter.rect_stroke(gain_rect, 2.0, Stroke::new(1.0_f32, card_stroke));
                 let fill_w = gain_rect.width() * norm_gain;
                 if fill_w > 0.0 {
                     gain_painter.rect_filled(
@@ -740,8 +789,8 @@ pub fn show_modern_top_bar(
 
                 let (vu_resp, vu_painter) = ui.allocate_painter(Vec2::new(46.0, 10.0), egui::Sense::hover());
                 let vu_rect = vu_resp.rect;
-                vu_painter.rect_filled(vu_rect, 2.0, Color32::from_rgb(14, 20, 32));
-                vu_painter.rect_stroke(vu_rect, 2.0, Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)));
+                vu_painter.rect_filled(vu_rect, 2.0, card_fill);
+                vu_painter.rect_stroke(vu_rect, 2.0, Stroke::new(1.0_f32, card_stroke));
 
                 // Scale lit VU segments proportionally to live master peak (-60 dB .. 0 dB)
                 let vu_norm = ((state.master_peak_db + 60.0) / 60.0).clamp(0.0, 1.0);
@@ -764,13 +813,13 @@ pub fn show_modern_top_bar(
 
                 // Peak dB readout
                 let peak_color = if state.master_peak_db > 0.0 {
-                    crate::theme::COLOR_DANGER
+                    crate::theme::readable_accent(ui, crate::theme::COLOR_DANGER)
                 } else if state.master_peak_db > -6.0 {
-                    crate::theme::COLOR_ACCENT
+                    crate::theme::accent_text(ui)
                 } else if state.master_peak_db > -59.5 {
-                    crate::theme::COLOR_EMERALD
+                    crate::theme::readable_accent(ui, crate::theme::COLOR_EMERALD)
                 } else {
-                    crate::theme::COLOR_TEXT_MUTED
+                    muted_col
                 };
                 let peak_text = if state.master_peak_db <= -59.5 {
                     "-∞ dB".to_string()
@@ -785,9 +834,9 @@ pub fn show_modern_top_bar(
             // Two-Tier Mode Switcher [NOVICE / PRO]
             let mode_label = if state.is_pro_mode { "PRO" } else { "NOVICE" };
             let mode_color = if state.is_pro_mode {
-                Color32::from_rgb(168, 85, 247) // Purple Pro
+                purple_accent
             } else {
-                Color32::from_rgb(34, 197, 94)  // Green Novice
+                green_accent
             };
             let mode_tooltip = if state.is_pro_mode {
                 "Pro Mode Active: Full surgical parameter inspection, expandable modular device rack drawer, and routing matrix."
@@ -796,7 +845,7 @@ pub fn show_modern_top_bar(
             };
             let mode_btn = ui.add(
                 egui::Button::new(RichText::new(mode_label).font(FontId::proportional(9.5)).strong().color(mode_color))
-                    .fill(Color32::from_rgb(18, 24, 36))
+                    .fill(chip_fill)
                     .stroke(Stroke::new(1.0_f32, mode_color))
                     .rounding(Rounding::same(4.0))
                     .min_size(Vec2::new(50.0, 24.0))
@@ -822,15 +871,15 @@ pub fn show_modern_top_bar(
                     let is_active = state.active_tab == tab;
                     let (fill, stroke_col, text_col) = if is_active {
                         (
-                            Color32::from_rgba_unmultiplied(56, 189, 248, 30),
-                            Color32::from_rgb(56, 189, 248),
-                            Color32::from_rgb(56, 189, 248),
+                            crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)),
+                            cyan_accent,
+                            cyan_accent,
                         )
                     } else {
                         (
-                            Color32::from_rgb(18, 24, 36),
-                            Color32::from_rgb(36, 50, 74),
-                            Color32::from_rgb(148, 163, 184),
+                            chip_fill,
+                            btn_stroke,
+                            muted_col,
                         )
                     };
 
@@ -893,13 +942,31 @@ pub fn draw_top_bar_macro_dial(
     let center = egui::pos2(rect.center().x, rect.top() + 14.0);
     let radius = 11.0;
 
+    let is_dark = ui.visuals().dark_mode;
+    let dial_bg = if is_dark {
+        Color32::from_rgb(12, 16, 26)
+    } else {
+        ui.visuals().widgets.inactive.bg_fill
+    };
+    let dial_stroke = if is_dark {
+        Color32::from_rgb(28, 40, 60)
+    } else {
+        ui.visuals().widgets.noninteractive.bg_stroke.color
+    };
+    let notch_col = if is_dark {
+        Color32::WHITE
+    } else {
+        ui.visuals().strong_text_color()
+    };
+    let label_col = if is_dark {
+        Color32::from_rgb(148, 163, 184)
+    } else {
+        ui.visuals().weak_text_color()
+    };
+
     // Background circle
-    painter.circle_filled(center, radius, Color32::from_rgb(12, 16, 26));
-    painter.circle_stroke(
-        center,
-        radius,
-        Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)),
-    );
+    painter.circle_filled(center, radius, dial_bg);
+    painter.circle_stroke(center, radius, Stroke::new(1.0_f32, dial_stroke));
 
     // Active arc ring (-135 deg to +135 deg)
     let start_angle = -std::f32::consts::PI * 0.75;
@@ -924,7 +991,7 @@ pub fn draw_top_bar_macro_dial(
         center.x + end_angle.cos() * (radius - 2.5),
         center.y + end_angle.sin() * (radius - 2.5),
     );
-    painter.line_segment([center, notch_pt], Stroke::new(1.5_f32, Color32::WHITE));
+    painter.line_segment([center, notch_pt], Stroke::new(1.5_f32, notch_col));
 
     // Label below
     painter.text(
@@ -932,7 +999,7 @@ pub fn draw_top_bar_macro_dial(
         egui::Align2::CENTER_CENTER,
         label,
         FontId::proportional(8.5),
-        Color32::from_rgb(148, 163, 184),
+        label_col,
     );
 
     auto_requested
