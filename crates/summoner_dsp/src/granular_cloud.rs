@@ -643,6 +643,37 @@ impl AudioNode for GranularCloudNode {
             NodeEvent::NoteOff { .. } if self.midi_active => {
                 self.gate_open = false;
             }
+            NodeEvent::SetParam { id: 0, value } => {
+                let hz = value.clamp(20.0, 20000.0);
+                self.pitch_semitones = (12.0 * (hz / 440.0).log2()).clamp(-36.0, 24.0);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.grain_duration_ms = value.clamp(5.0, 500.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.density = value.clamp(1.0, 250.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.scrub_position = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.spray = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.dry_wet = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.freeze = value >= 0.5;
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.feedback = value.clamp(0.0, 0.95);
+            }
+            NodeEvent::SetParam { id: 8, value } => {
+                self.reverse_probability = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 9, value } => {
+                self.stereo_spread = value.clamp(0.0, 1.0);
+            }
             _ => {}
         }
     }
@@ -732,5 +763,42 @@ mod tests {
         );
 
         assert!(out_l.iter().any(|s| *s != 0.0));
+    }
+
+    #[test]
+    fn test_granular_cloud_set_param_zero_alloc() {
+        let mut cloud = GranularCloudNode::new_with_fallback(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        for (id, value) in [
+            (0, 880.0),
+            (1, 120.0),
+            (2, 80.0),
+            (3, 0.75),
+            (4, 0.40),
+            (5, 0.85),
+            (6, 1.0),
+            (7, 0.35),
+            (8, 0.50),
+            (9, 0.90),
+        ] {
+            summoner_core::node::AudioNode::handle_event(
+                &mut cloud,
+                &NodeEvent::SetParam { id, value },
+                &ctx,
+            );
+        }
+        drop(_guard);
+
+        assert!((cloud.pitch_semitones - 12.0).abs() < 1e-3);
+        assert!((cloud.grain_duration_ms - 120.0).abs() < 1e-3);
+        assert!((cloud.density - 80.0).abs() < 1e-3);
+        assert!((cloud.scrub_position - 0.75).abs() < 1e-3);
+        assert!((cloud.spray - 0.40).abs() < 1e-3);
+        assert!((cloud.dry_wet - 0.85).abs() < 1e-3);
+        assert!(cloud.freeze);
+        assert!((cloud.feedback - 0.35).abs() < 1e-3);
+        assert!((cloud.reverse_probability - 0.50).abs() < 1e-3);
+        assert!((cloud.stereo_spread - 0.90).abs() < 1e-3);
     }
 }
