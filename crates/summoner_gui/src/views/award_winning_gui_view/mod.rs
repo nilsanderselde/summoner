@@ -1038,6 +1038,7 @@ impl Default for AwardWinningGuiView {
 
 mod methods_01;
 mod methods_02;
+mod methods_02_toolbar;
 mod methods_03;
 mod methods_04;
 mod methods_05;
@@ -1072,6 +1073,7 @@ mod methods_33;
 mod methods_34;
 mod methods_35;
 mod render_snapshot;
+mod render_snapshot_canvas;
 mod show;
 mod show_hud_a;
 mod show_hud_b;
