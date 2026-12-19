@@ -115,6 +115,7 @@ impl Default for ArrangerState {
 
 #[allow(clippy::too_many_arguments)]
 mod render;
+mod render_clips;
 pub use render::show_arranger;
 
 /// Helper function to auto-color all tracks from vibrant palette (Step 445).
