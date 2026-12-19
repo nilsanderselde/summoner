@@ -124,8 +124,8 @@ impl WsolaTimeStretcher {
             stretch_ratio: 1.0,
             window,
             target_grain: vec![0.0; win_sz],
-            output_accumulator: Vec::new(),
-            weight_accumulator: Vec::new(),
+            output_accumulator: vec![0.0; 4096 + win_sz],
+            weight_accumulator: vec![0.0; 4096 + win_sz],
         }
     }
 
