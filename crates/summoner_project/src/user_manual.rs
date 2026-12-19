@@ -682,7 +682,7 @@ impl UserManual {
             "physical_modeling_drums",
             "Physical-Modeling Instruments & Procedural Drum Kits",
             HelpCategory::InstrumentsAndSampling,
-            "Explore 17 literature-grounded physical models, true-stereo reverb, MIDI-gated VocalTractNode, and 5 built-in drum kits.",
+            "Explore 22 literature-grounded physical models, true-stereo reverb, MIDI-gated VocalTractNode, and 5 built-in drum kits.",
             "Every acoustic instrument model runs deterministically with zero heap allocation on the audio thread.\n\n\
             ### Upgraded Physical Models\n\
             - **Keys:** `ConcertGrandPiano`, `ElectricPianoNode` (Rhodes Mk I), and `Clavinet` (Hohner D6 dual-coil pickups with auto-wah).\n\
