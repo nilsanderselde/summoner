@@ -25,7 +25,7 @@ impl AwardWinningGuiView {
             // Track Selector ComboBox
             let mut track_to_select = None;
             egui::ComboBox::from_id_source("piano_roll_track_selector")
-                .selected_text(RichText::new(format!("🎚 {}", cur_track_name)).font(FontId::proportional(10.5)).color(Color32::from_rgb(56, 189, 248)))
+                .selected_text(RichText::new(cur_track_name.to_string()).font(FontId::proportional(10.5)).color(Color32::from_rgb(56, 189, 248)))
                 .show_ui(ui, |ui| {
                     for (t_idx, tr) in self.tracks.iter().enumerate() {
                         let is_sel = t_idx == self.selected_track_idx;
@@ -61,28 +61,28 @@ impl AwardWinningGuiView {
             egui::ComboBox::from_id_source("piano_roll_auto_selector")
                 .selected_text(RichText::new("Auto ▾").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8)))
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(false, "📈 Cutoff (Filter)").clicked() {
+                    if ui.selectable_label(false, "Cutoff (Filter)").clicked() {
                         pr_auto_param_req = Some("cutoff".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Pitch Bend").clicked() {
+                    if ui.selectable_label(false, "Pitch Bend").clicked() {
                         pr_auto_param_req = Some("pitch".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Modulation Wheel").clicked() {
+                    if ui.selectable_label(false, "Modulation Wheel").clicked() {
                         pr_auto_param_req = Some("mod".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Note Velocity").clicked() {
+                    if ui.selectable_label(false, "Note Velocity").clicked() {
                         pr_auto_param_req = Some("velocity".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Volume Gain").clicked() {
+                    if ui.selectable_label(false, "Volume Gain").clicked() {
                         pr_auto_param_req = Some("gain".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Stereo Pan").clicked() {
+                    if ui.selectable_label(false, "Stereo Pan").clicked() {
                         pr_auto_param_req = Some("pan".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Phase Invert (Ø)").clicked() {
+                    if ui.selectable_label(false, "Phase Invert (Ø)").clicked() {
                         pr_auto_param_req = Some("phase".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Input Trim (dB)").clicked() {
+                    if ui.selectable_label(false, "Input Trim (dB)").clicked() {
                         pr_auto_param_req = Some("trim".to_string());
                     }
                     let registry = crate::dsp_node_ui::DspNodeRegistry::new();
@@ -93,7 +93,7 @@ impl AwardWinningGuiView {
                                     ui.separator();
                                     ui.label(RichText::new(format!("{} {}. {}", desc.category.icon(), slot_idx + 1, dev.display_name)).font(FontId::proportional(9.0)).color(Color32::from_rgb(56, 189, 248)));
                                     for p in &desc.params {
-                                        if ui.selectable_label(false, format!("📈 {}", p.name)).clicked() {
+                                        if ui.selectable_label(false, p.name.to_string()).clicked() {
                                             pr_auto_param_req = Some(format!("node_{}_{}", slot_idx, p.id));
                                         }
                                     }
@@ -109,7 +109,7 @@ impl AwardWinningGuiView {
                                 ui.separator();
                                 ui.label(RichText::new(format!("{} {}", desc.category.icon(), desc.display_name)).font(FontId::proportional(9.0)).color(Color32::from_rgb(56, 189, 248)));
                                 for p in &desc.params {
-                                    if ui.selectable_label(false, format!("📈 {}", p.name)).clicked() {
+                                    if ui.selectable_label(false, p.name.to_string()).clicked() {
                                         pr_auto_param_req = Some(p.id.clone());
                                     }
                                 }
@@ -120,25 +120,25 @@ impl AwardWinningGuiView {
                     // Master Bus Automation Options
                     ui.separator();
                     ui.label(RichText::new("Master Bus").font(FontId::proportional(9.0)).color(Color32::from_rgb(245, 158, 11)));
-                    if ui.selectable_label(false, "👑 Master Volume Gain").clicked() {
+                    if ui.selectable_label(false, "Master Volume Gain").clicked() {
                         pr_auto_param_req = Some("master_gain".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Trim (dB)").clicked() {
+                    if ui.selectable_label(false, "Master Trim (dB)").clicked() {
                         pr_auto_param_req = Some("master_trim".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Mono Audition").clicked() {
+                    if ui.selectable_label(false, "Master Mono Audition").clicked() {
                         pr_auto_param_req = Some("master_mono".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Mute").clicked() {
+                    if ui.selectable_label(false, "Master Mute").clicked() {
                         pr_auto_param_req = Some("master_mute".to_string());
                     }
                     if !self.master_chain_devices.is_empty() {
                         for (m_slot, dev) in self.master_chain_devices.iter().enumerate() {
                             if let Some(desc) = registry.get(&dev.kind) {
                                 if !desc.params.is_empty() {
-                                    ui.label(RichText::new(format!("👑 {}. {}", m_slot + 1, dev.display_name)).font(FontId::proportional(8.5)).color(Color32::from_rgb(251, 191, 36)));
+                                    ui.label(RichText::new(format!("{}. {}", m_slot + 1, dev.display_name)).font(FontId::proportional(8.5)).color(Color32::from_rgb(251, 191, 36)));
                                     for p in &desc.params {
-                                        if ui.selectable_label(false, format!("📈 {}", p.name)).clicked() {
+                                        if ui.selectable_label(false, p.name.to_string()).clicked() {
                                             pr_auto_param_req = Some(format!("master_node_{}_{}", m_slot, p.id));
                                         }
                                     }
@@ -155,7 +155,7 @@ impl AwardWinningGuiView {
 
             // Audition sound toggle
             let aud_col = if self.is_piano_roll_audition_enabled { Color32::from_rgb(56, 189, 248) } else { Color32::from_rgb(100, 116, 139) };
-            let aud_txt = if self.is_piano_roll_audition_enabled { "🔊 Audition" } else { "🔇 Muted" };
+            let aud_txt = if self.is_piano_roll_audition_enabled { "Audition" } else { "Muted" };
             if ui.button(RichText::new(aud_txt).font(FontId::proportional(10.0)).color(aud_col)).on_hover_text("Toggle live keyboard note auditioning audio").clicked() {
                 self.toggle_piano_roll_audition();
             }
@@ -447,7 +447,7 @@ impl AwardWinningGuiView {
                     painter.text(
                         egui::pos2(bar_x + 4.0, ruler_rect.top() + 4.0),
                         egui::Align2::LEFT_TOP,
-                        format!("{}", bar),
+                        bar.to_string(),
                         FontId::proportional(9.0),
                         Color32::from_rgb(148, 163, 184),
                     );
