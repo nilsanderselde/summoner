@@ -1217,6 +1217,8 @@ pub struct ModernAssetBrowserState {
     pub preview_volume: f32,
     pub favorites: Vec<String>,
     pub detected_loop_tags: std::collections::HashMap<String, (f64, String)>,
+    /// When `false` (default), hides non-musical engine/config/bus helper structs from the UI list.
+    pub show_internal_entries: bool,
 }
 
 impl Default for ModernAssetBrowserState {
@@ -1238,6 +1240,7 @@ impl Default for ModernAssetBrowserState {
             preview_volume: 0.85,
             favorites: Vec::new(),
             detected_loop_tags: std::collections::HashMap::new(),
+            show_internal_entries: false,
         }
     }
 }
