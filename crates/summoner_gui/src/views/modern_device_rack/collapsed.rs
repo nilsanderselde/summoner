@@ -378,7 +378,7 @@ pub(super) fn show_collapsed_drawer(
                 if is_crystal {
                     if ui
                         .button(
-                            RichText::new("🔮 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(56, 189, 248)),
@@ -391,7 +391,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_armonica {
                     if ui
                         .button(
-                            RichText::new("🍷 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(245, 158, 11)),
@@ -404,7 +404,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_hurdy {
                     if ui
                         .button(
-                            RichText::new("🎻 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(16, 185, 129)),
@@ -417,7 +417,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_trompette {
                     if ui
                         .button(
-                            RichText::new("🐕 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(239, 68, 68)),
@@ -430,7 +430,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_hoa {
                     if ui
                         .button(
-                            RichText::new("🌐 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(56, 189, 248)),
@@ -443,7 +443,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_bowed {
                     if ui
                         .button(
-                            RichText::new("🎻 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(56, 189, 248)),
@@ -456,7 +456,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_shakuhachi {
                     if ui
                         .button(
-                            RichText::new("🎍 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(52, 211, 153)),
@@ -469,7 +469,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_sitar {
                     if ui
                         .button(
-                            RichText::new("🪕 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(245, 158, 11)),
@@ -482,7 +482,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_turkish_ney {
                     if ui
                         .button(
-                            RichText::new("🪈 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(45, 212, 191)),
@@ -495,7 +495,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_steelpan {
                     if ui
                         .button(
-                            RichText::new("🛢 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -508,7 +508,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_mbira {
                     if ui
                         .button(
-                            RichText::new("🎵 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 107, 43)),
@@ -534,7 +534,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_gamelan {
                     if ui
                         .button(
-                            RichText::new("🔔 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(52, 211, 153)),
@@ -547,7 +547,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_dulcimer {
                     if ui
                         .button(
-                            RichText::new("🎼 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 107, 43)),
@@ -586,7 +586,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_tonewheel_organ {
                     if ui
                         .button(
-                            RichText::new("🎹 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -599,7 +599,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_piano {
                     if ui
                         .button(
-                            RichText::new("🎹 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(229, 169, 60)),
@@ -625,7 +625,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_waveguide_brass {
                     if ui
                         .button(
-                            RichText::new("🎺 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 215, 0)),
@@ -638,7 +638,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_vocal_tract {
                     if ui
                         .button(
-                            RichText::new("🗣 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(52, 211, 153)),
@@ -651,7 +651,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_rotary_speaker {
                     if ui
                         .button(
-                            RichText::new("🌪 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -664,7 +664,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_free_reed {
                     if ui
                         .button(
-                            RichText::new("🪗 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(16, 185, 129)),
@@ -690,7 +690,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_spring_lattice {
                     if ui
                         .button(
-                            RichText::new("🌀 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 170, 0)),
@@ -703,7 +703,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_waveguide_mesh {
                     if ui
                         .button(
-                            RichText::new("🌐 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -716,7 +716,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_plucked_string {
                     if ui
                         .button(
-                            RichText::new("🎸 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 215, 0)),
@@ -729,7 +729,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_bellows {
                     if ui
                         .button(
-                            RichText::new("🪗 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(217, 119, 6)),
@@ -742,7 +742,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_jawari_bridge {
                     if ui
                         .button(
-                            RichText::new("🪕 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(245, 158, 11)),
@@ -755,7 +755,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_soundboard {
                     if ui
                         .button(
-                            RichText::new("🪵 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(16, 185, 129)),
@@ -781,7 +781,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_woodwind_jet {
                     if ui
                         .button(
-                            RichText::new("🌬 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -794,7 +794,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_tonehole_matrix {
                     if ui
                         .button(
-                            RichText::new("🕳 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 107, 43)),
@@ -807,7 +807,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_plate_dispersion {
                     if ui
                         .button(
-                            RichText::new("🛸 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -820,7 +820,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_membrane_cavity {
                     if ui
                         .button(
-                            RichText::new("🥁 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 170, 0)),
@@ -833,7 +833,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_embouchure_angle {
                     if ui
                         .button(
-                            RichText::new("🎋 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -846,7 +846,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_friction_orbit {
                     if ui
                         .button(
-                            RichText::new("🎻 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 107, 43)),
@@ -872,7 +872,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_tine_resonator
                     && ui
                         .button(
-                            RichText::new("🎹 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 183, 3)),
@@ -884,7 +884,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_spring_reverb
                     && ui
                         .button(
-                            RichText::new("🌀 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -896,7 +896,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_comb_resonator
                     && ui
                         .button(
-                            RichText::new("🪮 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 215, 0)),
@@ -908,7 +908,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_wavefront_reflection
                     && ui
                         .button(
-                            RichText::new("🌊 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -920,7 +920,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_diffractive_propagation
                     && ui
                         .button(
-                            RichText::new("📐 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 180, 0)),
@@ -932,7 +932,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_membrane_resonator
                     && ui
                         .button(
-                            RichText::new("🥁 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 170, 0)),
@@ -944,7 +944,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_membrane_plate
                     && ui
                         .button(
-                            RichText::new("🍽 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -956,7 +956,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_idiophone
                     && ui
                         .button(
-                            RichText::new("🎵 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 190, 40)),
@@ -968,7 +968,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_sonar_hydrophone
                     && ui
                         .button(
-                            RichText::new("🌊 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 210, 255)),
@@ -980,7 +980,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_hoa5_binaural
                     && ui
                         .button(
-                            RichText::new("🌐 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(157, 78, 221)),
@@ -992,7 +992,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_mpegh_3d
                     && ui
                         .button(
-                            RichText::new("🎧 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 255, 180)),
@@ -1004,7 +1004,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_atmos_916
                     && ui
                         .button(
-                            RichText::new("🎬 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 255, 180)),
@@ -1016,7 +1016,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_auro3d
                     && ui
                         .button(
-                            RichText::new("🏔 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(255, 171, 0)),
@@ -1028,7 +1028,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_nhk222
                     && ui
                         .button(
-                            RichText::new("🛰 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -1042,7 +1042,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_wfs_array
                     && ui
                         .button(
-                            RichText::new("🌊 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 255, 180)),
@@ -1056,7 +1056,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_binaural_panner
                     && ui
                         .button(
-                            RichText::new("🎧 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 229, 255)),
@@ -1068,7 +1068,7 @@ pub(super) fn show_collapsed_drawer(
                 } else if is_binaural_brir
                     && ui
                         .button(
-                            RichText::new("🏛 HUD")
+                            RichText::new("HUD")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(0, 255, 180)),

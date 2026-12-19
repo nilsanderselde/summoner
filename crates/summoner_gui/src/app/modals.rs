@@ -6,7 +6,7 @@ impl SummonerApp {
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             egui::menu::bar(ui, |ui| {
                 ui.menu_button("File", |ui| {
-                    if ui.button("📄 New Session").clicked() {
+                    if ui.button("New Session").clicked() {
                         self.new_session();
                         ui.close_menu();
                     }
@@ -38,7 +38,7 @@ impl SummonerApp {
                             }
                         }
                     });
-                    if ui.button("📂 Open Session...").clicked() {
+                    if ui.button("Open Session...").clicked() {
                         self.open_session();
                         ui.close_menu();
                     }
@@ -63,25 +63,25 @@ impl SummonerApp {
                             }
                         }
                     });
-                    if ui.button("💾 Save Session (Ctrl+S)").clicked() {
+                    if ui.button("Save Session (Ctrl+S)").clicked() {
                         self.save_session();
                         ui.close_menu();
                     }
-                    if ui.button("💾 Save As...").clicked() {
+                    if ui.button("Save As...").clicked() {
                         self.save_session_as();
                         ui.close_menu();
                     }
-                    if ui.button("💾 Backup Snapshots Manager...").clicked() {
+                    if ui.button("Backup Snapshots Manager...").clicked() {
                         self.show_backup_manager_modal = true;
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("🎵 Export WAV...").clicked() {
+                    if ui.button("Export WAV...").clicked() {
                         self.export_wav();
                         ui.close_menu();
                     }
                     if ui
-                        .button("📦 Export Multi-Track Stems... (Ctrl+Shift+E)")
+                        .button("Export Multi-Track Stems... (Ctrl+Shift+E)")
                         .clicked()
                     {
                         self.current_view = ViewMode::ModernStudio;
@@ -109,11 +109,11 @@ impl SummonerApp {
                         self.handle_cut(ctx);
                         ui.close_menu();
                     }
-                    if ui.button("📋 Copy (Ctrl+C)").clicked() {
+                    if ui.button("Copy (Ctrl+C)").clicked() {
                         self.handle_copy(ctx);
                         ui.close_menu();
                     }
-                    if ui.button("📥 Paste (Ctrl+V)").clicked() {
+                    if ui.button("Paste (Ctrl+V)").clicked() {
                         self.handle_paste(ctx);
                         ui.close_menu();
                     }
@@ -408,7 +408,7 @@ impl SummonerApp {
                                 .range(10..=3600),
                         );
                     });
-                    if ui.button("📸 Create Snapshot Backup Now").clicked() {
+                    if ui.button("Create Snapshot Backup Now").clicked() {
                         let proj_dir = self
                             .project_path
                             .as_deref()
@@ -892,7 +892,7 @@ impl SummonerApp {
                     ui.label("Summoner detected that the previous session was not closed cleanly.");
                     ui.separator();
                     ui.horizontal(|ui| {
-                        if ui.button("🔄 Restore Auto-Save").clicked() {
+                        if ui.button("Restore Auto-Save").clicked() {
                             let path = summoner_core::paths::state_file(".summoner_autosave.toml");
                             if path.exists() {
                                 self.load_session_from_path(path);
@@ -1002,7 +1002,7 @@ impl SummonerApp {
                         if self.wizard_step < 3 && ui.button("Next ➡").clicked() {
                             self.wizard_step += 1;
                         }
-                        if self.wizard_step == 3 && ui.button("🚀 Launch Session").clicked() {
+                        if self.wizard_step == 3 && ui.button("Launch Session").clicked() {
                             self.project = summoner_project::create_project_from_template(
                                 &self.wizard_project_name,
                                 &self.wizard_track_type,
@@ -1103,7 +1103,7 @@ impl SummonerApp {
                                 self.current_tip_index -= 1;
                             }
                         }
-                        if ui.button("🎲 Random").clicked() {
+                        if ui.button("Random").clicked() {
                             self.current_tip_index =
                                 (self.current_tip_index + 3) % PRODUCTIVITY_TIPS.len();
                         }

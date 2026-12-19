@@ -395,7 +395,7 @@ pub fn show_arranger(
             }
 
             ruler_resp.context_menu(|ui| {
-                if ui.button("🚩 Add Marker").clicked() {
+                if ui.button("Add Marker").clicked() {
                     let next_idx = project.markers.len() + 1;
                     project.markers.push(MarkerConfig {
                         name: format!("Marker {}", next_idx),
@@ -405,11 +405,11 @@ pub fn show_arranger(
                     });
                     ui.close_menu();
                 }
-                if ui.button("🔁 Set Loop Start Here").clicked() {
+                if ui.button("Set Loop Start Here").clicked() {
                     project.loop_start_beat = *playhead_beat;
                     ui.close_menu();
                 }
-                if ui.button("🔁 Set Loop End Here").clicked() {
+                if ui.button("Set Loop End Here").clicked() {
                     project.loop_end_beat = *playhead_beat;
                     ui.close_menu();
                 }
@@ -612,15 +612,15 @@ pub fn show_arranger(
                                 }
 
                                 head.context_menu(|ui| {
-                                    if ui.button("🎨 Electric Blue Color").clicked() {
+                                    if ui.button("Electric Blue Color").clicked() {
                                         track.color = Some([26, 140, 255]);
                                         ui.close_menu();
                                     }
-                                    if ui.button("🎨 Orange Color").clicked() {
+                                    if ui.button("Orange Color").clicked() {
                                         track.color = Some([255, 107, 43]);
                                         ui.close_menu();
                                     }
-                                    if ui.button("🎨 Emerald Color").clicked() {
+                                    if ui.button("Emerald Color").clicked() {
                                         track.color = Some([46, 204, 113]);
                                         ui.close_menu();
                                     }
@@ -646,16 +646,16 @@ pub fn show_arranger(
                                         track.send_to_master = !track.send_to_master;
                                         ui.close_menu();
                                     }
-                                    if ui.button("📁 Group: Drum Bus").clicked() {
+                                    if ui.button("Group: Drum Bus").clicked() {
                                         track.group_bus = Some("Drum Bus".to_string());
                                         ui.close_menu();
                                     }
-                                    if ui.button("📁 Group: Synth Bus").clicked() {
+                                    if ui.button("Group: Synth Bus").clicked() {
                                         track.group_bus = Some("Synth Bus".to_string());
                                         ui.close_menu();
                                     }
                                     if track.group_bus.is_some()
-                                        && ui.button("🚫 Clear Group").clicked()
+                                        && ui.button("Clear Group").clicked()
                                     {
                                         track.group_bus = None;
                                         ui.close_menu();
@@ -846,7 +846,7 @@ pub fn show_arranger(
                         ui.close_menu();
                     }
                     if let Some(ref cb) = state.clipboard_clip {
-                        if ui.button("📋 Paste Clip").clicked() {
+                        if ui.button("Paste Clip").clicked() {
                             let mut pasted = cb.duplicate();
                             let click_pos =
                                 ui.input(|i| i.pointer.hover_pos()).unwrap_or(lane_rect.min);
