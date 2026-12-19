@@ -306,18 +306,21 @@ impl SummonerApp {
                         "♪ Chord: {} (Root: {}) | Voices: {}",
                         active_chord, root_label, active_voices
                     ))
-                    .color(egui::Color32::from_rgb(46, 204, 113)),
+                    .color(crate::theme::readable_accent(
+                        ui,
+                        egui::Color32::from_rgb(46, 204, 113),
+                    )),
                 );
 
                 ui.separator();
 
                 // CPU usage display (Step 381: green < 50%, yellow 50..80%, red > 80%)
                 let cpu_color = if self.cpu_usage < 50.0 {
-                    egui::Color32::from_rgb(46, 204, 113) // Green
+                    crate::theme::readable_accent(ui, egui::Color32::from_rgb(46, 204, 113))
                 } else if self.cpu_usage < 80.0 {
-                    egui::Color32::from_rgb(241, 196, 15) // Yellow
+                    crate::theme::readable_accent(ui, egui::Color32::from_rgb(241, 196, 15))
                 } else {
-                    egui::Color32::from_rgb(231, 76, 60) // Red
+                    crate::theme::readable_accent(ui, egui::Color32::from_rgb(231, 76, 60))
                 };
                 ui.label(
                     egui::RichText::new(format!("CPU: {:.1}%", self.cpu_usage)).color(cpu_color),
@@ -327,7 +330,10 @@ impl SummonerApp {
 
                 // Status bar & MIDI Learn indicator (steps 307, 317, 318)
                 if self.midi_learn_mode {
-                    ui.label(egui::RichText::new("MIDI Learn Active").color(egui::Color32::YELLOW));
+                    ui.label(
+                        egui::RichText::new("MIDI Learn Active")
+                            .color(crate::theme::readable_accent(ui, egui::Color32::YELLOW)),
+                    );
                     if ui.button("Cancel").clicked() {
                         self.midi_learn_mode = false;
                         self.midi_learn_target = None;

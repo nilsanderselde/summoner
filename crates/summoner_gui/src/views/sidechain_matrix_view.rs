@@ -242,13 +242,44 @@ impl SidechainMatrixView {
 
     #[cfg(feature = "gui")]
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        let is_light = !ui.visuals().dark_mode;
+        let title_col = crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180));
+        let sel_col = crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0));
+        let grid_title_col = crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255));
+        let gr_col = crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43));
+        let canvas_bg = if is_light {
+            ui.visuals().extreme_bg_color
+        } else {
+            Color32::from_rgb(14, 18, 28)
+        };
+        let scope_bg = if is_light {
+            ui.visuals().extreme_bg_color
+        } else {
+            Color32::from_rgb(10, 14, 22)
+        };
+        let border_col = if is_light {
+            ui.visuals().widgets.noninteractive.bg_stroke.color
+        } else {
+            Color32::from_rgb(45, 60, 85)
+        };
+        let label_col = if is_light {
+            crate::theme::primary_text(ui)
+        } else {
+            Color32::from_rgb(180, 200, 225)
+        };
+        let inactive_node_col = if is_light {
+            Color32::from_rgb(205, 212, 224)
+        } else {
+            Color32::from_rgb(35, 45, 65)
+        };
+
         ui.vertical(|ui| {
             // 1. Top Header Bar & Mode Title
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new("MULTI-BUS SIDECHAIN DUCKING MATRIX")
                         .size(15.0)
-                        .color(Color32::from_rgb(0, 255, 180))
+                        .color(title_col)
                         .strong(),
                 );
                 ui.separator();
@@ -257,7 +288,7 @@ impl SidechainMatrixView {
                         "SELECTED ROUTE: {} -> {}",
                         BUS_NAMES[self.selected_source_idx], BUS_NAMES[self.selected_dest_idx]
                     ))
-                    .color(Color32::from_rgb(255, 215, 0))
+                    .color(sel_col)
                     .strong(),
                 );
             });
@@ -272,7 +303,7 @@ impl SidechainMatrixView {
                 ui.vertical(|ui| {
                     ui.label(
                         egui::RichText::new("8x8 DUCKING ROUTING CROSS-POINTS")
-                            .color(Color32::from_rgb(0, 229, 255))
+                            .color(grid_title_col)
                             .strong(),
                     );
                     let (res_l, painter_l) = ui.allocate_painter(
@@ -281,12 +312,8 @@ impl SidechainMatrixView {
                     );
                     let rect_l = res_l.rect;
 
-                    painter_l.rect_filled(rect_l, 6.0, Color32::from_rgb(14, 18, 28));
-                    painter_l.rect_stroke(
-                        rect_l,
-                        6.0,
-                        Stroke::new(1.5_f32, Color32::from_rgb(45, 60, 85)),
-                    );
+                    painter_l.rect_filled(rect_l, 6.0, canvas_bg);
+                    painter_l.rect_stroke(rect_l, 6.0, Stroke::new(1.5_f32, border_col));
 
                     let cell_w = (rect_l.width() - 60.0) / SIDECHAIN_NUM_BUSES as f32;
                     let cell_h = (rect_l.height() - 25.0) / SIDECHAIN_NUM_BUSES as f32;
@@ -302,7 +329,7 @@ impl SidechainMatrixView {
                             egui::Align2::LEFT_TOP,
                             *bus_name,
                             egui::FontId::monospace(9.0),
-                            Color32::from_rgb(180, 200, 225),
+                            label_col,
                         );
 
                         for d in 0..SIDECHAIN_NUM_BUSES {
@@ -315,11 +342,11 @@ impl SidechainMatrixView {
                                 self.selected_source_idx == s && self.selected_dest_idx == d;
 
                             let node_col = if is_enabled {
-                                Color32::from_rgb(0, 255, 180)
+                                title_col
                             } else if is_selected {
-                                Color32::from_rgb(255, 215, 0)
+                                sel_col
                             } else {
-                                Color32::from_rgb(35, 45, 65)
+                                inactive_node_col
                             };
 
                             // Draw hit target circle
@@ -329,7 +356,11 @@ impl SidechainMatrixView {
                                 SIDECHAIN_NODE_HIT_RADIUS.min(cell_w * 0.5),
                                 Stroke::new(
                                     1.0_f32,
-                                    Color32::from_rgba_unmultiplied(60, 80, 115, 60),
+                                    if is_light {
+                                        Color32::from_rgba_unmultiplied(110, 125, 150, 75)
+                                    } else {
+                                        Color32::from_rgba_unmultiplied(60, 80, 115, 60)
+                                    },
                                 ),
                             );
                         }
@@ -359,7 +390,7 @@ impl SidechainMatrixView {
                 ui.vertical(|ui| {
                     ui.label(
                         egui::RichText::new("GAIN REDUCTION METER BRIDGE (-dB)")
-                            .color(Color32::from_rgb(255, 107, 43))
+                            .color(gr_col)
                             .strong(),
                     );
                     let (res_r, painter_r) = ui.allocate_painter(
@@ -368,12 +399,8 @@ impl SidechainMatrixView {
                     );
                     let rect_r = res_r.rect;
 
-                    painter_r.rect_filled(rect_r, 6.0, Color32::from_rgb(10, 14, 22));
-                    painter_r.rect_stroke(
-                        rect_r,
-                        6.0,
-                        Stroke::new(1.5_f32, Color32::from_rgb(45, 60, 85)),
-                    );
+                    painter_r.rect_filled(rect_r, 6.0, scope_bg);
+                    painter_r.rect_stroke(rect_r, 6.0, Stroke::new(1.5_f32, border_col));
 
                     // Gain reduction rolling trace
                     let top_y = rect_r.min.y + 20.0;
@@ -383,21 +410,21 @@ impl SidechainMatrixView {
                             egui::pos2(rect_r.min.x + 10.0, top_y),
                             egui::pos2(rect_r.max.x - 10.0, top_y),
                         ],
-                        Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)),
+                        Stroke::new(1.0_f32, title_col),
                     );
                     painter_r.text(
                         egui::pos2(rect_r.min.x + 14.0, top_y - 14.0),
                         egui::Align2::LEFT_TOP,
                         "0 dB GR",
                         egui::FontId::monospace(10.0),
-                        Color32::from_rgb(0, 255, 180),
+                        title_col,
                     );
                     painter_r.text(
                         egui::pos2(rect_r.min.x + 14.0, bottom_y - 14.0),
                         egui::Align2::LEFT_TOP,
                         "-24 dB GR (Max Ducking)",
                         egui::FontId::monospace(10.0),
-                        Color32::from_rgb(255, 107, 43),
+                        gr_col,
                     );
 
                     let mut prev_pt: Option<egui::Pos2> = None;
@@ -408,10 +435,7 @@ impl SidechainMatrixView {
                         let sy = top_y + norm_y * (bottom_y - top_y);
                         let pt = egui::pos2(sx, sy);
                         if let Some(prev) = prev_pt {
-                            painter_r.line_segment(
-                                [prev, pt],
-                                Stroke::new(2.5_f32, Color32::from_rgb(255, 107, 43)),
-                            );
+                            painter_r.line_segment([prev, pt], Stroke::new(2.5_f32, gr_col));
                         }
                         prev_pt = Some(pt);
                     }

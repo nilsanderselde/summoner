@@ -43,6 +43,9 @@ const TOUR_FILES: &[&str] = &[
     "13_ai_coproducer.png",
     "14_user_manual.png",
     "15_arranger_light.png",
+    "16_node_graph_light.png",
+    "17_ai_coproducer_light.png",
+    "18_user_manual_light.png",
 ];
 
 impl SummonerApp {
@@ -102,6 +105,19 @@ impl SummonerApp {
             14 => {
                 self.dark_theme = false;
                 self.current_view = ViewMode::Arranger;
+            }
+            15 => {
+                self.dark_theme = false;
+                self.current_view = ViewMode::NodeGraph(track_id);
+            }
+            16 => {
+                self.dark_theme = false;
+                self.current_view = ViewMode::CoProducer;
+            }
+            17 => {
+                self.dark_theme = false;
+                self.current_view = ViewMode::ModernStudio;
+                self.show_user_manual_modal = true;
             }
             _ => {}
         }
