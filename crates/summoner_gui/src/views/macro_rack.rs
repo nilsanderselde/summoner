@@ -145,7 +145,7 @@ pub fn show_macro_rack(
                 let mut is_bypassed = node.params.get("bypassed").map(|&v| v > 0.5).unwrap_or(false);
 
                 let frame = egui::Frame::window(ui.style())
-                    .fill(if is_bypassed { egui::Color32::from_rgb(18, 18, 22) } else { ui.style().visuals.window_fill });
+                    .fill(if is_bypassed { ui.visuals().faint_bg_color } else { ui.style().visuals.window_fill });
 
                 frame.show(ui, |ui| {
                     ui.vertical(|ui| {
@@ -206,7 +206,10 @@ pub fn show_macro_rack(
                                         "OscWavetable" | "WavetableOscillator" => "2048-sample morphing wavetable oscillator transitioning smoothly between saw and square tables.",
                                         _ => "Generic signal graph audio processing node with real-time parameter bus bindings.",
                                     };
-                                    ui.colored_label(egui::Color32::from_rgb(0, 200, 255), explanation);
+                                    ui.colored_label(
+                                        crate::theme::readable_accent(ui, egui::Color32::from_rgb(0, 200, 255)),
+                                        explanation,
+                                    );
                                     ui.add_space(8.0);
                                     if ui.button("Close").clicked() {
                                         ui.data_mut(|d| d.insert_temp(popup_id, false));
@@ -225,7 +228,10 @@ pub fn show_macro_rack(
                     // Render specific device controls
                     match node.kind.as_str() {
                         "MacroRackLuaDevice" | "LuaDevice" | "LuaMacroDevice" => {
-                            ui.colored_label(egui::Color32::from_rgb(0, 200, 255), "Macro Rack Lua DSP Node");
+                            ui.colored_label(
+                                crate::theme::readable_accent(ui, egui::Color32::from_rgb(0, 200, 255)),
+                                "Macro Rack Lua DSP Node",
+                            );
                             ui.label("DSP API: read_input / write_output active");
                             ui.label("Lua Sandbox: Enabled");
                             if ui.button("▶ Execute DSP Test Block").clicked() {
@@ -233,7 +239,10 @@ pub fn show_macro_rack(
                             }
                         }
                         "NamAmpNode" | "NamAmp" => {
-                            ui.colored_label(egui::Color32::from_rgb(255, 140, 0), "Neural Amp Modeler (NAM)");
+                            ui.colored_label(
+                                crate::theme::readable_accent(ui, egui::Color32::from_rgb(255, 140, 0)),
+                                "Neural Amp Modeler (NAM)",
+                            );
                             ui.label("Architecture: WaveNet Dilated Conv Net");
                             let mut drive = param_bus.get(ParamId(track.id as u32 * 10 + 1)).unwrap_or(1.5);
                             if ui.add(egui::Slider::new(&mut drive, 0.1..=10.0).text("Amp Drive")).changed() {
@@ -521,7 +530,7 @@ pub fn show_macro_rack(
                         _ => {
                             let registry = crate::dsp_node_ui::DspNodeRegistry::new();
                             if let Some(descriptor) = registry.get(node.kind.as_str()) {
-                                ui.label(egui::RichText::new(&descriptor.description).font(egui::FontId::proportional(9.0)).color(egui::Color32::from_rgb(148, 163, 184)));
+                                ui.label(egui::RichText::new(&descriptor.description).font(egui::FontId::proportional(9.0)).color(ui.visuals().weak_text_color()));
                                 ui.add_space(4.0);
                                 for (i, param_schema) in descriptor.params.iter().enumerate() {
                                     let pid = ParamId(track.id as u32 * 1000 + idx as u32 * 20 + i as u32);
@@ -672,19 +681,19 @@ pub fn show_macro_rack(
                                 let cat_color = egui::Color32::from_rgb(r, g, b);
 
                                 egui::Frame::none()
-                                    .fill(egui::Color32::from_rgb(18, 24, 38))
-                                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(32, 44, 68)))
+                                    .fill(ui.visuals().faint_bg_color)
+                                    .stroke(egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
                                     .rounding(egui::Rounding::same(4.0))
                                     .inner_margin(egui::Margin::symmetric(8.0, 6.0))
                                     .show(ui, |ui| {
                                         ui.horizontal(|ui| {
                                             ui.label(egui::RichText::new(desc.category.icon()).font(egui::FontId::proportional(14.0)));
                                             ui.vertical(|ui| {
-                                                ui.label(egui::RichText::new(&desc.display_name).font(egui::FontId::proportional(11.0)).strong().color(egui::Color32::from_rgb(241, 245, 249)));
-                                                ui.label(egui::RichText::new(&desc.description).font(egui::FontId::proportional(9.0)).color(egui::Color32::from_rgb(148, 163, 184)));
+                                                ui.label(egui::RichText::new(&desc.display_name).font(egui::FontId::proportional(11.0)).strong().color(ui.visuals().strong_text_color()));
+                                                ui.label(egui::RichText::new(&desc.description).font(egui::FontId::proportional(9.0)).color(ui.visuals().weak_text_color()));
                                             });
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.button(egui::RichText::new("Insert").font(egui::FontId::proportional(10.0)).color(cat_color)).clicked() {
+                                                if ui.button(egui::RichText::new("Insert").font(egui::FontId::proportional(10.0)).color(crate::theme::readable_accent(ui, cat_color))).clicked() {
                                                     node_to_add = Some(desc.default_node_config());
                                                     ui.data_mut(|d| d.insert_temp(add_popup_id, false));
                                                 }
