@@ -282,7 +282,11 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "Clavinet",
         aliases: &["ClavinetNode", "ClavinetModel"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::Clavinet::new(sample_rate)),
+        create: |_config, sample_rate| {
+            let mut clav = summoner_dsp::Clavinet::new(sample_rate);
+            clav.master_level *= 0.42;
+            Box::new(clav)
+        },
     },
     NodeRegistration {
         canonical: "BowedString",
@@ -310,7 +314,7 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["KotoNode"],
         create: |_config, sample_rate| {
             let mut koto = summoner_dsp::Koto::new(sample_rate);
-            koto.master_gain *= 0.55;
+            koto.master_gain *= 0.25;
             Box::new(koto)
         },
     },
@@ -382,7 +386,10 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "PercussionMembrane",
         aliases: &["PercussionMembraneNode"],
         create: |_config, sample_rate| {
-            Box::new(summoner_dsp::percussion_membrane::PercussionMembraneNode::new(sample_rate))
+            let mut mem =
+                summoner_dsp::percussion_membrane::PercussionMembraneNode::new(sample_rate);
+            mem.output_gain = 1.6;
+            Box::new(mem)
         },
     },
     NodeRegistration {
