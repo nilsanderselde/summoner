@@ -33,6 +33,7 @@ pub enum GenOp {
     StoreVar(u8),  // temporary scratch variable 0..7
     LoadVar(u8),   // temporary scratch variable 0..7
     StoreOut(u8),  // 0 = out1, 1 = out2
+    LoadOut(u8),   // 0 = out1, 1 = out2
     Add,
     Sub,
     Mul,
@@ -198,6 +199,10 @@ impl GenCompiler {
                 output_queue.push(GenOp::LoadIn(0));
             } else if token.eq_ignore_ascii_case("in2") {
                 output_queue.push(GenOp::LoadIn(1));
+            } else if token.eq_ignore_ascii_case("out1") {
+                output_queue.push(GenOp::LoadOut(0));
+            } else if token.eq_ignore_ascii_case("out2") {
+                output_queue.push(GenOp::LoadOut(1));
             } else if token.to_ascii_lowercase().starts_with("hist") {
                 let idx: u8 = token[4..].parse().unwrap_or(1);
                 output_queue.push(GenOp::LoadHist(idx.saturating_sub(1).min(7)));
@@ -325,7 +330,7 @@ impl GenStarterPreset {
                 "x = in1 * (1.0 + p1 * 6.0); out1 = sin(x); out2 = cos(in2 * (1.0 + p1 * 6.0));"
             }
             Self::StereoHaasWidener => {
-                "d = hist1; hist1 = in2; out1 = in1 + d * p1; out2 = in2 - d * p1;"
+                "x = hist1; hist1 = in2; out1 = in1 + x * p1; out2 = in2 - x * p1;"
             }
             Self::SubOctaveDivider => {
                 "y = in1 * 0.7 + hist1 * 0.3; hist1 = y; out1 = clamp(y * (1.0 + p1 * 2.0)); out2 = out1;"
@@ -501,6 +506,12 @@ impl GenCodeNode {
                         }
                     }
                 }
+                GenOp::LoadOut(ch) => {
+                    if sp < 32 {
+                        stack[sp] = if *ch == 0 { out1 } else { out2 };
+                        sp += 1;
+                    }
+                }
                 GenOp::Add => {
                     if sp >= 2 {
                         sp -= 2;
@@ -661,17 +672,21 @@ impl AudioNode for GenCodeNode {
         self.process_block(inputs, outputs, ctx);
     }
 
-    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                self.fallback_freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.fallback_freq = ctx.note_to_hz(note as i32);
                 self.fallback_gate = true;
                 self.fallback_vel = velocity.clamp(0.0, 1.0);
             }
             NodeEvent::NoteOff { .. } => {
                 self.fallback_gate = false;
             }
-            _ => {}
+            NodeEvent::SetParam { id, value } => {
+                if (id as usize) < self.params.len() {
+                    self.params[id as usize] = if value.is_finite() { value } else { 0.0 };
+                }
+            }
         }
     }
 }
@@ -708,11 +723,16 @@ mod tests {
             outs.push(out_l);
         }
 
-        // Output should start rising smoothly towards saturation
+        // Output should start rising smoothly towards saturation on both channels
         assert!(outs[0] > 0.0 && outs[0] < 0.6);
         assert!(outs[9] > outs[0]);
         // Tanh saturates below 1.0
         assert!(outs[9] < 1.0);
+        let (last_l, last_r) = node.process_stereo(1.0, 1.0);
+        assert!(
+            (last_l - last_r).abs() < 1e-5,
+            "out2 = out1 must mirror left channel, got L={last_l} R={last_r}"
+        );
     }
 
     #[test]
@@ -767,6 +787,23 @@ mod tests {
                 if l.abs() > 1e-4 || r.abs() > 1e-4 {
                     non_zero = true;
                 }
+                if matches!(
+                    preset,
+                    GenStarterPreset::AcidResonantOnePole | GenStarterPreset::SubOctaveDivider
+                ) {
+                    assert!(
+                        (l - r).abs() < 1e-5,
+                        "preset {} must mirror out1 to out2, got L={l} R={r}",
+                        preset.display_name()
+                    );
+                }
+            }
+            if preset == GenStarterPreset::StereoHaasWidener {
+                let (wl, wr) = node.process_stereo(0.4, 0.4);
+                assert!(
+                    (wl - wr).abs() > 1e-3,
+                    "StereoHaasWidener must produce stereo difference on mono input"
+                );
             }
             assert!(
                 non_zero,
@@ -774,5 +811,47 @@ mod tests {
                 preset.display_name()
             );
         }
+    }
+
+    #[test]
+    fn test_code_node_set_param_zero_alloc_and_microtonal_note_to_hz() {
+        let mut node = GenCodeNode::new(48000.0);
+        node.set_code("out1 = in1 * p1 + p2; out2 = out1;")
+            .expect("compile");
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        let in_buf = [0.5f32; 64];
+        let mut out_l = [0.0f32; 64];
+        let mut out_r = [0.0f32; 64];
+
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        AudioNode::handle_event(&mut node, &NodeEvent::SetParam { id: 0, value: 0.5 }, &ctx);
+        AudioNode::handle_event(&mut node, &NodeEvent::SetParam { id: 1, value: 0.1 }, &ctx);
+        AudioNode::handle_event(
+            &mut node,
+            &NodeEvent::SetParam {
+                id: 2,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        AudioNode::handle_event(
+            &mut node,
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.8,
+            },
+            &ctx,
+        );
+        assert!(
+            (node.fallback_freq - ctx.note_to_hz(60)).abs() < 1e-4,
+            "GenCodeNode fallback voice must follow ProcessContext tuning"
+        );
+        node.process(&[&in_buf, &in_buf], &mut [&mut out_l, &mut out_r], &ctx);
+        drop(_guard);
+
+        assert!((out_l[0] - 0.35).abs() < 1e-5);
+        assert!((out_r[0] - 0.35).abs() < 1e-5);
+        assert_eq!(node.params[2], 0.0);
     }
 }

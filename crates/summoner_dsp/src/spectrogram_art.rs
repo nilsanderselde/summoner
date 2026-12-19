@@ -343,11 +343,12 @@ impl AudioNode for SpectrogramArtNode {
         "SpectrogramArtNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                self.pitch_scale = 2.0f32.powf((note as f32 - 60.0) / 12.0).clamp(0.25, 4.0);
+                let ref_hz = ctx.note_to_hz(60).max(1.0);
+                self.pitch_scale = (ctx.note_to_hz(note as i32) / ref_hz).clamp(0.25, 4.0);
                 self.midi_gated = true;
                 self.gate = true;
                 self.active_note = Some(note);
