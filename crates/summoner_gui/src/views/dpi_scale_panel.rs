@@ -111,6 +111,29 @@ impl DpiScalePanelView {
 impl DpiScalePanelView {
     /// Render egui DPI Scaling calibration panel
     pub fn show(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        let dark = ui.visuals().dark_mode;
+        let card_bg = if dark {
+            Color32::from_rgb(18, 24, 36)
+        } else {
+            Color32::from_rgb(241, 245, 249)
+        };
+        let card_border = if dark {
+            Color32::from_rgb(45, 60, 85)
+        } else {
+            Color32::from_rgb(203, 213, 225)
+        };
+        let primary_text = if dark {
+            Color32::from_rgb(220, 235, 255)
+        } else {
+            Color32::from_rgb(15, 23, 42)
+        };
+        let muted_text = if dark {
+            Color32::from_rgb(140, 160, 180)
+        } else {
+            Color32::from_rgb(71, 85, 105)
+        };
+        let cyan_accent = crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255));
+        let gold_accent = crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0));
         ui.vertical(|ui| {
             // Header Bar
             ui.horizontal(|ui| {
@@ -122,9 +145,9 @@ impl DpiScalePanelView {
                         "Auto-Detect: OFF"
                     };
                     let auto_color = if self.auto_detect_enabled {
-                        Color32::from_rgb(0, 229, 255)
+                        cyan_accent
                     } else {
-                        Color32::from_rgb(140, 160, 180)
+                        muted_text
                     };
                     if ui
                         .add(
@@ -147,8 +170,8 @@ impl DpiScalePanelView {
 
             // Display Info & Metrics Card
             egui::Frame::none()
-                .fill(Color32::from_rgb(18, 24, 36))
-                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(45, 60, 85)))
+                .fill(card_bg)
+                .stroke(egui::Stroke::new(1.0_f32, card_border))
                 .rounding(6.0)
                 .inner_margin(12.0)
                 .show(ui, |ui| {
@@ -161,7 +184,7 @@ impl DpiScalePanelView {
                                 self.detected_scale * 100.0
                             ))
                             .size(13.0)
-                            .color(Color32::from_rgb(220, 235, 255)),
+                            .color(primary_text),
                         );
                     });
                 });
@@ -174,19 +197,23 @@ impl DpiScalePanelView {
                     egui::RichText::new("Presets:")
                         .size(13.0)
                         .strong()
-                        .color(Color32::from_rgb(0, 229, 255)),
+                        .color(cyan_accent),
                 );
                 for &preset in &PRESET_SCALES {
                     let is_active = (self.effective_scale() - preset).abs() < 1e-3;
                     let btn_color = if is_active {
                         Color32::from_rgb(0, 229, 255)
-                    } else {
+                    } else if dark {
                         Color32::from_rgb(45, 55, 75)
+                    } else {
+                        Color32::from_rgb(226, 232, 240)
                     };
                     let text_color = if is_active {
                         Color32::BLACK
-                    } else {
+                    } else if dark {
                         Color32::WHITE
+                    } else {
+                        Color32::from_rgb(15, 23, 42)
                     };
 
                     let btn = egui::Button::new(
@@ -211,7 +238,7 @@ impl DpiScalePanelView {
                 ui.label(
                     egui::RichText::new("Custom Scale:")
                         .size(13.0)
-                        .color(Color32::from_rgb(200, 220, 245)),
+                        .color(primary_text),
                 );
                 let mut temp_scale = self.custom_scale;
                 if ui
@@ -228,7 +255,7 @@ impl DpiScalePanelView {
                 ui.label(
                     egui::RichText::new(format!("Effective: {:.2}x", self.effective_scale()))
                         .size(12.0)
-                        .color(Color32::from_rgb(255, 215, 0)),
+                        .color(gold_accent),
                 );
             });
 
@@ -258,14 +285,14 @@ impl DpiScalePanelView {
 
                     // Compliance Badge
                     let comp_text = if self.is_touch_target_compliant() {
-                        "✅ Ergonomic Hit Target: PASS (>=44pt)"
+                        "[PASS] Ergonomic Hit Target: PASS (>=44pt)"
                     } else {
-                        "⚠️ Ergonomic Hit Target: FAIL (<44pt)"
+                        "[FAIL] Ergonomic Hit Target: FAIL (<44pt)"
                     };
                     let comp_color = if self.is_touch_target_compliant() {
-                        Color32::from_rgb(0, 255, 180)
+                        crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))
                     } else {
-                        Color32::from_rgb(255, 80, 80)
+                        crate::theme::readable_accent(ui, Color32::from_rgb(255, 80, 80))
                     };
                     ui.label(
                         egui::RichText::new(comp_text)
