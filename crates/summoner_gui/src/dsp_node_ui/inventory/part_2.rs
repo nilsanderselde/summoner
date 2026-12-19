@@ -414,7 +414,7 @@ pub(super) fn entries() -> Vec<(&'static str, DspNodeCategory, &'static str)> {
         ("SpectralFormantMorpher", DspNodeCategory::SpectralResynthesis, "Dual-Vowel Formant Filter Bank & Vocal Tract Crossfader"),
         ("MultibandUpwardCompressor", DspNodeCategory::DynamicsMaster, "Three-Band Upward/Downward Dynamic OTT Detail Compressor"),
         ("ChaoticAttractorModulator", DspNodeCategory::Modulation, "Nonlinear Dynamical Strange Attractor CV Modulation Generator"),
-        ("AcousticSoundboardResonator", DspNodeCategory::Oscillator, "Orthotropic Spruce Soundboard Finite-Element Resonator"),
+        ("AcousticSoundboardResonator", DspNodeCategory::AcousticPhysicalModel, "Orthotropic Spruce Soundboard Finite-Element Resonator"),
         ("DynamicPhaseRotator", DspNodeCategory::FilterEq, "Vocal Crest-Factor Phase Rotation & Asymmetry Optimizer"),
         ("VectorWaveSynthesisEngine", DspNodeCategory::Oscillator, "Four-Quadrant 2D Planar Vector Wavetable Synthesis Engine"),
         ("SubharmonicTransientExciter", DspNodeCategory::DynamicsMaster, "Phase-Aligned Transient-Triggered Sub-Bass Synthesizer"),

@@ -360,7 +360,7 @@ pub mod gui_tests {
         // Verify lead track instrument was loaded into rack
         assert_eq!(
             view.device_rack_state.selected_node_kind.as_deref(),
-            Some("EdoTuning")
+            Some("AtmosphericPadSynth")
         );
     }
 

@@ -274,7 +274,7 @@ fn test_tier136_inventory_count_and_parameter_completeness() {
         ("SpectralFormantMorpher", DspNodeCategory::SpectralResynthesis),
         ("MultibandUpwardCompressor", DspNodeCategory::DynamicsMaster),
         ("ChaoticAttractorModulator", DspNodeCategory::Modulation),
-        ("AcousticSoundboardResonator", DspNodeCategory::Oscillator),
+        ("AcousticSoundboardResonator", DspNodeCategory::AcousticPhysicalModel),
         ("DynamicPhaseRotator", DspNodeCategory::FilterEq),
         ("VectorWaveSynthesisEngine", DspNodeCategory::Oscillator),
         ("SubharmonicTransientExciter", DspNodeCategory::DynamicsMaster),
