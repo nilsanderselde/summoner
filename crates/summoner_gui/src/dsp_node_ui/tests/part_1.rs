@@ -739,11 +739,11 @@ fn test_dsp_node_descriptor_parameters_and_macro_bindings() {
 #[test]
 fn test_dsp_category_colors_and_icons() {
     let cat = DspNodeCategory::Oscillator;
-    assert_eq!(cat.icon(), "🌊");
+    assert_eq!(cat.icon(), "OSC");
     assert_eq!(cat.color_rgb(), (56, 189, 248));
 
     let cat_phys = DspNodeCategory::AcousticPhysicalModel;
-    assert_eq!(cat_phys.icon(), "🎻");
+    assert_eq!(cat_phys.icon(), "PHY");
     assert_eq!(cat_phys.color_rgb(), (245, 158, 11));
 }
 
