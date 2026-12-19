@@ -407,10 +407,10 @@ impl SpectrogramArtView {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Preset:").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(148, 163, 184)));
                 let presets = [
-                    (SpectrogramArtPreset::AphexTwinFace, "🎭 Aphex Face"),
-                    (SpectrogramArtPreset::GeometricFractal, "🌀 Fractal"),
+                    (SpectrogramArtPreset::AphexTwinFace, "Aphex Face"),
+                    (SpectrogramArtPreset::GeometricFractal, "Fractal"),
                     (SpectrogramArtPreset::CyberpunkMatrix, "⚡ Matrix"),
-                    (SpectrogramArtPreset::CosmicWaterfall, "🌌 Cosmic"),
+                    (SpectrogramArtPreset::CosmicWaterfall, "Cosmic"),
                 ];
                 for (p, label) in presets {
                     let is_active = self.preset == p;

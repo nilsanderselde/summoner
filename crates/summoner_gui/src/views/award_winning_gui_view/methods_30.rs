@@ -10,7 +10,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_bci_eeg_decoder_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧠 10-20 BCI EEG Brainwave Decoder & Neuro-Feedback HUD")
+        egui::Window::new("10-20 BCI EEG Brainwave Decoder & Neuro-Feedback HUD")
             .id(egui::Id::new("bci_eeg_decoder_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -139,7 +139,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_ring_mod_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔔 Analog Diode-Ring Modulator & Quadrature HUD")
+        egui::Window::new("Analog Diode-Ring Modulator & Quadrature HUD")
             .id(egui::Id::new("ring_mod_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -273,7 +273,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_dither_quantizer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎚 Psychoacoustic Shaped Noise Dither & Quantization HUD")
+        egui::Window::new("Psychoacoustic Shaped Noise Dither & Quantization HUD")
             .id(egui::Id::new("dither_quantizer_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -407,7 +407,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_air_reed_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎋 Air-Jet Reed & Utaguchi Flue Vortex Aerodynamics HUD")
+        egui::Window::new("Air-Jet Reed & Utaguchi Flue Vortex Aerodynamics HUD")
             .id(egui::Id::new("air_reed_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -536,7 +536,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_stem_separator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧬 Neural ONNX 4-Stem Spectral Separator & Router HUD")
+        egui::Window::new("Neural ONNX 4-Stem Spectral Separator & Router HUD")
             .id(egui::Id::new("stem_separator_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -672,7 +672,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_chromatic_tuner_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎯 Chromatic Autocorrelation Pitch Tuner & Strobe HUD")
+        egui::Window::new("Chromatic Autocorrelation Pitch Tuner & Strobe HUD")
             .id(egui::Id::new("chromatic_tuner_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -794,7 +794,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_drum_machine_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🥁 GM Multi-Pad Drum Machine & Per-Pad ADSR/VCA HUD")
+        egui::Window::new("GM Multi-Pad Drum Machine & Per-Pad ADSR/VCA HUD")
             .id(egui::Id::new("drum_machine_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

@@ -392,14 +392,14 @@ impl ChaoticAttractorView {
 
                 // System Type Switch
                 if ui
-                    .selectable_label(self.system_type == AttractorSystemType::LorenzSystem, "🦋 Lorenz")
+                    .selectable_label(self.system_type == AttractorSystemType::LorenzSystem, "Lorenz")
                     .clicked()
                 {
                     self.system_type = AttractorSystemType::LorenzSystem;
                     self.update_physics();
                 }
                 if ui
-                    .selectable_label(self.system_type == AttractorSystemType::RosslerSystem, "🌀 Rössler")
+                    .selectable_label(self.system_type == AttractorSystemType::RosslerSystem, "Rössler")
                     .clicked()
                 {
                     self.system_type = AttractorSystemType::RosslerSystem;

@@ -10,7 +10,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_decompressor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📈 Mastering Linear-Phase Multiband Upward De-Compressor HUD")
+        egui::Window::new("Mastering Linear-Phase Multiband Upward De-Compressor HUD")
             .id(egui::Id::new("multiband_decompressor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -146,7 +146,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_dynamic_stereo_width_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 Mastering Dynamic Stereo Width & Side Phase Unmasker HUD")
+        egui::Window::new("Mastering Dynamic Stereo Width & Side Phase Unmasker HUD")
             .id(egui::Id::new("dynamic_stereo_width_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -281,7 +281,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_dynamic_crest_shaper_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💥 Mastering Multi-Band Dynamic Crest Shaper & Punch Leveler HUD")
+        egui::Window::new("Mastering Multi-Band Dynamic Crest Shaper & Punch Leveler HUD")
             .id(egui::Id::new("dynamic_crest_shaper_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -423,7 +423,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_linear_phase_crossover_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎚 Mastering Dynamic Linear-Phase Crossover & Multiband Limiter HUD")
+        egui::Window::new("Mastering Dynamic Linear-Phase Crossover & Multiband Limiter HUD")
             .id(egui::Id::new("linear_phase_crossover_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -559,7 +559,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_parallel_transient_saturator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔥 Mastering Multi-Bus Parallel Dynamic Transient / Body Saturator HUD")
+        egui::Window::new("Mastering Multi-Bus Parallel Dynamic Transient / Body Saturator HUD")
             .id(egui::Id::new("parallel_transient_saturator_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -695,7 +695,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_midside_focuser_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎯 Mastering Linear-Phase Stereo Mid/Side Dynamic Punch & Mono-Bass Focuser HUD")
+        egui::Window::new("Mastering Linear-Phase Stereo Mid/Side Dynamic Punch & Mono-Bass Focuser HUD")
             .id(egui::Id::new("midside_focuser_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -830,7 +830,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_transient_clipper_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💥 Mastering Multi-Band Dynamic Transient Clipper & Oversampled Ceiling HUD")
+        egui::Window::new("Mastering Multi-Band Dynamic Transient Clipper & Oversampled Ceiling HUD")
             .id(egui::Id::new("transient_clipper_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -972,7 +972,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tape_flux_master_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📼 Mastering Multi-Stage Magnetic Tape Flux Saturation & Hysteresis HUD")
+        egui::Window::new("Mastering Multi-Stage Magnetic Tape Flux Saturation & Hysteresis HUD")
             .id(egui::Id::new("tape_flux_master_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

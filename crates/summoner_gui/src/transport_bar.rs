@@ -294,7 +294,7 @@ impl TransportBarView {
                     if ui
                         .add_sized(
                             btn_size,
-                            egui::Button::new(egui::RichText::new("🔁 Loop").strong().color(
+                            egui::Button::new(egui::RichText::new("Loop").strong().color(
                                 if self.loop_enabled {
                                     Color32::WHITE
                                 } else {
@@ -323,7 +323,7 @@ impl TransportBarView {
                     if ui
                         .add_sized(
                             Vec2::new(70.0, self.min_button_size.max(44.0)),
-                            egui::Button::new("👆 Tap"),
+                            egui::Button::new("Tap"),
                         )
                         .clicked()
                     {

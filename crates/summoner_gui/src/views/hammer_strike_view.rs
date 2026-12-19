@@ -244,7 +244,7 @@ impl HammerStrikeView {
             // Header Bar & Preset Selector
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("🎹 Felt Hammer & Plectrum Dynamics")
+                    RichText::new("Felt Hammer & Plectrum Dynamics")
                         .font(FontId::proportional(14.0))
                         .strong()
                         .color(Color32::from_rgb(251, 191, 36)),

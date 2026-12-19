@@ -107,7 +107,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spatial_room_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🏛️ 3D Shoebox Room Acoustics & Image-Source Reverb HUD")
+        egui::Window::new("3D Shoebox Room Acoustics & Image-Source Reverb HUD")
             .id(egui::Id::new("spatial_room_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -269,7 +269,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_rotary_doppler_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌪️ Stereo Rotary Doppler & Acoustic Cabinet HUD")
+        egui::Window::new("Stereo Rotary Doppler & Acoustic Cabinet HUD")
             .id(egui::Id::new("rotary_doppler_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])
@@ -593,7 +593,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_atmos_surround_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌌 7.1.4 Dolby Atmos 3D Immersive Bed & Object Radar HUD")
+        egui::Window::new("7.1.4 Dolby Atmos 3D Immersive Bed & Object Radar HUD")
             .id(egui::Id::new("atmos_surround_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])
@@ -753,7 +753,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_atmos_proximity_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📡 3D 7.1.4 Dolby Atmos Spherical Proximity HUD")
+        egui::Window::new("3D 7.1.4 Dolby Atmos Spherical Proximity HUD")
             .id(egui::Id::new("atmos_proximity_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])
@@ -908,7 +908,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_mpegh_trajectory_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💫 MPEG-H 3D Dynamic Object Trajectory HUD")
+        egui::Window::new("MPEG-H 3D Dynamic Object Trajectory HUD")
             .id(egui::Id::new("mpegh_trajectory_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])

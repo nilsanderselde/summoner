@@ -303,7 +303,7 @@ impl HornReflectionView {
             // Header Strip
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("🎺 Acoustic Horn Bell Flare & Radiation Reflection Filter")
+                    RichText::new("Acoustic Horn Bell Flare & Radiation Reflection Filter")
                         .font(FontId::proportional(14.0))
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),

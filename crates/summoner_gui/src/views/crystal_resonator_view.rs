@@ -545,7 +545,7 @@ impl CrystalResonatorView {
         painter.text(
             strike_btn_rect.center(),
             egui::Align2::CENTER_CENTER,
-            "🔨 Strike Mallet",
+            "Strike Mallet",
             FontId::proportional(11.0),
             Color32::WHITE,
         );
@@ -563,7 +563,7 @@ impl CrystalResonatorView {
             Pos2::new(ctrl_rect.min.x + 150.0, ctrl_rect.min.y + 18.0),
             egui::Align2::LEFT_TOP,
             format!(
-                "💧 Water Mass Loading: {:.0}%  (Pitch: {:.1} Hz)",
+                "Water Mass Loading: {:.0}%  (Pitch: {:.1} Hz)",
                 self.water_fill_pct * 100.0,
                 self.effective_f0_hz
             ),
@@ -574,7 +574,7 @@ impl CrystalResonatorView {
             Pos2::new(ctrl_rect.min.x + 150.0, ctrl_rect.min.y + 40.0),
             egui::Align2::LEFT_TOP,
             format!(
-                "💎 Crystalline Q-Scale: {:.2}x  |  Doublet Beating Shimmer: {:.2} Hz",
+                "Crystalline Q-Scale: {:.2}x  |  Doublet Beating Shimmer: {:.2} Hz",
                 self.q_scale, self.doublet_split_hz
             ),
             FontId::proportional(10.5),

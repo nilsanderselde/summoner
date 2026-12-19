@@ -85,7 +85,7 @@ pub fn show_modern_inspector_with_context(
             // Gain Fader
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Gain Fader").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
-                if ui.small_button(RichText::new("📈").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Volume Gain").clicked() {
+                if ui.small_button(RichText::new("").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Volume Gain").clicked() {
                     state.requested_automation_param = Some("gain".to_string());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -120,7 +120,7 @@ pub fn show_modern_inspector_with_context(
             // Pan Fader
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Pan").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
-                if ui.small_button(RichText::new("📈").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Stereo Pan").clicked() {
+                if ui.small_button(RichText::new("").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Stereo Pan").clicked() {
                     state.requested_automation_param = Some("pan".to_string());
                 }
                 let pan_text = if state.pan_val.abs() < 0.05 {
@@ -223,7 +223,7 @@ pub fn show_modern_inspector_with_context(
             // Phase Invert ([Ø]) & Input Trim (-18.0 .. +18.0 dB)
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Input Trim").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
-                if ui.small_button(RichText::new("📈").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Input Trim").clicked() {
+                if ui.small_button(RichText::new("").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Input Trim").clicked() {
                     state.requested_automation_param = Some("trim".to_string());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -463,7 +463,7 @@ pub fn show_modern_inspector_with_context(
                 ui.set_max_width(inner_w);
                 ui.label(RichText::new("DSP Params").font(FontId::proportional(11.0)).strong().color(ui.visuals().text_color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(RichText::new("📈 Auto").font(FontId::proportional(8.5)).color(crate::theme::accent_text(ui)))
+                    if ui.small_button(RichText::new("Auto").font(FontId::proportional(8.5)).color(crate::theme::accent_text(ui)))
                         .on_hover_text("Open Live Bézier Automation Lane for current DSP module primary parameter")
                         .clicked()
                     {
@@ -525,7 +525,7 @@ pub fn show_modern_inspector_with_context(
                     let d_desc = registry.get(&dev.kind);
                     let (dr, dg, db) = d_desc.map(|d| d.category.color_rgb()).unwrap_or((56, 189, 248));
                     let d_accent = Color32::from_rgb(dr, dg, db);
-                    let d_icon = d_desc.map(|d| d.category.icon()).unwrap_or("🎛️");
+                    let d_icon = d_desc.map(|d| d.category.icon()).unwrap_or("");
 
                     let border_col = if is_sel { d_accent } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
                     let bg_col = if is_sel { crate::theme::tinted_surface(ui, d_accent) } else { ui.visuals().faint_bg_color };

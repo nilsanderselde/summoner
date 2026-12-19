@@ -266,7 +266,7 @@ impl ContinuousDopplerView {
         painter.text(
             egui::pos2(header_rect.min.x + 16.0, header_rect.min.y + 12.0),
             egui::Align2::LEFT_TOP,
-            "🚀 CONTINUOUS 3D DOPPLER KINEMATIC SPATIALIZER",
+            "CONTINUOUS 3D DOPPLER KINEMATIC SPATIALIZER",
             egui::FontId::proportional(14.0),
             Color32::from_rgb(255, 255, 255),
         );

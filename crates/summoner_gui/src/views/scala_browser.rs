@@ -185,9 +185,9 @@ pub fn show_scala_browser_with_state(
         ui.heading("Scala Microtonal & Scale Management");
 
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::PresetScales, "📜 Historical Presets");
-            ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::CustomBuilder, "🛠 Custom Scale Builder");
-            ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::JiLattice, "🕸 JI 2D Lattice View");
+            ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::PresetScales, "Historical Presets");
+            ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::CustomBuilder, "Custom Scale Builder");
+            ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::JiLattice, "JI 2D Lattice View");
         });
 
         ui.separator();

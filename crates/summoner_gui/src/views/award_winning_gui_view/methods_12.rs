@@ -146,7 +146,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_dulcimer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎼 Physical Modeling Hammered Dulcimer & Cimbalom String Dispersion HUD")
+        egui::Window::new("Physical Modeling Hammered Dulcimer & Cimbalom String Dispersion HUD")
             .id(egui::Id::new("dulcimer_hud_modal"))
             .open(&mut is_open)
             .default_size([780.0, 540.0])
@@ -501,7 +501,7 @@ impl AwardWinningGuiView {
         let mut close_modal = false;
 
         egui::Window::new(
-            "🎹 Physical Modeling Concert Grand Piano HUD & 3-String Unison Phase Portrait",
+            "Physical Modeling Concert Grand Piano HUD & 3-String Unison Phase Portrait",
         )
         .id(egui::Id::new("grand_piano_hud_modal"))
         .open(&mut is_open)

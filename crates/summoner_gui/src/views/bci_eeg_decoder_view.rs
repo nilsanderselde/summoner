@@ -332,10 +332,10 @@ impl BciEegDecoderView {
                         .color(Color32::from_rgb(148, 163, 184)),
                 );
                 let presets = [
-                    (BciEegPreset::DeepAlphaFlow, "🌿 Alpha Flow"),
+                    (BciEegPreset::DeepAlphaFlow, "Alpha Flow"),
                     (BciEegPreset::HighGammaInsight, "⚡ Gamma Insight"),
-                    (BciEegPreset::ThetaDreamTrance, "🌊 Theta Trance"),
-                    (BciEegPreset::ActiveBetaFocus, "🎯 Beta Focus"),
+                    (BciEegPreset::ThetaDreamTrance, "Theta Trance"),
+                    (BciEegPreset::ActiveBetaFocus, "Beta Focus"),
                 ];
                 for (p, label) in presets {
                     let is_active = self.preset == p;
