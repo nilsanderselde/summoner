@@ -265,615 +265,615 @@ pub(super) fn show_device_box_header(
             let _is_true_peak_limiter = cur_selection == "TruePeakLimiter" || cur_selection == "TruePeakDetector" || cur_selection == "OversampledClipper" || cur_selection == "TruePeakIspLimiter";
             let _is_modal_synthesis = cur_selection.contains("ModalSynthesis") || cur_selection == "ModalSynthesisEngine" || cur_selection == "ModalResonatorBank";
             if is_crystal {
-                if ui.button(RichText::new("🔮 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Physical Modeling Crystal Resonator HUD").clicked() {
+                if ui.button(RichText::new("Crystal HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Physical Modeling Crystal Resonator HUD").clicked() {
                     state.requested_open_crystal_hud = true;
                 }
             } else if is_armonica {
-                if ui.button(RichText::new("🍷 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Physical Modeling Glass Armonica HUD").clicked() {
+                if ui.button(RichText::new("Armonica HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Physical Modeling Glass Armonica HUD").clicked() {
                     state.requested_open_armonica_hud = true;
                 }
             } else if is_hurdy {
-                if ui.button(RichText::new("🎻 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129)))).on_hover_text("Open Physical Modeling Hurdy-Gurdy HUD").clicked() {
+                if ui.button(RichText::new("Hurdy HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129)))).on_hover_text("Open Physical Modeling Hurdy-Gurdy HUD").clicked() {
                     state.requested_open_hurdy_gurdy_hud = true;
                 }
             } else if is_trompette {
-                if ui.button(RichText::new("🐕 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68)))).on_hover_text("Open Trompette Chien Buzzing Bridge HUD").clicked() {
+                if ui.button(RichText::new("Trompette HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68)))).on_hover_text("Open Trompette Chien Buzzing Bridge HUD").clicked() {
                     state.requested_open_trompette_hud = true;
                 }
             } else if is_hoa {
-                if ui.button(RichText::new("🌐 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open 5th-Order Ambisonics (HOA5) 3D Radar HUD").clicked() {
+                if ui.button(RichText::new("HOA5 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open 5th-Order Ambisonics (HOA5) 3D Radar HUD").clicked() {
                     state.requested_open_hoa5_radar_hud = true;
                 }
             } else if is_neural {
-                if ui.button(RichText::new("🧬 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(244, 63, 94)))).on_hover_text("Open 2D Neural Timbre Morphing Orb HUD").clicked() {
+                if ui.button(RichText::new("Neural HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(244, 63, 94)))).on_hover_text("Open 2D Neural Timbre Morphing Orb HUD").clicked() {
                     state.requested_open_neural_morph_hud = true;
                 }
             } else if is_export {
-                if ui.button(RichText::new("📦 Stems").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(14, 165, 233)))).on_hover_text("Open Multi-Track Stems Batch Exporter").clicked() {
+                if ui.button(RichText::new("Stems").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(14, 165, 233)))).on_hover_text("Open Multi-Track Stems Batch Exporter").clicked() {
                     state.requested_open_stems_export_modal = true;
                 }
             } else if is_bowed {
-                if ui.button(RichText::new("🎻 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Bowed String Acoustic Friction HUD").clicked() {
+                if ui.button(RichText::new("Bowed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Bowed String Acoustic Friction HUD").clicked() {
                     state.requested_open_bowed_string_hud = true;
                 }
             } else if is_shakuhachi {
-                if ui.button(RichText::new("🎍 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Shakuhachi Bamboo Flute HUD").clicked() {
+                if ui.button(RichText::new("Shakuhachi HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Shakuhachi Bamboo Flute HUD").clicked() {
                     state.requested_open_shakuhachi_hud = true;
                 }
             } else if is_sitar {
-                if ui.button(RichText::new("🪕 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Sitar Curved Jawari Bridge HUD").clicked() {
+                if ui.button(RichText::new("Sitar HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Sitar Curved Jawari Bridge HUD").clicked() {
                     state.requested_open_sitar_hud = true;
                 }
             } else if is_turkish_ney {
-                if ui.button(RichText::new("🪈 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(45, 212, 191)))).on_hover_text("Open Turkish Ney Flute Embouchure HUD").clicked() {
+                if ui.button(RichText::new("Ney HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(45, 212, 191)))).on_hover_text("Open Turkish Ney Flute Embouchure HUD").clicked() {
                     state.requested_open_turkish_ney_hud = true;
                 }
             } else if is_steelpan {
-                if ui.button(RichText::new("🛢 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Caribbean Steelpan Annular Resonance HUD").clicked() {
+                if ui.button(RichText::new("Steelpan HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Caribbean Steelpan Annular Resonance HUD").clicked() {
                     state.requested_open_steelpan_hud = true;
                 }
             } else if is_mbira {
-                if ui.button(RichText::new("🎵 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Lamellophone Mbira & Kalimba Tine HUD").clicked() {
+                if ui.button(RichText::new("Mbira HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Lamellophone Mbira & Kalimba Tine HUD").clicked() {
                     state.requested_open_mbira_hud = true;
                 }
             } else if is_koto {
-                if ui.button(RichText::new("箏 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Japanese 13-String Koto Zither HUD").clicked() {
+                if ui.button(RichText::new("Koto HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Japanese 13-String Koto Zither HUD").clicked() {
                     state.requested_open_koto_hud = true;
                 }
             } else if is_gamelan {
-                if ui.button(RichText::new("🔔 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Balinese Gamelan Gender Metallophone HUD").clicked() {
+                if ui.button(RichText::new("Gamelan HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Balinese Gamelan Gender Metallophone HUD").clicked() {
                     state.requested_open_gamelan_hud = true;
                 }
             } else if is_dulcimer {
-                if ui.button(RichText::new("🎼 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Hammered Dulcimer & Cimbalom HUD").clicked() {
+                if ui.button(RichText::new("Dulcimer HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Hammered Dulcimer & Cimbalom HUD").clicked() {
                     state.requested_open_dulcimer_hud = true;
                 }
             } else if is_clavinet {
-                if ui.button(RichText::new("⚡ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22)))).on_hover_text("Open Electromechanical Clavinet D6 HUD").clicked() {
+                if ui.button(RichText::new("Clavinet HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22)))).on_hover_text("Open Electromechanical Clavinet D6 HUD").clicked() {
                     state.requested_open_clavinet_hud = true;
                 }
             } else if is_electric_piano {
-                if ui.button(RichText::new("⚡ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36)))).on_hover_text("Open Electromechanical Tine & Reed Electric Piano HUD").clicked() {
+                if ui.button(RichText::new("EP HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36)))).on_hover_text("Open Electromechanical Tine & Reed Electric Piano HUD").clicked() {
                     state.requested_open_electric_piano_hud = true;
                 }
             } else if is_tonewheel_organ {
-                if ui.button(RichText::new("🎹 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 9-Drawbar Tonewheel Organ HUD").clicked() {
+                if ui.button(RichText::new("Organ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 9-Drawbar Tonewheel Organ HUD").clicked() {
                     state.requested_open_tonewheel_organ_hud = true;
                 }
             } else if is_piano {
-                if ui.button(RichText::new("🎹 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(229, 169, 60)))).on_hover_text("Open Concert Grand Piano HUD").clicked() {
+                if ui.button(RichText::new("Piano HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(229, 169, 60)))).on_hover_text("Open Concert Grand Piano HUD").clicked() {
                     state.requested_open_grand_piano_hud = true;
                 }
             } else if is_pipe_organ {
-                if ui.button(RichText::new("⛪ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50)))).on_hover_text("Open Pipe Organ Windchest HUD").clicked() {
+                if ui.button(RichText::new("Pipe Organ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50)))).on_hover_text("Open Pipe Organ Windchest HUD").clicked() {
                     state.requested_open_pipe_organ_hud = true;
                 }
             } else if is_waveguide_brass {
-                if ui.button(RichText::new("🎺 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Waveguide Brass Acoustic Lip-Reed HUD").clicked() {
+                if ui.button(RichText::new("Brass HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Waveguide Brass Acoustic Lip-Reed HUD").clicked() {
                     state.requested_open_waveguide_brass_hud = true;
                 }
             } else if is_vocal_tract {
-                if ui.button(RichText::new("🗣 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Vocal Tract 44-Cylinder Area Function HUD").clicked() {
+                if ui.button(RichText::new("Vocal HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Vocal Tract 44-Cylinder Area Function HUD").clicked() {
                     state.requested_open_vocal_tract_hud = true;
                 }
             } else if is_rotary_speaker {
-                if ui.button(RichText::new("🌪 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Vintage Rotary Speaker Cabinet & Doppler HUD").clicked() {
+                if ui.button(RichText::new("Rotary HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Vintage Rotary Speaker Cabinet & Doppler HUD").clicked() {
                     state.requested_open_rotary_speaker_hud = true;
                 }
             } else if is_free_reed {
-                if ui.button(RichText::new("🪗 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129)))).on_hover_text("Open Free-Reed Aeroelastic Phase Portrait HUD").clicked() {
+                if ui.button(RichText::new("Free-Reed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129)))).on_hover_text("Open Free-Reed Aeroelastic Phase Portrait HUD").clicked() {
                     state.requested_open_free_reed_hud = true;
                 }
             } else if is_granular {
-                if ui.button(RichText::new("☁ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Granular Cloud Synthesis HUD").clicked() {
+                if ui.button(RichText::new("Granular HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Granular Cloud Synthesis HUD").clicked() {
                     state.requested_open_granular_cloud_hud = true;
                 }
             } else if is_spring_lattice {
-                if ui.button(RichText::new("🌀 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0)))).on_hover_text("Open Spring-Mass Lattice Deformation HUD").clicked() {
+                if ui.button(RichText::new("Lattice HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0)))).on_hover_text("Open Spring-Mass Lattice Deformation HUD").clicked() {
                     state.requested_open_spring_lattice_hud = true;
                 }
             } else if is_waveguide_mesh {
-                if ui.button(RichText::new("🌐 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 2D Physical Waveguide Resonator Mesh HUD").clicked() {
+                if ui.button(RichText::new("Mesh HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 2D Physical Waveguide Resonator Mesh HUD").clicked() {
                     state.requested_open_waveguide_mesh_hud = true;
                 }
             } else if is_plucked_string {
-                if ui.button(RichText::new("🎸 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Plucked & Struck Waveguide String HUD").clicked() {
+                if ui.button(RichText::new("Plucked HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Plucked & Struck Waveguide String HUD").clicked() {
                     state.requested_open_plucked_string_hud = true;
                 }
             } else if is_bellows {
-                if ui.button(RichText::new("🪗 Bellows HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(217, 119, 6)))).on_hover_text("Open Pneumatic Bellows Dynamics HUD").clicked() {
+                if ui.button(RichText::new("Bellows HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(217, 119, 6)))).on_hover_text("Open Pneumatic Bellows Dynamics HUD").clicked() {
                     state.requested_open_bellows_hud = true;
                 }
             } else if is_jawari_bridge {
-                if ui.button(RichText::new("🪕 Jawari HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Sitar Curved Jawari Bridge HUD").clicked() {
+                if ui.button(RichText::new("Jawari HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Sitar Curved Jawari Bridge HUD").clicked() {
                     state.requested_open_jawari_bridge_hud = true;
                 }
             } else if is_soundboard {
-                if ui.button(RichText::new("🪵 Soundboard HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129)))).on_hover_text("Open Spruce Soundboard & Bridge HUD").clicked() {
+                if ui.button(RichText::new("Soundboard HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129)))).on_hover_text("Open Spruce Soundboard & Bridge HUD").clicked() {
                     state.requested_open_soundboard_hud = true;
                 }
             } else if is_sympathetic {
-                if ui.button(RichText::new("✨ Sympathetic HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Sympathetic Resonance Coupling HUD").clicked() {
+                if ui.button(RichText::new("Sympathetic HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Sympathetic Resonance Coupling HUD").clicked() {
                     state.requested_open_sympathetic_hud = true;
                 }
             } else if is_woodwind_jet {
-                if ui.button(RichText::new("🌬 Woodwind Jet HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Woodwind Air-Jet Embouchure HUD").clicked() {
+                if ui.button(RichText::new("Woodwind Jet HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Woodwind Air-Jet Embouchure HUD").clicked() {
                     state.requested_open_woodwind_jet_hud = true;
                 }
             } else if is_tonehole_matrix {
-                if ui.button(RichText::new("🕳 Tonehole HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Woodwind 6-Tonehole Radiation HUD").clicked() {
+                if ui.button(RichText::new("Tonehole HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Woodwind 6-Tonehole Radiation HUD").clicked() {
                     state.requested_open_tonehole_matrix_hud = true;
                 }
             } else if is_plate_dispersion {
-                if ui.button(RichText::new("🛸 Plate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Plate Dispersion & APDN Reverb HUD").clicked() {
+                if ui.button(RichText::new("Plate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Plate Dispersion & APDN Reverb HUD").clicked() {
                     state.requested_open_plate_dispersion_hud = true;
                 }
             } else if is_membrane_cavity {
-                if ui.button(RichText::new("🥁 Membrane HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0)))).on_hover_text("Open Membrane Cavity & Drum Displacement HUD").clicked() {
+                if ui.button(RichText::new("Membrane HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0)))).on_hover_text("Open Membrane Cavity & Drum Displacement HUD").clicked() {
                     state.requested_open_membrane_cavity_hud = true;
                 }
             } else if is_embouchure_angle {
-                if ui.button(RichText::new("🎋 Embouchure HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Shakuhachi Embouchure & Meri/Kari HUD").clicked() {
+                if ui.button(RichText::new("Embouchure HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Shakuhachi Embouchure & Meri/Kari HUD").clicked() {
                     state.requested_open_embouchure_angle_hud = true;
                 }
             } else if is_friction_orbit {
-                if ui.button(RichText::new("🎻 Friction HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Bowed String Stick-Slip Friction & Orbit HUD").clicked() {
+                if ui.button(RichText::new("Friction HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Bowed String Stick-Slip Friction & Orbit HUD").clicked() {
                     state.requested_open_friction_orbit_hud = true;
                 }
             } else if is_rank_voicing {
-                if ui.button(RichText::new("⛪ Voicing HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50)))).on_hover_text("Open Pipe Organ Rank Voicing HUD").clicked() {
+                if ui.button(RichText::new("Voicing HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50)))).on_hover_text("Open Pipe Organ Rank Voicing HUD").clicked() {
                     state.requested_open_rank_voicing_hud = true;
                 }
             } else if is_tine_resonator
-                && ui.button(RichText::new("🎹 Tine HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 183, 3)))).on_hover_text("Open Electric Piano Tine Resonator HUD").clicked()
+                && ui.button(RichText::new("Tine HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 183, 3)))).on_hover_text("Open Electric Piano Tine Resonator HUD").clicked()
             {
                 state.requested_open_tine_resonator_hud = true;
             } else if is_spring_reverb
-                && ui.button(RichText::new("🌀 Spring HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Spring Reverb Tank Simulator & Dispersion HUD").clicked()
+                && ui.button(RichText::new("Spring HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Spring Reverb Tank Simulator & Dispersion HUD").clicked()
             {
                 state.requested_open_spring_reverb_hud = true;
             } else if is_comb_resonator
-                && ui.button(RichText::new("🪮 Comb HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Spectral Comb Resonator & Matrix HUD").clicked()
+                && ui.button(RichText::new("Comb HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Spectral Comb Resonator & Matrix HUD").clicked()
             {
                 state.requested_open_comb_resonator_hud = true;
             } else if is_wavefront_reflection
-                && ui.button(RichText::new("🌊 Wavefront HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Wavefront Reflection Raytracing HUD").clicked()
+                && ui.button(RichText::new("Wavefront HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Wavefront Reflection Raytracing HUD").clicked()
             {
                 state.requested_open_wavefront_reflection_hud = true;
             } else if is_diffractive_propagation
-                && ui.button(RichText::new("📐 Diffract HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0)))).on_hover_text("Open Diffractive Wave Propagation HUD").clicked()
+                && ui.button(RichText::new("Diffract HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0)))).on_hover_text("Open Diffractive Wave Propagation HUD").clicked()
             {
                 state.requested_open_diffractive_propagation_hud = true;
             } else if is_membrane_resonator
-                && ui.button(RichText::new("🥁 Drum HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0)))).on_hover_text("Open Elastic Drumhead Membrane Resonator HUD").clicked()
+                && ui.button(RichText::new("Drum HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0)))).on_hover_text("Open Elastic Drumhead Membrane Resonator HUD").clicked()
             {
                 state.requested_open_membrane_resonator_hud = true;
             } else if is_membrane_plate
-                && ui.button(RichText::new("🍽 Plate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Coupled 2D Membrane & Plate Resonator HUD").clicked()
+                && ui.button(RichText::new("Plate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Coupled 2D Membrane & Plate Resonator HUD").clicked()
             {
                 state.requested_open_membrane_plate_hud = true;
             } else if is_idiophone
-                && ui.button(RichText::new("🎵 Idiophone HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 190, 40)))).on_hover_text("Open Struck Idiophone Modal Resonator HUD").clicked()
+                && ui.button(RichText::new("Idiophone HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 190, 40)))).on_hover_text("Open Struck Idiophone Modal Resonator HUD").clicked()
             {
                 state.requested_open_idiophone_spectrum_hud = true;
             } else if is_sonar_hydrophone
-                && ui.button(RichText::new("🌊 Sonar HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 210, 255)))).on_hover_text("Open Underwater Sonar & Hydrophone Cavitation HUD").clicked()
+                && ui.button(RichText::new("Sonar HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 210, 255)))).on_hover_text("Open Underwater Sonar & Hydrophone Cavitation HUD").clicked()
             {
                 state.requested_open_sonar_hydrophone_hud = true;
             } else if is_hoa5_binaural
-                && ui.button(RichText::new("🌐 HOA5 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(157, 78, 221)))).on_hover_text("Open 5th-Order Ambisonics HOA5 Binaural HUD").clicked()
+                && ui.button(RichText::new("HOA5 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(157, 78, 221)))).on_hover_text("Open 5th-Order Ambisonics HOA5 Binaural HUD").clicked()
             {
                 state.requested_open_hoa5_binaural_hud = true;
             } else if is_mpegh_3d
-                && ui.button(RichText::new("🎧 MPEG-H HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open MPEG-H 3D Immersive Spatializer HUD").clicked()
+                && ui.button(RichText::new("MPEG-H HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open MPEG-H 3D Immersive Spatializer HUD").clicked()
             {
                 state.requested_open_mpegh_3d_hud = true;
             } else if is_atmos_916
-                && ui.button(RichText::new("🎬 Atmos HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Dolby Atmos 9.1.6 3D Room Raytracer HUD").clicked()
+                && ui.button(RichText::new("Atmos HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Dolby Atmos 9.1.6 3D Room Raytracer HUD").clicked()
             {
                 state.requested_open_atmos_916_hud = true;
             } else if is_auro3d
-                && ui.button(RichText::new("🏔 Auro-3D HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 171, 0)))).on_hover_text("Open Auro-3D 13.1 Tri-Level Spatializer HUD").clicked()
+                && ui.button(RichText::new("Auro-3D HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 171, 0)))).on_hover_text("Open Auro-3D 13.1 Tri-Level Spatializer HUD").clicked()
             {
                 state.requested_open_auro3d_hud = true;
             } else if is_nhk222
-                && ui.button(RichText::new("🛰 NHK 22.2 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open NHK 22.2 Super Hi-Vision Hemispherical Spatializer HUD").clicked()
+                && ui.button(RichText::new("NHK 22.2 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open NHK 22.2 Super Hi-Vision Hemispherical Spatializer HUD").clicked()
             {
                 state.requested_open_nhk222_hud = true;
             } else if is_wfs_array
-                && ui.button(RichText::new("🌊 WFS HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Wave Field Synthesis (WFS) Holographic Linear Array HUD").clicked()
+                && ui.button(RichText::new("WFS HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Wave Field Synthesis (WFS) Holographic Linear Array HUD").clicked()
             {
                 state.requested_open_wfs_array_hud = true;
             } else if is_binaural_panner
-                && ui.button(RichText::new("🎧 Binaural HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Spatial Binaural HRTF 3D Orbit Spatializer HUD").clicked()
+                && ui.button(RichText::new("Binaural HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Spatial Binaural HRTF 3D Orbit Spatializer HUD").clicked()
             {
                 state.requested_open_binaural_panner_hud = true;
             } else if is_binaural_brir
-                && ui.button(RichText::new("🏛 BRIR HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Multi-Source Binaural BRIR Room Impulse Response HUD").clicked()
+                && ui.button(RichText::new("BRIR HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Multi-Source Binaural BRIR Room Impulse Response HUD").clicked()
             {
                 state.requested_open_binaural_brir_hud = true;
             } else if is_continuous_doppler
-                && ui.button(RichText::new("🚀 Doppler HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Continuous 3D Kinematic Spatializer & Doppler Shift Engine HUD").clicked()
+                && ui.button(RichText::new("Doppler HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Continuous 3D Kinematic Spatializer & Doppler Shift Engine HUD").clicked()
             {
                 state.requested_open_continuous_doppler_hud = true;
             } else if is_spatial_room
-                && ui.button(RichText::new("🏛️ Room HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 3D Shoebox Room Acoustics & 6-Wall Early Reflection / Diffuse FDN Reverb HUD").clicked()
+                && ui.button(RichText::new("Room HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 3D Shoebox Room Acoustics & 6-Wall Early Reflection / Diffuse FDN Reverb HUD").clicked()
             {
                 state.requested_open_spatial_room_hud = true;
             } else if is_rotary_doppler
-                && ui.button(RichText::new("🌪️ Rotary HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Stereo Rotary Speaker Doppler & Acoustic Cabinet HUD").clicked()
+                && ui.button(RichText::new("Rotary HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Stereo Rotary Speaker Doppler & Acoustic Cabinet HUD").clicked()
             {
                 state.requested_open_rotary_doppler_hud = true;
             } else if is_raytraced_reverb
-                && ui.button(RichText::new("⚡ Raytrace HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Acoustic Early Reflections Raytracer HUD").clicked()
+                && ui.button(RichText::new("Raytrace HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Acoustic Early Reflections Raytracer HUD").clicked()
             {
                 state.requested_open_raytraced_reverb_hud = true;
             } else if is_atmos_surround
-                && ui.button(RichText::new("🌌 Atmos Bed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 7.1.4 Dolby Atmos 3D Immersive Bed & Object Radar HUD").clicked()
+                && ui.button(RichText::new("Atmos Bed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 7.1.4 Dolby Atmos 3D Immersive Bed & Object Radar HUD").clicked()
             {
                 state.requested_open_atmos_surround_hud = true;
             } else if is_atmos_proximity
-                && ui.button(RichText::new("📡 Atmos Prox HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0)))).on_hover_text("Open 7.1.4 Dolby Atmos Spherical Proximity & Distance HUD").clicked()
+                && ui.button(RichText::new("Atmos Prox HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0)))).on_hover_text("Open 7.1.4 Dolby Atmos Spherical Proximity & Distance HUD").clicked()
             {
                 state.requested_open_atmos_proximity_hud = true;
             } else if is_mpegh_trajectory
-                && ui.button(RichText::new("💫 Traj HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Broadcast Mastering Immersive MPEG-H 3D Dynamic Object Trajectory HUD").clicked()
+                && ui.button(RichText::new("Traj HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Broadcast Mastering Immersive MPEG-H 3D Dynamic Object Trajectory HUD").clicked()
             {
                 state.requested_open_mpegh_trajectory_hud = true;
             } else if is_nhk222_immersion
-                && ui.button(RichText::new("🌐 22.2 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Broadcast Mastering Immersive 22.2 Multichannel Audio (NHK 22.2) 3-Layer Spherical Immersion HUD").clicked()
+                && ui.button(RichText::new("22.2 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Broadcast Mastering Immersive 22.2 Multichannel Audio (NHK 22.2) 3-Layer Spherical Immersion HUD").clicked()
             {
                 state.requested_open_nhk222_immersion_hud = true;
             } else if is_hoa4_spatializer
-                && ui.button(RichText::new("🌐 HOA4 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Broadcast Mastering Higher-Order Ambisonics 4th-Order 25-ch HUD").clicked()
+                && ui.button(RichText::new("HOA4 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Broadcast Mastering Higher-Order Ambisonics 4th-Order 25-ch HUD").clicked()
             {
                 state.requested_open_hoa4_spatializer_hud = true;
             } else if is_mpegh_spatializer
-                && ui.button(RichText::new("📡 MPEG-H HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Broadcast Mastering MPEG-H 3D Spatial Audio & Personalized HRTF Profile HUD").clicked()
+                && ui.button(RichText::new("MPEG-H HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Broadcast Mastering MPEG-H 3D Spatial Audio & Personalized HRTF Profile HUD").clicked()
             {
                 state.requested_open_mpegh_spatializer_hud = true;
             } else if is_spatial_trajectory
-                && ui.button(RichText::new("🚀 Traj HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 3D Spatial Trajectory Polar Canvas & Granular Grain Cloud Density HUD").clicked()
+                && ui.button(RichText::new("Traj HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open 3D Spatial Trajectory Polar Canvas & Granular Grain Cloud Density HUD").clicked()
             {
                 state.requested_open_spatial_trajectory_hud = true;
             } else if is_ambisonic_radar
-                && ui.button(RichText::new("📡 Ambisonic HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 3D Ambisonic Trajectory Radar & Multi-Channel Surround Sound Panner HUD").clicked()
+                && ui.button(RichText::new("Ambisonic HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 3D Ambisonic Trajectory Radar & Multi-Channel Surround Sound Panner HUD").clicked()
             {
                 state.requested_open_ambisonic_radar_hud = true;
             } else if is_hoa_spatializer
-                && ui.button(RichText::new("🌐 HOA 7.1.4").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Dolby Atmos HOA 7.1.4 3D Spatializer & Binaural Head-Tracking HUD").clicked()
+                && ui.button(RichText::new("HOA 7.1.4").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Dolby Atmos HOA 7.1.4 3D Spatializer & Binaural Head-Tracking HUD").clicked()
             {
                 state.requested_open_hoa_spatializer_hud = true;
             } else if is_neural_timbre_morph
-                && ui.button(RichText::new("🧬 Timbre HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Neural Timbre Morphing Diffusion Vocoder & Resynthesizer HUD").clicked()
+                && ui.button(RichText::new("Timbre HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Neural Timbre Morphing Diffusion Vocoder & Resynthesizer HUD").clicked()
             {
                 state.requested_open_neural_timbre_morph_hud = true;
             } else if is_neural_radiance
-                && ui.button(RichText::new("🌐 Radiance HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(157, 78, 221)))).on_hover_text("Open Neural Acoustic HRTF/BRIR Continuous Radiance Field HUD").clicked()
+                && ui.button(RichText::new("Radiance HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(157, 78, 221)))).on_hover_text("Open Neural Acoustic HRTF/BRIR Continuous Radiance Field HUD").clicked()
             {
                 state.requested_open_neural_radiance_hud = true;
             } else if is_neural_vocal_stylizer
-                && ui.button(RichText::new("🎤 Stylizer HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 93, 143)))).on_hover_text("Open Neural Polyphonic Vocal Stylizer & Microtonal Ornament Resynthesizer HUD").clicked()
+                && ui.button(RichText::new("Stylizer HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 93, 143)))).on_hover_text("Open Neural Polyphonic Vocal Stylizer & Microtonal Ornament Resynthesizer HUD").clicked()
             {
                 state.requested_open_neural_vocal_stylizer_hud = true;
             } else if is_neural_speech_to_singing
-                && ui.button(RichText::new("🎙 Speech2Sing HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Neural Speech-to-Singing Synthesis HUD").clicked()
+                && ui.button(RichText::new("Speech2Sing HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Neural Speech-to-Singing Synthesis HUD").clicked()
             {
                 state.requested_open_neural_speech_to_singing_hud = true;
             } else if is_neural_choir_formant
-                && ui.button(RichText::new("👥 Choir HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Neural Choir Formant Morpher HUD").clicked()
+                && ui.button(RichText::new("Choir HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Neural Choir Formant Morpher HUD").clicked()
             {
                 state.requested_open_neural_choir_formant_hud = true;
             } else if is_neural_vocoder_morph
-                && ui.button(RichText::new("🎙 Vocoder HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multi-Stage Neural Vocoder Formant Morpher HUD").clicked()
+                && ui.button(RichText::new("Vocoder HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multi-Stage Neural Vocoder Formant Morpher HUD").clicked()
             {
                 state.requested_open_neural_vocoder_morph_hud = true;
             } else if is_neural_wavetable
-                && ui.button(RichText::new("🌊 Wavetable HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Neural Wavetable Morphing Synthesizer HUD").clicked()
+                && ui.button(RichText::new("Wavetable HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Neural Wavetable Morphing Synthesizer HUD").clicked()
             {
                 state.requested_open_neural_wavetable_hud = true;
             } else if is_neural_phoneme
-                && ui.button(RichText::new("🗣 Phoneme HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Neural Audio Latent Style Transfer & Phoneme Morphing Vocoder HUD").clicked()
+                && ui.button(RichText::new("Phoneme HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Neural Audio Latent Style Transfer & Phoneme Morphing Vocoder HUD").clicked()
             {
                 state.requested_open_neural_phoneme_hud = true;
             } else if is_neural_dereverb
-                && ui.button(RichText::new("🏛 Dereverb HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 245, 212)))).on_hover_text("Open Neural Acoustic Blind Dereverberation & Deconvolution HUD").clicked()
+                && ui.button(RichText::new("Dereverb HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 245, 212)))).on_hover_text("Open Neural Acoustic Blind Dereverberation & Deconvolution HUD").clicked()
             {
                 state.requested_open_neural_dereverb_hud = true;
             } else if is_neural_super_res
-                && ui.button(RichText::new("✨ Super-Res HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Neural Audio Super-Resolution & Bandwidth Extension HUD").clicked()
+                && ui.button(RichText::new("Super-Res HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Neural Audio Super-Resolution & Bandwidth Extension HUD").clicked()
             {
                 state.requested_open_neural_super_resolution_hud = true;
             } else if is_nam_amp
-                && ui.button(RichText::new("🎸 NAM Amp HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Neural Amp Modeler (NAM) WaveNet Guitar & Bass Amplifier HUD").clicked()
+                && ui.button(RichText::new("NAM Amp HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Neural Amp Modeler (NAM) WaveNet Guitar & Bass Amplifier HUD").clicked()
             {
                 state.requested_open_nam_amp_hud = true;
             } else if is_neural_inpaint
-                && ui.button(RichText::new("🩹 Inpaint HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Neural Diffusion Audio Inpainter & Generative Spectral Repair HUD").clicked()
+                && ui.button(RichText::new("Inpaint HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Neural Diffusion Audio Inpainter & Generative Spectral Repair HUD").clicked()
             {
                 state.requested_open_neural_inpaint_hud = true;
             } else if is_neural_timbre
-                && ui.button(RichText::new("🧬 Timbre HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(244, 63, 94)))).on_hover_text("Open Neural Timbre Transfer Morphing Resynthesizer HUD").clicked()
+                && ui.button(RichText::new("Timbre HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(244, 63, 94)))).on_hover_text("Open Neural Timbre Transfer Morphing Resynthesizer HUD").clicked()
             {
                 state.requested_open_neural_timbre_hud = true;
             } else if is_bitcrusher
-                && ui.button(RichText::new("🎛 Bitcrush HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Tactile Bitcrusher & Quantization Morphology HUD").clicked()
+                && ui.button(RichText::new("Bitcrush HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Tactile Bitcrusher & Quantization Morphology HUD").clicked()
             {
                 state.requested_open_bitcrusher_morph_hud = true;
             } else if is_bbd_chorus
-                && ui.button(RichText::new("📻 BBD Chorus HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multi-Voice Analog Bucket-Brigade (BBD) Chorus Matrix HUD").clicked()
+                && ui.button(RichText::new("BBD Chorus HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multi-Voice Analog Bucket-Brigade (BBD) Chorus Matrix HUD").clicked()
             {
                 state.requested_open_bbd_chorus_hud = true;
             } else if is_tube
-                && ui.button(RichText::new("⚡ Tube HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Physical Vacuum Tube Triode Bias & Harmonic Distortion HUD").clicked()
+                && ui.button(RichText::new("Tube HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Physical Vacuum Tube Triode Bias & Harmonic Distortion HUD").clicked()
             {
                 state.requested_open_tube_bias_hud = true;
             } else if is_tape
-                && ui.button(RichText::new("📼 Tape HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 179, 0)))).on_hover_text("Open Analog Reel-to-Reel Tape Saturation & Magnetic Hysteresis HUD").clicked()
+                && ui.button(RichText::new("Tape HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 179, 0)))).on_hover_text("Open Analog Reel-to-Reel Tape Saturation & Magnetic Hysteresis HUD").clicked()
             {
                 state.requested_open_tape_saturation_hud = true;
             } else if is_ladder
-                && ui.button(RichText::new("🎛 Ladder HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Analog Ladder 24dB/oct Filter & Self-Oscillation HUD").clicked()
+                && ui.button(RichText::new("Ladder HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Analog Ladder 24dB/oct Filter & Self-Oscillation HUD").clicked()
             {
                 state.requested_open_ladder_filter_hud = true;
             } else if is_granular_freeze
-                && ui.button(RichText::new("❄ Freeze HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Granular Spectral Cloud Freeze & Trajectory HUD").clicked()
+                && ui.button(RichText::new("Freeze HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Granular Spectral Cloud Freeze & Trajectory HUD").clicked()
             {
                 state.requested_open_granular_freeze_hud = true;
             } else if is_auto_wah
-                && ui.button(RichText::new("🎛 Auto-Wah HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(6, 214, 160)))).on_hover_text("Open Dynamic Resonant Auto-Wah Filter HUD").clicked()
+                && ui.button(RichText::new("Auto-Wah HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(6, 214, 160)))).on_hover_text("Open Dynamic Resonant Auto-Wah Filter HUD").clicked()
             {
                 state.requested_open_auto_wah_hud = true;
             } else if is_formant
-                && ui.button(RichText::new("🗣 Formant HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open 5-Vowel Phonetic Formant Filter Resonator HUD").clicked()
+                && ui.button(RichText::new("Formant HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open 5-Vowel Phonetic Formant Filter Resonator HUD").clicked()
             {
                 state.requested_open_formant_filter_hud = true;
             } else if is_limiter
-                && ui.button(RichText::new("🛡️ Limiter HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering True-Peak 8x Oversampled Limiter HUD").clicked()
+                && ui.button(RichText::new("Limiter HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering True-Peak 8x Oversampled Limiter HUD").clicked()
             {
                 state.requested_open_oversampled_limiter_hud = true;
             } else if is_vari_mu
-                && ui.button(RichText::new("📻 Vari-Mu HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 50)))).on_hover_text("Open Mastering Dual-Mono Variable-Mu Tube Optical Compressor HUD").clicked()
+                && ui.button(RichText::new("Vari-Mu HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 50)))).on_hover_text("Open Mastering Dual-Mono Variable-Mu Tube Optical Compressor HUD").clicked()
             {
                 state.requested_open_vari_mu_master_hud = true;
             } else if is_through_zero_flanger
-                && ui.button(RichText::new("🌀 Flanger HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Analog Tape Flanger & Through-Zero HUD").clicked()
+                && ui.button(RichText::new("Flanger HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Analog Tape Flanger & Through-Zero HUD").clicked()
             {
                 state.requested_open_through_zero_flanger_hud = true;
             } else if is_multitap_delay
-                && ui.button(RichText::new("🎛 Multitap HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Multi-Tap Delay Matrix & Spatial Bounce HUD").clicked()
+                && ui.button(RichText::new("Multitap HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Multi-Tap Delay Matrix & Spatial Bounce HUD").clicked()
             {
                 state.requested_open_multitap_delay_hud = true;
             } else if is_frequency_shifter
-                && ui.button(RichText::new("🎛 FreqShift HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Frequency Shifter & SSB Modulator HUD").clicked()
+                && ui.button(RichText::new("FreqShift HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Frequency Shifter & SSB Modulator HUD").clicked()
             {
                 state.requested_open_frequency_shifter_hud = true;
             } else if is_optical_compressor
-                && ui.button(RichText::new("💡 OptoComp HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Vintage Optical & VCA Compressor HUD").clicked()
+                && ui.button(RichText::new("OptoComp HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Vintage Optical & VCA Compressor HUD").clicked()
             {
                 state.requested_open_optical_compressor_hud = true;
             } else if is_harmonic_exciter
-                && ui.button(RichText::new("✨ Exciter HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Dynamic Harmonic Exciter & Brilliance HUD").clicked()
+                && ui.button(RichText::new("Exciter HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Dynamic Harmonic Exciter & Brilliance HUD").clicked()
             {
                 state.requested_open_harmonic_exciter_hud = true;
             } else if is_stereo_widener
-                && ui.button(RichText::new("↔ Widener HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Psychoacoustic Stereo Widener & Vector Scope HUD").clicked()
+                && ui.button(RichText::new("Widener HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Psychoacoustic Stereo Widener & Vector Scope HUD").clicked()
             {
                 state.requested_open_stereo_widener_hud = true;
             } else if is_subharmonic_synth
-                && ui.button(RichText::new("🔊 Sub HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Psychoacoustic Subharmonic Synth HUD").clicked()
+                && ui.button(RichText::new("Sub HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(180, 90, 255)))).on_hover_text("Open Psychoacoustic Subharmonic Synth HUD").clicked()
             {
                 state.requested_open_subharmonic_synth_hud = true;
             } else if is_tape_flutter
-                && ui.button(RichText::new("📼 Tape HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Analog Tape Wow/Flutter & Hysteresis HUD").clicked()
+                && ui.button(RichText::new("Tape HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Analog Tape Wow/Flutter & Hysteresis HUD").clicked()
             {
                 state.requested_open_tape_flutter_hud = true;
             } else if is_transient_designer
-                && ui.button(RichText::new("💥 Transient HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Tactile Transient Designer & Harmonic Punch HUD").clicked()
+                && ui.button(RichText::new("Transient HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Tactile Transient Designer & Harmonic Punch HUD").clicked()
             {
                 state.requested_open_transient_designer_hud = true;
             } else if is_upward_compressor
-                && ui.button(RichText::new("⬆ Upward HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Mastering Multiband Upward Compressor (OTT) HUD").clicked()
+                && ui.button(RichText::new("Upward HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Mastering Multiband Upward Compressor (OTT) HUD").clicked()
             {
                 state.requested_open_upward_compressor_hud = true;
             } else if is_resonance_suppressor
-                && ui.button(RichText::new("🎯 Resonance HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multi-Band Dynamic Resonance Suppressor & Notch HUD").clicked()
+                && ui.button(RichText::new("Resonance HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multi-Band Dynamic Resonance Suppressor & Notch HUD").clicked()
             {
                 state.requested_open_resonance_suppressor_hud = true;
             } else if is_fm_matrix
-                && ui.button(RichText::new("🎛 FM Matrix HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open 6-Operator FM Matrix Synthesizer HUD").clicked()
+                && ui.button(RichText::new("FM Matrix HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open 6-Operator FM Matrix Synthesizer HUD").clicked()
             {
                 state.requested_open_fm_matrix_hud = true;
             } else if is_spectral_deesser
-                && ui.button(RichText::new("🎙 De-Esser HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Dynamic Spectral De-Esser HUD").clicked()
+                && ui.button(RichText::new("De-Esser HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Dynamic Spectral De-Esser HUD").clicked()
             {
                 state.requested_open_spectral_deesser_hud = true;
             } else if is_spectral_matching_eq
-                && ui.button(RichText::new("📊 Match EQ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 64-Band Dynamic Linear-Phase Spectral Matching EQ HUD").clicked()
+                && ui.button(RichText::new("Match EQ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 64-Band Dynamic Linear-Phase Spectral Matching EQ HUD").clicked()
             {
                 state.requested_open_spectral_matching_eq_hud = true;
             } else if is_multiband_saturator
-                && ui.button(RichText::new("🔥 Saturator HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Dynamic Multiband Saturator HUD").clicked()
+                && ui.button(RichText::new("Saturator HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Dynamic Multiband Saturator HUD").clicked()
             {
                 state.requested_open_multiband_saturator_hud = true;
             } else if is_multiband_imager
-                && ui.button(RichText::new("🌐 Imager HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multiband Stereo Imager HUD").clicked()
+                && ui.button(RichText::new("Imager HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Multiband Stereo Imager HUD").clicked()
             {
                 state.requested_open_multiband_imager_hud = true;
             } else if is_multiband_clipper
-                && ui.button(RichText::new("✂ Clipper HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering Linear-Phase Multiband Clipper HUD").clicked()
+                && ui.button(RichText::new("Clipper HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering Linear-Phase Multiband Clipper HUD").clicked()
             {
                 state.requested_open_multiband_clipper_hud = true;
             } else if is_multiband_expander
-                && ui.button(RichText::new("📈 Expander HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 4-Band Dynamic Expander HUD").clicked()
+                && ui.button(RichText::new("Expander HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open 4-Band Dynamic Expander HUD").clicked()
             {
                 state.requested_open_multiband_expander_hud = true;
             } else if is_multiband_decompressor
-                && ui.button(RichText::new("📈 De-Compressor HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering Linear-Phase Multiband Upward De-Compressor HUD").clicked()
+                && ui.button(RichText::new("De-Compressor HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering Linear-Phase Multiband Upward De-Compressor HUD").clicked()
             {
                 state.requested_open_multiband_decompressor_hud = true;
             } else if is_dynamic_stereo_width
-                && ui.button(RichText::new("🌐 Stereo Width HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Mastering Dynamic Stereo Width & Bass Mono HUD").clicked()
+                && ui.button(RichText::new("Stereo Width HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Mastering Dynamic Stereo Width & Bass Mono HUD").clicked()
             {
                 state.requested_open_dynamic_stereo_width_hud = true;
             } else if is_dynamic_crest_shaper
-                && ui.button(RichText::new("💥 Crest HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(217, 70, 239)))).on_hover_text("Open Mastering Dynamic Crest Shaper & Punch Leveler HUD").clicked()
+                && ui.button(RichText::new("Crest HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(217, 70, 239)))).on_hover_text("Open Mastering Dynamic Crest Shaper & Punch Leveler HUD").clicked()
             {
                 state.requested_open_dynamic_crest_shaper_hud = true;
             } else if is_linear_phase_crossover
-                && ui.button(RichText::new("🎚 Crossover HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Mastering Dynamic Linear-Phase Crossover HUD").clicked()
+                && ui.button(RichText::new("Crossover HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Mastering Dynamic Linear-Phase Crossover HUD").clicked()
             {
                 state.requested_open_linear_phase_crossover_hud = true;
             } else if is_parallel_transient_saturator
-                && ui.button(RichText::new("🔥 Saturator HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Mastering Multi-Bus Parallel Dynamic Transient/Body Saturator HUD").clicked()
+                && ui.button(RichText::new("Saturator HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Mastering Multi-Bus Parallel Dynamic Transient/Body Saturator HUD").clicked()
             {
                 state.requested_open_parallel_transient_saturator_hud = true;
             } else if is_midside_focuser
-                && ui.button(RichText::new("🎯 Focuser HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering Linear-Phase Stereo Mid/Side Dynamic Punch & Multiband Mono-Bass Focuser HUD").clicked()
+                && ui.button(RichText::new("Focuser HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Mastering Linear-Phase Stereo Mid/Side Dynamic Punch & Multiband Mono-Bass Focuser HUD").clicked()
             {
                 state.requested_open_midside_focuser_hud = true;
             } else if is_transient_clipper
-                && ui.button(RichText::new("💥 Clipper HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 107)))).on_hover_text("Open Mastering Multi-Band Dynamic Transient Clipper HUD").clicked()
+                && ui.button(RichText::new("Clipper HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 107)))).on_hover_text("Open Mastering Multi-Band Dynamic Transient Clipper HUD").clicked()
             {
                 state.requested_open_transient_clipper_hud = true;
             } else if is_tape_flux_master
-                && ui.button(RichText::new("📼 Tape Flux HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(235, 94, 40)))).on_hover_text("Open Mastering Multi-Stage Magnetic Tape Flux Saturation HUD").clicked()
+                && ui.button(RichText::new("Tape Flux HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(235, 94, 40)))).on_hover_text("Open Mastering Multi-Stage Magnetic Tape Flux Saturation HUD").clicked()
             {
                 state.requested_open_tape_flux_master_hud = true;
             } else if is_transient_declicker
-                && ui.button(RichText::new("🧹 De-Clicker HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Linear-Phase Dynamic Transient De-Clicker & Vinyl Restoration HUD").clicked()
+                && ui.button(RichText::new("De-Clicker HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Linear-Phase Dynamic Transient De-Clicker & Vinyl Restoration HUD").clicked()
             {
                 state.requested_open_transient_declicker_hud = true;
             } else if is_transient_gate
-                && ui.button(RichText::new("⚡ Gate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Dynamic Transient Sidechain Expander/Gate & Hysteresis HUD").clicked()
+                && ui.button(RichText::new("Gate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Dynamic Transient Sidechain Expander/Gate & Hysteresis HUD").clicked()
             {
                 state.requested_open_transient_gate_hud = true;
             } else if is_dialog_gating
-                && ui.button(RichText::new("🎙 Dialog Gate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Broadcast Mastering ITU-R BS.1770-4 Dialog Gating HUD").clicked()
+                && ui.button(RichText::new("Dialog Gate HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Broadcast Mastering ITU-R BS.1770-4 Dialog Gating HUD").clicked()
             {
                 state.requested_open_dialog_gating_hud = true;
             } else if is_transient_reconstructor
-                && ui.button(RichText::new("💥 Reconstruct HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0)))).on_hover_text("Open Multiband Linear-Phase Transient Reconstructor & Crest Expander HUD").clicked()
+                && ui.button(RichText::new("Reconstruct HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0)))).on_hover_text("Open Multiband Linear-Phase Transient Reconstructor & Crest Expander HUD").clicked()
             {
                 state.requested_open_transient_reconstructor_hud = true;
             } else if is_transient_unwrapper
-                && ui.button(RichText::new("🌐 Unwrap HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Psychoacoustic Stereo Transient Unwrapper & Spatial Depth HUD").clicked()
+                && ui.button(RichText::new("Unwrap HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Psychoacoustic Stereo Transient Unwrapper & Spatial Depth HUD").clicked()
             {
                 state.requested_open_transient_unwrapper_hud = true;
             } else if is_spectral_unmasker
-                && ui.button(RichText::new("🌊 Unmask HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Master Bus Multi-Point Spectral Dynamics Unmasker HUD").clicked()
+                && ui.button(RichText::new("Unmask HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180)))).on_hover_text("Open Master Bus Multi-Point Spectral Dynamics Unmasker HUD").clicked()
             {
                 state.requested_open_spectral_unmasker_hud = true;
             } else if is_spectral_debleed
-                && ui.button(RichText::new("🧹 De-Bleed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Psychoacoustic Multi-Band Spectral Transient De-Bleed HUD").clicked()
+                && ui.button(RichText::new("De-Bleed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Psychoacoustic Multi-Band Spectral Transient De-Bleed HUD").clicked()
             {
                 state.requested_open_spectral_debleed_hud = true;
             } else if is_spectral_reshaper
-                && ui.button(RichText::new("🎛 Reshaper HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Multi-Band Transient Spectral Reshaper & Formant Envelope HUD").clicked()
+                && ui.button(RichText::new("Reshaper HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43)))).on_hover_text("Open Multi-Band Transient Spectral Reshaper & Formant Envelope HUD").clicked()
             {
                 state.requested_open_spectral_reshaper_hud = true;
             } else if is_cassotto
-                && ui.button(RichText::new("🪗 Cassotto HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Physical Modeling Wooden Cassotto Tone Chamber HUD").clicked()
+                && ui.button(RichText::new("Cassotto HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Physical Modeling Wooden Cassotto Tone Chamber HUD").clicked()
             {
                 state.requested_open_cassotto_chamber_hud = true;
             } else if is_zero_gravity
-                && ui.button(RichText::new("🌊 Fluid HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Zero-Gravity Navier-Stokes Acoustic Fluid Dynamics HUD").clicked()
+                && ui.button(RichText::new("Fluid HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255)))).on_hover_text("Open Zero-Gravity Navier-Stokes Acoustic Fluid Dynamics HUD").clicked()
             {
                 state.requested_open_zero_gravity_fluid_hud = true;
             } else if is_horn_reflection
-                && ui.button(RichText::new("🎺 Horn HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Acoustic Waveguide Brass Horn Flare Reflection & Webster Horn Impedance HUD").clicked()
+                && ui.button(RichText::new("Horn HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0)))).on_hover_text("Open Acoustic Waveguide Brass Horn Flare Reflection & Webster Horn Impedance HUD").clicked()
             {
                 state.requested_open_horn_reflection_hud = true;
             } else if is_glottal_pulse
-                && ui.button(RichText::new("🗣 Glottal HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Acoustic Glottal Pulse Flow & Vocal Fold Vibration Phonation HUD").clicked()
+                && ui.button(RichText::new("Glottal HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Acoustic Glottal Pulse Flow & Vocal Fold Vibration Phonation HUD").clicked()
             {
                 state.requested_open_glottal_pulse_hud = true;
             } else if is_hammer_strike
-                && ui.button(RichText::new("🎹 Hammer HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36)))).on_hover_text("Open Physical Modeling Felt Hammer & Sympathetic Resonance Matrix HUD").clicked()
+                && ui.button(RichText::new("Hammer HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36)))).on_hover_text("Open Physical Modeling Felt Hammer & Sympathetic Resonance Matrix HUD").clicked()
             {
                 state.requested_open_hammer_strike_hud = true;
             } else if is_console_emulation
-                && ui.button(RichText::new("🎚 Console HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22)))).on_hover_text("Open Analog Mixing Console Desk Emulation & Transformer Character HUD").clicked()
+                && ui.button(RichText::new("Console HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22)))).on_hover_text("Open Analog Mixing Console Desk Emulation & Transformer Character HUD").clicked()
             {
                 state.requested_open_console_emulation_hud = true;
             } else if is_biwa_sawari
-                && ui.button(RichText::new("🪕 Biwa HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Japanese Satsuma Biwa Silk String & Sawari Buzzing Bridge HUD").clicked()
+                && ui.button(RichText::new("Biwa HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Japanese Satsuma Biwa Silk String & Sawari Buzzing Bridge HUD").clicked()
             {
                 state.requested_open_biwa_sawari_hud = true;
             } else if is_schottky_wavefolder
-                && ui.button(RichText::new("⚡ Wavefold HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68)))).on_hover_text("Open Discrete Schottky Diode Multi-Stage Wavefolder & Overdrive HUD").clicked()
+                && ui.button(RichText::new("Wavefold HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68)))).on_hover_text("Open Discrete Schottky Diode Multi-Stage Wavefolder & Overdrive HUD").clicked()
             {
                 state.requested_open_schottky_wavefolder_hud = true;
             } else if is_windchest_reservoir
-                && ui.button(RichText::new("💨 Windchest HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(6, 182, 212)))).on_hover_text("Open Pipe Organ Windchest Aerodynamics & Dynamic Reservoir HUD").clicked()
+                && ui.button(RichText::new("Windchest HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(6, 182, 212)))).on_hover_text("Open Pipe Organ Windchest Aerodynamics & Dynamic Reservoir HUD").clicked()
             {
                 state.requested_open_windchest_reservoir_hud = true;
             } else if is_tape_stop_glitch
-                && ui.button(RichText::new("🎛 Tape Stop HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Vinyl Turntable Inertial Motor Brake Tape Stop & Stutter HUD").clicked()
+                && ui.button(RichText::new("Tape Stop HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Vinyl Turntable Inertial Motor Brake Tape Stop & Stutter HUD").clicked()
             {
                 state.requested_open_tape_stop_glitch_hud = true;
             } else if is_quantum_bloch_sphere
-                && ui.button(RichText::new("⚛ Bloch HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(168, 85, 247)))).on_hover_text("Open Quantum Bloch Sphere & State Tomography HUD").clicked()
+                && ui.button(RichText::new("Bloch HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(168, 85, 247)))).on_hover_text("Open Quantum Bloch Sphere & State Tomography HUD").clicked()
             {
                 state.requested_open_quantum_bloch_sphere_hud = true;
             } else if is_chaotic_attractor
-                && ui.button(RichText::new("🦋 Chaos HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(234, 179, 8)))).on_hover_text("Open Chaotic Fractal Attractor & Dynamic Systems Modulation HUD").clicked()
+                && ui.button(RichText::new("Chaos HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(234, 179, 8)))).on_hover_text("Open Chaotic Fractal Attractor & Dynamic Systems Modulation HUD").clicked()
             {
                 state.requested_open_chaotic_attractor_hud = true;
             } else if is_spectrogram_art
-                && ui.button(RichText::new("🎨 Spectro HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(45, 212, 191)))).on_hover_text("Open Visual Spectrogram Art & Sonification Engine HUD").clicked()
+                && ui.button(RichText::new("Spectro HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(45, 212, 191)))).on_hover_text("Open Visual Spectrogram Art & Sonification Engine HUD").clicked()
             {
                 state.requested_open_spectrogram_art_hud = true;
             } else if is_bci_eeg_decoder
-                && ui.button(RichText::new("🧠 BCI HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(34, 197, 94)))).on_hover_text("Open 10-20 BCI EEG Brainwave Decoder & Neuro-Feedback HUD").clicked()
+                && ui.button(RichText::new("BCI HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(34, 197, 94)))).on_hover_text("Open 10-20 BCI EEG Brainwave Decoder & Neuro-Feedback HUD").clicked()
             {
                 state.requested_open_bci_eeg_decoder_hud = true;
             } else if is_ring_mod
-                && ui.button(RichText::new("🔔 RingMod HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 146, 60)))).on_hover_text("Open Analog Diode-Ring Modulator & Quadrature Frequency Doubler HUD").clicked()
+                && ui.button(RichText::new("RingMod HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 146, 60)))).on_hover_text("Open Analog Diode-Ring Modulator & Quadrature Frequency Doubler HUD").clicked()
             {
                 state.requested_open_ring_mod_hud = true;
             } else if is_dither_quantizer
-                && ui.button(RichText::new("🎚 Dither HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Psychoacoustic Shaped Noise Dither & Bit-Depth Truncation Radar HUD").clicked()
+                && ui.button(RichText::new("Dither HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Psychoacoustic Shaped Noise Dither & Bit-Depth Truncation Radar HUD").clicked()
             {
                 state.requested_open_dither_quantizer_hud = true;
             } else if is_air_reed
-                && ui.button(RichText::new("🎋 AirReed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Air-Jet Reed & Utaguchi Flue Vortex Aerodynamics HUD").clicked()
+                && ui.button(RichText::new("AirReed HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open Air-Jet Reed & Utaguchi Flue Vortex Aerodynamics HUD").clicked()
             {
                 state.requested_open_air_reed_hud = true;
             } else if is_stem_separator
-                && ui.button(RichText::new("🧬 Stems HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(192, 132, 252)))).on_hover_text("Open Neural ONNX 4-Stem Spectral Separator & Multi-Track Router HUD").clicked()
+                && ui.button(RichText::new("Stems HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(192, 132, 252)))).on_hover_text("Open Neural ONNX 4-Stem Spectral Separator & Multi-Track Router HUD").clicked()
             {
                 state.requested_open_stem_separator_hud = true;
             } else if is_chromatic_tuner
-                && ui.button(RichText::new("🎯 Tuner HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Chromatic Autocorrelation Pitch Tuner & Strobe Phase Calibration HUD").clicked()
+                && ui.button(RichText::new("Tuner HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Chromatic Autocorrelation Pitch Tuner & Strobe Phase Calibration HUD").clicked()
             {
                 state.requested_open_chromatic_tuner_hud = true;
             } else if is_drum_machine
-                && ui.button(RichText::new("🥁 DrumKit HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22)))).on_hover_text("Open GM Multi-Pad Drum Machine & Per-Pad ADSR/VCA Synthesis HUD").clicked()
+                && ui.button(RichText::new("DrumKit HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22)))).on_hover_text("Open GM Multi-Pad Drum Machine & Per-Pad ADSR/VCA Synthesis HUD").clicked()
             {
                 state.requested_open_drum_machine_hud = true;
             } else if is_live_session_recorder
-                && ui.button(RichText::new("⏺ Recorder HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(244, 63, 94)))).on_hover_text("Open Real-Time Master Bus Live Session Recorder & Disk Capture HUD").clicked()
+                && ui.button(RichText::new("Recorder HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(244, 63, 94)))).on_hover_text("Open Real-Time Master Bus Live Session Recorder & Disk Capture HUD").clicked()
             {
                 state.requested_open_live_session_recorder_hud = true;
             } else if is_plugin_host
-                && ui.button(RichText::new("🔌 PluginHost HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open VST3 / CLAP / WebAssembly Plugin Host & Parameter Automapper HUD").clicked()
+                && ui.button(RichText::new("PluginHost HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open VST3 / CLAP / WebAssembly Plugin Host & Parameter Automapper HUD").clicked()
             {
                 state.requested_open_plugin_host_hud = true;
             } else if is_ai_autonomous_mastering
-                && ui.button(RichText::new("👑 AI Master HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open AI Autonomous Mastering, Drum Replacer & Room Acoustic Matcher HUD").clicked()
+                && ui.button(RichText::new("AI Master HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open AI Autonomous Mastering, Drum Replacer & Room Acoustic Matcher HUD").clicked()
             {
                 state.requested_open_ai_autonomous_mastering_hud = true;
             } else if is_hardware_control_surface
-                && ui.button(RichText::new("🎛 CV/Sync HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Hardware Control Surface, 1V/Oct CV/Gate & DIN Sync24 Bridge HUD").clicked()
+                && ui.button(RichText::new("CV/Sync HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open Hardware Control Surface, 1V/Oct CV/Gate & DIN Sync24 Bridge HUD").clicked()
             {
                 state.requested_open_hardware_control_surface_hud = true;
             } else if is_parametric_eq
-                && ui.button(RichText::new("🎚 EQ8 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open 8-Band Parametric Equalizer & Biquad Magnitude Response HUD").clicked()
+                && ui.button(RichText::new("EQ8 HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153)))).on_hover_text("Open 8-Band Parametric Equalizer & Biquad Magnitude Response HUD").clicked()
             {
                 state.requested_open_parametric_eq_hud = true;
             } else if is_sfz_sampler
-                && ui.button(RichText::new("🎹 SFZ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(192, 132, 252)))).on_hover_text("Open Multi-Sample SFZ Keyzone & Velocity Layer Mapper HUD").clicked()
+                && ui.button(RichText::new("SFZ HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(192, 132, 252)))).on_hover_text("Open Multi-Sample SFZ Keyzone & Velocity Layer Mapper HUD").clicked()
             {
                 state.requested_open_sfz_sampler_hud = true;
             } else if is_aether_synth
@@ -881,15 +881,15 @@ pub(super) fn show_device_box_header(
             {
                 state.requested_open_aether_synth_hud = true;
             } else if is_polyphase_oversampler
-                && ui.button(RichText::new("📈 FIR HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Polyphase 12-Tap Half-Band FIR Anti-Aliasing Oversampler HUD").clicked()
+                && ui.button(RichText::new("FIR HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open Polyphase 12-Tap Half-Band FIR Anti-Aliasing Oversampler HUD").clicked()
             {
                 state.requested_open_polyphase_oversampler_hud = true;
             } else if is_simd_poly_wavetable
-                && ui.button(RichText::new("🌊 PolyWT HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open 16-Voice SIMD 4-Wide Polyphonic Hermite Wavetable Oscillator HUD").clicked()
+                && ui.button(RichText::new("PolyWT HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248)))).on_hover_text("Open 16-Voice SIMD 4-Wide Polyphonic Hermite Wavetable Oscillator HUD").clicked()
             {
                 state.requested_open_simd_poly_wavetable_hud = true;
             } else if is_multiband_compressor
-                && ui.button(RichText::new("🎚 MBComp HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open 3-Band SVF Multiband Compressor HUD").clicked()
+                && ui.button(RichText::new("MBComp HUD").font(FontId::proportional(10.0)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11)))).on_hover_text("Open 3-Band SVF Multiband Compressor HUD").clicked()
             {
                 state.requested_open_multiband_compressor_hud = true;
             }
