@@ -20,7 +20,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 30, 36))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -44,7 +47,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(244, 63, 94)),
                 )
-                .fill(Color32::from_rgb(36, 12, 20))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(244, 63, 94),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(244, 63, 94)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -68,7 +74,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 107, 43)),
                 )
-                .fill(Color32::from_rgb(28, 20, 16))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 107, 43),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -93,7 +102,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(16, 28, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -118,7 +130,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),
                 )
-                .fill(Color32::from_rgb(32, 26, 12))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 215, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -143,7 +158,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 179, 0)),
                 )
-                .fill(Color32::from_rgb(30, 24, 14))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 179, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 179, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -168,7 +186,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 28, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -195,7 +216,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(12, 32, 26))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -219,7 +243,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(6, 214, 160)),
                 )
-                .fill(Color32::from_rgb(12, 32, 26))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(6, 214, 160),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(6, 214, 160)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -243,7 +270,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),
                 )
-                .fill(Color32::from_rgb(32, 28, 14))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 215, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -267,7 +297,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 28, 40))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -292,7 +325,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 170, 50)),
                 )
-                .fill(Color32::from_rgb(38, 24, 18))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 170, 50),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 170, 50)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -318,7 +354,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 28, 40))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -342,7 +381,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(56, 189, 248)),
                 )
-                .fill(Color32::from_rgb(16, 26, 42))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(56, 189, 248),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -368,7 +410,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 28, 40))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -394,7 +439,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),
                 )
-                .fill(Color32::from_rgb(38, 34, 14))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 215, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -418,7 +466,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 28, 40))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -442,7 +493,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),
                 )
-                .fill(Color32::from_rgb(28, 24, 10))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 215, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -466,7 +520,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(12, 32, 26))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -490,7 +547,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(180, 90, 255)),
                 )
-                .fill(Color32::from_rgb(28, 16, 40))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(180, 90, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(180, 90, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -514,7 +574,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 107, 43)),
                 )
-                .fill(Color32::from_rgb(38, 20, 12))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 107, 43),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -538,7 +601,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(12, 28, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -562,7 +628,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(12, 35, 28))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -584,7 +653,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(12, 28, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -608,7 +680,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),
                 )
-                .fill(Color32::from_rgb(38, 30, 10))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 215, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -633,7 +708,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(12, 28, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -656,7 +734,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(12, 35, 28))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -678,7 +759,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 107, 43)),
                 )
-                .fill(Color32::from_rgb(38, 18, 12))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 107, 43),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -701,7 +785,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(12, 28, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -724,7 +811,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 26, 36))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -747,7 +837,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(10, 32, 24))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -771,7 +864,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 28, 36))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -795,7 +891,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(217, 70, 239)),
                 )
-                .fill(Color32::from_rgb(28, 12, 34))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(217, 70, 239),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(217, 70, 239)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -819,7 +918,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(12, 34, 26))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -842,7 +944,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 107, 43)),
                 )
-                .fill(Color32::from_rgb(34, 18, 12))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 107, 43),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -860,7 +965,7 @@ pub(super) fn show_hud_launchers_b(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎯 Open Mid/Side Focuser HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 28, 38))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Mastering Linear-Phase Stereo Mid/Side Dynamic Punch & Multiband Mono-Bass Focuser HUD").clicked() {
@@ -881,7 +986,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(255, 107, 107)),
                 )
-                .fill(Color32::from_rgb(36, 16, 18))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 107, 107),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 107)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -907,7 +1015,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(235, 94, 40)),
                 )
-                .fill(Color32::from_rgb(34, 18, 14))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(235, 94, 40),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(235, 94, 40)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -934,7 +1045,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 24, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -959,7 +1073,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(14, 32, 26))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -985,7 +1102,10 @@ pub(super) fn show_hud_launchers_b(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(14, 24, 38))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )

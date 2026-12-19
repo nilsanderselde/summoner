@@ -35,6 +35,7 @@ const TOUR_FILES: &[&str] = &[
     "05_loop_slicer_hud.png",
     "06_vocoder_matrix_hud.png",
     "07_mixer_console.png",
+    "08_modern_studio_light.png",
 ];
 
 impl SummonerApp {
@@ -45,6 +46,7 @@ impl SummonerApp {
         self.show_user_manual_modal = false;
         self.show_preferences_window = false;
         self.show_about_dialog = false;
+        self.dark_theme = true;
         self.award_winning_view.close_sfz_sampler_hud();
         self.award_winning_view.close_loop_slicer_hud();
         self.award_winning_view.close_vocoder_matrix_hud();
@@ -71,6 +73,10 @@ impl SummonerApp {
                 self.award_winning_view.open_vocoder_matrix_hud();
             }
             6 => self.current_view = ViewMode::Mixer,
+            7 => {
+                self.dark_theme = false;
+                self.current_view = ViewMode::ModernStudio;
+            }
             _ => {}
         }
     }

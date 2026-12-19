@@ -41,29 +41,90 @@ pub fn show_modern_asset_browser(
                 ui.set_height(total_height);
                 ui.vertical_centered(|ui| {
                     ui.add_space(8.0);
-                    let icons = ["♪", "★", "♦", "•", "▶", "⚙"];
-                    for (i, icon) in icons.iter().enumerate() {
-                        let is_active = i == 0;
-                        let text_col = if is_active {
-                            Color32::from_rgb(56, 189, 248)
+                    let dock_actions = [
+                        (
+                            "♪",
+                            "Instruments",
+                            !state.show_favorites_only
+                                && state.selected_category == BrowserCategory::Instruments,
+                        ),
+                        ("★", "Favorites", state.show_favorites_only),
+                        (
+                            "♦",
+                            "Audio FX",
+                            !state.show_favorites_only
+                                && state.selected_category == BrowserCategory::AudioFx,
+                        ),
+                        (
+                            "•",
+                            "MIDI FX",
+                            !state.show_favorites_only
+                                && state.selected_category == BrowserCategory::MidiFx,
+                        ),
+                        (
+                            "▶",
+                            "Samples",
+                            !state.show_favorites_only
+                                && state.selected_category == BrowserCategory::Samples,
+                        ),
+                        ("⚙", "Toggle Engine Internals", state.show_internal_entries),
+                    ];
+                    for (i, (icon, tooltip, is_active)) in dock_actions.iter().enumerate() {
+                        let accent = if i == 1 || i == 5 {
+                            crate::theme::COLOR_ACCENT
                         } else {
-                            Color32::from_rgb(100, 116, 139)
+                            crate::theme::COLOR_PRIMARY
                         };
-                        let fill = if is_active {
-                            Color32::from_rgba_unmultiplied(56, 189, 248, 25)
+                        let text_col = if *is_active {
+                            accent
+                        } else {
+                            ui.visuals().weak_text_color()
+                        };
+                        let fill = if *is_active {
+                            crate::theme::tinted_surface(ui, accent)
                         } else {
                             Color32::TRANSPARENT
                         };
-                        let _btn = ui.add(
-                            egui::Button::new(
-                                RichText::new(*icon)
-                                    .font(FontId::proportional(14.0))
-                                    .color(text_col),
+                        let btn = ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(*icon)
+                                        .font(FontId::proportional(14.0))
+                                        .color(text_col),
+                                )
+                                .fill(fill)
+                                .rounding(Rounding::same(4.0))
+                                .min_size(Vec2::new(28.0, 28.0)),
                             )
-                            .fill(fill)
-                            .rounding(Rounding::same(4.0))
-                            .min_size(Vec2::new(28.0, 28.0)),
-                        );
+                            .on_hover_text(*tooltip);
+                        if btn.clicked() {
+                            state.is_collapsed = false;
+                            match i {
+                                0 => {
+                                    state.show_favorites_only = false;
+                                    state.selected_category = BrowserCategory::Instruments;
+                                }
+                                1 => {
+                                    state.show_favorites_only = !state.show_favorites_only;
+                                }
+                                2 => {
+                                    state.show_favorites_only = false;
+                                    state.selected_category = BrowserCategory::AudioFx;
+                                }
+                                3 => {
+                                    state.show_favorites_only = false;
+                                    state.selected_category = BrowserCategory::MidiFx;
+                                }
+                                4 => {
+                                    state.show_favorites_only = false;
+                                    state.selected_category = BrowserCategory::Samples;
+                                }
+                                5 => {
+                                    state.show_internal_entries = !state.show_internal_entries;
+                                }
+                                _ => {}
+                            }
+                        }
                         ui.add_space(4.0);
                     }
                 });
@@ -94,7 +155,7 @@ pub fn show_modern_asset_browser(
                                 RichText::new("Asset Browser")
                                     .font(FontId::proportional(12.0))
                                     .strong()
-                                    .color(Color32::from_rgb(241, 245, 249)),
+                                    .color(ui.visuals().strong_text_color()),
                             );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -135,15 +196,15 @@ pub fn show_modern_asset_browser(
                             let is_sel = state.selected_category == cat;
                             let (bg_fill, border_stroke, text_color) = if is_sel {
                                 (
-                                    Color32::from_rgb(45, 35, 15),
-                                    Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)),
-                                    Color32::from_rgb(245, 158, 11),
+                                    crate::theme::tinted_surface(ui, crate::theme::COLOR_ACCENT),
+                                    Stroke::new(1.0_f32, crate::theme::COLOR_ACCENT),
+                                    crate::theme::COLOR_ACCENT,
                                 )
                             } else {
                                 (
                                     Color32::TRANSPARENT,
                                     Stroke::NONE,
-                                    Color32::from_rgb(148, 163, 184),
+                                    ui.visuals().text_color(),
                                 )
                             };
 
@@ -195,6 +256,7 @@ pub fn show_modern_asset_browser(
                                 ui.set_max_width(panel_w - 8.0);
                                 let folders = state.selected_category.default_folders();
                                 let query = state.search_query.trim().to_lowercase();
+                                let mut rendered_any = false;
 
                                 for (folder_name, files) in folders {
                                     let folder_matches = !query.is_empty()
@@ -203,6 +265,11 @@ pub fn show_modern_asset_browser(
                                         .iter()
                                         .copied()
                                         .filter(|file| {
+                                            if state.show_favorites_only
+                                                && !state.favorites.iter().any(|f| f == *file)
+                                            {
+                                                return false;
+                                            }
                                             if !state.show_internal_entries
                                                 && is_internal_browser_entry(file)
                                             {
@@ -214,11 +281,14 @@ pub fn show_modern_asset_browser(
                                         })
                                         .collect();
 
-                                    if (!query.is_empty() || !state.show_internal_entries)
+                                    if (!query.is_empty()
+                                        || !state.show_internal_entries
+                                        || state.show_favorites_only)
                                         && matching_files.is_empty()
                                     {
                                         continue;
                                     }
+                                    rendered_any = true;
 
                                     let is_exp = !query.is_empty()
                                         || state
@@ -255,10 +325,14 @@ pub fn show_modern_asset_browser(
                                                 ui.add_space(14.0);
                                                 let is_sel =
                                                     state.selected_item.as_deref() == Some(file);
+                                                let is_fav =
+                                                    state.favorites.iter().any(|f| f == file);
                                                 let file_col = if is_sel {
-                                                    Color32::from_rgb(56, 189, 248)
+                                                    crate::theme::COLOR_PRIMARY
+                                                } else if is_fav {
+                                                    crate::theme::COLOR_ACCENT
                                                 } else {
-                                                    Color32::from_rgb(200, 215, 235)
+                                                    ui.visuals().text_color()
                                                 };
                                                 let display_label = if let Some(rest) =
                                                     file.strip_prefix("pack://")
@@ -280,17 +354,30 @@ pub fn show_modern_asset_browser(
                                                 } else {
                                                     file.to_string()
                                                 };
+                                                let prefix = if is_fav { "★" } else { "♪" };
                                                 let btn = ui
                                                     .add(egui::SelectableLabel::new(
                                                         is_sel,
                                                         RichText::new(format!(
-                                                            "♪ {}",
-                                                            display_label
+                                                            "{prefix} {display_label}"
                                                         ))
                                                         .font(FontId::proportional(10.0))
                                                         .color(file_col),
                                                     ))
-                                                    .on_hover_text(file);
+                                                    .on_hover_text(format!(
+                                                        "{file}\nRight-click to toggle favorite"
+                                                    ));
+                                                btn.context_menu(|ui| {
+                                                    let fav_label = if is_fav {
+                                                        "Remove from Favorites"
+                                                    } else {
+                                                        "Add to Favorites"
+                                                    };
+                                                    if ui.button(fav_label).clicked() {
+                                                        state.toggle_favorite(file);
+                                                        ui.close_menu();
+                                                    }
+                                                });
                                                 if btn.clicked() {
                                                     state.selected_item = Some(file.to_string());
                                                     _on_drag(file);
@@ -299,6 +386,16 @@ pub fn show_modern_asset_browser(
                                         }
                                     }
                                     ui.add_space(2.0);
+                                }
+                                if state.show_favorites_only && !rendered_any {
+                                    ui.add_space(8.0);
+                                    ui.label(
+                                        RichText::new(
+                                            "No favorites yet.\nRight-click an item to star it.",
+                                        )
+                                        .font(FontId::proportional(10.0))
+                                        .color(ui.visuals().weak_text_color()),
+                                    );
                                 }
                             });
                     });

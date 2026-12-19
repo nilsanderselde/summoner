@@ -258,6 +258,20 @@ pub fn apply_tritanopia_theme(ctx: &egui::Context, font_size: f32) {
     update_font_styles(ctx, font_size);
 }
 
+/// Blend `accent` softly into the active panel fill so tinted badges and HUD buttons
+/// remain legible across Dark, Light, and High-Contrast themes.
+#[cfg(feature = "gui")]
+pub fn tinted_surface(ui: &egui::Ui, accent: Color32) -> Color32 {
+    let base = ui.visuals().panel_fill;
+    let alpha = if ui.visuals().dark_mode { 0.16 } else { 0.12 };
+    let inv = 1.0 - alpha;
+    Color32::from_rgb(
+        (base.r() as f32 * inv + accent.r() as f32 * alpha).round() as u8,
+        (base.g() as f32 * inv + accent.g() as f32 * alpha).round() as u8,
+        (base.b() as f32 * inv + accent.b() as f32 * alpha).round() as u8,
+    )
+}
+
 /// Sets application UI scaling factor (pixels per point).
 #[cfg(feature = "gui")]
 pub fn set_ui_scale(ctx: &egui::Context, scale_factor: f32) {
@@ -301,5 +315,14 @@ mod tests {
 
         apply_light_theme(&ctx, 12.0);
         assert!(meets_wcag_aa(Color32::BLACK, Color32::WHITE));
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let light_tint = tinted_surface(ui, COLOR_PRIMARY);
+                assert!(
+                    relative_luminance(light_tint) > 0.5,
+                    "Light theme tinted surface should remain bright"
+                );
+            });
+        });
     }
 }
