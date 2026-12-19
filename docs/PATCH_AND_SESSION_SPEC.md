@@ -60,13 +60,13 @@ param_id = "cutoff"
 [[automation_lanes.events]]
 beat = 0.0
 value = 400.0
-curve = "Bezier"
+curve = "bezier"
 bezier = [0.42, 0.0]
 
 [[automation_lanes.events]]
 beat = 4.0
 value = 3200.0
-curve = "Linear"
+curve = "linear"
 ```
 
 ---
