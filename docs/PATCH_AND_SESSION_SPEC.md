@@ -1,7 +1,7 @@
 # Summoner DAW — Session & Patch Schema Specification
 
-> **Specification Version:** 1.0.0  
-> **Format:** TOML Document / JSON Schema Compatible (`preset.schema.json`)
+> **Specification Version:** 1.4.0  
+> **Format:** TOML Document (`summoner_project::schema`)
 
 This document defines the schema for declarative session documents (`.toml`), device presets (`.preset.toml`), routing topologies, sequence step data, and automation lanes.
 
@@ -11,7 +11,7 @@ This document defines the schema for declarative session documents (`.toml`), de
 
 ```toml
 name = "Generative Ambient Session"
-tuning_file = "local/tunings/19edo.scl"
+tuning_file = "preset:19-edo"
 
 [transport]
 sample_rate = 44100
@@ -53,15 +53,20 @@ micro_shift = 0
 active = true
 
 [[automation_lanes]]
-param_id = "track_1_filter_cutoff"
+track_id = 1
+node_idx = 1
+param_id = "cutoff"
 
 [[automation_lanes.events]]
-frame = 0
+beat = 0.0
 value = 400.0
+curve = "Bezier"
+bezier = [0.42, 0.0]
 
 [[automation_lanes.events]]
-frame = 44100
+beat = 4.0
 value = 3200.0
+curve = "Linear"
 ```
 
 ---
@@ -126,5 +131,5 @@ Step sequencers support non-standard meter and polymetric step divisions.
 ## 4. Key Schema Invariants
 
 1. **Deterministic Execution:** Given identical session `.toml` documents, audio renders produce bit-identical WAV/FLAC output across platforms.
-2. **Schema Validation:** Presets and session files validate against `local/preset.schema.json`.
+2. **Schema Validation:** Presets and session files validate via `summoner_project::schema` and `summon validate <PROJECT_PATH>`.
 3. **Channel Agnostic:** Track channels can be configured dynamically ($1$ mono, $2$ stereo, $4$ quad, or multi-bus surround).

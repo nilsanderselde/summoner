@@ -35,6 +35,6 @@ Summoner DAW embeds a native Git repository (`libgit2` via the `git2` crate) dir
 
 Because session files are stored in Git-native format:
 
-1. **Patch Generation (`summon export-patch`):** Export session branches or state diffs as standard Git `.patch` files.
-2. **Patch to PR (`summon pr-export`):** Export sound design changes or preset creations directly as GitHub Pull Requests or Git patches for collaborative music production.
+1. **Patch Generation (`summon patch-export`):** Export session branches or state diffs as standard Git `.patch` files.
+2. **Patch to PR (`summon patch-to-pr`):** Export sound design changes or preset creations directly as GitHub Pull Requests or Git patches for collaborative music production.
 3. **Merging Sessions:** Merge tracks or presets from another contributor's session using Git merge algorithms.

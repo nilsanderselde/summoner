@@ -22,23 +22,27 @@ summoner/
 ├── Cargo.toml
 ├── docs/                      # Open-source technical documentation
 ├── crates/
-│   ├── summon                 # CLI binary & headless daemon launcher
-│   ├── summoner_core          # Lock-free buffers, signal graph, AudioNode traits, MIDI Clock
-│   ├── summoner_dsp           # SIMD DSP algorithms, PolyBLEP oscillators, filters, samplers
-│   ├── summoner_harmony       # Global Harmonic Bus & N-EDO tuning systems
-│   ├── summoner_project       # TOML parsing & libgit2 micro-commit DAG engine
-│   └── summoner_gui           # GPU-accelerated UI (wgpu), NodeGraph editor & StageView
+│   ├── summon                 # CLI binary, headless renderer & GUI launcher
+│   ├── summoner_core          # Lock-free buffers, signal graph, AudioNode traits, AllocGuard
+│   ├── summoner_dsp           # SIMD DSP algorithms, physical models, effects, samplers
+│   ├── summoner_engine        # GraphRunner, NodeFactory, live CPAL/MIDI I/O, stem bounce
+│   ├── summoner_harmony       # Global Harmonic Bus, N-EDO/Scala tuning, progression generator
+│   ├── summoner_project       # TOML schema, .spack library resolver, libgit2 micro-commit DAG
+│   ├── summoner_sequencer     # Timeline scheduling, pattern tools, MIDI FX & gesture engines
+│   └── summoner_gui           # GPU-accelerated UI (eframe/egui), NodeGraph & Modern Studio
 └── fuzz/                      # LibFuzzer targets for DSP algorithms
 ```
 
 ### Crate Responsibilities
 
-- **`summon` (CLI App):** Binary wrapper providing command-line arguments parsing (`clap`), headless rendering daemon (`summon render`), live audio playback (`summon play`), UDP OSC server, and MIDI Clock outputs.
-- **`summoner_core`:** Core abstractions including `AudioNode`, `AudioBuffer`, `SignalGraph`, lock-free atomic ring buffers (`AtomicRingBuffer`), and MIDI clock sync primitives.
-- **`summoner_dsp`:** SIMD-optimized audio generation and effect primitives (`OscSaw`, `OscPulse`, `FilterLadder`, `FilterSVF`, `FilterComb`, `EnvADSR`), multi-sample streaming engine (`SamplerDevice`), and physical modeling synthesis.
-- **`summoner_harmony`:** Engine-wide reactive harmonic context (`HarmonicContext`), scale definitions, $N$-EDO tuning calculations, and Scala (`.scl`/`.kbm`) parser.
-- **`summoner_project`:** TOML project schema serialization/deserialization, patch management, and embedded `libgit2` version control engine for micro-commits and undo/redo history.
-- **`summoner_gui`:** Cross-platform GUI powered by `wgpu`. Includes Arranger view, NodeGraph modular routing editor, StageView live performance grid, waveform cache, and shortcut key managers.
+- **`summon` (CLI App):** Binary wrapper providing command-line parsing, headless rendering (`summon render-wav`, `summon export-stems`), live audio playback (`summon play`), GUI launch (`summon gui`), UDP OSC server, `.spack` management, and MIDI Clock outputs.
+- **`summoner_core`:** Core abstractions including `AudioNode`, `AudioBuffer`, `SignalGraph`, `AllocGuard`, lock-free atomic ring buffers (`AudioRingBuffer`), and transport primitives.
+- **`summoner_dsp`:** Zero-allocation audio generators and effects (`OscSaw`, `OscPulse`, `FilterLadder`, `FilterSVF`, `SpectralFreezeNode`, `FormantMorphFilterNode`, 8-band LR4 `MultibandCompressorNode`), multi-sample streaming (`SamplerDevice`), procedural drum kits, and literature-grounded physical models.
+- **`summoner_engine`:** Multi-track `GraphRunner`, topological PDC, work-stealing `RtWorkerPool`, `NodeFactory`, live CPAL audio/MIDI engines, `.spack` pack loader, and stem bounce/freeze utilities.
+- **`summoner_harmony`:** Engine-wide reactive harmonic context (`HarmonicContext`), scale definitions, $N$-EDO tuning calculations, Scala (`.scl`/`.kbm`) parser, and voice-led progression generator.
+- **`summoner_project`:** TOML project schema serialization/deserialization, automation curves, `.spack` registry/resolver, in-app `UserManual`, and embedded `libgit2` version control engine.
+- **`summoner_sequencer`:** Euclidean/Markov/CA pattern generators, articulation gesture engines, MIDI effects, and live session looper.
+- **`summoner_gui`:** Cross-platform GUI library powered by `eframe`/`egui`/`wgpu`. Includes Arranger, Piano Roll, NodeGraph modular routing editor, Mixer, StageView, Modern Studio inspector/device rack, and searchable Help modal.
 
 ---
 

@@ -47,7 +47,7 @@ Before submitting code, ensure that all test suites pass:
 
 1. **Unit & Integration Tests:** Run `cargo test --workspace`.
 2. **Doctests:** Verify that doctests in module docs execute cleanly.
-3. **Preset Schema Validation:** Ensure presets parse and validate against `local/preset.schema.json`.
+3. **Project & Preset Validation:** Ensure projects/presets parse cleanly via `summon validate <PROJECT_PATH>` and pass `make verify`.
 4. **Fuzzing Targets:** If modifying DSP algorithms or audio parsers (WAV/FLAC), test against LibFuzzer targets in `fuzz/fuzz_targets/`:
    ```bash
    cargo fuzz run fuzz_filter_ladder

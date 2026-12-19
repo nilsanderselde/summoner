@@ -2,6 +2,19 @@
 
 All notable changes to **Summoner DAW** are documented in this file.
 
+## [Unreleased]
+
+### CI Unblock, RT Hardening, Acoustic Realism, GUI Polish & Docs Parity (`V11`)
+- **Engine Module Split (`276cd02`)**: Split `crates/summoner_engine/src/audio_engine.rs` (`1752` lines) into `audio_engine/{mod.rs,render.rs,tests.rs}` and `crates/summoner_engine/src/graph/runner.rs` (`1539` lines) into `graph/runner/{mod.rs,build.rs,track_dsp.rs}` to pass `scripts/check_file_sizes.py` (`<= 1500` lines) and unblock Ubuntu CI on PR #9.
+- **Active-Audio RT Safety Suite (`3ad06a3`)**: Upgraded `crates/summoner_engine/tests/rt_safety.rs` with a non-vacuous upstream `OscSine` + `NoteOn`/`NoteOff` + 5 swept `SetParam` automation lanes test under `AllocGuard`.
+- **Acoustic Realism, DC Cleanup & `AcousticStudio` Kit (`5cf06ff`, `7c26302`, `11289a9`, `3fa1456`, `d2d28a2`)**:
+  - Diagnosed, repaired, and upgraded 17 physical-modeling & composite instruments to literature-grounded acoustic realism + true-stereo reverb.
+  - Fixed `TapeSaturationNode` 19.2 kHz AC bias buzz, gated `VocalTractNode` on MIDI/upstream excitation, separated `Clavinet` coil-aperture LP state from differentiator state with post-wah 18 Hz DC blocker and dual-coil stereo width, removed idle triggers in `GlitchPercussionSynth`/`PluckedStringNode`, added post-envelope DC blockers + early-reflection stereo room width to `BowedStringNode`/`VocalTractNode`, added `NoteOff` damping & decay `SetParam` to `PluckedStringNode`, and added DC-clean kick + 5th procedural `AcousticStudio` drum kit (`kit = 4`).
+- **8-Band LR4 Multiband Compressor (`e81f9a0`)**: Added zero-allocation 8-band Linkwitz-Riley (LR4) `MultibandCompressorNode` with integrated `TruePeakLimiter` maximizer, and updated Studio GUI/catalog labels (`dc1ebbc`).
+- **Automation Targeting & Open `.spack` Sample Packs (`9eb2c39`, `e831f8c`, `bd5029e`)**: Added per-node automation targeting (`node_idx` / `node.<idx>.<param>`), beat-aligned breakpoints, curve/cubic-Bezier TOML serialization, open `.spack` archive resolver, external library mounts (`pack://`, `lib://`), and `summon pack` CLI.
+- **GUI Bug Fixes, Help Overhaul & Asset Browser (`20a06cf`, `dc1ebbc`)**: Fixed About dialog version (`v0.1.0` -> `v1.4.0`), stripped internal `(Step ...)` labels from Accessibility modal, wired First-Run Wizard preset selection, replaced hardcoded status bar `Root: C` with live harmonic root, prevented Piano Roll double `Ctrl+Z`/`Ctrl+Y`, expanded Shortcuts modal to all 33 real bindings, added lightweight Markdown rendering + 4 new topics to the Help modal, wired Command Palette actions, removed `.take(8)` truncation in `+ Add Device`, and replaced placeholder browser samples with real procedural kits & `.spack` URIs.
+- **Documentation Sync**: Updated `docs/CLI_AND_HEADLESS.md`, `docs/VERSION_CONTROL_ENGINE.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/PATCH_AND_SESSION_SPEC.md`, `docs/DSP_PRIMITIVES_AND_PRESETS.md`, `docs/HARMONIC_BUS_AND_MICROTONAL.md`, `docs/tutorials/onboarding_tutorials.json`, and `README.md`.
+
 ## [1.4.0] - 2026-12-09
 
 ### Interactive Harmony Studio, Spectral Rack & Formant Morph DSP (`V10.1`–`V10.4`)

@@ -86,3 +86,11 @@ Sequencers and MIDI controllers can query `snap_to_scale` to quantize incoming n
 - **Strict Quantize:** Snaps off-scale notes to the nearest valid degree in the scale.
 - **Microtonal Quantize:** Preserves microtonal pitch offsets while mapping to nearest scale steps.
 - **Harmonic Modulation:** Adjusting the scale or root note on the Global Harmonic Bus updates pitch resolution across all listening sequencers in real time.
+
+---
+
+## 5. Built-In Preset Bank, Progression Generator & MPE Pitch Curves
+
+- **Built-In Scala Preset Bank**: `12-tet`, `19-edo`, `31-edo`, `bohlen-pierce`, `ji-5limit`, and `carlos-alpha` are available via the Piano Roll `Tuning` selector and `summon tuning-info [--preset NAME | --edo N] [--list] [--json]`.
+- **Voice-Led Progression Generator (`Gen Prog` / `summon harmonize`)**: Deterministic voice-leading chord progression generation in `summoner_harmony::progression_gen` supports `idm-modal`, `dark-techno`, `neo-soul`, `cinematic-dorian`, and `bohlen-pierce-alien`. Launch from the Piano Roll `Chords:` bar (`Gen Prog`) or via `summon harmonize <PROJECT_PATH> [--style=...] [--tonic=N] [--bars=N] [--seed=N] [--output=OUT_TOML]`.
+- **Per-Note MPE Pitch Curves**: `TrackerStepConfig::mpe_pitch_curve` enables continuous 64-frame interpolated microtonal glides per note inside `GraphRunner`.
