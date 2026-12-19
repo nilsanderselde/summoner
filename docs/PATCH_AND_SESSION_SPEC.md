@@ -125,6 +125,13 @@ Step sequencers support non-standard meter and polymetric step divisions.
 - **`probability`**: Chance of note trigger ($0.0$ to $1.0$).
 - **`ratchet`**: Number of sub-burst note triggers within the step duration.
 - **`micro_shift`**: Micro-timing offset in ticks for humanization.
+- **`param_locks`**: Optional `BTreeMap<String, f32>` mapping parameter name or numeric ID to a step-local override value, emitted deterministically as `NodeEvent::SetParam` right after `NoteOn` on the step trigger frame.
+
+### Project-Level Routing, Master Chain & Macro Fan-Out
+
+- **`master_nodes`**: Optional `Vec<NodeConfig>` serial insert DSP chain executed zero-alloc across the summed stereo master bus prior to telemetry metering.
+- **`sidechain_routes[].route_to_aux_input`**: Optional boolean (`false` by default). When `true`, routes the source track's mono sum into the destination track's auxiliary input (`in[1]`, e.g., external carrier for `VocoderNode`) instead of driving envelope ducking.
+- **`macro_bindings`**: Optional `Vec<MacroBindingConfig>` fanning normalized `0.0..=1.0` `macro.<name>` automation lanes (or static `value`) out across multiple tracks/nodes with per-target `min`, `max`, and `inverted` mapping.
 
 ---
 

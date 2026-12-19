@@ -687,8 +687,8 @@ impl UserManual {
             ### Upgraded Physical Models\n\
             - **Keys:** `ConcertGrandPiano`, `ElectricPianoNode` (Rhodes Mk I), and `Clavinet` (Hohner D6 dual-coil pickups with auto-wah).\n\
             - **Strings & Plucked:** `BowedString`, `PluckedStringNode`, `CommutedPluckedString`, `SitarNode`, `Koto`, and `HurdyGurdy`.\n\
-            - **Glass, Organs & Winds:** `GlassArmonica`, `PipeOrgan`, `TonewheelOrgan`, `FreeReed` (accordion/bandoneon), `Shakuhachi`, and MIDI-gated `VocalTractNode`.\n\
-            - **Percussion & Space:** `StruckIdiophoneResonatorNode`, `PercussionMembraneNode`, and `ReverbTrueStereo`.\n\n\
+            - **Glass, Organs & Winds:** `GlassArmonica`, `PipeOrgan`, `TonewheelOrgan`, `FreeReed` (accordion/bandoneon), `Shakuhachi`, `WoodwindJet` (pure self-excited cubic air-jet waveguide), `ReedWoodwindNode` (`Clarinet`, `Saxophone`, `Oboe`, `Bassoon`), `WaveguideBrass` (self-excited lip valve + passive horn bell reflection), and MIDI-gated `VocalTractNode`.\n\
+            - **Percussion & Space:** `StruckIdiophoneResonatorNode`, `PercussionMembraneNode`, `ModalSynthesisNode`, `WaveguideMeshNode`, and `ReverbTrueStereo` (all physical-model nodes feature DC-clean calibrated gain staging and zero-alloc early-reflection stereo room width).\n\n\
             ### Procedural Factory Drum Kits (`DrumMachineDevice`)\n\
             - Select via `kit = 0..=4`: `0` TR-808, `1` TR-909, `2` IDM Glitch, `3` Gabber Overdrive, `4` Acoustic Studio.\n\
             - For multi-velocity recorded drums, install open `.spack` kits via `summon pack install virtuosity-drums`.",
@@ -703,6 +703,12 @@ impl UserManual {
             "koto",
             "organ",
             "shakuhachi",
+            "clarinet",
+            "saxophone",
+            "oboe",
+            "bassoon",
+            "brass",
+            "flute",
             "vocal tract",
             "reverb",
             "drum kit",
@@ -712,6 +718,40 @@ impl UserManual {
         ])
         .with_related(&["sample_packs", "piano_roll"]);
         self.insert_topic(t_phys);
+
+        // Topic 12: Master Inserts, Parameter Locks, Macro Fan-Out & Vocoder Routing
+        let t_power = HelpTopic::new(
+            "power_routing_macros",
+            "Master Inserts, Parameter Locks, Macro Fan-Out & Vocoder Sidechain",
+            HelpCategory::MixingAndEffects,
+            "Use master_nodes inserts, Elektron-style step param_locks, multi-target macro_bindings, audio-rate Vocoder carrier routing, and live tuning morphing.",
+            "Summoner exposes deterministic, zero-allocation routing and modulation controls identically offline and live.\n\n\
+            ### Master Bus Inserts (`master_nodes`)\n\
+            - Add `[[master_nodes]]` entries to your session TOML to process the summed stereo master bus through nodes like `CompressorNode` (`StereoCompressorNode`) and `MultibandCompressor8Node`.\n\n\
+            ### Per-Step Parameter Locks (`param_locks`)\n\
+            - Attach a `param_locks` map (e.g. `{ freq = 880.0, cutoff = 1800.0 }`) to any `TrackerStepConfig`. Locks emit `SetParam` right after `NoteOn`/tuning on the step trigger frame.\n\n\
+            ### Multi-Target Macro Fan-Out (`macro_bindings`)\n\
+            - Define `[[macro_bindings]]` with `name`, default `value` (`0.0..=1.0`), and `targets` (`track_id`, `node_idx`, `param_id`, `min`, `max`, `inverted`) to drive multiple tracks and parameters from one `macro.<name>` lane.\n\n\
+            ### Vocoder Dual-Input Sidechain & Dynamic Tuning Morphing\n\
+            - Set `route_to_aux_input = true` on a `SidechainRouteConfig` to feed a source track into a destination track's auxiliary input (`in[1]`, such as `VocoderNode`'s external carrier) instead of gain ducking.\n\
+            - Automate `track.tuning_edo` and `track.tuning_root_hz` to morph microtonal divisions (e.g. `12` -> `19`-EDO) and concert pitch (`440` -> `432` Hz) mid-song across bars.",
+        )
+        .with_keywords(&[
+            "master_nodes",
+            "master insert",
+            "param_locks",
+            "parameter lock",
+            "macro",
+            "macro_bindings",
+            "fan-out",
+            "vocoder",
+            "carrier",
+            "route_to_aux_input",
+            "tuning_edo",
+            "tuning_root_hz",
+        ])
+        .with_related(&["automation_curves", "mixer_sidechain", "harmony_gen_prog"]);
+        self.insert_topic(t_power);
     }
 }
 
