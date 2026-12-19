@@ -36,6 +36,8 @@ const TOUR_FILES: &[&str] = &[
     "06_vocoder_matrix_hud.png",
     "07_mixer_console.png",
     "08_modern_studio_light.png",
+    "09_piano_roll_light.png",
+    "10_mixer_console_light.png",
 ];
 
 impl SummonerApp {
@@ -76,6 +78,14 @@ impl SummonerApp {
             7 => {
                 self.dark_theme = false;
                 self.current_view = ViewMode::ModernStudio;
+            }
+            8 => {
+                self.dark_theme = false;
+                self.current_view = ViewMode::PianoRoll(track_id);
+            }
+            9 => {
+                self.dark_theme = false;
+                self.current_view = ViewMode::Mixer;
             }
             _ => {}
         }
