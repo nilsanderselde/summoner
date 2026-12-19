@@ -383,6 +383,11 @@ impl AudioNode for PlateTankNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { velocity, .. } => {
                 self.plate.trigger_impulse(velocity.clamp(0.15, 1.0));

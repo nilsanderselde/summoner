@@ -179,6 +179,9 @@ impl SignalProcessor for StereoCompressorNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             match id {
                 0 => self.inner.threshold = value.clamp(-60.0, 0.0),
                 1 => self.inner.ratio = value.clamp(1.0, 20.0),

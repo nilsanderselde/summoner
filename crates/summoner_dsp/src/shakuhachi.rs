@@ -670,6 +670,11 @@ impl AudioNode for Shakuhachi {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));

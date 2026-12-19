@@ -615,6 +615,11 @@ impl AudioNode for WoodwindJetNode {
     }
 
     fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 self.midi_gated = true;

@@ -169,6 +169,9 @@ impl SignalProcessor for VCA {
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         if let NodeEvent::SetParam { id: 0, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             self.gain = value;
         }
     }
