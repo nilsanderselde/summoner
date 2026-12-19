@@ -325,6 +325,18 @@ impl Default for GlassArmonica {
     }
 }
 
+#[inline]
+fn fold_midi_to_bowls(mut midi_note: u8) -> u8 {
+    let hi = ARMONICA_BASE_MIDI + NUM_ARMONICA_BOWLS as u8 - 1;
+    while midi_note < ARMONICA_BASE_MIDI {
+        midi_note = midi_note.saturating_add(12);
+    }
+    while midi_note > hi {
+        midi_note = midi_note.saturating_sub(12);
+    }
+    midi_note
+}
+
 impl GlassArmonica {
     pub fn new(sample_rate: u32) -> Self {
         let profile = ArmonicaProfile::FranklinAuthentic1761;
@@ -393,30 +405,25 @@ impl GlassArmonica {
     }
 
     /// Touch bowl by MIDI note number with specified finger pressure $[0.05 ..= 2.0]\text{ N}$.
+    /// Notes outside C4–C7 (MIDI 60–96) fold by octaves onto the 37 authentic glass bowls.
     pub fn touch_note(&mut self, midi_note: u8, normal_force_n: f32) {
-        if (ARMONICA_BASE_MIDI..ARMONICA_BASE_MIDI + NUM_ARMONICA_BOWLS as u8).contains(&midi_note)
-        {
-            let idx = (midi_note - ARMONICA_BASE_MIDI) as usize;
-            self.bowls[idx].touch(normal_force_n);
-        }
+        let folded = fold_midi_to_bowls(midi_note);
+        let idx = (folded - ARMONICA_BASE_MIDI) as usize;
+        self.bowls[idx].touch(normal_force_n);
     }
 
     /// Lift finger off bowl by MIDI note number.
     pub fn release_note(&mut self, midi_note: u8) {
-        if (ARMONICA_BASE_MIDI..ARMONICA_BASE_MIDI + NUM_ARMONICA_BOWLS as u8).contains(&midi_note)
-        {
-            let idx = (midi_note - ARMONICA_BASE_MIDI) as usize;
-            self.bowls[idx].release();
-        }
+        let folded = fold_midi_to_bowls(midi_note);
+        let idx = (folded - ARMONICA_BASE_MIDI) as usize;
+        self.bowls[idx].release();
     }
 
     /// Strike bowl by MIDI note number with a soft mallet.
     pub fn strike_note(&mut self, midi_note: u8, velocity: f32) {
-        if (ARMONICA_BASE_MIDI..ARMONICA_BASE_MIDI + NUM_ARMONICA_BOWLS as u8).contains(&midi_note)
-        {
-            let idx = (midi_note - ARMONICA_BASE_MIDI) as usize;
-            self.bowls[idx].strike(velocity);
-        }
+        let folded = fold_midi_to_bowls(midi_note);
+        let idx = (folded - ARMONICA_BASE_MIDI) as usize;
+        self.bowls[idx].strike(velocity);
     }
 
     /// MIDI note on handler.
@@ -616,6 +623,29 @@ mod tests {
         armonica.note_off(67);
         assert!(!armonica.bowls[0].is_touched);
         assert!(!armonica.bowls[7].is_touched);
+    }
+
+    #[test]
+    fn test_glass_armonica_octave_folds_out_of_range_midi() {
+        let mut armonica = GlassArmonica::new(48_000);
+        armonica.set_spindle_speed(3.0 * PI);
+        armonica.note_on(36, 0.9); // C2 folds up to C4 (60)
+        armonica.note_on(108, 0.8); // C8 folds down to C7 (96)
+        assert!(armonica.bowls[0].is_touched);
+        assert!(armonica.bowls[NUM_ARMONICA_BOWLS - 1].is_touched);
+        let mut peak = 0.0_f32;
+        for _ in 0..2048 {
+            let (l, r) = armonica.process_stereo_frame();
+            peak = peak.max(l.abs()).max(r.abs());
+        }
+        assert!(
+            peak > 1e-4,
+            "Out-of-range MIDI notes should fold onto playable glass bowls, got peak={peak}"
+        );
+        armonica.note_off(36);
+        armonica.note_off(108);
+        assert!(!armonica.bowls[0].is_touched);
+        assert!(!armonica.bowls[NUM_ARMONICA_BOWLS - 1].is_touched);
     }
 
     #[test]

@@ -94,11 +94,9 @@ impl AwardWinningGuiView {
                     crate::views::modern_top_bar::ModernViewTab::Performance;
             }
             if ui
-                .button(
-                    RichText::new("SFZ")
-                        .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(192, 132, 252)),
-                )
+                .button(RichText::new("SFZ").font(FontId::proportional(10.0)).color(
+                    crate::theme::readable_accent(ui, Color32::from_rgb(192, 132, 252)),
+                ))
                 .on_hover_text("Open SFZ Keyzone & Velocity Mapper HUD")
                 .clicked()
             {
@@ -108,7 +106,7 @@ impl AwardWinningGuiView {
                 .button(
                     RichText::new("Slicer")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::primary_text(ui)),
                 )
                 .on_hover_text("Open Audio Loop Slicer & Beat Repeat HUD")
                 .clicked()
@@ -119,7 +117,10 @@ impl AwardWinningGuiView {
                 .button(
                     RichText::new("Vocoder")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(16, 185, 129)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(16, 185, 129),
+                        )),
                 )
                 .on_hover_text("Open 64-Band Harmonic Vocoder Matrix HUD")
                 .clicked()

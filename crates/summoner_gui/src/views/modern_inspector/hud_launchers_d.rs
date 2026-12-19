@@ -19,7 +19,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🧬 Open Neural Timbre Morph HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(180, 90, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(180, 90, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -46,7 +49,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🌐 Open Neural Radiance Field HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(157, 78, 221)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(157, 78, 221),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -74,7 +80,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🎤 Open Neural Vocal Stylizer HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(255, 93, 143)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(255, 93, 143),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -104,7 +113,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🎙 Open Speech-to-Singing HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(0, 229, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(0, 229, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -132,7 +144,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("👥 Open Choir Formant HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(255, 215, 0)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(255, 215, 0),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -158,7 +173,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🎙 Open Vocoder Morpher HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(0, 229, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(0, 229, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -186,7 +204,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🌊 Open Neural Wavetable HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(180, 90, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(180, 90, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -213,7 +234,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🗣 Open Phoneme Morpher HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(180, 90, 255)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(180, 90, 255),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -240,7 +264,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🏛 Open Neural Dereverb HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(0, 245, 212)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(0, 245, 212),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -267,7 +294,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("✨ Open Super-Resolution HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(56, 189, 248),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
@@ -295,7 +325,10 @@ pub(super) fn show_hud_launchers_d(
                     RichText::new("🎸 Open NAM Amp HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
-                        .color(Color32::from_rgb(245, 158, 11)),
+                        .color(crate::theme::readable_accent(
+                            ui,
+                            Color32::from_rgb(245, 158, 11),
+                        )),
                 )
                 .fill(crate::theme::tinted_surface(
                     ui,
