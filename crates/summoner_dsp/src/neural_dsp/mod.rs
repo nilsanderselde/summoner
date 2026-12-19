@@ -129,7 +129,8 @@ impl NamWaveNetEngine {
                 .unwrap_or(0.6);
             let b = self.model.bias.get(layer_idx).copied().unwrap_or(0.0);
 
-            let filter = ((current * w_f + prev_sample * 0.5 + b).tanh() + 1.0) * 0.5;
+            // Textbook WaveNet gated activation: tanh * sigmoid (zero-centered, no positive DC bias)
+            let filter = (current * w_f + prev_sample * 0.5 + b).tanh();
             let gate = 1.0 / (1.0 + (-(current * w_g + b)).exp());
             let gated_out = filter * gate;
 
