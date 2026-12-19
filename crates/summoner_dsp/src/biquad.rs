@@ -41,9 +41,11 @@ pub struct FilterBiquad {
     a1: f32,
     a2: f32,
 
-    // state
+    // state (Direct Form II Transposed, stereo)
     z1: f32,
     z2: f32,
+    z1_r: f32,
+    z2_r: f32,
 }
 
 impl FilterBiquad {
@@ -61,6 +63,8 @@ impl FilterBiquad {
             a2: 0.0,
             z1: 0.0,
             z2: 0.0,
+            z1_r: 0.0,
+            z2_r: 0.0,
         };
         b.calculate_coeffs();
         b
@@ -160,11 +164,16 @@ impl FilterBiquad {
     }
 
     pub fn process_sample(&mut self, x: f32) -> f32 {
-        let y = self.b0 * x + self.b1 * self.z1 + self.b2 * self.z2
-            - self.a1 * self.z1
-            - self.a2 * self.z2;
-        self.z2 = self.z1;
-        self.z1 = x;
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+
+    pub fn process_sample_r(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1_r;
+        self.z1_r = self.b1 * x - self.a1 * y + self.z2_r;
+        self.z2_r = self.b2 * x - self.a2 * y;
         y
     }
 }
@@ -173,24 +182,65 @@ impl SignalProcessor for FilterBiquad {
     fn name(&self) -> &str {
         "FilterBiquad"
     }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.freq = value.clamp(20.0, (self.sample_rate * 0.49).max(20.0)),
+                1 => self.q = value.clamp(0.1, 20.0),
+                2 => self.gain_db = value.clamp(-24.0, 24.0),
+                3 => {
+                    self.filter_type = match value.round() as i32 {
+                        1 => FilterType::Highpass,
+                        2 => FilterType::Bandpass,
+                        3 => FilterType::Notch,
+                        4 => FilterType::Peaking,
+                        5 => FilterType::LowShelf,
+                        6 => FilterType::HighShelf,
+                        _ => FilterType::Lowpass,
+                    };
+                }
+                _ => return,
+            }
+            self.calculate_coeffs();
+        }
+    }
+
     fn process_block(
         &mut self,
         input: &[&[Sample]],
         output: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if input.is_empty() || output.is_empty() {
             return;
         }
+        if ctx.sample_rate > 0 && (self.sample_rate - ctx.sample_rate as f32).abs() > 0.5 {
+            self.sample_rate = ctx.sample_rate as f32;
+            self.calculate_coeffs();
+        }
         let num_samples = input[0].len().min(output[0].len());
 
         for i in 0..num_samples {
-            let x = input[0][i];
-            let y = self.process_sample(x);
+            let x_l = input[0][i];
+            let x_r = if input.len() > 1 && i < input[1].len() {
+                input[1][i]
+            } else {
+                x_l
+            };
+            let y_l = self.process_sample(x_l);
+            let y_r = self.process_sample_r(x_r);
 
-            for out_ch in output.iter_mut() {
+            output[0][i] = y_l;
+            if output.len() > 1 && i < output[1].len() {
+                output[1][i] = y_r;
+            }
+            for out_ch in output.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = y;
+                    out_ch[i] = y_l;
                 }
             }
         }
@@ -211,5 +261,54 @@ mod tests {
         let mut out_buf = vec![0.0f32; 64];
         filter.process_block(&[&in_buf[..]], &mut [&mut out_buf[..]], &ctx);
         assert!(out_buf.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn test_biquad_df2t_lowpass_attenuates_high_freq_and_is_stereo() {
+        use std::f32::consts::TAU;
+        use summoner_core::node::NodeEvent;
+        let sr = 48000.0_f32;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut filter = FilterBiquad::new(FilterType::Lowpass, sr);
+        filter.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        filter.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: 500.0,
+            },
+            &ctx,
+        );
+        filter.handle_event(
+            &NodeEvent::SetParam {
+                id: 1,
+                value: 0.707,
+            },
+            &ctx,
+        );
+
+        let n = 4096usize;
+        let low: Vec<f32> = (0..n)
+            .map(|i| (TAU * 100.0 * i as f32 / sr).sin())
+            .collect();
+        let high: Vec<f32> = (0..n)
+            .map(|i| (TAU * 10000.0 * i as f32 / sr).sin())
+            .collect();
+        let mut out_l = vec![0.0f32; n];
+        let mut out_r = vec![0.0f32; n];
+        filter.process_block(&[&low, &high], &mut [&mut out_l, &mut out_r], &ctx);
+
+        let rms_l = (out_l[2048..].iter().map(|v| v * v).sum::<f32>() / 2048.0).sqrt();
+        let rms_r = (out_r[2048..].iter().map(|v| v * v).sum::<f32>() / 2048.0).sqrt();
+        assert!(rms_l > 0.65, "100 Hz should pass LP@500 Hz, got {rms_l}");
+        assert!(
+            rms_r < 0.02,
+            "10 kHz should be attenuated >30 dB by LP@500 Hz, got {rms_r}"
+        );
     }
 }
