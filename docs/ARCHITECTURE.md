@@ -37,7 +37,7 @@ summoner/
 
 - **`summon` (CLI App):** Binary wrapper providing command-line parsing, headless rendering (`summon render-wav`, `summon export-stems`), live audio playback (`summon play`), GUI launch (`summon gui`), UDP OSC server, `.spack` management, and MIDI Clock outputs.
 - **`summoner_core`:** Core abstractions including `AudioNode`, `AudioBuffer`, `SignalGraph`, `AllocGuard`, lock-free atomic ring buffers (`AudioRingBuffer`), and transport primitives.
-- **`summoner_dsp`:** Zero-allocation audio generators and effects (`OscSaw`, `OscPulse`, `FilterLadder`, `FilterSVF`, `SpectralFreezeNode`, `FormantMorphFilterNode`, 8-band LR4 `MultibandCompressorNode`), multi-sample streaming (`SamplerDevice`), procedural drum kits, and literature-grounded physical models.
+- **`summoner_dsp`:** Zero-allocation audio generators and effects (`OscSaw`, `OscPulse`, `FilterLadder`, `FilterSVF`, `SpectralFreezeNode`, `FormantMorphFilterNode`, 8-band LR4 `MultibandCompressor8Node`), multi-sample streaming (`SamplerDevice`), procedural drum kits, and literature-grounded physical models.
 - **`summoner_engine`:** Multi-track `GraphRunner`, topological PDC, work-stealing `RtWorkerPool`, `NodeFactory`, live CPAL audio/MIDI engines, `.spack` pack loader, and stem bounce/freeze utilities.
 - **`summoner_harmony`:** Engine-wide reactive harmonic context (`HarmonicContext`), scale definitions, $N$-EDO tuning calculations, Scala (`.scl`/`.kbm`) parser, and voice-led progression generator.
 - **`summoner_project`:** TOML project schema serialization/deserialization, automation curves, `.spack` registry/resolver, in-app `UserManual`, and embedded `libgit2` version control engine.
