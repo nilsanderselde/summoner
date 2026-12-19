@@ -140,7 +140,7 @@ fn detect_pitch_autocorr(
     }
 
     if best_period == 0 {
-        if let Some(&(lag, _)) = diffs.iter().min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()) {
+        if let Some(&(lag, _)) = diffs.iter().min_by(|a, b| a.1.total_cmp(&b.1)) {
             best_period = lag;
         }
     }

@@ -356,7 +356,7 @@ impl BowingGestureEngine {
         let n = self.waypoints.len();
         let idx = match self
             .waypoints
-            .binary_search_by(|wp| wp.beat.partial_cmp(&beat).unwrap())
+            .binary_search_by(|wp| wp.beat.total_cmp(&beat))
         {
             Ok(i) => i,
             Err(i) => {
