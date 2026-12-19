@@ -408,6 +408,10 @@ pub struct ClavinetVoice {
     neck_prev: f32,
     #[serde(skip)]
     bridge_prev: f32,
+    #[serde(skip)]
+    neck_lp: f32,
+    #[serde(skip)]
+    bridge_lp: f32,
 }
 
 impl Default for ClavinetVoice {
@@ -443,6 +447,8 @@ impl ClavinetVoice {
             dc_y1: 0.0,
             neck_prev: 0.0,
             bridge_prev: 0.0,
+            neck_lp: 0.0,
+            bridge_lp: 0.0,
         };
         voice.set_frequency(frequency);
         voice
@@ -471,6 +477,8 @@ impl ClavinetVoice {
         self.prev_anvil = 0.0;
         self.neck_prev = 0.0;
         self.bridge_prev = 0.0;
+        self.neck_lp = 0.0;
+        self.bridge_lp = 0.0;
         // Positive disp_coef in y = -a*x + x1 + a*y1 stretches upper partials sharp (stiff steel string!)
         self.disp_coef = (0.14 + 0.002 * (note as f32 - 36.0).max(0.0)).clamp(0.12, 0.42);
         self.set_frequency(freq);
@@ -585,20 +593,20 @@ impl ClavinetVoice {
         }
 
         // AC-coupled magnetic pickup output with realistic ~4.5 kHz coil-aperture lowpass
-        // (keeps funky Hohner D6 midrange bite without harsh >8 kHz Nyquist fizz)
+        // (separate differentiator and lowpass states keep Hohner D6 midrange bite intact)
         let neck_ac = neck_sample - self.neck_prev;
         let bridge_ac = bridge_sample - self.bridge_prev;
+        self.neck_prev = neck_sample;
+        self.bridge_prev = bridge_sample;
         let neck_raw = neck_sample * 0.60 + neck_ac * 1.15;
         let bridge_raw = bridge_sample * 0.60 + bridge_ac * 1.15;
         let lp_a = (2.0 * PI * 4500.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.10, 0.62);
-        let neck_emf = self.neck_prev + lp_a * (neck_raw - self.neck_prev);
-        let bridge_emf = self.bridge_prev + lp_a * (bridge_raw - self.bridge_prev);
-        self.neck_prev = neck_sample;
-        self.bridge_prev = bridge_sample;
+        self.neck_lp += lp_a * (neck_raw - self.neck_lp);
+        self.bridge_lp += lp_a * (bridge_raw - self.bridge_lp);
 
         (
-            (neck_emf + thud) * self.onset_env,
-            (bridge_emf + thud) * self.onset_env,
+            (self.neck_lp + thud) * self.onset_env,
+            (self.bridge_lp + thud) * self.onset_env,
         )
     }
 
@@ -614,6 +622,8 @@ impl ClavinetVoice {
         self.dc_y1 = 0.0;
         self.neck_prev = 0.0;
         self.bridge_prev = 0.0;
+        self.neck_lp = 0.0;
+        self.bridge_lp = 0.0;
         self.damper.reset();
         self.is_active = false;
         self.key_held = false;
@@ -743,6 +753,10 @@ pub struct Clavinet {
     pub master_level: f32,
     /// Voice allocation counter.
     voice_alloc_counter: u64,
+    #[serde(skip)]
+    dc_out_x1: [f32; 2],
+    #[serde(skip)]
+    dc_out_y1: [f32; 2],
 }
 
 impl Default for Clavinet {
@@ -773,6 +787,8 @@ impl Clavinet {
             auto_wah: AutoWah::new(),
             master_level: 0.90,
             voice_alloc_counter: 0,
+            dc_out_x1: [0.0; 2],
+            dc_out_y1: [0.0; 2],
         };
 
         clav.set_profile(ClavinetProfile::StevieSuperstition);
@@ -905,16 +921,31 @@ impl Clavinet {
 
         // 4-Way Rocker Tone Switch EQ Filter Bank
         let eq_audio = self.tone_filters.process(pickup_audio, self.sample_rate);
+        // Subtle stereo pickup parallax preserves Hohner D6 dual-coil image without phase collapse
+        let coil_diff = (neck_sum - bridge_sum) * 0.16;
+        let in_l = eq_audio + coil_diff;
+        let in_r = eq_audio - coil_diff;
 
         // Dynamic State-Variable Auto-Wah
-        let (wah_l, wah_r) = self
-            .auto_wah
-            .process_sample(eq_audio, eq_audio, self.sample_rate);
+        let (wah_l, wah_r) = self.auto_wah.process_sample(in_l, in_r, self.sample_rate);
 
-        let final_l = (wah_l * self.master_level).clamp(-1.0, 1.0);
-        let final_r = (wah_r * self.master_level).clamp(-1.0, 1.0);
+        // Post-wah ~18 Hz DC blocker removes asymmetric pickup/damper thud offset
+        let r_dc =
+            (1.0 - 2.0 * PI * 18.0 / (self.sample_rate.max(8000) as f32)).clamp(0.990, 0.9995);
+        let raw_l = wah_l * self.master_level;
+        let raw_r = wah_r * self.master_level;
+        let dc_l = raw_l - self.dc_out_x1[0] + r_dc * self.dc_out_y1[0];
+        let dc_r = raw_r - self.dc_out_x1[1] + r_dc * self.dc_out_y1[1];
+        self.dc_out_x1 = [raw_l, raw_r];
+        self.dc_out_y1 = [
+            if dc_l.is_finite() { dc_l } else { 0.0 },
+            if dc_r.is_finite() { dc_r } else { 0.0 },
+        ];
 
-        (final_l, final_r)
+        (
+            self.dc_out_y1[0].clamp(-1.0, 1.0),
+            self.dc_out_y1[1].clamp(-1.0, 1.0),
+        )
     }
 
     /// Resets all internal voices, filters, and auto-wah state.
@@ -924,6 +955,8 @@ impl Clavinet {
         }
         self.tone_filters.reset();
         self.auto_wah.reset();
+        self.dc_out_x1 = [0.0; 2];
+        self.dc_out_y1 = [0.0; 2];
     }
 }
 
@@ -1042,5 +1075,38 @@ mod tests {
 
         let decoded = ClavinetToneSwitches::from_bitmask(mask);
         assert_eq!(switches, decoded);
+    }
+
+    #[test]
+    fn test_clavinet_low_dc_and_stereo_image() {
+        let mut clav = Clavinet::new(48000);
+        clav.note_on(52, 0.90);
+        let n = 48_000usize;
+        let mut sum_l = 0.0f64;
+        let mut side_sq = 0.0f64;
+        let mut mid_sq = 0.0f64;
+        for i in 0..n {
+            if i == 24_000 {
+                clav.note_off(52);
+            }
+            let (l, r) = clav.process_sample();
+            sum_l += l as f64;
+            let m = 0.5 * (l + r) as f64;
+            let s = 0.5 * (l - r) as f64;
+            mid_sq += m * m;
+            side_sq += s * s;
+        }
+        let dc_abs = (sum_l / n as f64).abs();
+        let mid_rms = (mid_sq / n as f64).sqrt();
+        let side_rms = (side_sq / n as f64).sqrt();
+        assert!(mid_rms > 1e-3, "Clavinet should be audible, rms={mid_rms}");
+        assert!(
+            dc_abs < 1e-3,
+            "Clavinet DC offset should stay below -60 dBFS, got {dc_abs}"
+        );
+        assert!(
+            side_rms > 1e-4,
+            "Clavinet dual-coil output should carry nonzero stereo width, got {side_rms}"
+        );
     }
 }

@@ -73,6 +73,10 @@ impl KarplusStrongString {
     }
 
     /// Set frequency and recompute exact fractional delay length (eliminates tuning drift >400 Hz).
+    pub fn set_decay(&mut self, decay: f32) {
+        self.feedback_decay = decay.clamp(0.5, 0.999);
+    }
+
     pub fn set_frequency(&mut self, frequency: f32, sample_rate: u32) {
         self.sample_rate = sample_rate.max(8000);
         self.frequency_hz = frequency.max(20.0);
