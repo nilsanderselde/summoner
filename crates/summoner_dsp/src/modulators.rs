@@ -134,6 +134,11 @@ impl SignalProcessor for EnvADSR {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { .. } => {
                 self.trigger(true);
@@ -268,6 +273,9 @@ impl SignalProcessor for LFO {
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         if let NodeEvent::SetParam { id: 0, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             self.frequency = value.clamp(0.01, 100.0);
         }
     }

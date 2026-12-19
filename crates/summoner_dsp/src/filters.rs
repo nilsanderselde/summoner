@@ -116,6 +116,11 @@ impl SignalProcessor for FilterLadder {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::SetParam { id: 0, value } => {
                 self.cutoff = value.clamp(20.0, 20000.0);
@@ -345,6 +350,11 @@ impl SignalProcessor for FilterSVF {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::SetParam { id: 0, value } => {
                 self.cutoff = value.clamp(20.0, 20000.0);
@@ -532,6 +542,11 @@ impl SignalProcessor for FilterComb {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::SetParam { id: 0, value } => {
                 self.frequency = value.max(20.0);

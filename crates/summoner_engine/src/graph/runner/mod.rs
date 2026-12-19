@@ -909,6 +909,9 @@ impl GraphRunner {
                 };
                 let t = if link.inverted { 1.0 - norm } else { norm };
                 let value = link.min + t * (link.max - link.min);
+                if !value.is_finite() {
+                    continue;
+                }
                 link.last_value = value;
                 let ev = summoner_core::node::NodeEvent::SetParam {
                     id: link.param_id,

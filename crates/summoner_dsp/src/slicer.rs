@@ -476,12 +476,13 @@ impl AudioNode for SliceSamplerNode {
                     self.gate_open = false;
                 }
             }
-            NodeEvent::SetParam { id, value } => match id {
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
                 0 => self.slice_mode = SlicePlayMode::from_param(value),
                 1 => self.pitch_semitones = value.clamp(-24.0, 24.0),
                 2 => self.one_shot = value >= 0.5,
                 _ => {}
             },
+            NodeEvent::SetParam { .. } => {}
         }
     }
 
@@ -679,7 +680,7 @@ impl AudioNode for ChiptuneTrackerNode {
                     self.gate = false;
                 }
             }
-            NodeEvent::SetParam { id, value } => match id {
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
                 0 => self.waveform = ChiptuneWaveform::from_param(value),
                 1 => self.arp_semitones[1] = value.clamp(0.0, 24.0).round() as u8,
                 2 => self.arp_semitones[2] = value.clamp(0.0, 24.0).round() as u8,
@@ -687,6 +688,7 @@ impl AudioNode for ChiptuneTrackerNode {
                 4 => self.vibrato_depth = value.clamp(0.0, 1.0),
                 _ => {}
             },
+            NodeEvent::SetParam { .. } => {}
         }
     }
 
@@ -918,7 +920,7 @@ impl AudioNode for VocoderNode {
             NodeEvent::NoteOn { note, .. } => {
                 self.carrier_base_hz = ctx.note_to_hz(note as i32);
             }
-            NodeEvent::SetParam { id, value } => match id {
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
                 0 => self.formant_shift_bands = value.clamp(-4.0, 4.0),
                 1 => self.release_ms = value.clamp(5.0, 500.0),
                 2 => self.sibilance_mix = value.clamp(0.0, 1.0),
@@ -932,6 +934,7 @@ impl AudioNode for VocoderNode {
                 4 => self.wet_mix = value.clamp(0.0, 1.0),
                 _ => {}
             },
+            NodeEvent::SetParam { .. } => {}
             NodeEvent::NoteOff { .. } => {}
         }
     }
