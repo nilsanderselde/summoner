@@ -216,7 +216,7 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&bal) = params.get("horn_drum_balance") {
                 speaker.horn_drum_balance_pct = bal;
             }
-            Box::new(ProcessorNodeAdapter::new(speaker))
+            Box::new(summoner_dsp::RotarySpeakerNode { speaker })
         },
     },
     NodeRegistration {
@@ -582,7 +582,29 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "AutoWah",
         aliases: &["AutoWahNode"],
-        create: |_config, _sample_rate| Box::new(summoner_dsp::AutoWah::new()),
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::AutoWah::new();
+            if let Some(&v) = p.get("base_freq_hz").or_else(|| p.get("freq")) {
+                node.base_freq_hz = v.clamp(60.0, 4000.0);
+            }
+            if let Some(&v) = p.get("mix") {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("resonance_q").or_else(|| p.get("q")) {
+                node.resonance_q = v.clamp(0.5, 12.0);
+            }
+            if let Some(&v) = p.get("sensitivity") {
+                node.sensitivity = v.clamp(0.0, 2.0);
+            }
+            if let Some(&v) = p.get("sweep_range_octaves") {
+                node.sweep_range_octaves = v.clamp(0.5, 6.0);
+            }
+            if let Some(&v) = p.get("drive_db").or_else(|| p.get("drive")) {
+                node.drive_db = v.clamp(0.0, 24.0);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "AutoTune",
@@ -592,7 +614,26 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "TruePeakLimiter",
         aliases: &[],
-        create: |_config, _sample_rate| Box::new(summoner_dsp::TruePeakLimiter::default()),
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::TruePeakLimiter::default();
+            if let Some(&v) = p.get("threshold_db").or_else(|| p.get("threshold")) {
+                node.threshold_db = v.clamp(-40.0, 0.0);
+            }
+            if let Some(&v) = p.get("ceiling_db").or_else(|| p.get("ceiling")) {
+                node.ceiling_db = v.clamp(-12.0, 0.0);
+            }
+            if let Some(&v) = p.get("knee_db") {
+                node.knee_db = v.clamp(0.0, 12.0);
+            }
+            if let Some(&v) = p.get("release_ms") {
+                node.release_ms = v.clamp(5.0, 2000.0);
+            }
+            if let Some(&v) = p.get("isp_protection") {
+                node.isp_protection = v >= 0.5;
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "ConvolutionReverb",
@@ -610,10 +651,16 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "MultibandDynamicsProcessor",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::MultibandDynamicsProcessor::new(
-                sample_rate as f32,
-            ))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::MultibandDynamicsProcessor::new(sample_rate as f32);
+            if let Some(&v) = p.get("master_output_gain_db").or_else(|| p.get("gain")) {
+                node.master_output_gain_db = v.clamp(-24.0, 24.0);
+            }
+            if let Some(&v) = p.get("master_dry_wet").or_else(|| p.get("mix")) {
+                node.master_dry_wet = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
@@ -703,7 +750,17 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SpatialRoomNode",
         aliases: &[],
-        create: |_config, sample_rate| Box::new(summoner_dsp::SpatialRoomNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::SpatialRoomNode::new(sample_rate);
+            if let Some(&v) = p.get("rt60") {
+                node.set_rt60(v.clamp(0.05, 10.0));
+            }
+            if let Some(&v) = p.get("dry_wet").or_else(|| p.get("mix")) {
+                node.dry_wet = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "DownmixMatrixNode",
