@@ -153,6 +153,7 @@ impl NamWaveNetEngine {
 #[derive(Debug, Clone)]
 pub struct NamAmpNode {
     pub engine: NamWaveNetEngine,
+    pub engine_r: NamWaveNetEngine,
     pub drive: f32,
     pub output_gain: f32,
     pub gate_threshold: f32,
@@ -166,8 +167,10 @@ impl Default for NamAmpNode {
 
 impl NamAmpNode {
     pub fn new(drive: f32, output_gain: f32, gate_threshold_db: f32) -> Self {
+        let model = NamModel::default_amp_model();
         Self {
-            engine: NamWaveNetEngine::new(NamModel::default_amp_model()),
+            engine: NamWaveNetEngine::new(model.clone()),
+            engine_r: NamWaveNetEngine::new(model),
             drive,
             output_gain,
             gate_threshold: 10.0f32.powf(gate_threshold_db / 20.0),
@@ -178,15 +181,24 @@ impl NamAmpNode {
         if input.abs() < self.gate_threshold {
             return 0.0;
         }
-        let driven = input * self.drive;
-        let amp_out = self.engine.process_sample(driven);
-        amp_out * self.output_gain
+        self.engine.process_sample(input * self.drive) * self.output_gain
+    }
+
+    pub fn process_sample_r(&mut self, input: f32) -> f32 {
+        if input.abs() < self.gate_threshold {
+            return 0.0;
+        }
+        self.engine_r.process_sample(input * self.drive) * self.output_gain
     }
 }
 
 impl SignalProcessor for NamAmpNode {
     fn name(&self) -> &str {
         "NamAmpNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -200,10 +212,20 @@ impl SignalProcessor for NamAmpNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample_r(in_r);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -379,6 +401,10 @@ impl SignalProcessor for RnnoiseNode {
         "RnnoiseNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -390,10 +416,20 @@ impl SignalProcessor for RnnoiseNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample(in_r);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -472,6 +508,10 @@ impl SignalProcessor for AiAutoGainNode {
         "AiAutoGainNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -483,10 +523,31 @@ impl SignalProcessor for AiAutoGainNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            self.rms_acc += 0.5 * (in_l * in_l + in_r * in_r);
+            self.sample_count += 1;
+            if self.sample_count >= 1024 {
+                let rms = (self.rms_acc / self.sample_count as f32).sqrt().max(1e-5);
+                let approx_lufs = 20.0 * rms.log10();
+                let gain_db = (self.target_lufs - approx_lufs).clamp(-18.0, 18.0);
+                let target_linear = 10.0f32.powf(gain_db / 20.0);
+                self.current_gain = self.current_gain * 0.9 + target_linear * 0.1;
+                self.rms_acc = 0.0;
+                self.sample_count = 0;
+            }
+            let out_l = (in_l * self.current_gain).clamp(-1.0, 1.0);
+            let out_r = (in_r * self.current_gain).clamp(-1.0, 1.0);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -563,6 +624,7 @@ pub struct DdspTimbreTransferNode {
     pub harmonic_count: usize,
     pub noise_level: f32,
     phase_acc: Vec<f32>,
+    phase_acc_r: Vec<f32>,
 }
 
 impl Default for DdspTimbreTransferNode {
@@ -573,31 +635,45 @@ impl Default for DdspTimbreTransferNode {
 
 impl DdspTimbreTransferNode {
     pub fn new(harmonic_count: usize, noise_level: f32) -> Self {
+        let count = harmonic_count.min(64);
         Self {
-            harmonic_count: harmonic_count.min(64),
+            harmonic_count: count,
             noise_level,
-            phase_acc: vec![0.0; harmonic_count.min(64)],
+            phase_acc: vec![0.0; count],
+            phase_acc_r: vec![0.0; count],
         }
     }
 
-    pub fn process_sample(&mut self, input: f32) -> f32 {
+    fn step_channel(
+        input: f32,
+        harmonic_count: usize,
+        noise_level: f32,
+        sample_rate: f32,
+        phase_acc: &mut [f32],
+    ) -> f32 {
         let f0 = (input.abs() * 440.0 + 110.0).clamp(50.0, 2000.0);
-        let sample_rate = 44100.0f32;
-
         let mut synth_sample = 0.0;
-        for h in 0..self.harmonic_count {
+        for (h, phase) in phase_acc.iter_mut().enumerate().take(harmonic_count) {
             let harm_freq = f0 * (h + 1) as f32;
             if harm_freq > sample_rate * 0.5 {
                 break;
             }
-            let harm_amp = 1.0 / (h + 1) as f32;
             let inc = (2.0 * std::f32::consts::PI * harm_freq) / sample_rate;
-            self.phase_acc[h] = (self.phase_acc[h] + inc) % (2.0 * std::f32::consts::PI);
-            synth_sample += self.phase_acc[h].sin() * harm_amp;
+            *phase = (*phase + inc) % (2.0 * std::f32::consts::PI);
+            synth_sample += phase.sin() / (h + 1) as f32;
         }
-
-        let noise = ((input * 12345.678).sin() * 0.5 + 0.5) * self.noise_level;
+        let noise = ((input * 12345.678).sin() * 0.5 + 0.5) * noise_level;
         (synth_sample * 0.2 + noise).clamp(-1.0, 1.0)
+    }
+
+    pub fn process_sample(&mut self, input: f32) -> f32 {
+        Self::step_channel(
+            input,
+            self.harmonic_count,
+            self.noise_level,
+            44100.0,
+            &mut self.phase_acc,
+        )
     }
 }
 
@@ -606,21 +682,52 @@ impl SignalProcessor for DdspTimbreTransferNode {
         "DdspTimbreTransferNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if inputs.is_empty() || outputs.is_empty() {
             return;
         }
+        let sr = if ctx.sample_rate > 0 {
+            ctx.sample_rate as f32
+        } else {
+            44100.0
+        };
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = Self::step_channel(
+                in_l,
+                self.harmonic_count,
+                self.noise_level,
+                sr,
+                &mut self.phase_acc,
+            );
+            let out_r = Self::step_channel(
+                in_r,
+                self.harmonic_count,
+                self.noise_level,
+                sr,
+                &mut self.phase_acc_r,
+            );
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -744,6 +851,7 @@ pub struct VocalHarmonyGeneratorNode {
     pub harmony_voices: usize,
     pub voice_intervals: Vec<i8>, // Semitone offsets
     delay_buffers: Vec<Vec<f32>>,
+    delay_buffers_r: Vec<Vec<f32>>,
     write_pos: usize,
 }
 
@@ -760,24 +868,32 @@ impl VocalHarmonyGeneratorNode {
             harmony_voices: num_v,
             voice_intervals: intervals,
             delay_buffers: vec![vec![0.0; 2048]; num_v],
+            delay_buffers_r: vec![vec![0.0; 2048]; num_v],
             write_pos: 0,
         }
     }
 
     pub fn process_sample(&mut self, input: f32) -> f32 {
+        let out = self.mix_voices(input, true);
+        self.write_pos = (self.write_pos + 1) % 2048;
+        out
+    }
+
+    fn mix_voices(&mut self, input: f32, is_left: bool) -> f32 {
         let buf_len = 2048;
         let mut mixed = input;
-
-        for v in 0..self.harmony_voices {
-            self.delay_buffers[v][self.write_pos] = input;
+        let bufs = if is_left {
+            &mut self.delay_buffers
+        } else {
+            &mut self.delay_buffers_r
+        };
+        for (v, buf) in bufs.iter_mut().enumerate().take(self.harmony_voices) {
+            buf[self.write_pos] = input;
             let semitone = self.voice_intervals.get(v).copied().unwrap_or(0);
             let delay_samples = (100 + (semitone.unsigned_abs() as usize * 20)) % (buf_len / 2);
             let read_pos = (self.write_pos + buf_len - delay_samples) % buf_len;
-            let harmony_sample = self.delay_buffers[v][read_pos];
-            mixed += harmony_sample * 0.4;
+            mixed += buf[read_pos] * 0.4;
         }
-
-        self.write_pos = (self.write_pos + 1) % buf_len;
         mixed.clamp(-1.0, 1.0)
     }
 }
@@ -798,10 +914,21 @@ impl SignalProcessor for VocalHarmonyGeneratorNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.mix_voices(in_l, true);
+            let out_r = self.mix_voices(in_r, false);
+            self.write_pos = (self.write_pos + 1) % 2048;
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -992,10 +1119,27 @@ impl SignalProcessor for NeuralDereverbNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            // Stereo-linked onset detector preserves reverb-tail panning
+            let abs_in = in_l.abs().max(in_r.abs());
+            let gain = if abs_in > self.decay_estimator {
+                self.decay_estimator = abs_in;
+                1.0
+            } else {
+                self.decay_estimator *= 0.995;
+                0.75
+            };
+            outputs[0][i] = in_l * gain;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = in_r * gain;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = in_l * gain;
                 }
             }
         }
@@ -1020,6 +1164,7 @@ impl AudioNode for NeuralDereverbNode {
 #[derive(Debug, Clone)]
 pub struct NeuralSuperResolutionNode {
     prev_sample: f32,
+    prev_sample_r: f32,
 }
 
 impl Default for NeuralSuperResolutionNode {
@@ -1030,7 +1175,10 @@ impl Default for NeuralSuperResolutionNode {
 
 impl NeuralSuperResolutionNode {
     pub fn new() -> Self {
-        Self { prev_sample: 0.0 }
+        Self {
+            prev_sample: 0.0,
+            prev_sample_r: 0.0,
+        }
     }
 
     /// Upsample 1 input sample into 2 output samples with neural high-frequency synthesis.
@@ -1044,6 +1192,13 @@ impl NeuralSuperResolutionNode {
     pub fn process_sample(&mut self, input: f32) -> f32 {
         let (out1, _out2) = self.process_upsample(input);
         out1
+    }
+
+    pub fn process_sample_r(&mut self, input: f32) -> f32 {
+        let interpolated = (self.prev_sample_r + input) * 0.5;
+        let hf_exciter = (input - self.prev_sample_r) * 0.15;
+        self.prev_sample_r = input;
+        interpolated + hf_exciter
     }
 }
 
@@ -1063,10 +1218,20 @@ impl SignalProcessor for NeuralSuperResolutionNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample_r(in_r);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -1205,134 +1370,4 @@ impl NeuralAudioStyleTransferPreviewRenderer {
 // ============================================================================
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_nam_model_loader_and_wavenet() {
-        let default_model = NamModel::default_amp_model();
-        assert_eq!(default_model.architecture, "WaveNet");
-        assert!(!default_model.weights.is_empty());
-
-        let json_str = serde_json::to_string(&default_model).expect("NAM model serialization");
-        let parsed = NamModel::from_json(&json_str).expect("NAM model deserialization");
-        assert_eq!(parsed.version, default_model.version);
-
-        let mut engine = NamWaveNetEngine::new(parsed);
-        let out = engine.process_sample(0.5);
-        assert!(out.is_finite());
-        assert!(out.abs() <= 1.0);
-    }
-
-    #[test]
-    fn test_nam_amp_node() {
-        let mut node = NamAmpNode::new(2.0, 0.8, -50.0);
-        let out = node.process_sample(0.2);
-        assert!(out.is_finite());
-
-        let gated = node.process_sample(0.00001);
-        assert_eq!(gated, 0.0);
-    }
-
-    #[test]
-    fn test_onnx_simd_execution_provider() {
-        let input = [1.0, 2.0, 3.0];
-        let weights = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
-        let bias = [0.1, 0.2];
-        let mut output = [0.0; 2];
-
-        OnnxCpuSimdExecutionProvider::forward_dense(&input, &weights, &bias, &mut output, "relu");
-        assert!(output[0] > 0.0);
-        assert!(output[1] > 0.0);
-    }
-
-    #[test]
-    fn test_crepe_pitch_tracking() {
-        let sample_rate = 44100;
-        let tracker = CrepePitchTracker::new(sample_rate);
-        let mut frame = vec![0.0f32; 1024];
-
-        // 440 Hz sine wave
-        for (i, s) in frame.iter_mut().enumerate() {
-            *s = (2.0 * std::f32::consts::PI * 440.0 * i as f32 / sample_rate as f32).sin();
-        }
-
-        let (pitch, confidence) = tracker.estimate_pitch(&frame);
-        assert!((pitch - 440.0).abs() < 20.0);
-        assert!(confidence > 0.5);
-    }
-
-    #[test]
-    fn test_rnnoise_and_auto_gain() {
-        let mut rnnoise = RnnoiseNode::new(-12.0);
-        let out_noise = rnnoise.process_sample(0.01);
-        assert!(out_noise.abs() < 0.01);
-
-        let mut auto_gain = AiAutoGainNode::new(-18.0);
-        for _ in 0..2000 {
-            auto_gain.process_sample(0.1);
-        }
-        assert!(auto_gain.current_gain > 0.0);
-    }
-
-    #[test]
-    fn test_ai_chord_and_ddsp() {
-        let chords = AiChordGenerator::generate_progression("jazz", 60, 4);
-        assert_eq!(chords.len(), 4);
-        assert_eq!(chords[0][0], 60);
-
-        let mut ddsp = DdspTimbreTransferNode::new(16, 0.01);
-        let out = ddsp.process_sample(0.5);
-        assert!(out.is_finite());
-    }
-
-    #[test]
-    fn test_drum_transcription_and_ir_synth() {
-        let sample_rate = 44100u32;
-        let mut buffer_data = vec![0.0f32; sample_rate as usize];
-        for (i, sample) in buffer_data.iter_mut().take(1000).enumerate() {
-            *sample = (i as f32 * 0.1).sin();
-        }
-        let buf = SampleBuffer::new(buffer_data, sample_rate, 1);
-
-        let transcriptor = DrumTranscriptor;
-        let events = transcriptor.transcribe(&buf);
-        assert!(!events.is_empty());
-
-        let ir = NeuralIrSynthesizer::synthesize_ir(50.0, 0.5, sample_rate);
-        assert_eq!(ir.data.len(), (0.5 * sample_rate as f32) as usize);
-    }
-
-    #[test]
-    fn test_vocal_harmony_and_wavetable_interpolator() {
-        let mut harmonizer = VocalHarmonyGeneratorNode::new(3, vec![4, 7, -5]);
-        let out = harmonizer.process_sample(0.4);
-        assert!(out.is_finite());
-
-        let table = NeuralWavetableInterpolator::generate_interpolated_table(0.5, 0.5);
-        assert_eq!(table.len(), 256);
-        assert!(table.iter().all(|s| s.is_finite()));
-    }
-
-    #[test]
-    fn test_tagger_assistant_dereverb_superres_midi() {
-        let sample_rate = 44100u32;
-        let buf = SampleBuffer::new(vec![0.1; 44100], sample_rate, 1);
-
-        let tags = AudioTagger::tag_audio(&buf);
-        assert!(!tags.is_empty());
-
-        let suggestions = AiMixAssistant::analyze_and_suggest(&buf);
-        assert!(suggestions.highpass_cutoff_hz > 0.0);
-
-        let mut dereverb = NeuralDereverbNode::new();
-        assert!(dereverb.process_sample(0.5).is_finite());
-
-        let mut superres = NeuralSuperResolutionNode::new();
-        let (o1, o2) = superres.process_upsample(0.5);
-        assert!(o1.is_finite() && o2.is_finite());
-
-        let notes = NeuralMidiTranscriber::transcribe_audio(&buf);
-        assert!(notes.iter().all(|n| n.velocity <= 127));
-    }
-}
+mod tests;
