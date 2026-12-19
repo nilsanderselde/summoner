@@ -383,8 +383,29 @@ impl AudioNode for PlateTankNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
-        if let NodeEvent::NoteOn { velocity, .. } = *event {
-            self.plate.trigger_impulse(velocity.clamp(0.15, 1.0));
+        match *event {
+            NodeEvent::NoteOn { velocity, .. } => {
+                self.plate.trigger_impulse(velocity.clamp(0.15, 1.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.plate.decay_t60_sec = value.clamp(0.1, 20.0);
+                self.plate.update_parameters();
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.plate.high_damping = value.clamp(0.0, 1.0);
+                self.plate.update_parameters();
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.plate.dispersion_factor = value.clamp(0.0, 1.0);
+                self.plate.update_parameters();
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.plate.wet_mix = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.plate.stereo_width = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }
     }
 
@@ -458,5 +479,25 @@ mod tests {
         for _ in 0..10 {
             plate.process_block(&[&in_buf[..]], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         }
+    }
+
+    #[test]
+    fn test_plate_tank_node_set_param_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let mut node = PlateTankNode::new(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let _guard = AllocGuard::new();
+        node.handle_event(&NodeEvent::SetParam { id: 1, value: 4.5 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 2, value: 0.65 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 3, value: 0.80 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 4, value: 0.55 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 5, value: 0.95 }, &ctx);
+        drop(_guard);
+
+        assert!((node.plate.decay_t60_sec - 4.5).abs() < 1e-3);
+        assert!((node.plate.high_damping - 0.65).abs() < 1e-3);
+        assert!((node.plate.dispersion_factor - 0.80).abs() < 1e-3);
+        assert!((node.plate.wet_mix - 0.55).abs() < 1e-3);
+        assert!((node.plate.stereo_width - 0.95).abs() < 1e-3);
     }
 }

@@ -471,10 +471,27 @@ impl AudioNode for SpringLatticeNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
-        if let NodeEvent::NoteOn { note, velocity } = *event {
-            let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
-            self.lattice.set_frequency(hz);
-            self.lattice.trigger_strike(velocity.clamp(0.15, 1.0), 0.45);
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.lattice.set_frequency(hz);
+                self.lattice.trigger_strike(velocity.clamp(0.15, 1.0), 0.45);
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.lattice.set_frequency(value.clamp(20.0, 4000.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.lattice.ground_damping = value.clamp(0.001, 0.5);
+                self.lattice.update_physics();
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.lattice.duffing_nonlinearity = value.clamp(0.0, 5.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.lattice.boundary_tension = value.clamp(0.0, 2.0);
+                self.lattice.update_physics();
+            }
+            NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }
     }
 
@@ -545,5 +562,29 @@ mod tests {
         for _ in 0..10 {
             spring.process_block(&[&in_buf[..]], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         }
+    }
+
+    #[test]
+    fn test_spring_lattice_node_set_param_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let mut node = SpringLatticeNode::new(48000);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let _guard = AllocGuard::new();
+        node.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: 330.0,
+            },
+            &ctx,
+        );
+        node.handle_event(&NodeEvent::SetParam { id: 1, value: 0.08 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 2, value: 1.5 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 3, value: 1.2 }, &ctx);
+        drop(_guard);
+
+        assert!((node.lattice.fundamental_hz - 330.0).abs() < 1e-3);
+        assert!((node.lattice.ground_damping - 0.08).abs() < 1e-3);
+        assert!((node.lattice.duffing_nonlinearity - 1.5).abs() < 1e-3);
+        assert!((node.lattice.boundary_tension - 1.2).abs() < 1e-3);
     }
 }
