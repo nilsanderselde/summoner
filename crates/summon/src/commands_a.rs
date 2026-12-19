@@ -242,8 +242,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 eprintln!("Error: Project file '{}' not found.", path_str);
                 process::exit(1);
             }
-            let content = fs::read_to_string(path_str).expect("Failed to read project file");
-            let project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let project = crate::load_project_or_exit(path_str);
             let dag = GitSessionDag::new(project, "summon-cli");
             println!("{}", dag.export_patch());
         }
@@ -269,7 +268,10 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             println!(
                 "Successfully generated CLAP plugin template at {}/{}",
                 output_dir_str,
-                Path::new(path_str).file_stem().unwrap().to_string_lossy()
+                Path::new(path_str)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "plugin".to_string())
             );
         }
         "commit-history" => {
@@ -281,8 +283,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 eprintln!("Error: Project file '{}' not found.", path_str);
                 process::exit(1);
             }
-            let content = fs::read_to_string(path_str).expect("Failed to read project file");
-            let project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let project = crate::load_project_or_exit(path_str);
             let dag = GitSessionDag::new(project, "summon-cli");
 
             println!("Git Micro-Commit History for: {}", path_str);
@@ -869,8 +870,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let content = fs::read_to_string(path_str).expect("Failed to read project file");
-            let project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let project = crate::load_project_or_exit(path_str);
 
             println!(
                 "Loaded project: '{}' (BPM: {}, Sample Rate: {})",

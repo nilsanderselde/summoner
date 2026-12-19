@@ -97,6 +97,23 @@ pub(crate) fn resolve_project_file_path<P: AsRef<Path>>(input: P) -> PathBuf {
     }
 }
 
+pub(crate) fn load_project_or_exit(path_str: &str) -> summoner_project::schema::ProjectConfig {
+    let content = match std::fs::read_to_string(path_str) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("Error: Failed to read project file '{}': {}", path_str, e);
+            process::exit(1);
+        }
+    };
+    match summoner_project::parse_project_toml(&content) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("Error: Invalid project TOML '{}': {}", path_str, e);
+            process::exit(1);
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
