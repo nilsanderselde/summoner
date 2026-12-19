@@ -657,7 +657,7 @@ impl UserManual {
             - `FormantMorphFilterNode`: 3-band parallel biquad vocal-tract resonator with `vowel_morph`, `formant_shift`, `resonance`, and `mix`.\n\
             - `TapeSaturationNode`: Hysteresis tape saturation fixed to eliminate high-frequency AC bias buzz.\n\n\
             ### 8-Band LR4 Multiband Dynamics & Maximizer\n\
-            - `MultibandCompressorNode`: Zero-allocation 8-band Linkwitz-Riley (LR4) crossover compressor with an integrated `TruePeakLimiter` brickwall ceiling.\n\
+            - `MultibandCompressor8Node`: Zero-allocation 8-band Linkwitz-Riley (LR4) crossover compressor with an integrated `TruePeakLimiter` brickwall ceiling (alongside the lightweight 3-band `MultibandCompressorNode`).\n\
             - Export finished stems and masters with `summon render-wav --stems <DIR>` or `Ctrl+Shift+E`.",
         )
         .with_keywords(&[

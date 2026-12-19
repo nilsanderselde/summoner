@@ -876,7 +876,7 @@ pub(super) fn show_device_box_header(
             {
                 state.requested_open_simd_poly_wavetable_hud = true;
             } else if is_multiband_compressor
-                && ui.button(RichText::new("🎚 MBComp HUD").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(245, 158, 11))).on_hover_text("Open 8-Band LR4 Multiband Compressor + TruePeakLimiter HUD").clicked()
+                && ui.button(RichText::new("🎚 MBComp HUD").font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(245, 158, 11))).on_hover_text("Open 3-Band SVF Multiband Compressor HUD").clicked()
             {
                 state.requested_open_multiband_compressor_hud = true;
             }

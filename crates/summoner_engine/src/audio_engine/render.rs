@@ -41,6 +41,9 @@ pub fn default_render_frames(project: &ProjectConfig) -> usize {
     if max_beat <= 0.0 {
         max_beat = 4.0;
     }
+    if !project.transport.tempo_points.is_empty() {
+        return project.transport.to_tempo_map().beat_to_frame(max_beat) as usize;
+    }
     let frames_per_beat =
         project.transport.sample_rate as f64 * 60.0 / project.transport.bpm.max(1.0);
     (max_beat * frames_per_beat).round().max(1.0) as usize

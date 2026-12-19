@@ -38,7 +38,9 @@ fn test_award_winning_gui_top_bar_and_transport_state() {
 fn test_award_winning_gui_asset_browser_and_inspector() {
     let mut browser = ModernAssetBrowserState::default();
     assert_eq!(browser.selected_category, BrowserCategory::Samples);
-    assert!(browser.expanded_folders.contains(&"Drums".to_string()));
+    assert!(browser
+        .expanded_folders
+        .contains(&"Procedural Drum Kits".to_string()));
 
     browser.selected_category = BrowserCategory::Instruments;
     assert_eq!(browser.selected_category.name(), "Instruments");
