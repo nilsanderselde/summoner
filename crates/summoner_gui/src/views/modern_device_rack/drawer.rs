@@ -101,6 +101,7 @@ pub(super) fn show_pro_parameter_drawer(
                             || drawer_11::show_drawer_11(ui, state, &flags, param_bus, track_id)
                             || drawer_12::show_drawer_12(ui, state, &flags, param_bus, track_id)
                             || drawer_13::show_drawer_13(ui, state, &flags, param_bus, track_id)
+                            || drawer_13b::show_drawer_13b(ui, state, &flags, param_bus, track_id)
                             || drawer_14::show_drawer_14(ui, state, &flags, param_bus, track_id)
                             || drawer_15::show_drawer_15(ui, state, &flags, param_bus, track_id);
                     if !matched_hud {
