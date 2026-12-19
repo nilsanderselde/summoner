@@ -688,15 +688,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let content =
-                fs::read_to_string(&resolved_proj_path).expect("Failed to read project file");
-            let mut project = match parse_project_toml(&content) {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("Error: Failed to parse project TOML: {}", e);
-                    process::exit(1);
-                }
-            };
+            let mut project = crate::load_project_or_exit(&resolved_proj_path.to_string_lossy());
             if let Some(sr) = explicit_sample_rate {
                 project.transport.sample_rate = sr;
             }
