@@ -808,6 +808,8 @@ mod drawer_11b;
 #[cfg(feature = "gui")]
 mod drawer_12;
 #[cfg(feature = "gui")]
+mod drawer_12b;
+#[cfg(feature = "gui")]
 mod drawer_13;
 #[cfg(feature = "gui")]
 mod drawer_13b;
