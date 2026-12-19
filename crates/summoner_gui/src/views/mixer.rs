@@ -794,6 +794,130 @@ pub fn show_mixer_impl(
 
     project.reference_track_id = set_ref_track_id;
 
+    // Cross-Track Modulation Links Matrix (`V13.1` / `V15.3d`)
+    ui.add_space(6.0);
+    let link_count = project.modulation_links.len();
+    egui::CollapsingHeader::new(
+        egui::RichText::new(format!("Modulation Links ({link_count})"))
+            .strong()
+            .color(crate::theme::primary_text(ui)),
+    )
+    .id_source("mixer_modulation_links_panel")
+    .default_open(false)
+    .show(ui, |ui| {
+        let track_choices: Vec<(u64, String)> = project
+            .tracks
+            .iter()
+            .map(|t| (t.id, t.name.clone()))
+            .collect();
+        if ui
+            .button(
+                egui::RichText::new("+ Add Link")
+                    .color(crate::theme::primary_text(ui)),
+            )
+            .on_hover_text("Route one track's envelope or audio signal continuously to another track's parameter")
+            .clicked()
+            && !track_choices.is_empty()
+        {
+            let src_id = track_choices[0].0;
+            let dst_id = track_choices.get(1).map(|(id, _)| *id).unwrap_or(src_id);
+            project
+                .modulation_links
+                .push(summoner_project::schema::ModulationLinkConfig {
+                    source_track_id: src_id,
+                    dest_track_id: dst_id,
+                    dest_node_idx: None,
+                    param_id: "cutoff".to_string(),
+                    min: 200.0,
+                    max: 4000.0,
+                    attack_ms: 5.0,
+                    release_ms: 80.0,
+                    depth: 0.75,
+                    inverted: false,
+                    mode: summoner_project::schema::ModulationLinkMode::EnvelopeFollower,
+                    enabled: true,
+                });
+        }
+        let mut remove_idx: Option<usize> = None;
+        for (idx, link) in project.modulation_links.iter_mut().enumerate() {
+            ui.push_id(("mod_link_row", idx), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut link.enabled, "");
+                    let src_name = track_choices
+                        .iter()
+                        .find(|(id, _)| *id == link.source_track_id)
+                        .map(|(_, n)| n.as_str())
+                        .unwrap_or("?");
+                    egui::ComboBox::from_id_source(("mod_src", idx))
+                        .width(90.0)
+                        .selected_text(src_name)
+                        .show_ui(ui, |ui| {
+                            for (tid, tname) in &track_choices {
+                                ui.selectable_value(&mut link.source_track_id, *tid, tname);
+                            }
+                        });
+                    ui.label("->");
+                    let dst_name = track_choices
+                        .iter()
+                        .find(|(id, _)| *id == link.dest_track_id)
+                        .map(|(_, n)| n.as_str())
+                        .unwrap_or("?");
+                    egui::ComboBox::from_id_source(("mod_dst", idx))
+                        .width(90.0)
+                        .selected_text(dst_name)
+                        .show_ui(ui, |ui| {
+                            for (tid, tname) in &track_choices {
+                                ui.selectable_value(&mut link.dest_track_id, *tid, tname);
+                            }
+                        });
+                    egui::ComboBox::from_id_source(("mod_param", idx))
+                        .width(74.0)
+                        .selected_text(&link.param_id)
+                        .show_ui(ui, |ui| {
+                            for p in [
+                                "cutoff",
+                                "freq",
+                                "resonance",
+                                "gain",
+                                "mix",
+                                "drive",
+                                "feedback",
+                                "damping",
+                            ] {
+                                if ui.selectable_label(link.param_id == p, p).clicked() {
+                                    link.param_id = p.to_string();
+                                }
+                            }
+                        });
+                    use summoner_project::schema::ModulationLinkMode;
+                    let mode_label = match link.mode {
+                        ModulationLinkMode::EnvelopeFollower => "Env",
+                        ModulationLinkMode::BipolarAudio => "Bip",
+                        ModulationLinkMode::UnipolarPositive => "Uni",
+                    };
+                    egui::ComboBox::from_id_source(("mod_mode", idx))
+                        .width(48.0)
+                        .selected_text(mode_label)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut link.mode, ModulationLinkMode::EnvelopeFollower, "EnvelopeFollower");
+                            ui.selectable_value(&mut link.mode, ModulationLinkMode::BipolarAudio, "BipolarAudio");
+                            ui.selectable_value(&mut link.mode, ModulationLinkMode::UnipolarPositive, "UnipolarPositive");
+                        });
+                    ui.add(egui::DragValue::new(&mut link.depth).speed(0.02).range(0.0..=1.0).prefix("D:"));
+                    ui.add(egui::DragValue::new(&mut link.min).speed(1.0).prefix("min:"));
+                    ui.add(egui::DragValue::new(&mut link.max).speed(1.0).prefix("max:"));
+                    ui.checkbox(&mut link.inverted, "Inv");
+                    if ui.small_button("X").on_hover_text("Remove modulation link").clicked() {
+                        remove_idx = Some(idx);
+                    }
+                });
+            });
+        }
+        if let Some(rm) = remove_idx {
+            project.modulation_links.remove(rm);
+        }
+    });
+
     // Universal DSP Effect selector popup window (Zero CLI Left Behind)
     if let Some(target_tid) = state.fx_popup_track_id {
         egui::Window::new("Insert DSP Effect Node")
