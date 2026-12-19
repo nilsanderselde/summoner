@@ -329,6 +329,11 @@ impl AudioNode for PluckedStringNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let sr = if ctx.sample_rate > 0 {

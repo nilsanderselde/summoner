@@ -138,6 +138,9 @@ impl AudioNode for FormantMorphFilterNode {
 
     fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
         if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             match id {
                 0 => {
                     self.vowel_morph = value.clamp(0.0, 4.0);

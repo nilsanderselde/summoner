@@ -88,6 +88,9 @@ impl AudioNode for SpectralFreezeNode {
 
     fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
         if let NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             match id {
                 0 => self.freeze = value.clamp(0.0, 1.0),
                 1 => self.shimmer_semitones = value.clamp(-12.0, 12.0),

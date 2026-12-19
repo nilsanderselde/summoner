@@ -946,6 +946,9 @@ impl summoner_core::node::AudioNode for RealtimeWarpNode {
         _ctx: &summoner_core::node::ProcessContext,
     ) {
         if let summoner_core::node::NodeEvent::SetParam { id, value } = event {
+            if !value.is_finite() {
+                return;
+            }
             match *id {
                 0 => self.pitch_semitones = value.clamp(-24.0, 24.0),
                 1 => self.stretch_ratio = value.clamp(0.25, 4.0),
