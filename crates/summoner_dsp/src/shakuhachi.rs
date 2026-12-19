@@ -271,10 +271,15 @@ impl ShakuhachiVoice {
     }
 
     pub fn note_on(&mut self, note: u8, vel: f32, base_pressure: f32) {
+        let freq = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.note_on_with_freq(note, vel, base_pressure, freq);
+    }
+
+    pub fn note_on_with_freq(&mut self, note: u8, vel: f32, base_pressure: f32, freq: f32) {
         self.active = true;
         self.midi_note = note;
         self.velocity = vel.clamp(0.0, 1.0);
-        self.target_freq_hz = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.target_freq_hz = freq;
         let pressure = (base_pressure * (0.5 + 0.5 * self.velocity)).clamp(100.0, 4000.0);
         self.air_reed.set_blowing_pressure(pressure);
         self.env_target = 1.0;
@@ -561,8 +566,14 @@ impl Shakuhachi {
         }
     }
 
-    /// Trigger a note on event with MIDI pitch and velocity.
+    /// Trigger a note on event with MIDI pitch and velocity using 12-TET A440.
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        let freq = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.note_on_with_freq(note, velocity, freq);
+    }
+
+    /// Trigger a note on event at an explicit microtonal frequency in Hz.
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
         // Find free voice or steal oldest / lowest amplitude voice
         let mut target_idx = 0;
         let mut min_env = f32::MAX;
@@ -578,7 +589,7 @@ impl Shakuhachi {
             }
         }
 
-        self.voices[target_idx].note_on(note, velocity, self.blowing_pressure_pa);
+        self.voices[target_idx].note_on_with_freq(note, velocity, self.blowing_pressure_pa, freq);
         self.voices[target_idx].meri_kari_cents = self.meri_kari_cents;
         self.voices[target_idx].hole_mask = self.hole_mask;
     }
@@ -657,10 +668,12 @@ impl AudioNode for Shakuhachi {
         "Shakuhachi"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
+            }
             NodeEvent::NoteOff { note } => self.note_off(note),
             NodeEvent::SetParam { id: 0, value } => self.set_blowing_pressure(value),
             NodeEvent::SetParam { id: 1, value } => self.set_meri_kari(value),

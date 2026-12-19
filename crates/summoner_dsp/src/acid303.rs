@@ -112,11 +112,6 @@ impl Acid303Synth {
         }
     }
 
-    #[inline]
-    fn midi_to_hz(note: u8) -> f32 {
-        440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)
-    }
-
     /// Render a single mono sample at `sample_rate` (zero allocations).
     #[inline]
     pub fn process_sample(&mut self, sample_rate: u32) -> f32 {
@@ -216,10 +211,10 @@ impl SignalProcessor for Acid303Synth {
         "Acid303Synth"
     }
 
-    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                let hz = Self::midi_to_hz(note);
+                let hz = ctx.note_to_hz(note as i32);
                 let was_gated = self.gate_count > 0;
                 self.gate_count = self.gate_count.saturating_add(1);
                 self.target_hz = hz;
@@ -427,5 +422,25 @@ mod tests {
         assert!(l.iter().all(|s| s.is_finite() && s.abs() <= 1.5));
         let rms = (l.iter().map(|s| s * s).sum::<f32>() / l.len() as f32).sqrt();
         assert!(rms > 0.02);
+    }
+
+    #[test]
+    fn test_acid303_respects_microtonal_tuning() {
+        let mut synth = Acid303Synth::new();
+        let mut ctx_19 = ProcessContext::new(48000, 120.0, 0);
+        ctx_19.tuning_edo_divisions = 19;
+        synth.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx_19,
+        );
+        let expected_hz = ctx_19.note_to_hz(60);
+        assert!(
+            (synth.target_hz - expected_hz).abs() < 1e-3,
+            "Acid303 must obey 19-EDO tuning: expected {expected_hz}, got {}",
+            synth.target_hz
+        );
     }
 }

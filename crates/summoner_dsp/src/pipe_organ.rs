@@ -390,10 +390,15 @@ impl PipeOrgan {
         self.windchest.set_tremulant(trem_en, trem_rate, trem_depth);
     }
 
-    /// Trigger MIDI note on.
+    /// Trigger MIDI note on using 12-TET A440 pitch.
     pub fn note_on(&mut self, note: u8, velocity: f32) {
-        let vel = velocity.clamp(0.01, 1.0);
         let freq = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.note_on_with_freq(note, velocity, freq);
+    }
+
+    /// Trigger MIDI note on at an explicit microtonal frequency in Hz.
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
+        let vel = velocity.clamp(0.01, 1.0);
 
         // Check if note is already sounding -> retrigger
         for voice in self.voices.iter_mut() {
@@ -840,10 +845,13 @@ impl AudioNode for PipeOrganNode {
         "PipeOrganNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.organ.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                self.organ
+                    .note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
+            }
             NodeEvent::NoteOff { note } => self.organ.note_off(note),
             NodeEvent::SetParam { id: 0, value } => self.organ.master_gain = value.clamp(0.0, 2.0),
             NodeEvent::SetParam { id: 1, value } => {

@@ -281,6 +281,10 @@ impl SimdPolyWavetableOscillator {
 
     pub fn note_on(&mut self, note: u8, velocity: f32) {
         let freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+        self.note_on_with_freq(note, velocity, freq);
+    }
+
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
         self.age_counter += 1;
 
         // Try to find an inactive voice first
@@ -527,11 +531,11 @@ impl SignalProcessor for SimdPolyWavetableOscillator {
         "SimdPolyWavetableOscillator"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                self.note_on(note, velocity);
+                self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
             }
             NodeEvent::NoteOff { note } => {
                 self.note_off(note);

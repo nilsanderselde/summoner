@@ -356,9 +356,14 @@ impl SitarVoice {
     }
 
     pub fn init_for_note(&mut self, note: u8, velocity: f32, meend: f32) {
+        let freq = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.init_for_note_with_freq(note, velocity, meend, freq);
+    }
+
+    pub fn init_for_note_with_freq(&mut self, note: u8, velocity: f32, meend: f32, freq: f32) {
         self.note_number = note;
         self.velocity = velocity.clamp(0.0, 1.0);
-        self.base_freq_hz = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.base_freq_hz = freq;
         self.meend_semitones = meend;
         self.age_samples = 0;
         self.is_active = true;
@@ -538,6 +543,11 @@ impl Sitar {
 
     /// Trigger Mizrab stroke on main playing string (MIDI note 36..84, velocity 0.0..1.0).
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        let freq = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+        self.note_on_with_freq(note, velocity, freq);
+    }
+
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
         let vel = velocity.clamp(0.0, 1.0);
         if vel <= 0.001 {
             self.note_off(note);
@@ -559,7 +569,7 @@ impl Sitar {
             }
         }
 
-        self.voices[selected_idx].init_for_note(note, vel, self.meend_semitones);
+        self.voices[selected_idx].init_for_note_with_freq(note, vel, self.meend_semitones, freq);
     }
 
     /// Release note on main playing string.
@@ -645,11 +655,11 @@ impl SignalProcessor for Sitar {
         "Sitar"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                self.note_on(note, velocity);
+                self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
             }
             NodeEvent::NoteOff { note } => {
                 self.note_off(note);

@@ -834,13 +834,17 @@ impl Clavinet {
         440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)
     }
 
-    /// Triggers a note on.
+    /// Triggers a note on using 12-TET A440 pitch.
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        self.note_on_with_freq(note, velocity, Self::note_to_freq(note));
+    }
+
+    /// Triggers a note on at an explicit microtonal frequency in Hz.
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
         if velocity <= 0.001 {
             self.note_off(note);
             return;
         }
-        let freq = Self::note_to_freq(note);
 
         // Find existing voice on this note or an inactive voice
         let mut target_idx = None;
@@ -994,10 +998,12 @@ impl AudioNode for Clavinet {
         "ClavinetNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
+            }
             NodeEvent::NoteOff { note } => self.note_off(note),
             NodeEvent::SetParam { .. } => {}
         }
