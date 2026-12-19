@@ -59,6 +59,51 @@ impl CompressorNode {
             env: 0.0,
         }
     }
+
+    /// Stereo-linked block compression preserving L/R imaging.
+    pub fn process_stereo_linked_block(
+        &mut self,
+        in_l: &[f32],
+        in_r: &[f32],
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        ctx: &ProcessContext,
+    ) {
+        let len = in_l.len().min(out_l.len()).min(out_r.len());
+        let sr = if ctx.sample_rate > 0 {
+            ctx.sample_rate as f32
+        } else {
+            44100.0
+        };
+        let dt = 1.0 / sr;
+        let attack_coeff = (-dt / self.attack.max(0.0001)).exp();
+        let release_coeff = (-dt / self.release.max(0.001)).exp();
+        for i in 0..len {
+            let l = in_l[i];
+            let r = in_r.get(i).copied().unwrap_or(l);
+            let detect = l.abs().max(r.abs());
+            let level_db = 20.0 * detect.max(1e-5).log10();
+            let target_env = if level_db > self.threshold {
+                level_db
+            } else {
+                -120.0
+            };
+            let coeff = if target_env > self.env {
+                attack_coeff
+            } else {
+                release_coeff
+            };
+            self.env = self.env * coeff + target_env * (1.0 - coeff);
+            let gain_db = if self.env > self.threshold {
+                -(self.env - self.threshold) * (1.0 - 1.0 / self.ratio.max(1.0))
+            } else {
+                0.0
+            };
+            let gain = 10.0f32.powf((gain_db + self.makeup_gain) / 20.0);
+            out_l[i] = l * gain;
+            out_r[i] = r * gain;
+        }
+    }
 }
 
 impl Default for CompressorNode {
