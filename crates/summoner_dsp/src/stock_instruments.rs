@@ -394,12 +394,13 @@ impl SignalProcessor for DailyWavetableSynth {
         "DailyWavetableSynth"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel = velocity.clamp(0.0, 1.0);
-                self.osc.note_on(note, vel);
+                let freq = ctx.note_to_hz(note as i32);
+                self.osc.note_on_with_freq(note, vel, freq);
                 self.amp_env.trigger(true);
             }
             NodeEvent::NoteOff { note } => {
@@ -707,12 +708,12 @@ impl SignalProcessor for DailySampler {
         "DailySampler"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-                self.sampler.trigger_note_zero_alloc(note, vel_u8.max(1));
+                self.sampler.trigger_note_with_ctx(note, vel_u8.max(1), ctx);
                 self.amp_env.trigger(true);
             }
             NodeEvent::NoteOff { .. } => {
@@ -845,7 +846,9 @@ mod tests {
         sampler.load_preset("Grand Piano");
         assert_eq!(sampler.current_preset, "Grand Piano");
 
-        let ctx = ProcessContext::new(44100, 120.0, 0);
+        let mut ctx = ProcessContext::new(44100, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
         sampler.handle_event(
             &summoner_core::node::NodeEvent::NoteOn {
                 note: 60,
@@ -853,6 +856,10 @@ mod tests {
             },
             &ctx,
         );
+
+        let root_c4_12tet = 440.0 * 2.0f32.powf(-9.0 / 12.0);
+        let expected_rate = (ctx.note_to_hz(60) / root_c4_12tet) as f64;
+        assert!((sampler.sampler.playback_rate() - expected_rate).abs() < 1e-4);
 
         let mut out = vec![0.0f32; 128];
         sampler.process_block(&[], &mut [&mut out[..]], &ctx);
