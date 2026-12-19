@@ -28,7 +28,7 @@ impl AwardWinningGuiView {
             let mut track_to_select = None;
             egui::ComboBox::from_id_source("stage_track_selector")
                 .selected_text(
-                    RichText::new(format!("🎚 {}", cur_track_name))
+                    RichText::new(cur_track_name.to_string())
                         .font(FontId::proportional(10.5))
                         .color(Color32::from_rgb(56, 189, 248)),
                 )
@@ -105,34 +105,34 @@ impl AwardWinningGuiView {
                         .color(Color32::from_rgb(234, 179, 8)),
                 )
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(false, "📈 Gain (Volume)").clicked() {
+                    if ui.selectable_label(false, "Gain (Volume)").clicked() {
                         stg_auto_param_req = Some("gain".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Stereo Pan").clicked() {
+                    if ui.selectable_label(false, "Stereo Pan").clicked() {
                         stg_auto_param_req = Some("pan".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Mute Gate").clicked() {
+                    if ui.selectable_label(false, "Mute Gate").clicked() {
                         stg_auto_param_req = Some("mute".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Solo Audition").clicked() {
+                    if ui.selectable_label(false, "Solo Audition").clicked() {
                         stg_auto_param_req = Some("solo".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Phase Invert (Ø)").clicked() {
+                    if ui.selectable_label(false, "Phase Invert (Ø)").clicked() {
                         stg_auto_param_req = Some("phase".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Input Trim (dB)").clicked() {
+                    if ui.selectable_label(false, "Input Trim (dB)").clicked() {
                         stg_auto_param_req = Some("trim".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Filter Cutoff").clicked() {
+                    if ui.selectable_label(false, "Filter Cutoff").clicked() {
                         stg_auto_param_req = Some("cutoff".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Resonance").clicked() {
+                    if ui.selectable_label(false, "Resonance").clicked() {
                         stg_auto_param_req = Some("resonance".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Decay Time").clicked() {
+                    if ui.selectable_label(false, "Decay Time").clicked() {
                         stg_auto_param_req = Some("decay".to_string());
                     }
-                    if ui.selectable_label(false, "📈 Drive / Saturator").clicked() {
+                    if ui.selectable_label(false, "Drive / Saturator").clicked() {
                         stg_auto_param_req = Some("drive".to_string());
                     }
                     let registry = crate::dsp_node_ui::DspNodeRegistry::new();
@@ -154,9 +154,7 @@ impl AwardWinningGuiView {
                                         .color(Color32::from_rgb(56, 189, 248)),
                                     );
                                     for p in &desc.params {
-                                        if ui
-                                            .selectable_label(false, format!("📈 {}", p.name))
-                                            .clicked()
+                                        if ui.selectable_label(false, p.name.to_string()).clicked()
                                         {
                                             stg_auto_param_req =
                                                 Some(format!("node_{}_{}", slot_idx, p.id));
@@ -185,10 +183,7 @@ impl AwardWinningGuiView {
                                     .color(Color32::from_rgb(56, 189, 248)),
                                 );
                                 for p in &desc.params {
-                                    if ui
-                                        .selectable_label(false, format!("📈 {}", p.name))
-                                        .clicked()
-                                    {
+                                    if ui.selectable_label(false, p.name.to_string()).clicked() {
                                         stg_auto_param_req = Some(p.id.clone());
                                     }
                                 }
@@ -203,22 +198,16 @@ impl AwardWinningGuiView {
                             .font(FontId::proportional(9.0))
                             .color(Color32::from_rgb(245, 158, 11)),
                     );
-                    if ui
-                        .selectable_label(false, "👑 Master Volume Gain")
-                        .clicked()
-                    {
+                    if ui.selectable_label(false, "Master Volume Gain").clicked() {
                         stg_auto_param_req = Some("master_gain".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Trim (dB)").clicked() {
+                    if ui.selectable_label(false, "Master Trim (dB)").clicked() {
                         stg_auto_param_req = Some("master_trim".to_string());
                     }
-                    if ui
-                        .selectable_label(false, "👑 Master Mono Audition")
-                        .clicked()
-                    {
+                    if ui.selectable_label(false, "Master Mono Audition").clicked() {
                         stg_auto_param_req = Some("master_mono".to_string());
                     }
-                    if ui.selectable_label(false, "👑 Master Mute").clicked() {
+                    if ui.selectable_label(false, "Master Mute").clicked() {
                         stg_auto_param_req = Some("master_mute".to_string());
                     }
                     if !self.master_chain_devices.is_empty() {
@@ -227,7 +216,7 @@ impl AwardWinningGuiView {
                                 if !desc.params.is_empty() {
                                     ui.label(
                                         RichText::new(format!(
-                                            "👑 {}. {}",
+                                            "{}. {}",
                                             m_slot + 1,
                                             dev.display_name
                                         ))
@@ -235,9 +224,7 @@ impl AwardWinningGuiView {
                                         .color(Color32::from_rgb(251, 191, 36)),
                                     );
                                     for p in &desc.params {
-                                        if ui
-                                            .selectable_label(false, format!("📈 {}", p.name))
-                                            .clicked()
+                                        if ui.selectable_label(false, p.name.to_string()).clicked()
                                         {
                                             stg_auto_param_req =
                                                 Some(format!("master_node_{}_{}", m_slot, p.id));
@@ -257,7 +244,7 @@ impl AwardWinningGuiView {
             // Launch Quantization Selector
             egui::ComboBox::from_id_source("stage_quantize_selector")
                 .selected_text(
-                    RichText::new(format!("🧲 {}", self.stage_quantize.name()))
+                    RichText::new(self.stage_quantize.name().to_string())
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(168, 85, 247)),
                 )
@@ -470,7 +457,7 @@ impl AwardWinningGuiView {
                 painter.text(
                     canvas_panic_rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    "🚨 PANIC",
+                    "PANIC",
                     FontId::proportional(8.5),
                     Color32::WHITE,
                 );
@@ -559,7 +546,7 @@ impl AwardWinningGuiView {
                             painter.text(
                                 chip_rect.center(),
                                 egui::Align2::CENTER_CENTER,
-                                format!("🎛{}", dev_short),
+                                dev_short.clone(),
                                 FontId::proportional(6.0),
                                 Color32::from_rgb(220, 230, 245),
                             );
@@ -571,8 +558,9 @@ impl AwardWinningGuiView {
                             arr_rect.left() - 2.0
                         };
                         let name_disp = if text_right - (hdr_rect.left() + 4.0) < 20.0 {
-                            if track.name.len() > 3 {
-                                format!("{}..", &track.name[..2])
+                            if track.name.chars().count() > 3 {
+                                let pfx: String = track.name.chars().take(2).collect();
+                                format!("{}..", pfx)
                             } else {
                                 track.name.clone()
                             }
@@ -591,7 +579,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             arr_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "📋",
+                            "L",
                             FontId::proportional(6.5),
                             Color32::from_rgb(200, 215, 235),
                         );
@@ -600,7 +588,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             p_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎹",
+                            "P",
                             FontId::proportional(6.5),
                             Color32::from_rgb(168, 85, 247),
                         );
@@ -609,7 +597,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             mod_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "∿",
+                            "~",
                             FontId::proportional(7.0),
                             Color32::from_rgb(56, 189, 248),
                         );
@@ -618,7 +606,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             mix_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎚",
+                            "X",
                             FontId::proportional(6.5),
                             Color32::from_rgb(34, 197, 94),
                         );
@@ -627,7 +615,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             auto_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "📈",
+                            "A",
                             FontId::proportional(6.5),
                             Color32::from_rgb(245, 158, 11),
                         );

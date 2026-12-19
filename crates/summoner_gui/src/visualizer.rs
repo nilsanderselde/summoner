@@ -140,7 +140,25 @@ pub fn show_oscilloscope(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(8, 8, 12));
+    let dark = ui.visuals().dark_mode;
+    let bg = if dark {
+        egui::Color32::from_rgb(8, 8, 12)
+    } else {
+        egui::Color32::from_rgb(241, 245, 249)
+    };
+    let trace_col = if dark {
+        egui::Color32::from_rgb(26, 140, 255)
+    } else {
+        egui::Color32::from_rgb(2, 132, 199)
+    };
+    painter.rect_filled(rect, 4.0, bg);
+    if !dark {
+        painter.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(203, 213, 225)),
+        );
+    }
 
     let samples = scope.read_all();
     let num_samples = samples.len();
@@ -156,7 +174,7 @@ pub fn show_oscilloscope(
     if points.len() >= 2 {
         painter.add(egui::Shape::line(
             points,
-            egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(26, 140, 255)),
+            egui::Stroke::new(1.5_f32, trace_col),
         ));
     }
 
@@ -173,7 +191,20 @@ pub fn show_spectrum(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(10, 12, 18));
+    let dark = ui.visuals().dark_mode;
+    let bg = if dark {
+        egui::Color32::from_rgb(10, 12, 18)
+    } else {
+        egui::Color32::from_rgb(241, 245, 249)
+    };
+    painter.rect_filled(rect, 4.0, bg);
+    if !dark {
+        painter.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(203, 213, 225)),
+        );
+    }
 
     let bins = spectrum.read_all();
     let num_bars = 32;
@@ -216,12 +247,22 @@ pub fn show_phase_scope(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(10, 10, 16));
-    painter.rect_stroke(
-        rect,
-        4.0,
-        egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 60, 90)),
-    );
+    let dark = ui.visuals().dark_mode;
+    let (bg, border, dot_col) = if dark {
+        (
+            egui::Color32::from_rgb(10, 10, 16),
+            egui::Color32::from_rgb(40, 60, 90),
+            egui::Color32::from_rgb(0, 230, 180),
+        )
+    } else {
+        (
+            egui::Color32::from_rgb(241, 245, 249),
+            egui::Color32::from_rgb(203, 213, 225),
+            egui::Color32::from_rgb(13, 148, 136),
+        )
+    };
+    painter.rect_filled(rect, 4.0, bg);
+    painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.0_f32, border));
 
     let center = rect.center();
     let radius = (rect.width().min(rect.height()) * 0.45).max(10.0);
@@ -237,7 +278,7 @@ pub fn show_phase_scope(
             let y = (l + r) * inv_sqrt2;
 
             let pos = egui::pos2(center.x + x * radius, center.y - y * radius);
-            painter.circle_filled(pos, 1.2, egui::Color32::from_rgb(0, 230, 180));
+            painter.circle_filled(pos, 1.2, dot_col);
         }
     }
 

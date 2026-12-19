@@ -472,7 +472,7 @@ impl AwardWinningGuiView {
                     let mut switch_to_master = false;
                     egui::ComboBox::from_id_source("modular_track_selector")
                         .selected_text(
-                            RichText::new(format!("🎚 {}", cur_tname))
+                            RichText::new(cur_tname.to_string())
                                 .font(FontId::proportional(10.0))
                                 .color(if self.inspecting_master {
                                     Color32::from_rgb(251, 191, 36)
@@ -482,7 +482,7 @@ impl AwardWinningGuiView {
                         )
                         .show_ui(ui, |ui| {
                             if ui
-                                .selectable_label(self.inspecting_master, "🎛 Master Bus")
+                                .selectable_label(self.inspecting_master, "Master Bus")
                                 .clicked()
                             {
                                 switch_to_master = true;
@@ -583,10 +583,7 @@ impl AwardWinningGuiView {
                                             );
                                             for p in &desc.params {
                                                 if ui
-                                                    .selectable_label(
-                                                        false,
-                                                        format!("📈 {}", p.name),
-                                                    )
+                                                    .selectable_label(false, p.name.to_string())
                                                     .clicked()
                                                 {
                                                     auto_req = Some((
@@ -619,7 +616,7 @@ impl AwardWinningGuiView {
                                         );
                                         for p in &desc.params {
                                             if ui
-                                                .selectable_label(false, format!("📈 {}", p.name))
+                                                .selectable_label(false, p.name.to_string())
                                                 .clicked()
                                             {
                                                 auto_req = Some((cur_tid, p.id.clone()));
@@ -636,22 +633,16 @@ impl AwardWinningGuiView {
                                     .font(FontId::proportional(9.0))
                                     .color(Color32::from_rgb(245, 158, 11)),
                             );
-                            if ui
-                                .selectable_label(false, "👑 Master Volume Gain")
-                                .clicked()
-                            {
+                            if ui.selectable_label(false, "Master Volume Gain").clicked() {
                                 auto_req = Some((cur_tid, "master_gain".to_string()));
                             }
-                            if ui.selectable_label(false, "👑 Master Trim (dB)").clicked() {
+                            if ui.selectable_label(false, "Master Trim (dB)").clicked() {
                                 auto_req = Some((cur_tid, "master_trim".to_string()));
                             }
-                            if ui
-                                .selectable_label(false, "👑 Master Mono Audition")
-                                .clicked()
-                            {
+                            if ui.selectable_label(false, "Master Mono Audition").clicked() {
                                 auto_req = Some((cur_tid, "master_mono".to_string()));
                             }
-                            if ui.selectable_label(false, "👑 Master Mute").clicked() {
+                            if ui.selectable_label(false, "Master Mute").clicked() {
                                 auto_req = Some((cur_tid, "master_mute".to_string()));
                             }
                             if !self.master_chain_devices.is_empty() {
@@ -660,7 +651,7 @@ impl AwardWinningGuiView {
                                         if !desc.params.is_empty() {
                                             ui.label(
                                                 RichText::new(format!(
-                                                    "👑 {}. {}",
+                                                    "{}. {}",
                                                     m_slot + 1,
                                                     dev.display_name
                                                 ))
@@ -669,10 +660,7 @@ impl AwardWinningGuiView {
                                             );
                                             for p in &desc.params {
                                                 if ui
-                                                    .selectable_label(
-                                                        false,
-                                                        format!("📈 {}", p.name),
-                                                    )
+                                                    .selectable_label(false, p.name.to_string())
                                                     .clicked()
                                                 {
                                                     auto_req = Some((
@@ -732,7 +720,7 @@ impl AwardWinningGuiView {
                         self.modular_add_modal_open = !self.modular_add_modal_open;
                     }
 
-                    // "🔗 Track Chain ➔ Modular" One-Click Syncer
+                    // "Track Chain ➔ Modular" One-Click Syncer
                     let sync_btn = ui.add(
                         egui::Button::new(
                             RichText::new("Track Chain ➔ Modular")
@@ -748,7 +736,7 @@ impl AwardWinningGuiView {
                         self.sync_track_chain_to_modular();
                     }
 
-                    // "🎛 Master Chain ➔ Modular" One-Click Syncer
+                    // "Master Chain ➔ Modular" One-Click Syncer
                     let master_sync_btn = ui.add(
                         egui::Button::new(
                             RichText::new("Master Chain ➔ Modular")
@@ -836,7 +824,7 @@ impl AwardWinningGuiView {
                             if ui.small_button("± Invert").clicked() {
                                 cord.intensity = -cord.intensity;
                             }
-                            if ui.small_button("🔇 Mute").clicked() {
+                            if ui.small_button("Mute").clicked() {
                                 cord.intensity = 0.0;
                             }
                             if ui.small_button("100%").clicked() {
@@ -893,7 +881,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.modular_add_modal_open;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Unified Modular DSP Catalog (1,090+ Registered Modules)")
+        egui::Window::new("Unified Modular DSP Catalog (1,090+ Registered Modules)")
             .id(egui::Id::new("modular_dsp_catalog_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -931,7 +919,7 @@ impl AwardWinningGuiView {
             .requested_modular_automation_param
             .clone()
             .unwrap_or_else(|| "Parameter".into());
-        let window_title = format!("🎛️ Live Parameter Automation — {} (M33)", param_title);
+        let window_title = format!("Live Parameter Automation — {} (M33)", param_title);
 
         egui::Window::new(window_title)
             .id(egui::Id::new("modular_automation_editor_modal"))
@@ -999,7 +987,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_crystal_resonator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔮 Physical Modeling Crystal Singing Bowl & Glass Chalice HUD")
+        egui::Window::new("Physical Modeling Crystal Singing Bowl & Glass Chalice HUD")
             .id(egui::Id::new("crystal_resonator_hud_modal"))
             .open(&mut is_open)
             .default_size([720.0, 520.0])
@@ -1008,12 +996,10 @@ impl AwardWinningGuiView {
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(
-                            "🔮 Physical Modeling Crystal Singing Bowl & Chalice Resonator",
-                        )
-                        .font(FontId::proportional(12.0))
-                        .strong()
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        RichText::new("Physical Modeling Crystal Singing Bowl & Chalice Resonator")
+                            .font(FontId::proportional(12.0))
+                            .strong()
+                            .color(Color32::from_rgb(56, 189, 248)),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("✕ Close").clicked() {

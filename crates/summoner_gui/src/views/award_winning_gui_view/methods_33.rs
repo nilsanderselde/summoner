@@ -136,14 +136,14 @@ impl AwardWinningGuiView {
                 draw_nav_btn(
                     &painter,
                     arr_header_rect,
-                    "📋 Arranger",
+                    "Arranger",
                     arr_hov,
                     Color32::from_rgb(200, 215, 235),
                 );
                 draw_nav_btn(
                     &painter,
                     pno_header_rect,
-                    "🎹 Piano Roll",
+                    "Piano Roll",
                     pno_hov,
                     Color32::from_rgb(200, 215, 235),
                 );
@@ -157,7 +157,7 @@ impl AwardWinningGuiView {
                 draw_nav_btn(
                     &painter,
                     stg_header_rect,
-                    "🎭 Stage",
+                    "Stage",
                     stg_hov,
                     Color32::from_rgb(200, 215, 235),
                 );
@@ -171,14 +171,14 @@ impl AwardWinningGuiView {
                 draw_nav_btn(
                     &painter,
                     mute_all_rect,
-                    "🔇 Mute All",
+                    "Mute All",
                     mute_hov,
                     Color32::from_rgb(239, 68, 68),
                 );
                 draw_nav_btn(
                     &painter,
                     auto_header_rect,
-                    "📈 Auto",
+                    "Auto",
                     auto_hov,
                     Color32::from_rgb(245, 158, 11),
                 );
@@ -464,7 +464,7 @@ impl AwardWinningGuiView {
                         Color32::from_rgb(241, 245, 249),
                     );
 
-                    // 1-Click Pro View Launchers [📋] [🎹] [∿] [🎭] [📈] in Pro Mode
+                    // 1-Click Pro View Launchers [L] [P] [~] [S] [A] in Pro Mode
                     if is_pro {
                         let pro_nav_y = strip_rect.top() + 20.0;
                         let btn_sz = Vec2::new(8.0, 10.0);
@@ -491,7 +491,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             arr_btn.center(),
                             egui::Align2::CENTER_CENTER,
-                            "📋",
+                            "L",
                             FontId::proportional(6.5),
                             Color32::from_rgb(200, 215, 235),
                         );
@@ -500,7 +500,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             p_btn.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎹",
+                            "P",
                             FontId::proportional(6.5),
                             Color32::from_rgb(168, 85, 247),
                         );
@@ -509,7 +509,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             mod_btn.center(),
                             egui::Align2::CENTER_CENTER,
-                            "∿",
+                            "~",
                             FontId::proportional(7.0),
                             Color32::from_rgb(56, 189, 248),
                         );
@@ -518,7 +518,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             stg_btn.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎭",
+                            "S",
                             FontId::proportional(6.5),
                             Color32::from_rgb(234, 179, 8),
                         );
@@ -527,7 +527,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             auto_btn.center(),
                             egui::Align2::CENTER_CENTER,
-                            "📈",
+                            "A",
                             FontId::proportional(6.5),
                             Color32::from_rgb(245, 158, 11),
                         );
@@ -699,7 +699,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             chip0_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            format!("🎛 {}", d0_short),
+                            d0_short.to_string(),
                             FontId::proportional(7.5),
                             Color32::from_rgb(220, 230, 245),
                         );
@@ -736,7 +736,7 @@ impl AwardWinningGuiView {
                             painter.text(
                                 chip1_rect.center(),
                                 egui::Align2::CENTER_CENTER,
-                                format!("🎛 {}", d1_short),
+                                d1_short.to_string(),
                                 FontId::proportional(7.5),
                                 Color32::from_rgb(220, 230, 245),
                             );
@@ -990,7 +990,7 @@ impl AwardWinningGuiView {
                     painter.text(
                         m_chip0.center(),
                         egui::Align2::CENTER_CENTER,
-                        format!("🎛 {}", m_dev0_short),
+                        m_dev0_short.to_string(),
                         FontId::proportional(7.5),
                         Color32::from_rgb(220, 230, 245),
                     );
@@ -1031,7 +1031,7 @@ impl AwardWinningGuiView {
                         painter.text(
                             m_chip1.center(),
                             egui::Align2::CENTER_CENTER,
-                            format!("🎛 {}", m_dev1_short),
+                            m_dev1_short.to_string(),
                             FontId::proportional(7.5),
                             Color32::from_rgb(220, 230, 245),
                         );
@@ -1067,7 +1067,7 @@ impl AwardWinningGuiView {
                 painter.rect_filled(m_thumb_r, 2.0, Color32::from_rgb(56, 189, 248));
                 painter.rect_stroke(m_thumb_r, 2.0, Stroke::new(1.0_f32, Color32::WHITE));
 
-                // Master Unity Reset & Auto Buttons [0dB] [📈 Auto]
+                // Master Unity Reset & Auto Buttons [0dB] [Auto]
                 painter.rect_filled(m_unity_rect, 2.0, Color32::from_rgb(22, 30, 46));
                 painter.text(
                     m_unity_rect.center(),
@@ -1081,7 +1081,7 @@ impl AwardWinningGuiView {
                 painter.text(
                     m_auto_rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    "📈 Auto",
+                    "Auto",
                     FontId::proportional(7.0),
                     Color32::from_rgb(245, 158, 11),
                 );
