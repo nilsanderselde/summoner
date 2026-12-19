@@ -240,16 +240,16 @@ pub fn show_automation_lane(
                     ui.label(format!("Automation: {}", lane.param_id));
                     ui.separator();
                     ui.label("Tools:");
-                    if ui.button("📋 Copy Lane").clicked() {
+                    if ui.button("Copy Lane").clicked() {
                         ui.close_menu();
                     }
                     if ui.button("✖ Scale Automation (0.5x)").clicked() {
                         ui.close_menu();
                     }
-                    if ui.button("🔄 Invert Curve").clicked() {
+                    if ui.button("Invert Curve").clicked() {
                         ui.close_menu();
                     }
-                    if ui.button("🌊 Smooth Points").clicked() {
+                    if ui.button("Smooth Points").clicked() {
                         ui.close_menu();
                     }
                 });
