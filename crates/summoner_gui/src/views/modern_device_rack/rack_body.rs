@@ -60,9 +60,9 @@ pub(super) fn show_rack_chain_and_body(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let byp_col = if !dev.is_bypassed {
-                            Color32::from_rgb(34, 197, 94)
+                            crate::theme::readable_accent(ui, Color32::from_rgb(34, 197, 94))
                         } else {
-                            Color32::from_rgb(100, 116, 139)
+                            ui.visuals().weak_text_color()
                         };
                         if ui
                             .button(
@@ -87,9 +87,9 @@ pub(super) fn show_rack_chain_and_body(
                                 .font(FontId::proportional(9.5))
                                 .strong()
                                 .color(if is_sel {
-                                    Color32::WHITE
+                                    ui.visuals().strong_text_color()
                                 } else {
-                                    Color32::from_rgb(200, 215, 235)
+                                    ui.visuals().text_color()
                                 }),
                         );
                         if badge_resp.clicked() {

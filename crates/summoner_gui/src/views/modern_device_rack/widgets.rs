@@ -102,7 +102,7 @@ pub(super) fn draw_vertical_fader(
     value: &mut f32,
     default_val: f32,
 ) -> egui::Response {
-    let size = Vec2::new(28.0, 110.0);
+    let size = Vec2::new(34.0, 104.0);
     let (mut resp, painter) = ui.allocate_painter(size, egui::Sense::click_and_drag());
     let rect = resp.rect;
 
@@ -123,7 +123,7 @@ pub(super) fn draw_vertical_fader(
 
     let track_x = rect.center().x;
     let track_top = rect.top() + 18.0;
-    let track_bottom = rect.bottom() - 16.0;
+    let track_bottom = rect.bottom() - 18.0;
 
     // Fader slot track
     painter.line_segment(
