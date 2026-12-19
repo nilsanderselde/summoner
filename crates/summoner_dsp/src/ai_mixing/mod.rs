@@ -229,6 +229,14 @@ impl AudioNode for SpectralNeuralResynthesizerNode {
         "SpectralNeuralResynthesizerNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.morph_amount = value.clamp(0.0, 1.0);
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -404,6 +412,19 @@ impl AudioNode for VocalPitchFormantCorrectorNode {
         "VocalPitchFormantCorrectorNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.correction_speed = value.clamp(0.0, 1.0),
+                1 => self.formant_shift = value.clamp(0.5, 2.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -483,6 +504,14 @@ impl SignalProcessor for NeuralAudioRepairNode {
 impl AudioNode for NeuralAudioRepairNode {
     fn name(&self) -> &str {
         "NeuralAudioRepairNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.click_threshold = value.clamp(0.01, 1.0);
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -704,6 +733,19 @@ impl SignalProcessor for NeuralHarmonicExciterNode {
 impl AudioNode for NeuralHarmonicExciterNode {
     fn name(&self) -> &str {
         "NeuralHarmonicExciterNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive = value.clamp(0.0, 4.0),
+                1 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {

@@ -215,6 +215,20 @@ impl AudioNode for NamAmpNode {
         "NamAmpNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive = value.clamp(0.0, 4.0),
+                1 => self.output_gain = value.clamp(0.0, 4.0),
+                2 => self.gate_threshold = value.clamp(0.0, 0.5),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -391,6 +405,14 @@ impl AudioNode for RnnoiseNode {
         "RnnoiseNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.suppression_db = value.clamp(-60.0, 0.0);
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -474,6 +496,14 @@ impl SignalProcessor for AiAutoGainNode {
 impl AudioNode for AiAutoGainNode {
     fn name(&self) -> &str {
         "AiAutoGainNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.target_lufs = value.clamp(-40.0, 0.0);
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -600,6 +630,14 @@ impl SignalProcessor for DdspTimbreTransferNode {
 impl AudioNode for DdspTimbreTransferNode {
     fn name(&self) -> &str {
         "DdspTimbreTransferNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.noise_level = value.clamp(0.0, 1.0);
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {

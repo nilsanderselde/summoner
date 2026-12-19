@@ -20,9 +20,9 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["Rnnoise"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::RnnoiseNode::new(
+            Box::new(summoner_dsp::RnnoiseNode::new(
                 *params.get("suppression").unwrap_or(&-12.0),
-            )))
+            ))
         },
     },
     NodeRegistration {
@@ -30,8 +30,8 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["AiAutoGain"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::AiAutoGainNode::new(*params.get("target_lufs").unwrap_or(&-18.0)),
+            Box::new(summoner_dsp::AiAutoGainNode::new(
+                *params.get("target_lufs").unwrap_or(&-18.0),
             ))
         },
     },
@@ -40,11 +40,9 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["DdspTimbreTransfer"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::DdspTimbreTransferNode::new(
-                    *params.get("harmonics").unwrap_or(&32.0) as usize,
-                    *params.get("noise").unwrap_or(&0.05),
-                ),
+            Box::new(summoner_dsp::DdspTimbreTransferNode::new(
+                *params.get("harmonics").unwrap_or(&32.0) as usize,
+                *params.get("noise").unwrap_or(&0.05),
             ))
         },
     },
@@ -60,11 +58,7 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "NeuralDereverbNode",
         aliases: &["NeuralDereverb"],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::NeuralDereverbNode::new(),
-            ))
-        },
+        create: |_config, _sample_rate| Box::new(summoner_dsp::NeuralDereverbNode::new()),
     },
     NodeRegistration {
         canonical: "NeuralSuperResolutionNode",

@@ -604,6 +604,14 @@ impl AudioNode for SpectrogramArtMorphNode {
         "SpectrogramArtMorphNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.morph_factor = value.clamp(0.0, 1.0);
+            }
+        }
+    }
+
     fn process(
         &mut self,
         _inputs: &[&[Sample]],
