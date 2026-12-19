@@ -153,6 +153,44 @@ impl TubeSaturationNode {
         self.sample_rate = sample_rate.max(1000.0);
     }
 
+    #[inline]
+    fn eval_tube_transfer(topology: TubeTopology, v_grid: f32, eff_plate_v: f32) -> f32 {
+        match topology {
+            TubeTopology::Triode12AX7 => {
+                // 12AX7 Triode: 3/2 power law with grid conduction clipping on positive swings
+                let mu = 100.0f32;
+                let v_gk = v_grid + eff_plate_v / mu;
+                if v_gk <= 0.0 {
+                    0.0
+                } else if v_grid > 0.4 {
+                    let compressed_v = 0.4 + (v_grid - 0.4).tanh() * 0.4;
+                    let eff = compressed_v + eff_plate_v / mu;
+                    eff.powf(1.4) * 0.6
+                } else {
+                    v_gk.powf(1.45) * 0.6
+                }
+            }
+            TubeTopology::PentodeEL34 => {
+                // EL34 Pentode: Sharp knee, punchy screen grid dynamics, high power saturation
+                let vg_scaled = v_grid * 1.35;
+                if vg_scaled > 0.6 {
+                    0.6 + (vg_scaled - 0.6).tanh() * 0.35
+                } else if vg_scaled < -1.2 {
+                    -0.8 + (vg_scaled + 1.2).tanh() * 0.2
+                } else {
+                    vg_scaled.tanh() + 0.15 * vg_scaled.powi(2) / (1.0 + vg_scaled.powi(2))
+                }
+            }
+            TubeTopology::BeamTetrode6L6 => {
+                // 6L6 Beam Tetrode: High headroom, scooped midrange, 3rd/5th harmonic cubic inflection
+                let vg_scaled = v_grid * 1.1;
+                let cubic = vg_scaled - 0.12 * vg_scaled.powi(3) / (1.0 + vg_scaled.powi(2));
+                cubic.tanh() * 1.1
+            }
+            TubeTopology::CleanModern => (v_grid * 1.2).tanh(),
+        }
+    }
+
     /// Evaluates physical tube non-linear transfer function on a single sample.
     #[inline]
     #[allow(clippy::too_many_arguments)]
@@ -185,48 +223,13 @@ impl TubeSaturationNode {
 
         // 2. Grid input voltage with DC bias operating point and asymmetry offset
         let asym_offset = (asymmetry - 0.5) * 0.5;
-        let v_grid = x * drive + asym_offset + (bias_v + 1.85) * 0.25;
+        let idle_grid = asym_offset + (bias_v + 1.85) * 0.25;
+        let v_grid = x * drive + idle_grid;
 
-        // 3. Topology-specific non-linear physical transfer function
-        let raw_sat = match topology {
-            TubeTopology::Triode12AX7 => {
-                // 12AX7 Triode: 3/2 power law with grid conduction clipping on positive swings
-                let mu = 100.0f32;
-                let v_gk = v_grid + eff_plate_v / mu;
-                if v_gk <= 0.0 {
-                    // Cut-off region
-                    0.0
-                } else if v_grid > 0.4 {
-                    // Grid conduction soft clipping
-                    let compressed_v = 0.4 + (v_grid - 0.4).tanh() * 0.4;
-                    let eff = compressed_v + eff_plate_v / mu;
-                    eff.powf(1.4) * 0.6
-                } else {
-                    v_gk.powf(1.45) * 0.6
-                }
-            }
-            TubeTopology::PentodeEL34 => {
-                // EL34 Pentode: Sharp knee, punchy screen grid dynamics, high power saturation
-                let vg_scaled = v_grid * 1.35;
-                if vg_scaled > 0.6 {
-                    0.6 + (vg_scaled - 0.6).tanh() * 0.35
-                } else if vg_scaled < -1.2 {
-                    -0.8 + (vg_scaled + 1.2).tanh() * 0.2
-                } else {
-                    vg_scaled.tanh() + 0.15 * vg_scaled.powi(2) / (1.0 + vg_scaled.powi(2))
-                }
-            }
-            TubeTopology::BeamTetrode6L6 => {
-                // 6L6 Beam Tetrode: High headroom, scooped midrange, 3rd/5th harmonic cubic inflection
-                let vg_scaled = v_grid * 1.1;
-                let cubic = vg_scaled - 0.12 * vg_scaled.powi(3) / (1.0 + vg_scaled.powi(2));
-                cubic.tanh() * 1.1
-            }
-            TubeTopology::CleanModern => {
-                // Clean symmetrical hyperbolic tangent saturation
-                (v_grid * 1.2).tanh()
-            }
-        };
+        // 3. Topology-specific non-linear physical transfer function centered at quiescent bias
+        //    so x = 0.0 yields exactly 0.0 from frame 0 (eliminating idle transient pops).
+        let raw_sat = Self::eval_tube_transfer(topology, v_grid, eff_plate_v)
+            - Self::eval_tube_transfer(topology, idle_grid, eff_plate_v);
 
         // 4. DC Blocker to remove static DC bias component
         let r = 0.995f32;
@@ -472,5 +475,40 @@ mod tests {
             initial_peak,
             sustained_peak
         );
+    }
+
+    #[test]
+    fn test_tube_saturation_zero_idle_frame0_pop() {
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let topologies = [
+            TubeTopology::Triode12AX7,
+            TubeTopology::PentodeEL34,
+            TubeTopology::BeamTetrode6L6,
+            TubeTopology::CleanModern,
+        ];
+        for topo in topologies {
+            let mut tube = TubeSaturationNode::new(3.5, -1.85).with_topology(topo);
+            let zeros = [0.0f32; 64];
+            let mut out = [1.0f32; 64];
+            tube.process_block(&[&zeros[..]], &mut [&mut out[..]], &ctx);
+            assert!(
+                out[0].abs() < 1e-6 && out.iter().all(|s| s.abs() < 1e-6),
+                "{topo:?} must emit silence on zero input from frame 0, got max={}",
+                out.iter().map(|s| s.abs()).fold(0.0f32, f32::max)
+            );
+
+            // Real sine input still produces audible, finite output.
+            let mut sine = [0.0f32; 256];
+            for (i, s) in sine.iter_mut().enumerate() {
+                *s = (TAU * 440.0 * i as f32 / 48000.0).sin() * 0.5;
+            }
+            let mut wet = [0.0f32; 256];
+            tube.process_block(&[&sine[..]], &mut [&mut wet[..]], &ctx);
+            let peak = wet.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+            assert!(
+                peak > 0.1 && wet.iter().all(|s| s.is_finite()),
+                "{topo:?} should produce audible finite output on sine input, peak={peak}"
+            );
+        }
     }
 }
