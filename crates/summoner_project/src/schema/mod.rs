@@ -72,6 +72,32 @@ pub struct ProjectConfig {
     /// Optional master bus insert DSP chain processed after summing all tracks (zero-alloc).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub master_nodes: Vec<NodeConfig>,
+    /// Declarative multi-target macro knob bindings (fans out `macro.<name>` lanes deterministically).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub macro_bindings: Vec<MacroBindingConfig>,
+}
+
+/// Single destination parameter driven by a [`MacroBindingConfig`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MacroTargetConfig {
+    pub track_id: u64,
+    #[serde(default)]
+    pub node_idx: Option<usize>,
+    pub param_id: String,
+    pub min: f32,
+    pub max: f32,
+    #[serde(default)]
+    pub inverted: bool,
+}
+
+/// Named macro knob that fans a normalized `0.0..=1.0` value out to multiple track/node parameters.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MacroBindingConfig {
+    pub name: String,
+    #[serde(default)]
+    pub value: f32,
+    #[serde(default)]
+    pub targets: Vec<MacroTargetConfig>,
 }
 
 /// Solo listening mode for a mixer channel (MIX-4).
@@ -238,6 +264,7 @@ impl Default for ProjectConfig {
             k_system_scale: None,
             library_mounts: Vec::new(),
             master_nodes: Vec::new(),
+            macro_bindings: Vec::new(),
         }
     }
 }
