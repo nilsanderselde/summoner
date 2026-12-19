@@ -344,9 +344,19 @@ impl NeuralBassGeneratorNode {
 
     #[inline]
     pub fn process_sample(&mut self, input: f32) -> f32 {
+        self.process_sample_with_rate(input, 44100.0)
+    }
+
+    #[inline]
+    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+        let sr = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            48000.0
+        };
         let abs_in = input.abs();
         let tracked_freq = (abs_in * 220.0 + 55.0).clamp(30.0, 250.0);
-        let phase_inc = (2.0 * std::f32::consts::PI * tracked_freq * 0.5) / 44100.0;
+        let phase_inc = (2.0 * std::f32::consts::PI * tracked_freq * 0.5) / sr;
         self.phase = (self.phase + phase_inc) % (2.0 * std::f32::consts::PI);
 
         let sub_bass = self.phase.sin() * abs_in;
@@ -365,14 +375,15 @@ impl SignalProcessor for NeuralBassGeneratorNode {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if inputs.is_empty() || outputs.is_empty() {
             return;
         }
+        let sr = ctx.sample_rate as f32;
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
+            let sample = self.process_sample_with_rate(inputs[0][i], sr);
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = sample;
