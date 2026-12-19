@@ -12,7 +12,690 @@
 
 use super::factory::NodeRegistration;
 
+use summoner_dsp::traits::ProcessorNodeAdapter;
+
 pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
+    NodeRegistration {
+        canonical: "RnnoiseNode",
+        aliases: &["Rnnoise"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::RnnoiseNode::new(
+                *params.get("suppression").unwrap_or(&-12.0),
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "AiAutoGainNode",
+        aliases: &["AiAutoGain"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::AiAutoGainNode::new(*params.get("target_lufs").unwrap_or(&-18.0)),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "DdspTimbreTransferNode",
+        aliases: &["DdspTimbreTransfer"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::DdspTimbreTransferNode::new(
+                    *params.get("harmonics").unwrap_or(&32.0) as usize,
+                    *params.get("noise").unwrap_or(&0.05),
+                ),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "VocalHarmonyGeneratorNode",
+        aliases: &["VocalHarmonizer"],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::VocalHarmonyGeneratorNode::default(),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuralDereverbNode",
+        aliases: &["NeuralDereverb"],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::NeuralDereverbNode::new(),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "NeuralSuperResolutionNode",
+        aliases: &["NeuralSuperResolution"],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::NeuralSuperResolutionNode::new(),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "SamplerDevice",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
+            let base_dir = if std::path::Path::new("samples").exists() {
+                std::path::Path::new("samples")
+            } else {
+                std::path::Path::new(".")
+            };
+            summoner_dsp::sampler::load_bank_buffers(&mut bank, base_dir);
+            bank.ensure_default_fallback(sample_rate);
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::SamplerDevice::new(
+                bank,
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "MultiSamplerNode",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
+            let base_dir = if std::path::Path::new("samples").exists() {
+                std::path::Path::new("samples")
+            } else {
+                std::path::Path::new(".")
+            };
+            summoner_dsp::sampler::load_bank_buffers(&mut bank, base_dir);
+            bank.ensure_default_fallback(sample_rate);
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::sampler::MultiSamplerNode::new(bank),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "Sf2SoundFont",
+        aliases: &["SoundFontNode", "SfzSampler"],
+        create: |config, sample_rate| {
+            let mut bank = if let Some(ref ps) = config.plugin_state {
+                let path = std::path::Path::new(&ps.plugin_path);
+                if !ps.plugin_path.is_empty() && path.exists() {
+                    if let Ok(bytes) = std::fs::read(path) {
+                        if let Ok(sf2) = summoner_dsp::Sf2SoundFont::parse(&bytes) {
+                            summoner_dsp::sampler::MultiSampleBank::from_sf2(&sf2, sample_rate)
+                        } else {
+                            summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
+                        }
+                    } else {
+                        summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
+                    }
+                } else {
+                    summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
+                }
+            } else {
+                summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
+            };
+            bank.ensure_default_fallback(sample_rate);
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::sampler::MultiSamplerNode::new(bank),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "PluginNode",
+        aliases: &["VstPluginNode", "ClapPluginNode"],
+        create: |config, _sample_rate| {
+            let format = if config.kind.contains("Vst") {
+                summoner_dsp::PluginFormat::Vst3
+            } else {
+                summoner_dsp::PluginFormat::Clap
+            };
+            let descriptor = summoner_dsp::PluginDescriptor {
+                name: config
+                    .params
+                    .get("name_hash")
+                    .map(|_| "Plugin")
+                    .unwrap_or("HostedPluginNode")
+                    .to_string(),
+                vendor: "ThirdParty".to_string(),
+                format,
+                path: std::path::PathBuf::from("plugins/hosted.vst3"),
+                version: "1.0.0".to_string(),
+                category: "Audio Effect".to_string(),
+                num_inputs: 2,
+                num_outputs: 2,
+            };
+            let mut node = summoner_dsp::PluginAudioNode::new(descriptor);
+            if let Some(ref ps) = config.plugin_state {
+                let dsp_ps = summoner_dsp::PluginStateConfig {
+                    plugin_name: ps.plugin_name.clone(),
+                    plugin_path: ps.plugin_path.clone(),
+                    format: ps.format.clone(),
+                    is_bypassed: ps.is_bypassed,
+                    state_base64: ps.state_base64.clone(),
+                    parameters: ps.parameters.clone(),
+                };
+                node.restore_state(&dsp_ps);
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "TonewheelOrganNode",
+        aliases: &["TonewheelOrgan", "TonewheelOrganModel"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut organ = summoner_dsp::TonewheelOrgan::new(sample_rate);
+            if let Some(&gain) = params.get("gain") {
+                organ.master_gain = gain;
+            }
+            if let Some(&click) = params.get("key_click") {
+                organ.key_click_amount = click;
+            }
+            if let Some(&leak) = params.get("crosstalk") {
+                organ.crosstalk_amount = leak;
+            }
+            Box::new(ProcessorNodeAdapter::new(organ))
+        },
+    },
+    NodeRegistration {
+        canonical: "RotarySpeakerNode",
+        aliases: &["RotarySpeaker", "RotarySpeakerModel"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut speaker = summoner_dsp::RotarySpeaker::new(sample_rate);
+            if let Some(&drive) = params.get("drive") {
+                speaker.drive_saturation_db = drive;
+            }
+            if let Some(&mix) = params.get("mix") {
+                speaker.wet_mix = mix;
+            }
+            if let Some(&bal) = params.get("horn_drum_balance") {
+                speaker.horn_drum_balance_pct = bal;
+            }
+            Box::new(ProcessorNodeAdapter::new(speaker))
+        },
+    },
+    NodeRegistration {
+        canonical: "ElectricPianoNode",
+        aliases: &["ElectricPiano", "ElectricPianoModel"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut ep = summoner_dsp::ElectricPiano::new(sample_rate);
+            if let Some(&gain) = params.get("gain") {
+                ep.master_gain = gain;
+            }
+            if let Some(&hardness) = params.get("hardness") {
+                ep.hammer_hardness = hardness;
+            }
+            if let Some(&gap) = params.get("air_gap") {
+                ep.air_gap_mm = gap;
+            }
+            if let Some(&bark) = params.get("bark") {
+                ep.bark_drive = bark;
+            }
+            if let Some(&tonebar) = params.get("tonebar") {
+                ep.tonebar_coupling = tonebar;
+            }
+            if let Some(&clunk) = params.get("damper_clunk") {
+                ep.damper_clunk_volume = clunk;
+            }
+            Box::new(ProcessorNodeAdapter::new(ep))
+        },
+    },
+    NodeRegistration {
+        canonical: "SitarNode",
+        aliases: &["Sitar", "SitarModel"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut sitar = summoner_dsp::Sitar::new(sample_rate);
+            if let Some(&gain) = params.get("gain") {
+                sitar.master_gain = gain;
+            }
+            if let Some(&meend) = params.get("meend") {
+                sitar.set_meend_pull(meend);
+            }
+            if let Some(&gap) = params.get("jawari_gap") {
+                sitar.jawari.clearance_gap_mm = gap;
+            }
+            if let Some(&bleed) = params.get("tarab_bleed") {
+                sitar.tarab.coupling_bleed = bleed;
+            }
+            Box::new(ProcessorNodeAdapter::new(sitar))
+        },
+    },
+    NodeRegistration {
+        canonical: "ConcertGrandPiano",
+        aliases: &["ConcertGrandPianoNode", "GrandPiano", "GrandPianoModel"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ConcertGrandPianoNode::new(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "PipeOrgan",
+        aliases: &["PipeOrganNode", "PipeOrganModel"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::PipeOrganNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "Clavinet",
+        aliases: &["ClavinetNode", "ClavinetModel"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::Clavinet::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "BowedString",
+        aliases: &["BowedStringNode", "BowedStringModel"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::BowedStringNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "Shakuhachi",
+        aliases: &["ShakuhachiNode", "ShakuhachiModel"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::Shakuhachi::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "Koto",
+        aliases: &["KotoNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::Koto::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "HurdyGurdy",
+        aliases: &["HurdyGurdyNode"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::HurdyGurdy::new_instrument(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlassArmonica",
+        aliases: &["GlassArmonicaNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::GlassArmonica::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "FreeReed",
+        aliases: &["FreeReedNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::FreeReedNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "VocalTract",
+        aliases: &["VocalTractNode"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::VocalTractNode::new_midi(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "WaveguideBrass",
+        aliases: &["WaveguideBrassNode", "WaveguideBrassModel"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::WaveguideBrassNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "WaveguideMesh",
+        aliases: &["WaveguideMeshNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::WaveguideMeshNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "WoodwindJet",
+        aliases: &["WoodwindJetNode", "WoodwindJetModel", "TurkishNeyModel"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::WoodwindJetNode::new_midi(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlottalPulse",
+        aliases: &["GlottalPulseNode"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::GlottalPulseNode::new_instrument(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "PercussionMembrane",
+        aliases: &["PercussionMembraneNode"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::percussion_membrane::PercussionMembraneNode::new(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "PlateTank",
+        aliases: &["PlateTankNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::PlateTankNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "SpringLattice",
+        aliases: &["SpringLatticeNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::SpringLatticeNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "CommutedPluckedString",
+        aliases: &["CommutedPluckedStringNode"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::CommutedPluckedStringNode::new(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "StruckIdiophoneResonator",
+        aliases: &[
+            "StruckIdiophoneResonatorNode",
+            "SteelpanModel",
+            "GamelanGender",
+        ],
+        create: |_config, sample_rate| {
+            Box::new(
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new(sample_rate),
+            )
+        },
+    },
+    NodeRegistration {
+        canonical: "ModalSynthesis",
+        aliases: &["ModalSynthesisNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::ModalSynthesisNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "DailySubtractiveSynth",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::DailySubtractiveSynth::new(),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "DailyWavetableSynth",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::DailyWavetableSynth::new(sample_rate),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "DailyFmSynth",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::DailyFmSynth::new()))
+        },
+    },
+    NodeRegistration {
+        canonical: "Acid303Synth",
+        aliases: &["Tb303", "Acid303"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut synth = summoner_dsp::Acid303Synth::new();
+            if let Some(&cutoff) = params.get("cutoff") {
+                synth.cutoff = cutoff.clamp(60.0, 8000.0);
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                synth.resonance = res.clamp(0.0, 0.99);
+            }
+            if let Some(&env_mod) = params.get("env_mod") {
+                synth.env_mod = env_mod.clamp(0.0, 1.0);
+            }
+            if let Some(&decay) = params.get("decay") {
+                synth.decay = decay.clamp(0.04, 1.5);
+            }
+            if let Some(&accent) = params.get("accent") {
+                synth.accent = accent.clamp(0.0, 1.0);
+            }
+            if let Some(&waveform) = params.get("waveform") {
+                synth.waveform = waveform.clamp(0.0, 1.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(synth))
+        },
+    },
+    NodeRegistration {
+        canonical: "DailySampler",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
+            bank.ensure_default_fallback(sample_rate);
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::DailySampler::new(
+                bank,
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "StreamingSamplerNode",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            let mut bank = summoner_dsp::StreamingSampleBank::new();
+            bank.ensure_default_fallback(sample_rate);
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::StreamingSamplerNode::new(std::sync::Arc::new(bank)),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "GranularCloudNode",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::GranularCloudNode::new_with_fallback(
+                sample_rate,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AutoWah",
+        aliases: &["AutoWahNode"],
+        create: |_config, _sample_rate| Box::new(summoner_dsp::AutoWah::new()),
+    },
+    NodeRegistration {
+        canonical: "AutoTune",
+        aliases: &["AutoTuneNode"],
+        create: |_config, _sample_rate| Box::new(summoner_dsp::autotune::AutoTuneNode::default()),
+    },
+    NodeRegistration {
+        canonical: "TruePeakLimiter",
+        aliases: &[],
+        create: |_config, _sample_rate| Box::new(summoner_dsp::TruePeakLimiter::default()),
+    },
+    NodeRegistration {
+        canonical: "ConvolutionReverb",
+        aliases: &["ConvolutionReverbNode"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::ConvolutionReverbNode::new(
+                    vec![1.0, 0.5, 0.25, 0.125],
+                    *params.get("mix").unwrap_or(&0.3),
+                ),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "MultibandDynamicsProcessor",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::MultibandDynamicsProcessor::new(
+                sample_rate as f32,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlitchGate",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::GlitchGate::new(
+                *params.get("rate_hz").unwrap_or(&4.0),
+                *params.get("pw").unwrap_or(&0.5),
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlitchStutter",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::GlitchStutter::new(
+                512,
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlitchShuffle",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::GlitchShuffle::new(
+                *params.get("shuffle").unwrap_or(&0.3),
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "TapeStop",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::TapeStop::new(
+                0.5, 0.5,
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "AudioReverse",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(summoner_dsp::AudioReverse::new(
+                512,
+            )))
+        },
+    },
+    NodeRegistration {
+        canonical: "BinauralSpatialPannerNode",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::BinauralSpatialPannerNode::new(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "AmbisonicsBinauralConvolver3D",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::AmbisonicsBinauralConvolver3D::new(
+                sample_rate,
+                64,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "ContinuousSpatialPannerDoppler3D",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ContinuousSpatialPannerDoppler3D::new(
+                sample_rate,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "MultichannelSpatialPannerNode",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::MultichannelSpatialPannerNode::new(
+                summoner_dsp::SpatialOutputFormat::DolbyAtmos7_1_4,
+                sample_rate as f32,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "SpatialRoomNode",
+        aliases: &[],
+        create: |_config, sample_rate| Box::new(summoner_dsp::SpatialRoomNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "DownmixMatrixNode",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(summoner_dsp::DownmixMatrixNode::new(
+                summoner_dsp::SpatialOutputFormat::DolbyAtmos7_1_4,
+                summoner_dsp::SpatialOutputFormat::Stereo,
+                summoner_dsp::DownmixConfig::default(),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "SpectralResynthesisEngine",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::SpectralResynthesisEngine::new(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "GenCodeNode",
+        aliases: &[],
+        create: |_config, sample_rate| Box::new(summoner_dsp::GenCodeNode::new(sample_rate as f32)),
+    },
+    NodeRegistration {
+        canonical: "DcCoupledCvNode",
+        aliases: &[],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::DcCoupledCvNode::new(
+                summoner_dsp::ExpertSleepersModel::Es8,
+                sample_rate as f32,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "WsolaTimeStretcher",
+        aliases: &["ElasticWarpEngine", "RealtimeWarpNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::RealtimeWarpNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "SliceSampler",
+        aliases: &[
+            "SliceSamplerNode",
+            "LoopSlicer",
+            "LoopSlicerNode",
+            "SampleSlicerNode",
+        ],
+        create: |_config, sample_rate| Box::new(summoner_dsp::SliceSamplerNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "ChiptuneSynth",
+        aliases: &["ChiptuneTracker", "ChiptuneTrackerNode"],
+        create: |_config, sample_rate| {
+            Box::new(summoner_dsp::ChiptuneTrackerNode::new(sample_rate))
+        },
+    },
+    NodeRegistration {
+        canonical: "Vocoder",
+        aliases: &["VocoderNode", "VocoderMatrix", "VocoderMatrixNode"],
+        create: |_config, sample_rate| Box::new(summoner_dsp::VocoderNode::new(sample_rate)),
+    },
+    NodeRegistration {
+        canonical: "SpectralFreezeNode",
+        aliases: &["SpectralFreeze"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::SpectralFreezeNode::new(sample_rate);
+            if let Some(&v) = config.params.get("freeze") {
+                node.freeze = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config
+                .params
+                .get("shimmer_semitones")
+                .or_else(|| config.params.get("shimmer"))
+            {
+                node.shimmer_semitones = v.clamp(-12.0, 12.0);
+            }
+            if let Some(&v) = config.params.get("blur") {
+                node.blur = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "FormantMorphFilterNode",
+        aliases: &["FormantMorphFilter", "FormantMorph"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::FormantMorphFilterNode::new(sample_rate);
+            if let Some(&v) = config.params.get("vowel_morph") {
+                node.vowel_morph = v.clamp(0.0, 4.0);
+            }
+            if let Some(&v) = config.params.get("formant_shift") {
+                node.formant_shift = v.clamp(-12.0, 12.0);
+            }
+            if let Some(&v) = config.params.get("resonance") {
+                node.resonance = v.clamp(2.0, 20.0);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            node.update_coefficients();
+            Box::new(node)
+        },
+    },
     // =========================================================================
     // Single- & Double-Reed Physical Woodwind Waveguides (5)
     // =========================================================================
