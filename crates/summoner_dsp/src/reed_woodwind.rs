@@ -418,6 +418,11 @@ impl AudioNode for ReedWoodwindNode {
     }
 
     fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel = velocity.clamp(0.0, 1.0);

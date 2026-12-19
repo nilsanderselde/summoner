@@ -346,6 +346,11 @@ impl AudioNode for WaveguideMeshNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let norm = ((note as f32 - 36.0) / 48.0).clamp(0.0, 1.0);
