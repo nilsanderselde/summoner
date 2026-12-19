@@ -500,12 +500,17 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "EffectReverb",
         aliases: &["ReverbNode"],
-        create: |config, _sample_rate| {
+        create: |config, sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(EffectReverb::new(
+            let mut rev = EffectReverb::new_with_rate(
                 *params.get("room_size").unwrap_or(&0.7),
                 *params.get("mix").unwrap_or(&0.3),
-            )))
+                sample_rate,
+            );
+            if let Some(&d) = params.get("damping").or_else(|| params.get("damp")) {
+                rev.damping = d.clamp(0.0, 0.99);
+            }
+            Box::new(ProcessorNodeAdapter::new(rev))
         },
     },
     NodeRegistration {
@@ -598,10 +603,36 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "MultibandCompressorNode",
         aliases: &["MultibandCompressor"],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::MultibandCompressorNode::new(),
-            ))
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut mb = summoner_dsp::MultibandCompressorNode::new();
+            if let Some(&v) = params.get("low_mid_freq") {
+                if v.is_finite() {
+                    mb.low_mid_freq = v.clamp(40.0, 1000.0);
+                }
+            }
+            if let Some(&v) = params.get("mid_high_freq") {
+                if v.is_finite() {
+                    mb.mid_high_freq = v.clamp(500.0, 12000.0);
+                }
+            }
+            mb.sync_crossovers();
+            if let Some(&v) = params.get("low_threshold") {
+                if v.is_finite() {
+                    mb.low_comp.threshold = v.clamp(-60.0, 0.0);
+                }
+            }
+            if let Some(&v) = params.get("mid_threshold") {
+                if v.is_finite() {
+                    mb.mid_comp.threshold = v.clamp(-60.0, 0.0);
+                }
+            }
+            if let Some(&v) = params.get("high_threshold") {
+                if v.is_finite() {
+                    mb.high_comp.threshold = v.clamp(-60.0, 0.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(mb))
         },
     },
     NodeRegistration {
@@ -758,17 +789,59 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "DeesserNode",
         aliases: &["Deesser"],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::DeesserNode::new()))
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut ds = summoner_dsp::DeesserNode::new();
+            if let Some(&v) = params.get("frequency").or_else(|| params.get("freq")) {
+                if v.is_finite() {
+                    ds.frequency = v.clamp(1500.0, 16000.0);
+                }
+            }
+            if let Some(&v) = params.get("threshold") {
+                if v.is_finite() {
+                    ds.threshold_db = v.clamp(-60.0, 0.0);
+                }
+            }
+            if let Some(&v) = params.get("ratio") {
+                if v.is_finite() {
+                    ds.ratio = v.clamp(1.0, 20.0);
+                }
+            }
+            if let Some(&v) = params.get("attack") {
+                if v.is_finite() {
+                    ds.attack = (v * 0.001).max(0.0001);
+                }
+            }
+            if let Some(&v) = params.get("release") {
+                if v.is_finite() {
+                    ds.release = (v * 0.001).max(0.001);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(ds))
         },
     },
     NodeRegistration {
         canonical: "HarmonicExciterNode",
         aliases: &["HarmonicExciter"],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::HarmonicExciterNode::new(),
-            ))
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut ex = summoner_dsp::HarmonicExciterNode::new();
+            if let Some(&v) = params.get("frequency").or_else(|| params.get("freq")) {
+                if v.is_finite() {
+                    ex.frequency = v.clamp(500.0, 16000.0);
+                }
+            }
+            if let Some(&v) = params.get("drive") {
+                if v.is_finite() {
+                    ex.drive = v.clamp(0.1, 10.0);
+                }
+            }
+            if let Some(&v) = params.get("blend").or_else(|| params.get("mix")) {
+                if v.is_finite() {
+                    ex.blend = v.clamp(0.0, 1.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(ex))
         },
     },
     NodeRegistration {
