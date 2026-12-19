@@ -154,19 +154,19 @@ pub fn show_mixer_impl(
                     let is_dimmed = any_soloed && !track.soloed && !track.solo_safe;
 
                     let bg_color = if is_selected {
-                        egui::Color32::from_rgb(35, 45, 60)
+                        crate::theme::tinted_surface(ui, crate::theme::COLOR_PRIMARY)
                     } else if is_dimmed {
-                        egui::Color32::from_rgb(18, 18, 22)
+                        ui.visuals().faint_bg_color
                     } else if track.is_bus_track {
-                        egui::Color32::from_rgb(32, 28, 24)
+                        crate::theme::tinted_surface(ui, crate::theme::COLOR_ACCENT)
                     } else if track.is_return_track {
-                        egui::Color32::from_rgb(20, 32, 34)
+                        crate::theme::tinted_surface(ui, crate::theme::COLOR_EMERALD)
                     } else if track.is_folder_track {
-                        egui::Color32::from_rgb(22, 30, 42)
+                        crate::theme::tinted_surface(ui, crate::theme::COLOR_PRIMARY)
                     } else if track.is_vca {
-                        egui::Color32::from_rgb(28, 20, 34)
+                        crate::theme::tinted_surface(ui, crate::theme::COLOR_VIOLET)
                     } else {
-                        egui::Color32::from_rgb(25, 25, 30)
+                        ui.visuals().panel_fill
                     };
 
                     ui.push_id(("mixer_strip", track.id), |ui| {
@@ -615,12 +615,11 @@ pub fn show_mixer_impl(
 
                 // Master Bus Channel Strip at Right End
                 ui.push_id("mixer_master_strip", |ui| {
+                    let gold = egui::Color32::from_rgb(255, 180, 40);
+                    let gold_text = crate::theme::readable_accent(ui, gold);
                     egui::Frame::window(ui.style())
-                        .fill(egui::Color32::from_rgb(30, 32, 42))
-                        .stroke(egui::Stroke::new(
-                            1.5_f32,
-                            egui::Color32::from_rgb(255, 180, 40),
-                        ))
+                        .fill(crate::theme::tinted_surface(ui, gold))
+                        .stroke(egui::Stroke::new(1.5_f32, gold))
                         .show(ui, |ui| {
                             ui.set_width(125.0);
                             ui.vertical_centered(|ui| {
@@ -629,18 +628,14 @@ pub fn show_mixer_impl(
                                     egui::vec2(115.0, 4.0),
                                     egui::Sense::hover(),
                                 );
-                                ui.painter().rect_filled(
-                                    stripe_rect,
-                                    2.0,
-                                    egui::Color32::from_rgb(255, 180, 40),
-                                );
+                                ui.painter().rect_filled(stripe_rect, 2.0, gold);
 
                                 ui.add_space(4.0);
                                 ui.label(
                                     egui::RichText::new("Master")
                                         .strong()
                                         .size(14.0)
-                                        .color(egui::Color32::from_rgb(255, 180, 40)),
+                                        .color(gold_text),
                                 );
                                 ui.separator();
 
@@ -744,7 +739,10 @@ pub fn show_mixer_impl(
                                         egui::RichText::new(format!("{:.1}", m_lufs))
                                             .strong()
                                             .size(10.0)
-                                            .color(egui::Color32::from_rgb(255, 200, 80)),
+                                            .color(crate::theme::readable_accent(
+                                                ui,
+                                                egui::Color32::from_rgb(255, 200, 80),
+                                            )),
                                     );
                                 });
                                 ui.horizontal(|ui| {
@@ -755,9 +753,15 @@ pub fn show_mixer_impl(
                                         -1.0 + 20.0 * state.master_gain.max(0.001).log10()
                                     };
                                     let col = if tp > 0.0 {
-                                        egui::Color32::from_rgb(255, 60, 60)
+                                        crate::theme::readable_accent(
+                                            ui,
+                                            egui::Color32::from_rgb(255, 60, 60),
+                                        )
                                     } else {
-                                        egui::Color32::from_rgb(100, 220, 120)
+                                        crate::theme::readable_accent(
+                                            ui,
+                                            egui::Color32::from_rgb(100, 220, 120),
+                                        )
                                     };
                                     ui.label(
                                         egui::RichText::new(format!("{:.1} dB", tp))
@@ -768,11 +772,12 @@ pub fn show_mixer_impl(
                                 });
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new("Phase:").size(10.0));
-                                    ui.label(
-                                        egui::RichText::new("+1.00")
-                                            .size(10.0)
-                                            .color(egui::Color32::from_rgb(120, 200, 255)),
-                                    );
+                                    ui.label(egui::RichText::new("+1.00").size(10.0).color(
+                                        crate::theme::readable_accent(
+                                            ui,
+                                            egui::Color32::from_rgb(120, 200, 255),
+                                        ),
+                                    ));
                                 });
 
                                 ui.separator();

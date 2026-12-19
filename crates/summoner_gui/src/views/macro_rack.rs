@@ -601,18 +601,18 @@ pub fn show_macro_rack(
             let mut filter_cat: Option<crate::dsp_node_ui::DspNodeCategory> = ui.data(|d| d.get_temp(ui.make_persistent_id(format!("add_cat_{}", track.id))));
 
             let add_frame = egui::Frame::window(ui.style())
-                .fill(egui::Color32::from_rgb(16, 22, 34))
-                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 60, 90)));
+                .fill(ui.visuals().faint_bg_color)
+                .stroke(egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color));
 
             add_frame.show(ui, |ui| {
                 ui.set_width(170.0);
                 ui.vertical_centered(|ui| {
                     ui.add_space(12.0);
-                    if ui.button(egui::RichText::new("+ Add DSP Module").font(egui::FontId::proportional(12.0)).strong().color(egui::Color32::from_rgb(56, 189, 248))).clicked() {
+                    if ui.button(egui::RichText::new("+ Add DSP Module").font(egui::FontId::proportional(12.0)).strong().color(crate::theme::primary_text(ui))).clicked() {
                         add_open = !add_open;
                         ui.data_mut(|d| d.insert_temp(add_popup_id, add_open));
                     }
-                    ui.label(egui::RichText::new("Insert into chain").font(egui::FontId::proportional(9.0)).color(egui::Color32::from_rgb(148, 163, 184)));
+                    ui.label(egui::RichText::new("Insert into chain").font(egui::FontId::proportional(9.0)).color(ui.visuals().weak_text_color()));
                     ui.add_space(30.0);
                 });
             });
