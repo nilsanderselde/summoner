@@ -724,7 +724,7 @@ pub fn show_modern_inspector_with_context(
                                 ui.set_max_width(inner_w);
                                 // Header
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Inspector").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
+                ui.label(RichText::new("Inspector").font(FontId::proportional(12.0)).strong().color(ui.visuals().strong_text_color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("▶").clicked() {
                         state.is_collapsed = true;
@@ -736,35 +736,35 @@ pub fn show_modern_inspector_with_context(
 
             // Active Track Target Box
             egui::Frame::none()
-                .fill(Color32::from_rgb(20, 28, 44))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
+                .fill(ui.visuals().faint_bg_color)
+                .stroke(Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
                 .rounding(Rounding::same(4.0))
                 .inner_margin(egui::Margin::symmetric(8.0, 6.0))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(&state.target_name).font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(56, 189, 248)));
+                    ui.label(RichText::new(&state.target_name).font(FontId::proportional(12.0)).strong().color(crate::theme::primary_text(ui)));
                     let dev_count = state.chain_devices.len().max(1);
                     let dev_word = if dev_count == 1 { "device" } else { "devices" };
                     ui.label(
                         RichText::new(format!("{dev_count} {dev_word}  |  {}", state.scale_name))
                             .font(FontId::proportional(9.5))
-                            .color(Color32::from_rgb(148, 163, 184)),
+                            .color(ui.visuals().weak_text_color()),
                     );
                 });
 
             ui.add_space(12.0);
 
             // Properties Section
-            ui.label(RichText::new("Properties").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(200, 215, 235)));
+            ui.label(RichText::new("Properties").font(FontId::proportional(11.0)).strong().color(ui.visuals().text_color()));
             ui.add_space(4.0);
 
             // Gain Fader
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Gain Fader").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Gain Fader").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
                 if ui.small_button(RichText::new("📈").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Volume Gain").clicked() {
                     state.requested_automation_param = Some("gain".to_string());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{:.1}dB", state.gain_db)).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)));
+                    ui.label(RichText::new(format!("{:.1}dB", state.gain_db)).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)));
                 });
             });
             let gain_resp = ui.add(egui::Slider::new(&mut state.gain_db, -36.0..=12.0).show_value(false));
@@ -794,7 +794,7 @@ pub fn show_modern_inspector_with_context(
 
             // Pan Fader
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Pan").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Pan").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
                 if ui.small_button(RichText::new("📈").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Stereo Pan").clicked() {
                     state.requested_automation_param = Some("pan".to_string());
                 }
@@ -806,7 +806,7 @@ pub fn show_modern_inspector_with_context(
                     format!("R {:.0}%", state.pan_val * 100.0)
                 };
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(pan_text).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)));
+                    ui.label(RichText::new(pan_text).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)));
                 });
             });
             let pan_resp = ui.add(egui::Slider::new(&mut state.pan_val, -1.0..=1.0).show_value(false));
@@ -842,10 +842,12 @@ pub fn show_modern_inspector_with_context(
 
             // Quick Mute, Solo, Arm Buttons
             ui.horizontal(|ui| {
+                let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
+                let inactive_bg = ui.visuals().widgets.inactive.bg_fill;
                 let mute_btn = ui.add(
-                    egui::Button::new(RichText::new("Mute").font(FontId::proportional(11.0)).color(if state.is_muted { Color32::from_rgb(234, 179, 8) } else { Color32::from_rgb(148, 163, 184) }))
-                        .fill(if state.is_muted { Color32::from_rgb(45, 38, 15) } else { Color32::from_rgb(24, 34, 52) })
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
+                    egui::Button::new(RichText::new("Mute").font(FontId::proportional(11.0)).color(if state.is_muted { crate::theme::accent_text(ui) } else { ui.visuals().text_color() }))
+                        .fill(if state.is_muted { crate::theme::tinted_surface(ui, crate::theme::COLOR_ACCENT) } else { inactive_bg })
+                        .stroke(Stroke::new(1.0_f32, if state.is_muted { crate::theme::COLOR_ACCENT } else { border }))
                         .rounding(Rounding::same(4.0))
                 );
                 if mute_btn.clicked() {
@@ -862,9 +864,9 @@ pub fn show_modern_inspector_with_context(
                 }
 
                 let solo_btn = ui.add(
-                    egui::Button::new(RichText::new("Solo").font(FontId::proportional(11.0)).color(if state.is_soloed { Color32::from_rgb(56, 189, 248) } else { Color32::from_rgb(148, 163, 184) }))
-                        .fill(if state.is_soloed { Color32::from_rgba_unmultiplied(56, 189, 248, 30) } else { Color32::from_rgb(24, 34, 52) })
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)))
+                    egui::Button::new(RichText::new("Solo").font(FontId::proportional(11.0)).color(if state.is_soloed { crate::theme::primary_text(ui) } else { ui.visuals().text_color() }))
+                        .fill(if state.is_soloed { crate::theme::tinted_surface(ui, crate::theme::COLOR_PRIMARY) } else { inactive_bg })
+                        .stroke(Stroke::new(1.0_f32, if state.is_soloed { crate::theme::COLOR_PRIMARY } else { border }))
                         .rounding(Rounding::same(4.0))
                 );
                 if solo_btn.clicked() {
@@ -881,9 +883,9 @@ pub fn show_modern_inspector_with_context(
                 }
 
                 let arm_btn = ui.add(
-                    egui::Button::new(RichText::new("Arm").font(FontId::proportional(11.0)).strong().color(if state.is_armed { Color32::from_rgb(239, 68, 68) } else { Color32::from_rgb(148, 163, 184) }))
-                        .fill(if state.is_armed { Color32::from_rgb(50, 20, 25) } else { Color32::from_rgb(24, 34, 52) })
-                        .stroke(Stroke::new(1.0_f32, if state.is_armed { Color32::from_rgb(239, 68, 68) } else { Color32::from_rgb(36, 50, 74) }))
+                    egui::Button::new(RichText::new("Arm").font(FontId::proportional(11.0)).strong().color(if state.is_armed { crate::theme::COLOR_DANGER } else { ui.visuals().text_color() }))
+                        .fill(if state.is_armed { crate::theme::tinted_surface(ui, crate::theme::COLOR_DANGER) } else { inactive_bg })
+                        .stroke(Stroke::new(1.0_f32, if state.is_armed { crate::theme::COLOR_DANGER } else { border }))
                         .rounding(Rounding::same(4.0))
                 );
                 if arm_btn.clicked() {
@@ -895,12 +897,12 @@ pub fn show_modern_inspector_with_context(
 
             // Phase Invert ([Ø]) & Input Trim (-18.0 .. +18.0 dB)
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Input Trim").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Input Trim").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
                 if ui.small_button(RichText::new("📈").font(FontId::proportional(9.0))).on_hover_text("Open Live Bézier Automation Lane for Input Trim").clicked() {
                     state.requested_automation_param = Some("trim".to_string());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{:.1}dB", state.input_trim_db)).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)));
+                    ui.label(RichText::new(format!("{:.1}dB", state.input_trim_db)).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)));
                 });
             });
             let trim_resp = ui.add(egui::Slider::new(&mut state.input_trim_db, -18.0..=18.0).show_value(false));
@@ -928,12 +930,13 @@ pub fn show_modern_inspector_with_context(
             ui.add_space(6.0);
 
             ui.horizontal(|ui| {
-                let phase_col = if state.phase_inverted { Color32::from_rgb(245, 158, 11) } else { Color32::from_rgb(148, 163, 184) };
-                let phase_bg = if state.phase_inverted { Color32::from_rgba_unmultiplied(245, 158, 11, 40) } else { Color32::from_rgb(24, 34, 52) };
+                let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
+                let phase_col = if state.phase_inverted { crate::theme::accent_text(ui) } else { ui.visuals().text_color() };
+                let phase_bg = if state.phase_inverted { crate::theme::tinted_surface(ui, crate::theme::COLOR_ACCENT) } else { ui.visuals().widgets.inactive.bg_fill };
                 let phase_btn = ui.add(
                     egui::Button::new(RichText::new(if state.phase_inverted { "Ø Phase Inverted" } else { "Ø Phase Normal" }).font(FontId::proportional(10.0)).color(phase_col))
                         .fill(phase_bg)
-                        .stroke(Stroke::new(1.0_f32, if state.phase_inverted { Color32::from_rgb(245, 158, 11) } else { Color32::from_rgb(36, 50, 74) }))
+                        .stroke(Stroke::new(1.0_f32, if state.phase_inverted { crate::theme::COLOR_ACCENT } else { border }))
                         .rounding(Rounding::same(4.0))
                 );
                 if phase_btn.clicked() {
@@ -956,15 +959,15 @@ pub fn show_modern_inspector_with_context(
             ui.add_space(6.0);
 
             // Microtonal Tuning Section
-            ui.label(RichText::new("Microtonal Tuning").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(200, 215, 235)));
+            ui.label(RichText::new("Microtonal Tuning").font(FontId::proportional(11.0)).strong().color(ui.visuals().text_color()));
             ui.add_space(6.0);
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Scale").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Scale").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
                 let scale_w = (ui.available_width() - 4.0).max(90.0);
                 egui::ComboBox::from_id_source("inspector_scale_combo")
                     .width(scale_w)
-                    .selected_text(RichText::new(&state.scale_name).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)))
+                    .selected_text(RichText::new(&state.scale_name).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)))
                     .show_ui(ui, |ui| {
                         for scale_opt in [
                             "12-EDO Major",
@@ -1004,13 +1007,14 @@ pub fn show_modern_inspector_with_context(
                     egui::Layout::top_down(egui::Align::Center),
                     |ui| {
                         egui::Frame::none()
-                            .fill(Color32::from_rgb(20, 28, 44))
+                            .fill(ui.visuals().faint_bg_color)
+                            .stroke(Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
                             .rounding(Rounding::same(4.0))
                             .inner_margin(egui::Margin::symmetric(4.0, 4.0))
                             .show(ui, |ui| {
                                 ui.set_width((col_w - 8.0).max(40.0));
                                 ui.vertical_centered(|ui| {
-                                    ui.label(RichText::new("Ratio").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                                    ui.label(RichText::new("Ratio").font(FontId::proportional(9.0)).color(ui.visuals().weak_text_color()));
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 1.0;
                                         ui.add(egui::DragValue::new(&mut state.scale_ratio_num).speed(0.1).range(1..=64));
@@ -1026,13 +1030,14 @@ pub fn show_modern_inspector_with_context(
                     egui::Layout::top_down(egui::Align::Center),
                     |ui| {
                         egui::Frame::none()
-                            .fill(Color32::from_rgb(20, 28, 44))
+                            .fill(ui.visuals().faint_bg_color)
+                            .stroke(Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
                             .rounding(Rounding::same(4.0))
                             .inner_margin(egui::Margin::symmetric(4.0, 4.0))
                             .show(ui, |ui| {
                                 ui.set_width((col_w - 8.0).max(40.0));
                                 ui.vertical_centered(|ui| {
-                                    ui.label(RichText::new("Root").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                                    ui.label(RichText::new("Root").font(FontId::proportional(9.0)).color(ui.visuals().weak_text_color()));
                                     ui.add(egui::DragValue::new(&mut state.root_ratio).speed(0.05).range(0.1..=16.0).max_decimals(2));
                                 });
                             });
@@ -1043,13 +1048,14 @@ pub fn show_modern_inspector_with_context(
                     egui::Layout::top_down(egui::Align::Center),
                     |ui| {
                         egui::Frame::none()
-                            .fill(Color32::from_rgb(20, 28, 44))
+                            .fill(ui.visuals().faint_bg_color)
+                            .stroke(Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
                             .rounding(Rounding::same(4.0))
                             .inner_margin(egui::Margin::symmetric(4.0, 4.0))
                             .show(ui, |ui| {
                                 ui.set_width((col_w - 8.0).max(40.0));
                                 ui.vertical_centered(|ui| {
-                                    ui.label(RichText::new("Octave").font(FontId::proportional(9.0)).color(Color32::from_rgb(100, 116, 139)));
+                                    ui.label(RichText::new("Octave").font(FontId::proportional(9.0)).color(ui.visuals().weak_text_color()));
                                     ui.add(egui::DragValue::new(&mut state.octave_offset).speed(0.05).range(-4..=4));
                                 });
                             });
@@ -1068,9 +1074,9 @@ pub fn show_modern_inspector_with_context(
             ui.set_max_width(inner_w);
             ui.horizontal(|ui| {
                 ui.set_max_width(inner_w);
-                ui.label(RichText::new("DSP Params").font(FontId::proportional(11.0)).strong().color(Color32::from_rgb(200, 215, 235)));
+                ui.label(RichText::new("DSP Params").font(FontId::proportional(11.0)).strong().color(ui.visuals().text_color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(RichText::new("📈 Auto").font(FontId::proportional(8.5)).color(Color32::from_rgb(234, 179, 8)))
+                    if ui.small_button(RichText::new("📈 Auto").font(FontId::proportional(8.5)).color(crate::theme::accent_text(ui)))
                         .on_hover_text("Open Live Bézier Automation Lane for current DSP module primary parameter")
                         .clicked()
                     {
@@ -1100,11 +1106,12 @@ pub fn show_modern_inspector_with_context(
             let active_kind = state.selected_device_kind().unwrap_or_default().to_string();
             let _handled_hud = hud_launchers_a::show_hud_launchers_a(ui, state, &active_kind)
                 || hud_launchers_b::show_hud_launchers_b(ui, state, &active_kind)
-                || hud_launchers_c::show_hud_launchers_c(ui, state, &active_kind);
+                || hud_launchers_c::show_hud_launchers_c(ui, state, &active_kind)
+                || hud_launchers_d::show_hud_launchers_d(ui, state, &active_kind);
 
             // Track Multi-Node Device Chain Strip
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Chain ({}):", state.chain_devices.len())).font(FontId::proportional(10.0)).strong().color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new(format!("Chain ({}):", state.chain_devices.len())).font(FontId::proportional(10.0)).strong().color(ui.visuals().weak_text_color()));
                 if state.chain_devices.len() > 1 {
                     if state.selected_chain_idx > 0 && ui.small_button(RichText::new("◀").font(FontId::proportional(8.5))).on_hover_text("Move device earlier in chain").clicked() {
                         let cur = state.selected_chain_idx;
@@ -1133,8 +1140,8 @@ pub fn show_modern_inspector_with_context(
                     let d_accent = Color32::from_rgb(dr, dg, db);
                     let d_icon = d_desc.map(|d| d.category.icon()).unwrap_or("🎛️");
 
-                    let border_col = if is_sel { d_accent } else { Color32::from_rgb(36, 50, 74) };
-                    let bg_col = if is_sel { Color32::from_rgba_unmultiplied(dr, dg, db, 35) } else { Color32::from_rgb(18, 24, 36) };
+                    let border_col = if is_sel { d_accent } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
+                    let bg_col = if is_sel { crate::theme::tinted_surface(ui, d_accent) } else { ui.visuals().faint_bg_color };
 
                     egui::Frame::none()
                         .fill(bg_col)
@@ -1156,7 +1163,7 @@ pub fn show_modern_inspector_with_context(
                                 };
                                 let badge_text = format!("{} {}. {}", d_icon, d_i + 1, short_name);
                                 let badge_resp = ui
-                                    .selectable_label(is_sel, RichText::new(badge_text).font(FontId::proportional(9.0)).strong().color(if is_sel { Color32::WHITE } else { Color32::from_rgb(200, 215, 235) }))
+                                    .selectable_label(is_sel, RichText::new(badge_text).font(FontId::proportional(9.0)).strong().color(if is_sel { ui.visuals().strong_text_color() } else { ui.visuals().text_color() }))
                                     .on_hover_text(&dev.display_name);
                                 if badge_resp.clicked() {
                                     dev_to_select = Some(d_i);
@@ -1179,11 +1186,11 @@ pub fn show_modern_inspector_with_context(
             // [➕ Add Device ▾] Dropdown Menu across DSP categories
             let mut module_to_add: Option<String> = None;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Add:").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Add:").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
                 let add_w = (ui.available_width() - 4.0).max(90.0);
                 egui::ComboBox::from_id_source("inspector_add_device_combo")
                     .width(add_w)
-                    .selected_text(RichText::new("+ Add Device").font(FontId::proportional(9.5)).color(Color32::from_rgb(56, 189, 248)))
+                    .selected_text(RichText::new("+ Add Device").font(FontId::proportional(9.5)).color(crate::theme::primary_text(ui)))
                     .show_ui(ui, |ui| {
                         for cat in [
                             crate::dsp_node_ui::DspCategory::Oscillator,
@@ -1251,11 +1258,11 @@ pub fn show_modern_inspector_with_context(
             };
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Module:").font(FontId::proportional(10.0)).color(Color32::from_rgb(148, 163, 184)));
+                ui.label(RichText::new("Module:").font(FontId::proportional(10.0)).color(ui.visuals().weak_text_color()));
                 let mod_w = (ui.available_width() - 4.0).max(90.0);
                 egui::ComboBox::from_id_source("modern_inspector_node_selector")
                     .width(mod_w)
-                    .selected_text(RichText::new(cur_display).font(FontId::proportional(10.0)).color(Color32::from_rgb(56, 189, 248)))
+                    .selected_text(RichText::new(cur_display).font(FontId::proportional(10.0)).color(crate::theme::primary_text(ui)))
                     .show_ui(ui, |ui| {
                         for desc in registry.list_all() {
                             let is_sel = state.selected_node_kind.as_deref() == Some(&desc.kind_id);
@@ -1319,6 +1326,8 @@ mod hud_launchers_a;
 mod hud_launchers_b;
 #[cfg(feature = "gui")]
 mod hud_launchers_c;
+#[cfg(feature = "gui")]
+mod hud_launchers_d;
 
 #[cfg(test)]
 mod tests;

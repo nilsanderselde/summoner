@@ -20,7 +20,7 @@ pub(super) fn show_rack_chain_and_body(
             RichText::new("CHAIN:")
                 .font(FontId::proportional(10.0))
                 .strong()
-                .color(Color32::from_rgb(148, 163, 184)),
+                .color(ui.visuals().weak_text_color()),
         );
         ui.add_space(2.0);
 
@@ -41,12 +41,12 @@ pub(super) fn show_rack_chain_and_body(
             let border_col = if is_sel {
                 d_accent
             } else {
-                Color32::from_rgb(36, 50, 74)
+                ui.visuals().widgets.noninteractive.bg_stroke.color
             };
             let bg_col = if is_sel {
-                Color32::from_rgba_unmultiplied(dr, dg, db, 35)
+                crate::theme::tinted_surface(ui, d_accent)
             } else {
-                Color32::from_rgb(18, 24, 36)
+                ui.visuals().faint_bg_color
             };
 
             egui::Frame::none()
@@ -164,7 +164,7 @@ pub(super) fn show_rack_chain_and_body(
             .selected_text(
                 RichText::new("+ Add Device")
                     .font(FontId::proportional(9.5))
-                    .color(Color32::from_rgb(56, 189, 248)),
+                    .color(crate::theme::primary_text(ui)),
             )
             .show_ui(ui, |ui| {
                 for cat in [

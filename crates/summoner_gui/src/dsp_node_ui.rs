@@ -433,7 +433,7 @@ impl DspNodeDescriptor {
                         RichText::new(&self.display_name)
                             .font(FontId::proportional(11.5))
                             .strong()
-                            .color(Color32::from_rgb(241, 245, 249)),
+                            .color(ui.visuals().strong_text_color()),
                     )
                     .wrap(),
                 );
@@ -455,7 +455,7 @@ impl DspNodeDescriptor {
                 egui::Label::new(
                     RichText::new(&self.description)
                         .font(FontId::proportional(9.5))
-                        .color(Color32::from_rgb(148, 163, 184)),
+                        .color(ui.visuals().weak_text_color()),
                 )
                 .wrap(),
             );
@@ -494,7 +494,7 @@ impl DspNodeDescriptor {
                                     egui::Label::new(
                                         RichText::new(&p.name)
                                             .font(FontId::proportional(9.5))
-                                            .color(Color32::from_rgb(226, 232, 240)),
+                                            .color(ui.visuals().text_color()),
                                     )
                                     .truncate(),
                                 );
@@ -504,7 +504,7 @@ impl DspNodeDescriptor {
                                         ui.label(
                                             RichText::new(format!("{:.2} {}", *val, unit))
                                                 .font(FontId::proportional(9.5))
-                                                .color(Color32::from_rgb(56, 189, 248)),
+                                                .color(crate::theme::primary_text(ui)),
                                         );
                                     },
                                 );
@@ -525,7 +525,7 @@ impl DspNodeDescriptor {
                                     egui::Label::new(
                                         RichText::new(&p.name)
                                             .font(FontId::proportional(9.5))
-                                            .color(Color32::from_rgb(226, 232, 240)),
+                                            .color(ui.visuals().text_color()),
                                     )
                                     .truncate(),
                                 );
@@ -535,7 +535,7 @@ impl DspNodeDescriptor {
                                         ui.label(
                                             RichText::new(format!("{:.1} {}", *val, unit))
                                                 .font(FontId::proportional(9.5))
-                                                .color(Color32::from_rgb(56, 189, 248)),
+                                                .color(crate::theme::primary_text(ui)),
                                         );
                                     },
                                 );
@@ -549,7 +549,7 @@ impl DspNodeDescriptor {
                                 ui.label(
                                     RichText::new(&p.name)
                                         .font(FontId::proportional(9.5))
-                                        .color(Color32::from_rgb(226, 232, 240)),
+                                        .color(ui.visuals().text_color()),
                                 );
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
@@ -563,7 +563,7 @@ impl DspNodeDescriptor {
                                                 .color(if b {
                                                     Color32::from_rgb(34, 197, 94)
                                                 } else {
-                                                    Color32::from_rgb(148, 163, 184)
+                                                    ui.visuals().weak_text_color()
                                                 }),
                                         );
                                     },

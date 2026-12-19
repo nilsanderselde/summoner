@@ -96,11 +96,11 @@ pub(super) fn show_device_box_header(
                 state.is_minimized = true;
             }
             let pro_text = if state.is_expanded_params { "OVERVIEW" } else { "PRO PARAMS" };
-            let pro_col = if state.is_expanded_params { crate::theme::COLOR_PRIMARY } else { ui.visuals().text_color() };
+            let pro_col = if state.is_expanded_params { crate::theme::primary_text(ui) } else { ui.visuals().text_color() };
             if ui.button(RichText::new(pro_text).font(FontId::proportional(10.0)).strong().color(pro_col)).clicked() {
                 state.is_expanded_params = !state.is_expanded_params;
             }
-            if ui.button(RichText::new("Auto").font(FontId::proportional(10.0)).color(crate::theme::COLOR_ACCENT)).on_hover_text("Open Live Bézier Automation Lane for primary parameter").clicked() {
+            if ui.button(RichText::new("Auto").font(FontId::proportional(10.0)).color(crate::theme::accent_text(ui))).on_hover_text("Open Live Bézier Automation Lane for primary parameter").clicked() {
                 let primary = opt_desc.and_then(|d| d.params.first()).map(|p| p.id.clone()).unwrap_or_else(|| "cutoff".to_string());
                 state.requested_automation_param = Some(primary);
             }
