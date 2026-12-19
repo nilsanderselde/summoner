@@ -12,7 +12,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🔮 Open Crystal Resonator HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(56, 189, 248)))
-            .fill(Color32::from_rgb(18, 30, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive 2D stick-slip friction radar, hydro-acoustic water level & modal resonance doublets HUD").clicked() {
@@ -32,7 +32,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(245, 158, 11)),
                 )
-                .fill(Color32::from_rgb(38, 28, 16))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(245, 158, 11),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -50,7 +53,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎻 Open Hurdy-Gurdy HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(16, 185, 129)))
-            .fill(Color32::from_rgb(16, 36, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive rosined crank wheel speed, coup de poignet pulse & bourdon drone HUD").clicked() {
@@ -64,7 +67,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🐕 Open Trompette Chien Bridge HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(239, 68, 68)))
-            .fill(Color32::from_rgb(42, 18, 20))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(239, 68, 68)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(239, 68, 68)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive chattering chien buzzing dog bridge obstacle collision phase canvas").clicked() {
@@ -80,7 +83,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌐 Open 5th-Order Ambisonic Radar HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(56, 189, 248)))
-            .fill(Color32::from_rgb(14, 28, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive 3D spherical elevation/azimuth polar projection radar canvas & wavefront ripples HUD").clicked() {
@@ -103,7 +106,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(244, 63, 94)),
                 )
-                .fill(Color32::from_rgb(38, 16, 28))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(244, 63, 94),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(244, 63, 94)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -123,7 +129,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("📦 Open Multi-Track Stems Export Modal").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(14, 165, 233)))
-            .fill(Color32::from_rgb(14, 28, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(14, 165, 233)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(14, 165, 233)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open production multi-track batch stem export modal and loudness compliance inspector").clicked() {
@@ -138,7 +144,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎻 Open Bowed String Acoustic Friction HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(56, 189, 248)))
-            .fill(Color32::from_rgb(18, 30, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive 2D stick-slip friction radar, Helmholtz resonance & Schelleng limits HUD").clicked() {
@@ -152,7 +158,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎍 Open Shakuhachi Bamboo Flute HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(52, 211, 153)))
-            .fill(Color32::from_rgb(16, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(52, 211, 153)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 211, 153)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Utaguchi blowing edge chiff, jet velocity & Meri/Kari pitch-bend HUD").clicked() {
@@ -166,7 +172,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪕 Open Sitar Curved Jawari Bridge HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(245, 158, 11)))
-            .fill(Color32::from_rgb(38, 28, 14))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(245, 158, 11)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive curved Jawari buzz bridge, sympathetic Tarab bleed & lateral Meend pull HUD").clicked() {
@@ -181,7 +187,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪈 Open Turkish Ney Flute Embouchure HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(45, 212, 191)))
-            .fill(Color32::from_rgb(14, 35, 35))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(45, 212, 191)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(45, 212, 191)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Baspare horn lip jet vortex, acoustic bore circulation & octave overblowing HUD").clicked() {
@@ -195,7 +201,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🛢 Open Caribbean Steelpan Annular Resonance HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 28, 38))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Caribbean steelpan concave oil barrel bowl, annular ring resonance & modal strike HUD").clicked() {
@@ -211,7 +217,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎵 Open Lamellophone Mbira & Kalimba Tine HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 107, 43)))
-            .fill(Color32::from_rgb(38, 20, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive lamellophone mbira & kalimba tine modal dispersion, acoustic buzz & pluck force HUD").clicked() {
@@ -227,7 +233,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("箏 Open Japanese Koto 13-String Zither HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(245, 158, 11)))
-            .fill(Color32::from_rgb(38, 28, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(245, 158, 11)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Japanese 13-string Koto Paulownia zither, movable Ji bridges & Oshi-Ite string tension HUD").clicked() {
@@ -243,7 +249,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🔔 Open Balinese Gamelan Gender Metallophone HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(52, 211, 153)))
-            .fill(Color32::from_rgb(12, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(52, 211, 153)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 211, 153)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Balinese Gamelan Gender bronze bar modal inharmonicity, bamboo resonator & ombak beating HUD").clicked() {
@@ -259,7 +265,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎼 Open Hammered Dulcimer & Cimbalom String Dispersion HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 107, 43)))
-            .fill(Color32::from_rgb(38, 20, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Hammered Dulcimer & Cimbalom trapezoidal soundboard, dual bridges & hammer strike HUD").clicked() {
@@ -273,7 +279,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("⚡ Open Electromechanical Clavinet D6 String-Anvil HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(249, 115, 22)))
-            .fill(Color32::from_rgb(38, 22, 10))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(249, 115, 22)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(249, 115, 22)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Electromechanical Clavinet D6 rubber anvil contact, dual pickups & 4-way tone switches HUD").clicked() {
@@ -288,7 +294,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("⚡ Open Tine & Reed Electric Piano HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(251, 191, 36)))
-            .fill(Color32::from_rgb(38, 30, 10))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(251, 191, 36)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(251, 191, 36)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Electromechanical Rhodes/Wurlitzer tine tip alignment, pickup air-gap & barking overdrive HUD").clicked() {
@@ -305,7 +311,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎹 Open 9-Drawbar Tonewheel Organ HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 34, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Hammond B3 9-drawbar harmonic register, percussion & scanner vibrato HUD").clicked() {
@@ -319,7 +325,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎹 Open Concert Grand Piano HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(229, 169, 60)))
-            .fill(Color32::from_rgb(38, 28, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(229, 169, 60)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(229, 169, 60)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Concert Grand Piano 3-string unison prompt/aftersound phase portrait & felt dynamics HUD").clicked() {
@@ -333,7 +339,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("⛪ Open Pipe Organ Windchest HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 180, 50)))
-            .fill(Color32::from_rgb(38, 26, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 50)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 50)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Pipe Organ windchest fluid jet dynamics, cutup ratio & 8-harmonic spectrum HUD").clicked() {
@@ -349,7 +355,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎺 Open Waveguide Brass Acoustic Lip-Reed HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 215, 0)))
-            .fill(Color32::from_rgb(38, 32, 10))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Waveguide Brass Bernoulli lip-reed embouchure, 3-valve acoustic bore & bell radiation HUD").clicked() {
@@ -365,7 +371,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🗣 Open Vocal Tract 44-Cylinder Area Function HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(52, 211, 153)))
-            .fill(Color32::from_rgb(12, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(52, 211, 153)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 211, 153)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Vocal Tract 44-cylinder area function, 9 vowel formant presets & articulatory tongue space HUD").clicked() {
@@ -381,7 +387,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌪 Open Vintage Rotary Speaker Cabinet & Doppler HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 34, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Vintage Rotary Speaker dual horn/drum Doppler acceleration, rotor braking & stereo mic HUD").clicked() {
@@ -400,7 +406,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪗 Open Free-Reed Aeroelastic Phase Portrait HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(16, 185, 129)))
-            .fill(Color32::from_rgb(12, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Aeroelastic Free-Reed phase portrait, cassotto aperture vs stiffness & 5-rank musette beating HUD").clicked() {
@@ -415,7 +421,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("☁ Open Granular Cloud Synthesis HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 34, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Granular Cloud Synthesis grain dispersion, pitch jitter & spray envelope HUD").clicked() {
@@ -431,7 +437,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌀 Open Spring-Mass Lattice Deformation HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 170, 0)))
-            .fill(Color32::from_rgb(38, 26, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 170, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 170, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Spring-Mass Lattice 6x6 wireframe displacement, Duffing non-linearity & dispersion HUD").clicked() {
@@ -449,7 +455,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌐 Open 2D Physical Waveguide Resonator Mesh HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(10, 30, 44))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive 2D Physical Waveguide Mesh 3D wireframe displacement, strike puck & boundary reflection HUD").clicked() {
@@ -466,7 +472,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎸 Open Plucked & Struck Waveguide String HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 215, 0)))
-            .fill(Color32::from_rgb(44, 36, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Karplus-Strong Plucked String hammer/plectrum contact force, triangular deflection & dual polarization HUD").clicked() {
@@ -482,7 +488,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪗 Open Bellows Compression Dynamics HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(217, 119, 6)))
-            .fill(Color32::from_rgb(38, 28, 14))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(217, 119, 6)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(217, 119, 6)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Pneumatic Bellows chamber pressure force, pallet valve velocity & push/pull airflow HUD").clicked() {
@@ -499,7 +505,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪕 Open Sitar Curved Jawari Bridge HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(245, 158, 11)))
-            .fill(Color32::from_rgb(38, 28, 14))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(245, 158, 11)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive curved Jawari buzz bridge clearance gap, cotton Jiva thread & 13-string Tarab sympathetic spectrum HUD").clicked() {
@@ -514,7 +520,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪵 Open Spruce Soundboard & Bridge HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(16, 185, 129)))
-            .fill(Color32::from_rgb(16, 40, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Spruce Soundboard modal vibration heatmap, bridge mechanical impedance & decay scale HUD").clicked() {
@@ -529,7 +535,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("✨ Open Sympathetic Resonance Coupling HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(14, 34, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Multi-String Sympathetic Resonance Energy Transfer Matrix (Cij) & open string excitation HUD").clicked() {
@@ -547,7 +553,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌬 Open Woodwind Air-Jet Embouchure HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 34, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Physical Modeling Woodwind Air-Jet Embouchure & Tonehole Radiation Impedance HUD").clicked() {
@@ -564,7 +570,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🕳 Open Woodwind 6-Tonehole Radiation HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 107, 43)))
-            .fill(Color32::from_rgb(38, 20, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Woodwind 6-Tonehole Acoustic Radiation Matrix & Bore Standing Wave HUD").clicked() {
@@ -587,7 +593,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(12, 34, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -615,7 +624,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(255, 170, 0)),
                 )
-                .fill(Color32::from_rgb(38, 28, 12))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 170, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 170, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -637,7 +649,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎋 Open Shakuhachi Embouchure & Meri/Kari HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 34, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Shakuhachi Embouchure splitting angle, Bernoulli blowing pressure & Meri/Kari radiation HUD").clicked() {
@@ -654,7 +666,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎻 Open Bowed String Stick-Slip Friction & Orbit HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 107, 43)))
-            .fill(Color32::from_rgb(38, 20, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Bowed String stick-slip friction characteristic, Helmholtz phase orbit & Rosin hysteresis HUD").clicked() {
@@ -671,7 +683,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("⛪ Open Pipe Organ Rank Voicing & Flue Cutup HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 180, 50)))
-            .fill(Color32::from_rgb(38, 28, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 50)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 50)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Pipe Organ Rank Voicing mouth cutup, toe hole regulation aperture & acoustic radiation HUD").clicked() {
@@ -688,7 +700,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎹 Open Electric Piano Tine & Tremolo Orbit HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 183, 3)))
-            .fill(Color32::from_rgb(36, 26, 8))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 183, 3)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 183, 3)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Electric Piano Tine Resonator cantilever deflection, tonebar coupling & optical tremolo orbit HUD").clicked() {
@@ -705,7 +717,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌀 Open Spring Reverb Tank & Mechanical Dispersion HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 28, 44))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Spring Reverb Tank helical coil simulation & mechanical boing chirp dispersion HUD").clicked() {
@@ -721,7 +733,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🪮 Open Spectral Comb Resonator & Matrix HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 215, 0)))
-            .fill(Color32::from_rgb(40, 32, 10))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Dynamic Spectral Comb Resonator harmonic teeth transfer curve & polarity matrix HUD").clicked() {
@@ -736,7 +748,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌊 Open Wavefront Reflection Raytracing HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(14, 28, 44))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Neural Acoustic Wavefront Boundary Reflection Raytracing & Impulse Decay HUD").clicked() {
@@ -750,7 +762,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("📐 Open Diffractive Wave Propagation HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 180, 0)))
-            .fill(Color32::from_rgb(38, 28, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Neural Acoustic Continuous Latent Diffractive Wave Propagation HUD").clicked() {
@@ -765,7 +777,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🥁 Open Elastic Drumhead Membrane Resonator HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 170, 0)))
-            .fill(Color32::from_rgb(38, 26, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 170, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 170, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Physical Modeling Acoustic Membrane Percussion & Strike Velocity Resonance HUD").clicked() {
@@ -779,7 +791,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🍽 Open Coupled 2D Membrane & Plate Resonator HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(14, 28, 44))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Physical Modeling Acoustic Membrane/Plate Percussion & Boundary Strike Impedance HUD").clicked() {
@@ -798,7 +810,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎵 Open Struck Idiophone Modal Resonator HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 190, 40)))
-            .fill(Color32::from_rgb(38, 28, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 190, 40)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 190, 40)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Physical Modeling Struck Idiophone Resonator Bank & Mallet Dynamics HUD").clicked() {
@@ -812,7 +824,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌊 Open Underwater Acoustic Sonar & Hydrophone HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 210, 255)))
-            .fill(Color32::from_rgb(10, 28, 44))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 210, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 210, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Physical Modeling Underwater Acoustic Sonar & Ocean Hydrophone Cavitation HUD").clicked() {
@@ -830,7 +842,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌐 Open 5th-Order Ambisonics HOA5 Binaural HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(157, 78, 221)))
-            .fill(Color32::from_rgb(28, 14, 44))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(157, 78, 221)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(157, 78, 221)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Broadcast Mastering Immersive 5th-Order (36-Channel) Higher-Order Ambisonics Spherical Virtualizer HUD").clicked() {
@@ -847,7 +859,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎧 Open MPEG-H 3D Immersive Spatializer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(10, 36, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Broadcast Mastering Immersive MPEG-H 3D Audio Object Metadata Spatializer HUD").clicked() {
@@ -863,7 +875,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎬 Open Dolby Atmos 9.1.6 3D Room Raytracer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(12, 36, 26))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Broadcast Mastering Dolby Atmos 9.1.6 3D Acoustic Room Raytracing HUD").clicked() {
@@ -879,7 +891,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🏔 Open Auro-3D 13.1 Tri-Level Spatializer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 171, 0)))
-            .fill(Color32::from_rgb(38, 28, 12))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 171, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 171, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Broadcast Mastering Auro-3D 13.1 Tri-Level Height Elevation Spatializer HUD").clicked() {
@@ -894,7 +906,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🛰 Open NHK 22.2 Super Hi-Vision Spatializer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 32, 45))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Broadcast Mastering NHK 22.2 Super Hi-Vision Hemispherical Spatializer HUD").clicked() {
@@ -910,7 +922,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌊 Open WFS Holographic Acoustic Array HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(12, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Broadcast Mastering Wave Field Synthesis (WFS) Holographic Linear Array HUD").clicked() {
@@ -926,7 +938,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🎧 Open Binaural HRTF 3D Orbit Spatializer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 32, 45))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Spatial Binaural Head-Related Transfer Function (HRTF) 3D Orbit Spatializer HUD").clicked() {
@@ -942,7 +954,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🏛 Open Binaural BRIR Room Impulse Response HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(12, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Multi-Source Binaural Room Impulse Response (BRIR) Acoustic Spatializer HUD").clicked() {
@@ -965,7 +977,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(56, 189, 248)),
                 )
-                .fill(Color32::from_rgb(12, 30, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(56, 189, 248),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -986,7 +1001,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🏛️ Open 3D Shoebox Room Acoustics & Reverb HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(12, 38, 28))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive 3D Shoebox Room Acoustics & 6-Wall Early Reflection / Diffuse FDN Reverb HUD").clicked() {
@@ -1003,7 +1018,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌪️ Open Stereo Rotary Doppler & Acoustic Visualizer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(12, 32, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Stereo Rotary Speaker Horn/Drum Doppler Acceleration & Dual-Mic Distance Visualizer HUD").clicked() {
@@ -1019,7 +1034,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("⚡ Open Acoustic Early Reflections Raytracer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 215, 0)))
-            .fill(Color32::from_rgb(40, 32, 10))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open interactive Acoustic Early Reflections Stochastic Raytracer & Binaural Distance Attenuation HUD").clicked() {
@@ -1034,7 +1049,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌌 Open 7.1.4 Dolby Atmos Surround Bed HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(10, 28, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Master Broadcast 7.1.4 Dolby Atmos 3D Immersive Bed & Object Panning Radar HUD").clicked() {
@@ -1048,7 +1063,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("📡 Open 7.1.4 Dolby Atmos Spherical Proximity HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(255, 180, 0)))
-            .fill(Color32::from_rgb(44, 32, 10))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 0)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Broadcast Mastering Immersive 3D 7.1.4 Dolby Atmos Binaural Distance Compensation HUD").clicked() {
@@ -1063,7 +1078,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("💫 Open MPEG-H 3D Dynamic Trajectory HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(10, 28, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Broadcast Mastering Immersive MPEG-H 3D Dynamic Object-Based Audio Trajectory Panner HUD").clicked() {
@@ -1078,7 +1093,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌐 Open NHK 22.2 3-Layer Spherical Immersion HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(10, 38, 30))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Broadcast Mastering Immersive 22.2 Multichannel Audio (NHK 22.2) 3-Layer Spherical Listener Immersion HUD").clicked() {
@@ -1094,7 +1109,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("🌐 Open HOA 4th-Order 25-ch Spatializer HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 229, 255)))
-            .fill(Color32::from_rgb(10, 28, 48))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Broadcast Mastering Immersive Higher-Order Ambisonics 4th-Order 25-ch 3D Energy Density HUD").clicked() {
@@ -1110,7 +1125,7 @@ pub(super) fn show_hud_launchers_a(
     {
         if ui.add(
         egui::Button::new(RichText::new("📡 Open MPEG-H 3D Spatial Audio & HRTF HUD").font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(0, 255, 180)))
-            .fill(Color32::from_rgb(10, 38, 30))
+            .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
     ).on_hover_text("Open Broadcast Mastering Immersive MPEG-H 3D Spatial Audio & Personalized HRTF Profile HUD").clicked() {
@@ -1130,7 +1145,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 28, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1156,7 +1174,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 255, 180)),
                 )
-                .fill(Color32::from_rgb(10, 38, 30))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 255, 180),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1181,7 +1202,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 28, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1206,7 +1230,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(180, 90, 255)),
                 )
-                .fill(Color32::from_rgb(28, 14, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(180, 90, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(180, 90, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1230,7 +1257,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(157, 78, 221)),
                 )
-                .fill(Color32::from_rgb(26, 14, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(157, 78, 221),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(157, 78, 221)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1255,7 +1285,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(255, 93, 143)),
                 )
-                .fill(Color32::from_rgb(48, 14, 28))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 93, 143),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 93, 143)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1282,7 +1315,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 36, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1307,7 +1343,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(255, 215, 0)),
                 )
-                .fill(Color32::from_rgb(48, 42, 14))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(255, 215, 0),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1330,7 +1369,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 229, 255)),
                 )
-                .fill(Color32::from_rgb(10, 36, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 229, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1355,7 +1397,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(180, 90, 255)),
                 )
-                .fill(Color32::from_rgb(32, 16, 48))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(180, 90, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(180, 90, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1379,7 +1424,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(180, 90, 255)),
                 )
-                .fill(Color32::from_rgb(28, 16, 42))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(180, 90, 255),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(180, 90, 255)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1403,7 +1451,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(0, 245, 212)),
                 )
-                .fill(Color32::from_rgb(10, 32, 36))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(0, 245, 212),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 245, 212)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1427,7 +1478,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(56, 189, 248)),
                 )
-                .fill(Color32::from_rgb(15, 23, 42))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(56, 189, 248),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
                 .rounding(Rounding::same(4.0)),
             )
@@ -1452,7 +1506,10 @@ pub(super) fn show_hud_launchers_a(
                         .strong()
                         .color(Color32::from_rgb(245, 158, 11)),
                 )
-                .fill(Color32::from_rgb(36, 24, 10))
+                .fill(crate::theme::tinted_surface(
+                    ui,
+                    Color32::from_rgb(245, 158, 11),
+                ))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
                 .rounding(Rounding::same(4.0)),
             )
