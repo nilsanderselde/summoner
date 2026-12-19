@@ -132,19 +132,21 @@ impl SignalProcessor for EffectDelay {
     }
 }
 
-/// Freeverb/Schroeder algorithmic reverb processor.
+/// Freeverb/Schroeder algorithmic reverb processor (sample-rate scaled up to 96 kHz).
 const COMB_TUNINGS: [usize; 8] = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
 const ALLPASS_TUNINGS: [usize; 4] = [556, 441, 341, 225];
+const MAX_COMB_LEN: usize = 3600;
+const MAX_ALLPASS_LEN: usize = 1280;
 
 #[derive(Debug)]
 pub struct EffectReverb {
     pub room_size: f32,
     pub damping: f32,
     pub mix: f32,
-    comb_buffers: [[f32; 1618]; 8],
+    comb_buffers: Box<[[f32; MAX_COMB_LEN]; 8]>,
     comb_pos: [usize; 8],
     comb_damp: [f32; 8],
-    allpass_buffers: [[f32; 557]; 4],
+    allpass_buffers: Box<[[f32; MAX_ALLPASS_LEN]; 4]>,
     allpass_pos: [usize; 4],
 }
 
@@ -154,19 +156,35 @@ impl EffectReverb {
             room_size: room_size.clamp(0.0, 0.98),
             damping: 0.2,
             mix: mix.clamp(0.0, 1.0),
-            comb_buffers: [[0.0; 1618]; 8],
+            comb_buffers: vec![[0.0; MAX_COMB_LEN]; 8]
+                .into_boxed_slice()
+                .try_into()
+                .unwrap_or_else(|_| unreachable!()),
             comb_pos: [0; 8],
             comb_damp: [0.0; 8],
-            allpass_buffers: [[0.0; 557]; 4],
+            allpass_buffers: vec![[0.0; MAX_ALLPASS_LEN]; 4]
+                .into_boxed_slice()
+                .try_into()
+                .unwrap_or_else(|_| unreachable!()),
             allpass_pos: [0; 4],
         }
     }
 
     pub fn process_sample(&mut self, input: f32) -> f32 {
+        self.process_sample_with_rate(input, 44100.0)
+    }
+
+    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+        let sr_scale = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate / 44100.0
+        } else {
+            1.0
+        };
         let mut comb_sum = 0.0f32;
 
-        for (c, &buf_len) in COMB_TUNINGS.iter().enumerate() {
-            let pos = self.comb_pos[c];
+        for (c, &base_len) in COMB_TUNINGS.iter().enumerate() {
+            let buf_len = ((base_len as f32 * sr_scale).round() as usize).clamp(1, MAX_COMB_LEN);
+            let pos = self.comb_pos[c] % buf_len;
             let delayed = self.comb_buffers[c][pos];
 
             self.comb_damp[c] += self.damping * (delayed - self.comb_damp[c]);
@@ -177,8 +195,9 @@ impl EffectReverb {
         }
 
         let mut ap_out = comb_sum * 0.125;
-        for (a, &buf_len) in ALLPASS_TUNINGS.iter().enumerate() {
-            let pos = self.allpass_pos[a];
+        for (a, &base_len) in ALLPASS_TUNINGS.iter().enumerate() {
+            let buf_len = ((base_len as f32 * sr_scale).round() as usize).clamp(1, MAX_ALLPASS_LEN);
+            let pos = self.allpass_pos[a] % buf_len;
             let delayed = self.allpass_buffers[a][pos];
 
             let new_val = ap_out + delayed * 0.5;
@@ -222,12 +241,13 @@ impl SignalProcessor for EffectReverb {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if outputs.is_empty() {
             return;
         }
 
+        let sr = ctx.sample_rate as f32;
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
             let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
@@ -236,7 +256,7 @@ impl SignalProcessor for EffectReverb {
                 0.0
             };
 
-            let rev_out = self.process_sample(in_sample);
+            let rev_out = self.process_sample_with_rate(in_sample, sr);
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = rev_out;
@@ -598,5 +618,31 @@ mod tests {
             out_l[76800]
         );
         assert!(out_l[44099].abs() < 1e-5);
+    }
+
+    #[test]
+    fn test_effect_reverb_scales_with_sample_rate() {
+        let mut rev_44 = EffectReverb::new(0.7, 1.0);
+        let mut rev_96 = EffectReverb::new(0.7, 1.0);
+        let ctx_44 = ProcessContext::new(44100, 120.0, 0);
+        let ctx_96 = ProcessContext::new(96000, 120.0, 0);
+        let mut in_44 = vec![0.0f32; 4000];
+        let mut in_96 = vec![0.0f32; 8000];
+        in_44[0] = 1.0;
+        in_96[0] = 1.0;
+        let mut out_44 = vec![0.0f32; 4000];
+        let mut out_96 = vec![0.0f32; 8000];
+        rev_44.process_block(&[&in_44[..]], &mut [&mut out_44[..]], &ctx_44);
+        rev_96.process_block(&[&in_96[..]], &mut [&mut out_96[..]], &ctx_96);
+        let first_44 = out_44
+            .iter()
+            .position(|v| v.abs() > 1e-5)
+            .expect("44.1k echo");
+        let first_96 = out_96
+            .iter()
+            .position(|v| v.abs() > 1e-5)
+            .expect("96k echo");
+        assert!(first_96 > (first_44 as f32 * 1.9) as usize);
+        assert!(out_96.iter().all(|v| v.is_finite()));
     }
 }
