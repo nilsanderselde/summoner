@@ -1057,17 +1057,24 @@ pub fn show_piano_roll(
                             canvas_rect.top() + 12.0,
                         ),
                     );
-                    painter.rect_filled(
-                        loop_rect,
-                        2.0,
-                        egui::Color32::from_rgba_unmultiplied(26, 140, 255, 60),
-                    );
+                    let (loop_fill, loop_text) = if ui.visuals().dark_mode {
+                        (
+                            egui::Color32::from_rgba_unmultiplied(26, 140, 255, 60),
+                            egui::Color32::WHITE,
+                        )
+                    } else {
+                        (
+                            egui::Color32::from_rgba_unmultiplied(2, 132, 199, 64),
+                            egui::Color32::from_rgb(12, 74, 110),
+                        )
+                    };
+                    painter.rect_filled(loop_rect, 2.0, loop_fill);
                     painter.text(
                         loop_rect.left_center() + egui::vec2(4.0, 0.0),
                         egui::Align2::LEFT_CENTER,
                         "🔁 LOOP",
                         egui::FontId::proportional(9.0),
-                        egui::Color32::WHITE,
+                        loop_text,
                     );
 
                     // Render notes from sequence
