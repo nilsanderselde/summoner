@@ -225,12 +225,13 @@ impl SignalProcessor for EffectReverb {
     }
 }
 
-/// Convolution Reverb processor using custom impulse response samples.
+/// True-stereo Convolution Reverb processor using custom impulse response samples.
 #[derive(Debug)]
 pub struct ConvolutionReverbNode {
     pub ir_samples: Vec<f32>,
     pub mix: f32,
     history: Vec<f32>,
+    history_r: Vec<f32>,
     head: usize,
 }
 
@@ -241,21 +242,29 @@ impl ConvolutionReverbNode {
             ir_samples,
             mix: mix.clamp(0.0, 1.0),
             history: vec![0.0; len],
+            history_r: vec![0.0; len],
             head: 0,
         }
     }
 
     pub fn process_sample(&mut self, input: f32) -> f32 {
+        self.process_stereo_sample(input, input).0
+    }
+
+    pub fn process_stereo_sample(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
         if self.ir_samples.is_empty() {
-            return input;
+            return (in_l, in_r);
         }
         let len = self.ir_samples.len();
-        self.history[self.head] = input;
+        self.history[self.head] = in_l;
+        self.history_r[self.head] = in_r;
 
-        let mut acc = 0.0f32;
+        let mut acc_l = 0.0f32;
+        let mut acc_r = 0.0f32;
         let mut idx = self.head;
         for &ir_val in &self.ir_samples {
-            acc += self.history[idx] * ir_val;
+            acc_l += self.history[idx] * ir_val;
+            acc_r += self.history_r[idx] * ir_val;
             if idx == 0 {
                 idx = len - 1;
             } else {
@@ -264,13 +273,24 @@ impl ConvolutionReverbNode {
         }
 
         self.head = (self.head + 1) % len;
-        input * (1.0 - self.mix) + acc * self.mix
+        (
+            in_l * (1.0 - self.mix) + acc_l * self.mix,
+            in_r * (1.0 - self.mix) + acc_r * self.mix,
+        )
     }
 }
 
 impl SignalProcessor for ConvolutionReverbNode {
     fn name(&self) -> &str {
         "ConvolutionReverbNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.mix = value.clamp(0.0, 1.0);
+            }
+        }
     }
 
     fn process_block(
@@ -285,16 +305,27 @@ impl SignalProcessor for ConvolutionReverbNode {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let out_sample = self.process_sample(in_sample);
-            for out_ch in outputs.iter_mut() {
+            let (out_l, out_r) = self.process_stereo_sample(in_l, in_r);
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
