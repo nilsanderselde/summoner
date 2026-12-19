@@ -354,6 +354,12 @@ pub struct ModernInspectorState {
     pub requested_open_true_peak_limiter_hud: bool,
     #[serde(default)]
     pub requested_open_modal_synthesis_hud: bool,
+    /// Track voice-allocation mode projected from `summoner_project::TrackConfig::voice_mode`.
+    #[serde(default)]
+    pub voice_mode: summoner_project::schema::VoiceMode,
+    /// Ephemeral mutation request routed back into `summoner_project::TrackConfig::voice_mode`.
+    #[serde(skip)]
+    pub requested_voice_mode_change: Option<summoner_project::schema::VoiceMode>,
 }
 
 impl Default for ModernInspectorState {
@@ -537,6 +543,8 @@ impl Default for ModernInspectorState {
             requested_open_multiband_compressor_hud: false,
             requested_open_true_peak_limiter_hud: false,
             requested_open_modal_synthesis_hud: false,
+            voice_mode: summoner_project::schema::VoiceMode::Poly,
+            requested_voice_mode_change: None,
         }
     }
 }
@@ -952,6 +960,68 @@ pub fn show_modern_inspector_with_context(
                     state.requested_automation_param = Some("phase".to_string());
                 }
                 let _ = phase_btn.on_hover_text("Toggle Audio Polarity Inversion (180° phase flip)\n[Click to toggle | Right-click to automate]");
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Voices")
+                        .font(FontId::proportional(10.0))
+                        .color(ui.visuals().weak_text_color()),
+                );
+                let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
+                for (mode, label, tip) in [
+                    (
+                        summoner_project::schema::VoiceMode::Poly,
+                        "Poly",
+                        "Overlapping notes ring independently",
+                    ),
+                    (
+                        summoner_project::schema::VoiceMode::Mono,
+                        "Mono",
+                        "Overlapping notes choke prior note before retrigger",
+                    ),
+                    (
+                        summoner_project::schema::VoiceMode::Legato,
+                        "Legato",
+                        "Overlapping notes glide/retune without retriggering envelopes",
+                    ),
+                ] {
+                    let is_sel = state.voice_mode == mode;
+                    let fill = if is_sel {
+                        crate::theme::tinted_surface(ui, crate::theme::COLOR_PRIMARY)
+                    } else {
+                        ui.visuals().widgets.inactive.bg_fill
+                    };
+                    let txt_col = if is_sel {
+                        crate::theme::primary_text(ui)
+                    } else {
+                        ui.visuals().text_color()
+                    };
+                    let btn = ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(label)
+                                    .font(FontId::proportional(9.5))
+                                    .color(txt_col),
+                            )
+                            .fill(fill)
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                if is_sel {
+                                    crate::theme::COLOR_PRIMARY
+                                } else {
+                                    border
+                                },
+                            ))
+                            .rounding(Rounding::same(3.0)),
+                        )
+                        .on_hover_text(tip);
+                    if btn.clicked() && state.voice_mode != mode {
+                        state.voice_mode = mode;
+                        state.requested_voice_mode_change = Some(mode);
+                    }
+                }
             });
 
             ui.add_space(14.0);
