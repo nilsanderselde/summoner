@@ -295,258 +295,280 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
         trigger_slot_launch(focused, stage, transport);
     }
 
-    let dark_bg = egui::Color32::from_rgb(10, 10, 10);
-    egui::Frame::none().fill(dark_bg).show(ui, |ui| {
+    let stage_bg = if ui.visuals().dark_mode {
+        egui::Color32::from_rgb(10, 10, 10)
+    } else {
+        ui.visuals().panel_fill
+    };
+    let avail = ui.available_size();
+    egui::Frame::none().fill(stage_bg).show(ui, |ui| {
+        ui.set_min_size(avail);
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
 
-            // BPM, Tap Tempo, BPM Step & Quantize Header
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-
-                // Step 138: Tap tempo button with BPM display
-                let bpm_str = format!("BPM: {:.1}", stage.bpm_display);
-                let bpm_btn = ui.add(
-                    egui::Button::new(
-                        egui::RichText::new(&bpm_str)
-                            .size(40.0)
-                            .strong()
-                            .color(egui::Color32::WHITE),
-                    )
-                    .fill(egui::Color32::from_gray(25)),
-                );
-
-                if bpm_btn.clicked() {
-                    if let Some(new_bpm) = stage.register_tap(Instant::now()) {
-                        transport.bpm = new_bpm;
-                    }
-                }
-                if bpm_btn.hovered() {
-                    ui.painter().text(
-                        bpm_btn.rect.center_bottom() + egui::vec2(0.0, 12.0),
-                        egui::Align2::CENTER_TOP,
-                        "Click to Tap Tempo",
-                        egui::FontId::proportional(12.0),
-                        egui::Color32::LIGHT_BLUE,
+            // BPM, Tap Tempo, BPM Step & Quantize Header (centered horizontally)
+            let header_w = 560.0_f32.min(avail.x);
+            ui.allocate_ui_with_layout(
+                egui::vec2(header_w, 56.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    // Step 138: Tap tempo button with BPM display
+                    let bpm_str = format!("BPM: {:.1}", stage.bpm_display);
+                    let bpm_btn = ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(&bpm_str)
+                                .size(40.0)
+                                .strong()
+                                .color(egui::Color32::WHITE),
+                        )
+                        .fill(egui::Color32::from_gray(25)),
                     );
-                }
 
-                ui.add_space(10.0);
+                    if bpm_btn.clicked() {
+                        if let Some(new_bpm) = stage.register_tap(Instant::now()) {
+                            transport.bpm = new_bpm;
+                        }
+                    }
+                    if bpm_btn.hovered() {
+                        ui.painter().text(
+                            bpm_btn.rect.center_bottom() + egui::vec2(0.0, 12.0),
+                            egui::Align2::CENTER_TOP,
+                            "Click to Tap Tempo",
+                            egui::FontId::proportional(12.0),
+                            egui::Color32::LIGHT_BLUE,
+                        );
+                    }
 
-                // Step 144: BPM nudge +/- buttons and step selector
-                if ui
-                    .button(egui::RichText::new("-").size(24.0).strong())
-                    .clicked()
-                {
-                    stage.bpm_display = (stage.bpm_display - stage.bpm_step).max(20.0);
-                    transport.bpm = stage.bpm_display;
-                }
-                if ui
-                    .button(egui::RichText::new("+").size(24.0).strong())
-                    .clicked()
-                {
-                    stage.bpm_display = (stage.bpm_display + stage.bpm_step).min(300.0);
-                    transport.bpm = stage.bpm_display;
-                }
+                    ui.add_space(10.0);
 
-                egui::ComboBox::from_id_source("bpm_step_combo")
-                    .selected_text(format!("±{:.1}", stage.bpm_step))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut stage.bpm_step, 0.1, "Step 0.1");
-                        ui.selectable_value(&mut stage.bpm_step, 1.0, "Step 1.0");
-                    });
+                    // Step 144: BPM nudge +/- buttons and step selector
+                    if ui
+                        .button(egui::RichText::new("-").size(24.0).strong())
+                        .clicked()
+                    {
+                        stage.bpm_display = (stage.bpm_display - stage.bpm_step).max(20.0);
+                        transport.bpm = stage.bpm_display;
+                    }
+                    if ui
+                        .button(egui::RichText::new("+").size(24.0).strong())
+                        .clicked()
+                    {
+                        stage.bpm_display = (stage.bpm_display + stage.bpm_step).min(300.0);
+                        transport.bpm = stage.bpm_display;
+                    }
 
-                ui.add_space(30.0);
+                    egui::ComboBox::from_id_source("bpm_step_combo")
+                        .selected_text(format!("±{:.1}", stage.bpm_step))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut stage.bpm_step, 0.1, "Step 0.1");
+                            ui.selectable_value(&mut stage.bpm_step, 1.0, "Step 1.0");
+                        });
 
-                // Step 139: Quantize dropdown selector
-                egui::ComboBox::from_id_source("quantize")
-                    .selected_text(format!("Quantize: {} Beats", stage.quantize_beats))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut stage.quantize_beats, 1, "1 Beat");
-                        ui.selectable_value(&mut stage.quantize_beats, 2, "2 Beats");
-                        ui.selectable_value(&mut stage.quantize_beats, 4, "4 Beats");
-                        ui.selectable_value(&mut stage.quantize_beats, 8, "8 Beats");
-                    });
-            });
+                    ui.add_space(30.0);
 
-            ui.add_space(30.0);
+                    // Step 139: Quantize dropdown selector
+                    egui::ComboBox::from_id_source("quantize")
+                        .selected_text(format!("Quantize: {} Beats", stage.quantize_beats))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut stage.quantize_beats, 1, "1 Beat");
+                            ui.selectable_value(&mut stage.quantize_beats, 2, "2 Beats");
+                            ui.selectable_value(&mut stage.quantize_beats, 4, "4 Beats");
+                            ui.selectable_value(&mut stage.quantize_beats, 8, "8 Beats");
+                        });
+                },
+            );
 
-            // 4x4 Grid
-            egui::Grid::new("stage_grid")
-                .spacing(egui::vec2(20.0, 20.0))
-                .show(ui, |ui| {
-                    for row in 0..4 {
-                        for col in 0..4 {
-                            let idx = row * 4 + col;
-                            let hk = slot_hotkey_label(idx);
+            ui.add_space(26.0);
 
-                            let (text, color, is_armed, is_pending) =
-                                if let Some(s) = &stage.pattern_slots[idx] {
-                                    (
-                                        format!("[{}] {}", hk, s.pattern_name),
-                                        s.color,
-                                        s.armed,
-                                        s.pending_fire,
-                                    )
+            // 4x4 Grid (centered horizontally)
+            let grid_w = 4.0 * 120.0 + 3.0 * 20.0;
+            ui.allocate_ui(egui::vec2(grid_w, 4.0 * 120.0 + 3.0 * 20.0), |ui| {
+                egui::Grid::new("stage_grid")
+                    .spacing(egui::vec2(20.0, 20.0))
+                    .show(ui, |ui| {
+                        for row in 0..4 {
+                            for col in 0..4 {
+                                let idx = row * 4 + col;
+                                let hk = slot_hotkey_label(idx);
+
+                                let (text, color, is_armed, is_pending) =
+                                    if let Some(s) = &stage.pattern_slots[idx] {
+                                        (
+                                            format!("[{}] {}", hk, s.pattern_name),
+                                            s.color,
+                                            s.armed,
+                                            s.pending_fire,
+                                        )
+                                    } else {
+                                        (
+                                            format!("[{}] Empty", hk),
+                                            egui::Color32::from_gray(30),
+                                            false,
+                                            false,
+                                        )
+                                    };
+
+                                let button_rect = ui.allocate_space(egui::vec2(120.0, 120.0)).1;
+                                let response = ui.interact(
+                                    button_rect,
+                                    ui.id().with(idx),
+                                    egui::Sense::click(),
+                                );
+
+                                let fill_color = if is_pending {
+                                    // Blinking amber for pending launch
+                                    let time = ui.input(|i| i.time);
+                                    let blink = (time * 10.0).sin().abs() as f32;
+                                    ui.ctx().request_repaint();
+                                    egui::Color32::from_rgb(220, 160, 40)
+                                        .linear_multiply(0.4 + 0.6 * blink)
+                                } else if is_armed {
+                                    // Pulsing glow animation
+                                    let time = ui.input(|i| i.time);
+                                    let pulse = (time * 5.0).sin().abs() as f32;
+                                    ui.ctx().request_repaint();
+                                    color.linear_multiply(0.5 + 0.5 * pulse)
                                 } else {
-                                    (
-                                        format!("[{}] Empty", hk),
-                                        egui::Color32::from_gray(30),
-                                        false,
-                                        false,
-                                    )
+                                    color.linear_multiply(0.3)
                                 };
 
-                            let button_rect = ui.allocate_space(egui::vec2(120.0, 120.0)).1;
-                            let response =
-                                ui.interact(button_rect, ui.id().with(idx), egui::Sense::click());
+                                ui.painter().rect_filled(button_rect, 10.0, fill_color);
 
-                            let fill_color = if is_pending {
-                                // Blinking amber for pending launch
-                                let time = ui.input(|i| i.time);
-                                let blink = (time * 10.0).sin().abs() as f32;
-                                ui.ctx().request_repaint();
-                                egui::Color32::from_rgb(220, 160, 40)
-                                    .linear_multiply(0.4 + 0.6 * blink)
-                            } else if is_armed {
-                                // Pulsing glow animation
-                                let time = ui.input(|i| i.time);
-                                let pulse = (time * 5.0).sin().abs() as f32;
-                                ui.ctx().request_repaint();
-                                color.linear_multiply(0.5 + 0.5 * pulse)
-                            } else {
-                                color.linear_multiply(0.3)
-                            };
-
-                            ui.painter().rect_filled(button_rect, 10.0, fill_color);
-
-                            let stroke_color = if response.hovered() {
-                                egui::Color32::WHITE
-                            } else if is_pending {
-                                egui::Color32::YELLOW
-                            } else {
-                                color
-                            };
-                            ui.painter().rect_stroke(
-                                button_rect,
-                                10.0,
-                                egui::Stroke::new(2.0f32, stroke_color),
-                            );
-
-                            let display_text = if is_pending {
-                                format!("{}\n(WAIT)", text)
-                            } else {
-                                text
-                            };
-                            let wrap_w = (button_rect.width() - 16.0).max(20.0);
-                            let galley = ui.painter().layout(
-                                display_text,
-                                egui::FontId::proportional(14.0),
-                                egui::Color32::WHITE,
-                                wrap_w,
-                            );
-                            let text_pos = egui::pos2(
-                                button_rect.center().x - galley.size().x * 0.5,
-                                button_rect.center().y - galley.size().y * 0.5,
-                            );
-                            ui.painter().galley(text_pos, galley, egui::Color32::WHITE);
-
-                            // Step 145: Loop progress bar indicator inside each lit/armed slot
-                            if is_armed {
-                                let q = stage.quantize_beats as f64;
-                                let progress = ((current_beat % q) / q) as f32;
-                                let progress_width = (button_rect.width() - 16.0) * progress;
-                                let bar_rect = egui::Rect::from_min_max(
-                                    egui::pos2(
-                                        button_rect.left() + 8.0,
-                                        button_rect.bottom() - 12.0,
-                                    ),
-                                    egui::pos2(
-                                        button_rect.left() + 8.0 + progress_width,
-                                        button_rect.bottom() - 6.0,
-                                    ),
+                                let stroke_color = if response.hovered() {
+                                    egui::Color32::WHITE
+                                } else if is_pending {
+                                    egui::Color32::YELLOW
+                                } else {
+                                    color
+                                };
+                                ui.painter().rect_stroke(
+                                    button_rect,
+                                    10.0,
+                                    egui::Stroke::new(2.0f32, stroke_color),
                                 );
-                                ui.painter()
-                                    .rect_filled(bar_rect, 3.0, egui::Color32::WHITE);
-                                ui.ctx().request_repaint();
-                            }
 
-                            // Step 146: Flashing border transition animation when pattern fires
-                            if let Some(slot) = &stage.pattern_slots[idx] {
-                                if let Some(fired_t) = slot.last_fired_time {
-                                    let elapsed = fired_t.elapsed().as_secs_f32();
-                                    if elapsed < 0.3 {
-                                        let alpha = 1.0 - (elapsed / 0.3);
-                                        let flash_stroke = egui::Stroke::new(
-                                            4.0f32,
-                                            egui::Color32::WHITE.linear_multiply(alpha),
-                                        );
-                                        ui.painter().rect_stroke(button_rect, 10.0, flash_stroke);
-                                        ui.ctx().request_repaint();
+                                let display_text = if is_pending {
+                                    format!("{}\n(WAIT)", text)
+                                } else {
+                                    text
+                                };
+                                let wrap_w = (button_rect.width() - 16.0).max(20.0);
+                                let galley = ui.painter().layout(
+                                    display_text,
+                                    egui::FontId::proportional(14.0),
+                                    egui::Color32::WHITE,
+                                    wrap_w,
+                                );
+                                let text_pos = egui::pos2(
+                                    button_rect.center().x - galley.size().x * 0.5,
+                                    button_rect.center().y - galley.size().y * 0.5,
+                                );
+                                ui.painter().galley(text_pos, galley, egui::Color32::WHITE);
+
+                                // Step 145: Loop progress bar indicator inside each lit/armed slot
+                                if is_armed {
+                                    let q = stage.quantize_beats as f64;
+                                    let progress = ((current_beat % q) / q) as f32;
+                                    let progress_width = (button_rect.width() - 16.0) * progress;
+                                    let bar_rect = egui::Rect::from_min_max(
+                                        egui::pos2(
+                                            button_rect.left() + 8.0,
+                                            button_rect.bottom() - 12.0,
+                                        ),
+                                        egui::pos2(
+                                            button_rect.left() + 8.0 + progress_width,
+                                            button_rect.bottom() - 6.0,
+                                        ),
+                                    );
+                                    ui.painter()
+                                        .rect_filled(bar_rect, 3.0, egui::Color32::WHITE);
+                                    ui.ctx().request_repaint();
+                                }
+
+                                // Step 146: Flashing border transition animation when pattern fires
+                                if let Some(slot) = &stage.pattern_slots[idx] {
+                                    if let Some(fired_t) = slot.last_fired_time {
+                                        let elapsed = fired_t.elapsed().as_secs_f32();
+                                        if elapsed < 0.3 {
+                                            let alpha = 1.0 - (elapsed / 0.3);
+                                            let flash_stroke = egui::Stroke::new(
+                                                4.0f32,
+                                                egui::Color32::WHITE.linear_multiply(alpha),
+                                            );
+                                            ui.painter().rect_stroke(
+                                                button_rect,
+                                                10.0,
+                                                flash_stroke,
+                                            );
+                                            ui.ctx().request_repaint();
+                                        }
                                     }
                                 }
-                            }
 
-                            if response.clicked() {
-                                trigger_slot_launch(idx, stage, transport);
+                                if response.clicked() {
+                                    trigger_slot_launch(idx, stage, transport);
+                                }
                             }
+                            ui.end_row();
                         }
-                        ui.end_row();
-                    }
-                });
-
-            ui.add_space(40.0);
-
-            // Toolbar with ALL STOP (Step 142) and Panic (ESC) Buttons
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-
-                // Step 142: ALL STOP Button
-                let stop_rect = ui.allocate_space(egui::vec2(220.0, 60.0)).1;
-                let stop_response =
-                    ui.interact(stop_rect, ui.id().with("all_stop"), egui::Sense::click());
-                let stop_color = if stop_response.hovered() {
-                    egui::Color32::from_rgb(240, 120, 40)
-                } else {
-                    egui::Color32::from_rgb(180, 70, 20)
-                };
-                ui.painter().rect_filled(stop_rect, 12.0, stop_color);
-                ui.painter().text(
-                    stop_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "ALL STOP",
-                    egui::FontId::proportional(24.0),
-                    egui::Color32::WHITE,
-                );
-                if stop_response.clicked() {
-                    stage.all_stop(transport);
-                }
-
-                ui.add_space(40.0);
-
-                // Panic Button
-                let panic_rect = ui.allocate_space(egui::vec2(220.0, 60.0)).1;
-                let panic_response =
-                    ui.interact(panic_rect, ui.id().with("panic"), egui::Sense::click());
-                let panic_color = if panic_response.hovered() {
-                    egui::Color32::from_rgb(255, 100, 100)
-                } else {
-                    egui::Color32::from_rgb(200, 0, 0)
-                };
-
-                ui.painter().rect_filled(panic_rect, 12.0, panic_color);
-                ui.painter().text(
-                    panic_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "PANIC (ESC)",
-                    egui::FontId::proportional(24.0),
-                    egui::Color32::WHITE,
-                );
-
-                if panic_response.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    stage.trigger_panic();
-                }
+                    });
             });
+
+            ui.add_space(36.0);
+
+            // Toolbar with ALL STOP (Step 142) and Panic (ESC) Buttons (centered)
+            let bar_w = 220.0 + 40.0 + 220.0;
+            ui.allocate_ui_with_layout(
+                egui::vec2(bar_w, 60.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    // Step 142: ALL STOP Button
+                    let stop_rect = ui.allocate_space(egui::vec2(220.0, 60.0)).1;
+                    let stop_response =
+                        ui.interact(stop_rect, ui.id().with("all_stop"), egui::Sense::click());
+                    let stop_color = if stop_response.hovered() {
+                        egui::Color32::from_rgb(240, 120, 40)
+                    } else {
+                        egui::Color32::from_rgb(180, 70, 20)
+                    };
+                    ui.painter().rect_filled(stop_rect, 12.0, stop_color);
+                    ui.painter().text(
+                        stop_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "ALL STOP",
+                        egui::FontId::proportional(24.0),
+                        egui::Color32::WHITE,
+                    );
+                    if stop_response.clicked() {
+                        stage.all_stop(transport);
+                    }
+
+                    ui.add_space(40.0);
+
+                    // Panic Button
+                    let panic_rect = ui.allocate_space(egui::vec2(220.0, 60.0)).1;
+                    let panic_response =
+                        ui.interact(panic_rect, ui.id().with("panic"), egui::Sense::click());
+                    let panic_color = if panic_response.hovered() {
+                        egui::Color32::from_rgb(255, 100, 100)
+                    } else {
+                        egui::Color32::from_rgb(200, 0, 0)
+                    };
+
+                    ui.painter().rect_filled(panic_rect, 12.0, panic_color);
+                    ui.painter().text(
+                        panic_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "PANIC (ESC)",
+                        egui::FontId::proportional(24.0),
+                        egui::Color32::WHITE,
+                    );
+
+                    if panic_response.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        stage.trigger_panic();
+                    }
+                },
+            );
         });
     });
 }
