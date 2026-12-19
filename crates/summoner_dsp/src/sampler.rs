@@ -667,6 +667,26 @@ impl MultiSamplerNode {
         }
     }
 
+    /// Zero-allocation note trigger honoring per-track microtonal tuning in `ctx`.
+    pub fn trigger_note_with_ctx(&mut self, note: u8, velocity: u8, ctx: &ProcessContext) {
+        self.trigger_note_zero_alloc(note, velocity);
+        if ctx.tuning_edo_divisions != 12 || (ctx.tuning_root_hz - 440.0).abs() >= 1e-3 {
+            if let Some(idx) = self.active_region_idx {
+                if let Some(region) = self.bank.regions.get(idx) {
+                    let root_hz =
+                        440.0 * 2.0f32.powf((region.pitch_keycenter as f32 - 69.0) / 12.0);
+                    self.playback_rate =
+                        (ctx.note_to_hz(note as i32) / root_hz).clamp(0.0625, 16.0) as f64;
+                }
+            }
+        }
+    }
+
+    /// Current playback rate multiplier.
+    pub fn playback_rate(&self) -> f64 {
+        self.playback_rate
+    }
+
     pub fn stop(&mut self) {
         self.key_released = true;
         if let Some(idx) = self.active_region_idx {
@@ -694,17 +714,7 @@ impl SignalProcessor for MultiSamplerNode {
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-                self.trigger_note_zero_alloc(note, vel_u8.max(1));
-                if ctx.tuning_edo_divisions != 12 || (ctx.tuning_root_hz - 440.0).abs() >= 1e-3 {
-                    if let Some(idx) = self.active_region_idx {
-                        if let Some(region) = self.bank.regions.get(idx) {
-                            let root_hz =
-                                440.0 * 2.0f32.powf((region.pitch_keycenter as f32 - 69.0) / 12.0);
-                            self.playback_rate =
-                                (ctx.note_to_hz(note as i32) / root_hz).clamp(0.0625, 16.0) as f64;
-                        }
-                    }
-                }
+                self.trigger_note_with_ctx(note, vel_u8.max(1), ctx);
             }
             NodeEvent::NoteOff { .. } => {
                 self.stop();
