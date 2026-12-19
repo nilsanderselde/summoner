@@ -743,8 +743,65 @@ impl SummonerApp {
                     self.current_view = ViewMode::ModernStudio;
                     self.award_winning_view.open_multiband_compressor_hud();
                 }
-                "sfz_convert" | "auto_slice" | "load_preset" | "export_clap" | "toggle_simd" => {
-                    println!("Command palette action executed: {}", action);
+                "open_docking_layout" => {
+                    self.current_view = ViewMode::ModernStudio;
+                    self.status_message =
+                        Some("Switched to Modern Studio docking workspace".into());
+                }
+                "open_patch_matrix" => {
+                    let tid = self.selected_track_id.unwrap_or(1);
+                    self.current_view = ViewMode::NodeGraph(tid);
+                    self.status_message = Some("Opened modular node graph patch matrix".into());
+                }
+                "open_oscilloscope" => {
+                    self.show_rack = true;
+                    self.current_view = ViewMode::ModernStudio;
+                    self.status_message = Some("Opened live oscilloscope & device rack".into());
+                }
+                "toggle_transport_bar" => {
+                    self.show_rack = !self.show_rack;
+                    self.status_message = Some(format!(
+                        "Device rack panel: {}",
+                        if self.show_rack { "Shown" } else { "Hidden" }
+                    ));
+                }
+                "open_touch_controls" => {
+                    self.show_virtual_keyboard = !self.show_virtual_keyboard;
+                    self.status_message = Some(format!(
+                        "Touch / Virtual MIDI keyboard: {}",
+                        if self.show_virtual_keyboard {
+                            "Shown"
+                        } else {
+                            "Hidden"
+                        }
+                    ));
+                }
+                "sfz_convert" => {
+                    self.current_view = ViewMode::ModernStudio;
+                    self.award_winning_view.open_sfz_sampler_hud();
+                    self.status_message =
+                        Some("Opened SFZ Sampler HUD (CLI: summon convert-sfz)".into());
+                }
+                "auto_slice" => {
+                    self.current_view = ViewMode::ModernStudio;
+                    self.award_winning_view.open_loop_slicer_hud();
+                    self.status_message =
+                        Some("Opened Loop Slicer HUD (CLI: summon auto-slice)".into());
+                }
+                "load_preset" => {
+                    self.show_patch_browser = true;
+                    self.status_message = Some("Opened Patch & Preset Browser (Ctrl+B)".into());
+                }
+                "export_clap" => {
+                    self.status_message = Some(
+                        "Export CLAP plugin via CLI: summon export-clap <project.toml> <out_dir>"
+                            .into(),
+                    );
+                }
+                "toggle_simd" => {
+                    self.status_message = Some(
+                        "SIMD vectorization is managed automatically at compile/runtime".into(),
+                    );
                 }
                 action_str if action_str.starts_with("add_node_") => {
                     let raw_kind = &action_str["add_node_".len()..];

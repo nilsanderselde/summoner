@@ -662,13 +662,34 @@ impl SummonerApp {
                         ("Space", "Play / Stop Transport"),
                         ("S", "Toggle Solo on selected track"),
                         ("M", "Toggle Mute on selected track"),
+                        ("R", "Toggle Record Arm on selected track"),
+                        ("T", "Tap Tempo"),
+                        ("L", "Toggle Loop playback"),
+                        ("Home / End", "Jump to song start / end"),
+                        ("Tab / Shift+Tab", "Cycle selected track"),
+                        ("Up / Down", "Adjust selected track gain (+/- 0.05)"),
                         ("Shift + R", "Toggle Record All Automation"),
                         ("Ctrl + S", "Save Session"),
                         ("Ctrl + O", "Open Session"),
                         ("Ctrl + N", "New Session"),
+                        ("Ctrl + T", "Add new track"),
+                        ("Ctrl + Delete", "Delete selected track"),
+                        ("Ctrl + Shift + D", "Duplicate selected track"),
+                        ("Ctrl + Up / Down", "Reorder selected track"),
+                        ("Ctrl + G", "Go to bar modal"),
+                        ("Ctrl + B", "Toggle Patch Browser"),
                         ("Ctrl + K", "Command Palette"),
-                        ("Ctrl + Z", "Undo micro-commit"),
-                        ("Ctrl + Shift + Z", "Redo micro-commit"),
+                        ("Ctrl + ,", "Open Preferences"),
+                        ("Ctrl + 0", "Reset Arranger / Node Graph zoom"),
+                        ("Ctrl + [ / ]", "Set Loop Start / End to playhead"),
+                        ("Ctrl + Z", "Undo (pattern undo in Piano Roll)"),
+                        ("Ctrl + Shift + Z / Y", "Redo (pattern redo in Piano Roll)"),
+                        ("Ctrl + C / X / V", "Copy / Cut / Paste"),
+                        ("Ctrl + Shift + M", "Toggle Metronome click"),
+                        ("Ctrl + Shift + K", "Toggle Virtual MIDI Keyboard"),
+                        ("Ctrl + Shift + H", "Toggle Half-Speed playback"),
+                        ("Ctrl + Shift + E", "Open Stems Export modal"),
+                        ("Ctrl + Shift + R", "Render project to WAV"),
                         (
                             "Delete / Backspace",
                             "Delete selected node(s) in Node Graph",
@@ -722,7 +743,7 @@ impl SummonerApp {
                             ui.push_id("acc_high_contrast_toggle", |ui| {
                                 ui.checkbox(
                                     &mut self.high_contrast_mode,
-                                    "Enable High Contrast Palette (Step 520)",
+                                    "Enable High Contrast Palette",
                                 );
                             });
                             ui.end_row();
@@ -730,18 +751,14 @@ impl SummonerApp {
                             ui.label("Font Size Scaling (px):");
                             ui.push_id("acc_font_size_slider", |ui| {
                                 ui.add(
-                                    egui::Slider::new(&mut self.font_size, 10.0..=24.0)
-                                        .text("px (Step 521)"),
+                                    egui::Slider::new(&mut self.font_size, 10.0..=24.0).text("px"),
                                 );
                             });
                             ui.end_row();
 
                             ui.label("Reduce Motion:");
                             ui.push_id("acc_reduce_motion_toggle", |ui| {
-                                ui.checkbox(
-                                    &mut self.reduce_motion,
-                                    "Disable UI Animations (Step 523)",
-                                );
+                                ui.checkbox(&mut self.reduce_motion, "Disable UI Animations");
                             });
                             ui.end_row();
 
@@ -749,7 +766,7 @@ impl SummonerApp {
                             ui.push_id("acc_keyboard_nav_toggle", |ui| {
                                 ui.checkbox(
                                     &mut self.keyboard_navigation,
-                                    "High-Visibility Focus Rings (Step 518/522)",
+                                    "High-Visibility Focus Rings",
                                 );
                             });
                             ui.end_row();
@@ -847,7 +864,7 @@ impl SummonerApp {
                 .resizable(false)
                 .collapsible(false)
                 .show(ctx, |ui| {
-                    ui.heading("Summoner DAW v0.1.0");
+                    ui.heading(format!("Summoner DAW v{}", env!("CARGO_PKG_VERSION")));
                     ui.label("Next-generation microtonal DAW & generative audio engine.");
                     ui.separator();
                     ui.label("License: AGPL-3.0-or-later");
@@ -991,6 +1008,43 @@ impl SummonerApp {
                                 &self.wizard_track_type,
                             );
                             self.project.transport.bpm = self.wizard_bpm;
+                            if self.wizard_track_type != "Drum Beat" {
+                                if let Some(track) = self.project.tracks.first_mut() {
+                                    let preset_nodes: Vec<summoner_project::schema::NodeConfig> =
+                                        match self.wizard_preset.as_str() {
+                                            "AetherSynth Pad" => vec![
+                                                summoner_project::schema::NodeConfig {
+                                                    kind: "AetherSynth".to_string(),
+                                                    params: std::collections::HashMap::new(),
+                                                    plugin_state: None,
+                                                },
+                                                summoner_project::schema::NodeConfig {
+                                                    kind: "ReverbTrueStereo".to_string(),
+                                                    params: std::collections::HashMap::new(),
+                                                    plugin_state: None,
+                                                },
+                                            ],
+                                            "Sub Bass" => vec![
+                                                summoner_project::schema::NodeConfig {
+                                                    kind: "OscSaw".to_string(),
+                                                    params: std::collections::HashMap::new(),
+                                                    plugin_state: None,
+                                                },
+                                                summoner_project::schema::NodeConfig {
+                                                    kind: "FilterLadder".to_string(),
+                                                    params: std::collections::HashMap::new(),
+                                                    plugin_state: None,
+                                                },
+                                            ],
+                                            _ => vec![summoner_project::schema::NodeConfig {
+                                                kind: "OscSine".to_string(),
+                                                params: std::collections::HashMap::new(),
+                                                plugin_state: None,
+                                            }],
+                                        };
+                                    track.nodes = preset_nodes;
+                                }
+                            }
                             self.oscilloscope_buffers.clear();
                             for track in &self.project.tracks {
                                 self.oscilloscope_buffers
@@ -1160,7 +1214,7 @@ impl SummonerApp {
                                         .italics(),
                                     );
                                     ui.separator();
-                                    ui.label(&topic.content_markdown);
+                                    render_manual_markdown(ui, &topic.content_markdown);
                                 } else {
                                     ui.label("Select a topic on the left to view instructions.");
                                 }
@@ -1168,6 +1222,145 @@ impl SummonerApp {
                     });
                 });
             self.show_user_manual_modal = is_open;
+        }
+    }
+}
+
+fn render_inline_markdown(ui: &mut egui::Ui, line: &str) {
+    let mut job = egui::text::LayoutJob::default();
+    let base_color = ui.visuals().text_color();
+    let code_bg = ui.visuals().extreme_bg_color;
+    let accent = ui.visuals().hyperlink_color;
+    let mut rest = line;
+    while !rest.is_empty() {
+        if let Some(code_start) = rest.find('`') {
+            if let Some(bold_start) = rest.find("**") {
+                if bold_start < code_start {
+                    let prefix = &rest[..bold_start];
+                    if !prefix.is_empty() {
+                        job.append(
+                            prefix,
+                            0.0,
+                            egui::TextFormat::simple(egui::FontId::proportional(13.0), base_color),
+                        );
+                    }
+                    let after = &rest[bold_start + 2..];
+                    if let Some(end) = after.find("**") {
+                        job.append(
+                            &after[..end],
+                            0.0,
+                            egui::TextFormat {
+                                font_id: egui::FontId::proportional(13.0),
+                                color: base_color,
+                                ..Default::default()
+                            },
+                        );
+                        rest = &after[end + 2..];
+                        continue;
+                    }
+                }
+            }
+            let prefix = &rest[..code_start];
+            if !prefix.is_empty() {
+                job.append(
+                    prefix,
+                    0.0,
+                    egui::TextFormat::simple(egui::FontId::proportional(13.0), base_color),
+                );
+            }
+            let after = &rest[code_start + 1..];
+            if let Some(end) = after.find('`') {
+                job.append(
+                    &after[..end],
+                    0.0,
+                    egui::TextFormat {
+                        font_id: egui::FontId::monospace(12.0),
+                        color: accent,
+                        background: code_bg,
+                        ..Default::default()
+                    },
+                );
+                rest = &after[end + 1..];
+                continue;
+            }
+            job.append(
+                rest,
+                0.0,
+                egui::TextFormat::simple(egui::FontId::proportional(13.0), base_color),
+            );
+            break;
+        } else if let Some(bold_start) = rest.find("**") {
+            let prefix = &rest[..bold_start];
+            if !prefix.is_empty() {
+                job.append(
+                    prefix,
+                    0.0,
+                    egui::TextFormat::simple(egui::FontId::proportional(13.0), base_color),
+                );
+            }
+            let after = &rest[bold_start + 2..];
+            if let Some(end) = after.find("**") {
+                job.append(
+                    &after[..end],
+                    0.0,
+                    egui::TextFormat {
+                        font_id: egui::FontId::proportional(13.0),
+                        color: ui.visuals().strong_text_color(),
+                        ..Default::default()
+                    },
+                );
+                rest = &after[end + 2..];
+                continue;
+            }
+            job.append(
+                rest,
+                0.0,
+                egui::TextFormat::simple(egui::FontId::proportional(13.0), base_color),
+            );
+            break;
+        } else {
+            job.append(
+                rest,
+                0.0,
+                egui::TextFormat::simple(egui::FontId::proportional(13.0), base_color),
+            );
+            break;
+        }
+    }
+    ui.label(job);
+}
+
+fn render_manual_markdown(ui: &mut egui::Ui, markdown: &str) {
+    for raw_line in markdown.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            ui.add_space(6.0);
+        } else if let Some(h) = line.strip_prefix("### ") {
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(h)
+                    .strong()
+                    .size(14.5)
+                    .color(ui.visuals().strong_text_color()),
+            );
+        } else if let Some(h) = line.strip_prefix("## ") {
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(h)
+                    .strong()
+                    .size(16.0)
+                    .color(ui.visuals().strong_text_color()),
+            );
+        } else if let Some(h) = line.strip_prefix("# ") {
+            ui.heading(h);
+        } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(10.0);
+                ui.label(egui::RichText::new("•").strong());
+                render_inline_markdown(ui, item);
+            });
+        } else {
+            render_inline_markdown(ui, line);
         }
     }
 }

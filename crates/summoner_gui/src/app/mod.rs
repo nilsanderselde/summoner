@@ -287,13 +287,24 @@ impl SummonerApp {
 
                 ui.separator();
 
-                // Harmonic Context & Status Bar info (Steps 358 & 359)
+                // Harmonic Context & Status Bar info
                 let active_chord = self.harmonic_context.analyze_active_chord();
                 let active_voices = self.harmonic_context.active_notes.len();
+                let root_label = if self.harmonic_context.tuning.divisions == 12 {
+                    const NAMES: [&str; 12] = [
+                        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+                    ];
+                    NAMES[(self.harmonic_context.root_note as usize) % 12].to_string()
+                } else {
+                    format!(
+                        "{} ({}-EDO)",
+                        self.harmonic_context.root_note, self.harmonic_context.tuning.divisions
+                    )
+                };
                 ui.label(
                     egui::RichText::new(format!(
-                        "♪ Chord: {} (Root: C) | Voices: {}",
-                        active_chord, active_voices
+                        "♪ Chord: {} (Root: {}) | Voices: {}",
+                        active_chord, root_label, active_voices
                     ))
                     .color(egui::Color32::from_rgb(46, 204, 113)),
                 );
