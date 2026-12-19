@@ -17,8 +17,8 @@ pub(super) fn show_device_box_header(
     // 1. Device Box Header (Rule 2 from GUI_RULES.md)
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        ui.label(RichText::new("Device Rack").font(FontId::proportional(11.5)).strong().color(Color32::from_rgb(241, 245, 249)));
-        let pwr_col = if state.is_enabled { Color32::from_rgb(56, 189, 248) } else { Color32::from_rgb(100, 116, 139) };
+        ui.label(RichText::new("Device Rack").font(FontId::proportional(11.5)).strong().color(ui.visuals().strong_text_color()));
+        let pwr_col = if state.is_enabled { crate::theme::COLOR_PRIMARY } else { crate::theme::COLOR_TEXT_MUTED };
         if ui.button(RichText::new("PWR").font(FontId::proportional(9.5)).strong().color(pwr_col)).on_hover_text("Bypass / Enable Active Device").clicked() {
             state.toggle_device_bypass(state.selected_chain_idx);
         }
