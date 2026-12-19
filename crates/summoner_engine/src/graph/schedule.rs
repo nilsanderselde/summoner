@@ -34,7 +34,10 @@ pub(super) fn is_mixer_automation_param(param_id: &str) -> bool {
 }
 
 fn is_track_scale_automation_param(param_id: &str) -> bool {
-    param_id.eq_ignore_ascii_case("track.root_note") || param_id.eq_ignore_ascii_case("track.scale")
+    param_id.eq_ignore_ascii_case("track.root_note")
+        || param_id.eq_ignore_ascii_case("track.scale")
+        || param_id.eq_ignore_ascii_case("track.tuning_edo")
+        || param_id.eq_ignore_ascii_case("track.tuning_root_hz")
 }
 
 fn resolve_param_id(clean_param: &str) -> u32 {
@@ -121,6 +124,8 @@ pub(super) fn build_schedule_with_transport(
     let mut events = vec![ScheduledEvent::broadcast(0, NodeEvent::NoteOff { note: 0 })];
     let mut track_root_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
     let mut track_scale_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
+    let mut track_edo_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
+    let mut track_root_hz_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
     if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
         for lane in automation_lanes.iter().filter(|l| l.track_id == tc.id) {
             let (target_node, clean_param) = lane.resolved_target();
@@ -131,6 +136,32 @@ pub(super) fn build_schedule_with_transport(
                 track_root_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
             } else if clean_param.eq_ignore_ascii_case("track.scale") && !lane.events.is_empty() {
                 track_scale_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
+            } else if clean_param.eq_ignore_ascii_case("track.tuning_edo")
+                && !lane.events.is_empty()
+            {
+                let mut evs = lane.resolved_sorted_events(sample_rate, bpm);
+                if let Some(ref map) = tempo_map {
+                    for ev in &mut evs {
+                        if let Some(b) = ev.beat {
+                            ev.frame = map.beat_to_frame(b.max(0.0));
+                        }
+                    }
+                    evs.sort_by_key(|ev| ev.frame);
+                }
+                track_edo_lane = Some(evs);
+            } else if clean_param.eq_ignore_ascii_case("track.tuning_root_hz")
+                && !lane.events.is_empty()
+            {
+                let mut evs = lane.resolved_sorted_events(sample_rate, bpm);
+                if let Some(ref map) = tempo_map {
+                    for ev in &mut evs {
+                        if let Some(b) = ev.beat {
+                            ev.frame = map.beat_to_frame(b.max(0.0));
+                        }
+                    }
+                    evs.sort_by_key(|ev| ev.frame);
+                }
+                track_root_hz_lane = Some(evs);
             }
         }
     }
@@ -201,6 +232,19 @@ pub(super) fn build_schedule_with_transport(
                 if tc.follow_chord_track {
                     pitched += transport.active_chord_offset_at_beat(beat) as f64;
                 }
+                let active_edo = track_edo_lane
+                    .as_ref()
+                    .and_then(|evs| eval_sorted_events_at_frame(evs, on))
+                    .map(|v| v.round().clamp(1.0, u16::MAX as f32) as u16)
+                    .unwrap_or_else(|| {
+                        tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16
+                    });
+                let active_root_hz = track_root_hz_lane
+                    .as_ref()
+                    .and_then(|evs| eval_sorted_events_at_frame(evs, on))
+                    .map(|v| v.clamp(16.0, 4000.0) as f64)
+                    .unwrap_or_else(|| tc.tuning_root_hz.unwrap_or(440.0) as f64);
+                let has_tuning_auto = track_edo_lane.is_some() || track_root_hz_lane.is_some();
                 let has_scale_auto = track_root_lane.is_some() || track_scale_lane.is_some();
                 if tc.scale_lock || has_scale_auto {
                     let (mut key_root, mut scale_name) = if !transport.key_points.is_empty() {
@@ -219,11 +263,7 @@ pub(super) fn build_schedule_with_transport(
                         }
                     }
                     let scale = summoner_harmony::Scale::get_scale_by_name(scale_name);
-                    let tuning = summoner_harmony::EdoTuning::new(
-                        tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
-                        tc.tuning_root_hz.unwrap_or(440.0) as f64,
-                        69.0,
-                    );
+                    let tuning = summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
                     pitched = scale.snap_note(pitched, key_root as u16, &tuning);
                 }
                 let note = pitched.round().clamp(0.0, 127.0) as u8;
@@ -240,27 +280,18 @@ pub(super) fn build_schedule_with_transport(
                         velocity: vel,
                     },
                 ));
-                // Emit per-step parameter locks after NoteOn so locks (including pitch/freq
-                // and envelope/filter overrides) take precedence on the trigger frame.
-                for (param_name, &param_val) in &actual_step.param_locks {
-                    events.push(ScheduledEvent::broadcast(
-                        on,
-                        NodeEvent::SetParam {
-                            id: resolve_param_id(param_name),
-                            value: param_val,
-                        },
-                    ));
-                }
-                if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() {
-                    let ref_hz = tc.tuning_root_hz.unwrap_or(440.0) as f64;
+                if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() || has_tuning_auto
+                {
                     let base_hz = if let Some(ref scl) = track_scl {
-                        summoner_harmony::note_to_freq_scl(scl, pitched.round() as i32, 69, ref_hz)
+                        summoner_harmony::note_to_freq_scl(
+                            scl,
+                            pitched.round() as i32,
+                            69,
+                            active_root_hz,
+                        )
                     } else {
-                        let mpe_tuning = summoner_harmony::EdoTuning::new(
-                            tc.tuning_edo.unwrap_or(12).clamp(1, u16::MAX as u32) as u16,
-                            ref_hz,
-                            69.0,
-                        );
+                        let mpe_tuning =
+                            summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
                         mpe_tuning.note_to_freq(pitched)
                     };
 
@@ -299,6 +330,16 @@ pub(super) fn build_schedule_with_transport(
                             },
                         ));
                     }
+                }
+                // Emit per-step parameter locks after NoteOn/tuning so explicit locks take precedence.
+                for (param_name, &param_val) in &actual_step.param_locks {
+                    events.push(ScheduledEvent::broadcast(
+                        on,
+                        NodeEvent::SetParam {
+                            id: resolve_param_id(param_name),
+                            value: param_val,
+                        },
+                    ));
                 }
                 events.push(ScheduledEvent::broadcast(
                     off.max(on + 1),

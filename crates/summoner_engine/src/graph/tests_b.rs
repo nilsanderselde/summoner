@@ -1284,3 +1284,90 @@ fn test_macro_binding_fans_out_to_multiple_tracks_and_nodes_zero_alloc() {
         "macro.tone fan-out must audibly modulate both tracks under AllocGuard, max_diff={max_diff}"
     );
 }
+
+#[test]
+fn test_dynamic_mid_song_tuning_morphing() {
+    use summoner_project::schema::{
+        AutomationCurve, AutomationEventConfig, AutomationLaneConfig, NodeConfig, ProjectConfig,
+        SequenceConfig, TrackConfig, TrackerStepConfig,
+    };
+
+    let mut project = ProjectConfig::default();
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0; // 24,000 frames / beat
+    let tc = TrackConfig {
+        id: 1,
+        name: "MicroMorph".into(),
+        channels: 2,
+        gain: 0.8,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".into(),
+            params: Default::default(),
+            plugin_state: None,
+        }],
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![
+                TrackerStepConfig {
+                    note: 60.0,
+                    velocity: 0.9,
+                    gate: 0.9,
+                    active: true,
+                    ..Default::default()
+                },
+                TrackerStepConfig {
+                    note: 60.0,
+                    velocity: 0.9,
+                    gate: 0.9,
+                    active: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let lanes = vec![
+        AutomationLaneConfig {
+            track_id: 1,
+            param_id: "track.tuning_edo".into(),
+            node_idx: None,
+            events: vec![
+                AutomationEventConfig::at_frame(0, 12.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_frame(24_000, 19.0).with_curve(AutomationCurve::Hold),
+            ],
+        },
+        AutomationLaneConfig {
+            track_id: 1,
+            param_id: "track.tuning_root_hz".into(),
+            node_idx: None,
+            events: vec![
+                AutomationEventConfig::at_frame(0, 440.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_frame(24_000, 432.0).with_curve(AutomationCurve::Hold),
+            ],
+        },
+    ];
+    let sched = build_schedule_with_transport(&tc, &lanes, &project.transport);
+    let freqs: Vec<f32> = sched
+        .iter()
+        .filter_map(|ev| match ev.event {
+            summoner_core::node::NodeEvent::SetParam { id: 0, value } => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(freqs.len(), 2, "Expected 2 tuning-morphed note frequencies");
+    let expected_12 = 440.0 * 2.0f32.powf((60.0 - 69.0) / 12.0);
+    let expected_19 = 432.0 * 2.0f32.powf((60.0 - 69.0) / 19.0);
+    assert!(
+        (freqs[0] - expected_12).abs() < 0.1,
+        "step 0 expected {expected_12}, got {}",
+        freqs[0]
+    );
+    assert!(
+        (freqs[1] - expected_19).abs() < 0.1,
+        "step 1 expected {expected_19}, got {}",
+        freqs[1]
+    );
+}
