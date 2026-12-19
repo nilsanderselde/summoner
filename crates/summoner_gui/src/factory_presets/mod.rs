@@ -34,13 +34,13 @@ impl FactoryPresetCategory {
 
     pub fn icon(&self) -> &'static str {
         match self {
-            Self::PhysicalModeling => "🎻",
-            Self::GeneralMidi => "🎹",
-            Self::ChiptuneTracker => "👾",
-            Self::MicrotonalHarmony => "✨",
-            Self::ModernSynth => "⚡",
-            Self::StudioFx => "🎛",
-            Self::DrumsPercussion => "🥁",
+            Self::PhysicalModeling => "PHY",
+            Self::GeneralMidi => "GM",
+            Self::ChiptuneTracker => "CHP",
+            Self::MicrotonalHarmony => "uT",
+            Self::ModernSynth => "SYN",
+            Self::StudioFx => "FX",
+            Self::DrumsPercussion => "DRM",
         }
     }
 
