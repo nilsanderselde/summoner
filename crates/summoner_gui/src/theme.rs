@@ -272,6 +272,26 @@ pub fn tinted_surface(ui: &egui::Ui, accent: Color32) -> Color32 {
     )
 }
 
+/// Theme-adaptive primary accent text color (WCAG AA on both Dark and Light themes).
+#[cfg(feature = "gui")]
+pub fn primary_text(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        COLOR_PRIMARY
+    } else {
+        Color32::from_rgb(3, 105, 161) // #0369a1 (sky-700)
+    }
+}
+
+/// Theme-adaptive secondary/amber accent text color (WCAG AA on both Dark and Light themes).
+#[cfg(feature = "gui")]
+pub fn accent_text(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        COLOR_ACCENT
+    } else {
+        Color32::from_rgb(180, 83, 9) // #b45309 (amber-700)
+    }
+}
+
 /// Sets application UI scaling factor (pixels per point).
 #[cfg(feature = "gui")]
 pub fn set_ui_scale(ctx: &egui::Context, scale_factor: f32) {

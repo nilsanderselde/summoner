@@ -20,7 +20,7 @@ impl AwardWinningGuiView {
                 RichText::new("Arranger")
                     .font(FontId::proportional(12.0))
                     .strong()
-                    .color(Color32::from_rgb(241, 245, 249)),
+                    .color(ui.visuals().strong_text_color()),
             );
             ui.add_space(6.0);
 
@@ -30,7 +30,7 @@ impl AwardWinningGuiView {
                 .selected_text(
                     RichText::new(cur_track_name)
                         .font(FontId::proportional(10.5))
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(crate::theme::primary_text(ui)),
                 )
                 .show_ui(ui, |ui| {
                     for (t_idx, tr) in self.tracks.iter().enumerate() {
@@ -54,7 +54,7 @@ impl AwardWinningGuiView {
                 .button(
                     RichText::new("♪ Piano Roll")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(200, 215, 235)),
+                        .color(ui.visuals().text_color()),
                 )
                 .clicked()
             {
@@ -65,7 +65,7 @@ impl AwardWinningGuiView {
                 .button(
                     RichText::new("Modular")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(200, 215, 235)),
+                        .color(ui.visuals().text_color()),
                 )
                 .clicked()
             {
@@ -76,7 +76,7 @@ impl AwardWinningGuiView {
                 .button(
                     RichText::new("Mixer")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(200, 215, 235)),
+                        .color(ui.visuals().text_color()),
                 )
                 .clicked()
             {
@@ -86,7 +86,7 @@ impl AwardWinningGuiView {
                 .button(
                     RichText::new("♦ Stage")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(200, 215, 235)),
+                        .color(ui.visuals().text_color()),
                 )
                 .clicked()
             {
@@ -135,7 +135,7 @@ impl AwardWinningGuiView {
                 .selected_text(
                     RichText::new("Auto v")
                         .font(FontId::proportional(10.0))
-                        .color(Color32::from_rgb(234, 179, 8)),
+                        .color(crate::theme::accent_text(ui)),
                 )
                 .show_ui(ui, |ui| {
                     if ui.selectable_label(false, "📈 Gain (Volume)").clicked() {
@@ -319,9 +319,9 @@ impl AwardWinningGuiView {
             // Clip Operations Toolbar
             let has_clip = self.selected_clip.is_some();
             let clip_op_col = if has_clip {
-                Color32::from_rgb(241, 245, 249)
+                ui.visuals().strong_text_color()
             } else {
-                Color32::from_rgb(100, 116, 139)
+                ui.visuals().weak_text_color()
             };
 
             if ui

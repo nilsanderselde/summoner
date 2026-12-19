@@ -71,9 +71,9 @@ pub fn show_modern_asset_browser(
                     ];
                     for (i, (icon, tooltip, is_active)) in dock_actions.iter().enumerate() {
                         let accent = if i == 1 || i == 5 {
-                            crate::theme::COLOR_ACCENT
+                            crate::theme::accent_text(ui)
                         } else {
-                            crate::theme::COLOR_PRIMARY
+                            crate::theme::primary_text(ui)
                         };
                         let text_col = if *is_active {
                             accent
@@ -197,8 +197,8 @@ pub fn show_modern_asset_browser(
                             let (bg_fill, border_stroke, text_color) = if is_sel {
                                 (
                                     crate::theme::tinted_surface(ui, crate::theme::COLOR_ACCENT),
-                                    Stroke::new(1.0_f32, crate::theme::COLOR_ACCENT),
-                                    crate::theme::COLOR_ACCENT,
+                                    Stroke::new(1.0_f32, crate::theme::accent_text(ui)),
+                                    crate::theme::accent_text(ui),
                                 )
                             } else {
                                 (
@@ -328,9 +328,9 @@ pub fn show_modern_asset_browser(
                                                 let is_fav =
                                                     state.favorites.iter().any(|f| f == file);
                                                 let file_col = if is_sel {
-                                                    crate::theme::COLOR_PRIMARY
+                                                    crate::theme::primary_text(ui)
                                                 } else if is_fav {
-                                                    crate::theme::COLOR_ACCENT
+                                                    crate::theme::accent_text(ui)
                                                 } else {
                                                     ui.visuals().text_color()
                                                 };
