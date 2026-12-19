@@ -16,7 +16,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("💥 Open Transient Reconstructor HUD")
+                    RichText::new("Open Transient Reconstructor HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -48,7 +48,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌐 Open Transient Unwrapper HUD")
+                    RichText::new("Open Transient Unwrapper HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -78,7 +78,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌊 Open Spectral Unmasker HUD")
+                    RichText::new("Open Spectral Unmasker HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -106,7 +106,7 @@ pub(super) fn show_hud_launchers_c(
         || active_kind.contains("LeakageSeparator")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🧹 Open Spectral De-Bleed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Spectral De-Bleed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -123,7 +123,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎛 Open Spectral Reshaper HUD")
+                    RichText::new("Open Spectral Reshaper HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -153,7 +153,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🪗 Open Cassotto Chamber HUD")
+                    RichText::new("Open Cassotto Chamber HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -186,7 +186,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌊 Open Zero-Gravity Fluid HUD")
+                    RichText::new("Open Zero-Gravity Fluid HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -219,7 +219,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎺 Open Horn Flare HUD")
+                    RichText::new("Open Horn Flare HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -252,7 +252,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🗣 Open Glottal Pulse HUD")
+                    RichText::new("Open Glottal Pulse HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -281,7 +281,7 @@ pub(super) fn show_hud_launchers_c(
         || active_kind == "NonlinearHammerStrike"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎹 Open Hammer Strike HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36))))
+        egui::Button::new(RichText::new("Open Hammer Strike HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(251, 191, 36)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(251, 191, 36)))
             .rounding(Rounding::same(4.0))
@@ -299,7 +299,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎚 Open Console Desk HUD")
+                    RichText::new("Open Console Desk HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -328,7 +328,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🪕 Open Biwa Sawari HUD")
+                    RichText::new("Open Biwa Sawari HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -357,7 +357,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("⚡ Open Schottky Wavefolder HUD")
+                    RichText::new("Open Schottky Wavefolder HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -387,7 +387,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("💨 Open Windchest Reservoir HUD")
+                    RichText::new("Open Windchest Reservoir HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -418,7 +418,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎛 Open Tape Stop & Stutter HUD")
+                    RichText::new("Open Tape Stop & Stutter HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -448,7 +448,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("⚛ Open Quantum Bloch Sphere HUD")
+                    RichText::new("Open Quantum Bloch Sphere HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -478,7 +478,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🦋 Open Chaotic Strange Attractor HUD")
+                    RichText::new("Open Chaotic Strange Attractor HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -510,7 +510,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎨 Open Spectrogram Art HUD")
+                    RichText::new("Open Spectrogram Art HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -542,7 +542,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🧠 Open BCI EEG Brainwave HUD")
+                    RichText::new("Open BCI EEG Brainwave HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -572,7 +572,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🔔 Open Ring Modulator HUD")
+                    RichText::new("Open Ring Modulator HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -602,7 +602,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎚 Open Dither Quantizer HUD")
+                    RichText::new("Open Dither Quantizer HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -634,7 +634,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎋 Open Air-Jet Reed HUD")
+                    RichText::new("Open Air-Jet Reed HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -664,7 +664,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🧬 Open Stem Separator HUD")
+                    RichText::new("Open Stem Separator HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -693,7 +693,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎯 Open Chromatic Tuner HUD")
+                    RichText::new("Open Chromatic Tuner HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -724,7 +724,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🥁 Open Drum Machine HUD")
+                    RichText::new("Open Drum Machine HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -752,7 +752,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("⏺ Open Live Session Recorder HUD")
+                    RichText::new("Open Live Session Recorder HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -782,7 +782,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🔌 Open Plugin Host HUD")
+                    RichText::new("Open Plugin Host HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -811,7 +811,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("👑 Open AI Autonomous Mastering HUD")
+                    RichText::new("Open AI Autonomous Mastering HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -844,7 +844,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎛 Open Hardware Control & CV/Gate HUD")
+                    RichText::new("Open Hardware Control & CV/Gate HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -873,7 +873,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎚 Open 8-Band Parametric EQ HUD")
+                    RichText::new("Open 8-Band Parametric EQ HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -902,7 +902,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎹 Open Multi-Sample SFZ Mapper HUD")
+                    RichText::new("Open Multi-Sample SFZ Mapper HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -932,7 +932,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌌 Open Aether Composite Synth HUD")
+                    RichText::new("Open Aether Composite Synth HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -961,7 +961,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("📈 Open Polyphase FIR Oversampler HUD")
+                    RichText::new("Open Polyphase FIR Oversampler HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -988,7 +988,7 @@ pub(super) fn show_hud_launchers_c(
         || active_kind == "PolyWavetableNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌊 Open SIMD Poly Wavetable HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(168, 85, 247))))
+        egui::Button::new(RichText::new("Open SIMD Poly Wavetable HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(168, 85, 247))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(168, 85, 247)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(168, 85, 247)))
             .rounding(Rounding::same(4.0))
@@ -1003,7 +1003,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎚 Open 3-Band Multiband Comp HUD")
+                    RichText::new("Open 3-Band Multiband Comp HUD")
                         .font(FontId::proportional(10.5))
                         .strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))),
                 )
@@ -1025,7 +1025,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🛡 Open True-Peak ISP Limiter HUD")
+                    RichText::new("Open True-Peak ISP Limiter HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -1055,7 +1055,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🔔 Open 16-Mode Modal Synth HUD")
+                    RichText::new("Open 16-Mode Modal Synth HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -1094,7 +1094,7 @@ pub(super) fn show_hud_launchers_c(
                 .entry("waveform".to_string())
                 .or_insert(1.0);
             ui.label(
-                RichText::new("👾 Chiptune Tracker Waveform & 0xy Arp")
+                RichText::new("Chiptune Tracker Waveform & 0xy Arp")
                     .font(FontId::proportional(10.5))
                     .strong()
                     .color(crate::theme::readable_accent(

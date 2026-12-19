@@ -291,7 +291,12 @@ pub fn show_arranger(
         egui::Sense::click_and_drag(),
     );
     let mm_rect = minimap_resp.rect;
-    minimap_painter.rect_filled(mm_rect, 1.0, egui::Color32::from_rgb(15, 15, 20));
+    let minimap_bg = if ui.visuals().dark_mode {
+        egui::Color32::from_rgb(15, 15, 20)
+    } else {
+        egui::Color32::from_rgb(226, 232, 240)
+    };
+    minimap_painter.rect_filled(mm_rect, 1.0, minimap_bg);
 
     // Render mini tracks and playhead line on mini-map
     let mm_track_x = mm_rect.left() + header_w;
@@ -340,19 +345,26 @@ pub fn show_arranger(
         grid_top_out = Some(start_pos.y);
 
         // Global BPM Track & Time Signature Bar (Steps 435, 436)
+        let dark_mode = ui.visuals().dark_mode;
+        let bpm_accent = crate::theme::readable_accent(ui, egui::Color32::from_rgb(217, 159, 6));
         ui.horizontal(|ui| {
             ui.allocate_ui(egui::vec2(header_w, 20.0), |ui| {
                 ui.label(
                     egui::RichText::new("BPM / TimeSig")
                         .font(egui::FontId::proportional(10.0))
-                        .color(egui::Color32::from_rgb(241, 196, 15)),
+                        .color(bpm_accent),
                 );
             });
             ui.separator();
             let (bpm_resp, bpm_painter) =
                 ui.allocate_painter(egui::vec2(total_beats * ppb, 20.0), egui::Sense::hover());
             let bpm_rect = bpm_resp.rect;
-            bpm_painter.rect_filled(bpm_rect, 0.0, egui::Color32::from_rgb(25, 25, 30));
+            let bpm_bg = if dark_mode {
+                egui::Color32::from_rgb(25, 25, 30)
+            } else {
+                egui::Color32::from_rgb(238, 242, 247)
+            };
+            bpm_painter.rect_filled(bpm_rect, 0.0, bpm_bg);
             bpm_painter.text(
                 egui::pos2(bpm_rect.left() + 4.0, bpm_rect.top() + 3.0),
                 egui::Align2::LEFT_TOP,
@@ -361,7 +373,7 @@ pub fn show_arranger(
                     project.transport.bpm, project.transport.time_signature
                 ),
                 egui::FontId::proportional(11.0),
-                egui::Color32::from_rgb(241, 196, 15),
+                bpm_accent,
             );
         });
 
@@ -403,7 +415,12 @@ pub fn show_arranger(
                 }
             });
 
-            ruler_painter.rect_filled(ruler_rect, 0.0, egui::Color32::from_rgb(30, 30, 35));
+            let ruler_bg = if dark_mode {
+                egui::Color32::from_rgb(30, 30, 35)
+            } else {
+                egui::Color32::from_rgb(226, 232, 240)
+            };
+            ruler_painter.rect_filled(ruler_rect, 0.0, ruler_bg);
 
             // Draw Loop Bracket (Step 423)
             if project.loop_enabled {
@@ -472,9 +489,15 @@ pub fn show_arranger(
                     egui::Stroke::new(
                         if is_bar { 1.5_f32 } else { 0.8_f32 },
                         if is_bar {
-                            egui::Color32::from_gray(140)
-                        } else {
+                            if dark_mode {
+                                egui::Color32::from_gray(140)
+                            } else {
+                                egui::Color32::from_gray(120)
+                            }
+                        } else if dark_mode {
                             egui::Color32::from_gray(70)
+                        } else {
+                            egui::Color32::from_gray(185)
                         },
                     ),
                 );
@@ -493,7 +516,7 @@ pub fn show_arranger(
                         egui::Align2::LEFT_TOP,
                         label,
                         egui::FontId::proportional(10.0),
-                        egui::Color32::WHITE,
+                        ui.visuals().strong_text_color(),
                     );
                 }
             }
@@ -722,14 +745,24 @@ pub fn show_arranger(
                 }
 
                 // Draw background grid lines
-                let bg_color = if track.is_frozen {
-                    egui::Color32::from_rgb(18, 24, 34)
+                let bg_color = if dark_mode {
+                    if track.is_frozen {
+                        egui::Color32::from_rgb(18, 24, 34)
+                    } else if is_dimmed {
+                        egui::Color32::from_rgb(12, 12, 16)
+                    } else if is_selected {
+                        egui::Color32::from_rgb(25, 32, 45)
+                    } else {
+                        egui::Color32::from_rgb(20, 20, 24)
+                    }
+                } else if track.is_frozen {
+                    egui::Color32::from_rgb(220, 232, 246)
                 } else if is_dimmed {
-                    egui::Color32::from_rgb(12, 12, 16)
+                    egui::Color32::from_rgb(232, 235, 240)
                 } else if is_selected {
-                    egui::Color32::from_rgb(25, 32, 45)
+                    egui::Color32::from_rgb(232, 241, 252)
                 } else {
-                    egui::Color32::from_rgb(20, 20, 24)
+                    egui::Color32::from_rgb(245, 247, 250)
                 };
                 painter.rect_filled(lane_rect, 2.0, bg_color);
 
@@ -737,9 +770,15 @@ pub fn show_arranger(
                     let x = lane_rect.left() + beat as f32 * ppb;
                     let is_bar = beat % 4 == 0;
                     let stroke_color = if is_bar {
-                        egui::Color32::from_gray(60)
-                    } else {
+                        if dark_mode {
+                            egui::Color32::from_gray(60)
+                        } else {
+                            egui::Color32::from_gray(180)
+                        }
+                    } else if dark_mode {
                         egui::Color32::from_gray(35)
+                    } else {
+                        egui::Color32::from_gray(215)
                     };
                     painter.line_segment(
                         [
@@ -750,12 +789,17 @@ pub fn show_arranger(
                     );
                     // Beat number text overlay at bar positions on all tracks (Step 593)
                     if is_bar && beat > 0 {
+                        let bar_lbl_col = if dark_mode {
+                            egui::Color32::from_rgba_unmultiplied(150, 150, 160, 90)
+                        } else {
+                            egui::Color32::from_rgba_unmultiplied(80, 92, 110, 120)
+                        };
                         painter.text(
                             egui::pos2(x + 2.0, lane_rect.top() + 2.0),
                             egui::Align2::LEFT_TOP,
                             format!("Bar {}", (beat / 4) + 1),
                             egui::FontId::proportional(9.0),
-                            egui::Color32::from_rgba_unmultiplied(150, 150, 160, 90),
+                            bar_lbl_col,
                         );
                     }
                 }
@@ -836,11 +880,13 @@ pub fn show_arranger(
                         || l.param_id.eq_ignore_ascii_case("track.root_note"))
             }) {
                 ui.horizontal(|ui| {
+                    let auto_accent =
+                        crate::theme::readable_accent(ui, egui::Color32::from_rgb(56, 189, 248));
                     ui.allocate_ui(egui::vec2(180.0, 20.0), |ui| {
                         ui.label(
-                            egui::RichText::new(format!("🎼 {}", auto_lane.param_id))
+                            egui::RichText::new(format!("AUTO: {}", auto_lane.param_id))
                                 .font(egui::FontId::proportional(10.5))
-                                .color(egui::Color32::from_rgb(56, 189, 248)),
+                                .color(auto_accent),
                         );
                     });
                     ui.separator();
@@ -848,7 +894,12 @@ pub fn show_arranger(
                         egui::vec2(total_beats * ppb, 20.0),
                         egui::Sense::hover(),
                     );
-                    p.rect_filled(resp.rect, 1.0, egui::Color32::from_rgb(14, 18, 26));
+                    let auto_bg = if dark_mode {
+                        egui::Color32::from_rgb(14, 18, 26)
+                    } else {
+                        egui::Color32::from_rgb(232, 240, 248)
+                    };
+                    p.rect_filled(resp.rect, 1.0, auto_bg);
                     let fpb = project.transport.sample_rate as f32 * 60.0
                         / project.transport.bpm.max(1.0) as f32;
                     for ev in &auto_lane.events {
@@ -861,14 +912,14 @@ pub fn show_arranger(
                         p.circle_filled(
                             egui::pos2(x, resp.rect.center().y),
                             3.0,
-                            egui::Color32::from_rgb(56, 189, 248),
+                            auto_accent,
                         );
                         p.text(
                             egui::pos2(x + 4.0, resp.rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             lbl,
                             egui::FontId::proportional(9.5),
-                            egui::Color32::from_rgb(186, 230, 253),
+                            ui.visuals().text_color(),
                         );
                     }
                 });
