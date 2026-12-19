@@ -27,14 +27,18 @@
 # Build the headless CLI
 cargo build --release -p summon
 
-# Initialize a new Summoner project
-cargo run -p summon -- init my_project --bpm 120
+# Initialize a new Summoner project (creates my_project/summoner_session.toml)
+cargo run -p summon -- init my_project --template=Default
 
-# Render project to WAV
-cargo run -p summon -- render-wav my_project/project.toml output.wav
+# Or generate a starter 19-EDO IDM project directly
+cargo run -p summon -- generate-template 19edo-idm my_project/summoner_session.toml
+
+# Validate project TOML and render offline to WAV
+cargo run -p summon -- validate my_project/summoner_session.toml
+cargo run -p summon -- render-wav my_project/summoner_session.toml output.wav
 
 # Play audio live
-cargo run -p summon -- play my_project/project.toml
+cargo run -p summon -- play my_project/summoner_session.toml
 ```
 
 ### Graphical Interface
@@ -42,6 +46,9 @@ cargo run -p summon -- play my_project/project.toml
 ```bash
 # Launch GUI
 cargo run -p summon --features gui -- gui
+
+# Capture a 19-view Dark & Light Theme screenshot tour
+cargo run -p summon --features gui -- gui --screenshot-tour out_screenshots
 ```
 
 ### Sample Packs & External Libraries
