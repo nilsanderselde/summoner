@@ -289,7 +289,7 @@ pub fn show_patch_browser(
                 state.collapsed = !state.collapsed;
             }
             if !state.collapsed {
-                if ui.button("🔄 Refresh").clicked() {
+                if ui.button("Refresh").clicked() {
                     state.scan_default_presets();
                 }
                 // Step 720: What's New changelog viewer button
@@ -380,7 +380,7 @@ pub fn show_patch_browser(
         ui.horizontal(|ui| {
             ui.label("URL Import:");
             ui.text_edit_singleline(&mut state.url_input);
-            if ui.button("🌐 Import").clicked() {
+            if ui.button("Import").clicked() {
                 match DevicePreset::import_from_url(&state.url_input) {
                     Ok(p) => {
                         state.status_text = Some(format!("Imported preset '{}' from URL", p.name));
@@ -463,13 +463,13 @@ pub fn show_patch_browser(
                         }
 
                         // Step 708: Fork preset button
-                        if ui.button("🍴 Fork").clicked() {
+                        if ui.button("Fork").clicked() {
                             let forked = patch.preset.fork("User");
                             patch_action = Some(("fork", forked));
                         }
 
                         // Step 709: Diff preset button
-                        if ui.button("🔍 Diff").clicked() {
+                        if ui.button("Diff").clicked() {
                             let dummy_prev = patch.preset.fork("Original");
                             let diffs = patch.preset.diff(&dummy_prev);
                             patch_action = Some(("diff", patch.preset.clone()));
@@ -487,7 +487,7 @@ pub fn show_patch_browser(
 
                     // Utility buttons: Export ZIP, Verify Deps, Thumbnail
                     ui.horizontal(|ui| {
-                        if ui.button("📦 ZIP").clicked() {
+                        if ui.button("ZIP").clicked() {
                             let out_path = PathBuf::from(format!("local/scratch/{}.zip", patch.name.to_lowercase().replace(' ', "_")));
                             if patch.preset.export_zip(&out_path).is_ok() {
                                 state.status_text = Some(format!("Exported ZIP to {:?}", out_path));
@@ -501,7 +501,7 @@ pub fn show_patch_browser(
                                 state.status_text = Some(format!("Missing assets: {:?}", missing));
                             }
                         }
-                        if ui.button("🖼 Thumb").clicked() {
+                        if ui.button("Thumb").clicked() {
                             let thumb_path = PathBuf::from(format!("local/scratch/{}_thumb.png", patch.name.to_lowercase().replace(' ', "_")));
                             if patch.preset.generate_thumbnail(&thumb_path).is_ok() {
                                 state.status_text = Some(format!("Generated thumbnail PNG for '{}'", patch.name));
@@ -550,7 +550,7 @@ pub fn show_patch_browser(
         // Render Track to Wavetable option
         ui.separator();
         if let Some(ref mut tr) = track {
-            if ui.button("🎛 Render Track to Wavetable").clicked() {
+            if ui.button("Render Track to Wavetable").clicked() {
                 let dummy_samples = (0..2048).map(|i| (i as f32 * 0.05).sin() * (1.0 - (i as f32 / 2048.0))).collect::<Vec<f32>>();
                 let _wt_table = render_buffer_to_wavetable(&dummy_samples);
                 tr.nodes.push(NodeConfig {
