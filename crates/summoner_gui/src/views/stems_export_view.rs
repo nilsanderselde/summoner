@@ -761,14 +761,31 @@ impl StemsExportView {
     /// egui UI rendering implementation.
     #[cfg(feature = "gui")]
     pub fn show(&mut self, ui: &mut Ui) {
+        let dark = ui.visuals().dark_mode;
+        let muted = if dark {
+            Color32::from_rgb(148, 163, 184)
+        } else {
+            Color32::from_rgb(71, 85, 105)
+        };
+        let btn_inactive_bg = if dark {
+            Color32::from_rgb(30, 41, 59)
+        } else {
+            Color32::from_rgb(226, 232, 240)
+        };
+        let tab_inactive_bg = if dark {
+            Color32::from_rgb(15, 23, 42)
+        } else {
+            Color32::from_rgb(241, 245, 249)
+        };
+        let tab_border = if dark {
+            Color32::from_rgb(51, 65, 85)
+        } else {
+            Color32::from_rgb(203, 213, 225)
+        };
         ui.vertical(|ui| {
             // Header Preset Strip
             ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("Preset:")
-                        .strong()
-                        .color(Color32::from_rgb(148, 163, 184)),
-                );
+                ui.label(RichText::new("Preset:").strong().color(muted));
                 let presets = [
                     StemPresetQuickPick::StudioMasterWav,
                     StemPresetQuickPick::CdQualityWav,
@@ -784,12 +801,12 @@ impl StemsExportView {
                         .color(if is_active {
                             Color32::from_rgb(255, 255, 255)
                         } else {
-                            Color32::from_rgb(148, 163, 184)
+                            muted
                         });
                     let btn = egui::Button::new(text).fill(if is_active {
                         Color32::from_rgb(14, 165, 233)
                     } else {
-                        Color32::from_rgb(30, 41, 59)
+                        btn_inactive_bg
                     });
                     if ui.add_sized(Vec2::new(95.0, 32.0), btn).clicked() {
                         self.apply_preset(p);
@@ -813,17 +830,21 @@ impl StemsExportView {
                         .font(FontId::proportional(13.0))
                         .strong()
                         .color(if is_active {
-                            Color32::from_rgb(255, 255, 255)
+                            if dark {
+                                Color32::from_rgb(255, 255, 255)
+                            } else {
+                                Color32::from_rgb(15, 23, 42)
+                            }
                         } else {
-                            Color32::from_rgb(148, 163, 184)
+                            muted
                         });
                     let btn = egui::Button::new(text)
                         .fill(if is_active {
                             Color32::from_rgb(56, 189, 248)
                         } else {
-                            Color32::from_rgb(15, 23, 42)
+                            tab_inactive_bg
                         })
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85)));
+                        .stroke(Stroke::new(1.0_f32, tab_border));
                     if ui.add_sized(Vec2::new(150.0, 36.0), btn).clicked() {
                         self.active_tab = tab;
                     }
@@ -920,13 +941,17 @@ impl StemsExportView {
                             .font(FontId::proportional(12.0))
                             .color(if is_active {
                                 Color32::from_rgb(255, 255, 255)
-                            } else {
+                            } else if ui.visuals().dark_mode {
                                 Color32::from_rgb(148, 163, 184)
+                            } else {
+                                Color32::from_rgb(51, 65, 85)
                             });
                         let btn = egui::Button::new(text).fill(if is_active {
                             Color32::from_rgb(16, 185, 129)
-                        } else {
+                        } else if ui.visuals().dark_mode {
                             Color32::from_rgb(30, 41, 59)
+                        } else {
+                            Color32::from_rgb(226, 232, 240)
                         });
                         if ui.add_sized(Vec2::new(75.0, 32.0), btn).clicked() {
                             self.sample_rate = r;
@@ -1112,17 +1137,40 @@ impl StemsExportView {
 
             // Telemetry & Warning Card
             ui.vertical(|ui| {
+                let dark = ui.visuals().dark_mode;
+                let heading_col = if dark {
+                    Color32::from_rgb(226, 232, 240)
+                } else {
+                    Color32::from_rgb(15, 23, 42)
+                };
+                let card_bg = if dark {
+                    Color32::from_rgb(15, 23, 42)
+                } else {
+                    Color32::from_rgb(241, 245, 249)
+                };
+                let card_border = if dark {
+                    Color32::from_rgb(51, 65, 85)
+                } else {
+                    Color32::from_rgb(203, 213, 225)
+                };
+                let muted_col = if dark {
+                    Color32::from_rgb(148, 163, 184)
+                } else {
+                    Color32::from_rgb(71, 85, 105)
+                };
+                let accent_blue =
+                    crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248));
                 ui.label(
                     RichText::new("Loudness & True Peak Telemetry")
                         .font(FontId::proportional(14.0))
                         .strong()
-                        .color(Color32::from_rgb(226, 232, 240)),
+                        .color(heading_col),
                 );
                 ui.add_space(4.0);
 
                 egui::Frame::none()
-                    .fill(Color32::from_rgb(15, 23, 42))
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85)))
+                    .fill(card_bg)
+                    .stroke(Stroke::new(1.0_f32, card_border))
                     .rounding(Rounding::same(6.0))
                     .inner_margin(egui::Margin::same(12.0))
                     .show(ui, |ui| {
@@ -1131,7 +1179,7 @@ impl StemsExportView {
                             ui.label(
                                 RichText::new(format!("{:.1} LUFS", self.loudness_standard.target_lufs()))
                                     .strong()
-                                    .color(Color32::from_rgb(56, 189, 248)),
+                                    .color(accent_blue),
                             );
                         });
 
@@ -1140,7 +1188,7 @@ impl StemsExportView {
                             ui.label(
                                 RichText::new(format!("{:.1} dBTP", self.loudness_standard.max_true_peak_dbtp()))
                                     .strong()
-                                    .color(Color32::from_rgb(148, 163, 184)),
+                                    .color(muted_col),
                             );
                         });
 
@@ -1149,7 +1197,7 @@ impl StemsExportView {
                             ui.label(
                                 RichText::new(format!("{:.1} dBTP", self.highest_true_peak_dbtp()))
                                     .strong()
-                                    .color(Color32::from_rgb(241, 245, 249)),
+                                    .color(heading_col),
                             );
                         });
 
@@ -1157,9 +1205,9 @@ impl StemsExportView {
                         ui.horizontal(|ui| {
                             ui.label("True Peak Margin:");
                             let margin_color = if margin >= 0.0 {
-                                Color32::from_rgb(16, 185, 129)
+                                crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))
                             } else {
-                                Color32::from_rgb(239, 68, 68)
+                                crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68))
                             };
                             ui.label(
                                 RichText::new(format!("{:+.1} dBTP", margin))
@@ -1171,7 +1219,11 @@ impl StemsExportView {
                         ui.add_space(8.0);
                         if let Some(msg) = self.warning_message() {
                             egui::Frame::none()
-                                .fill(Color32::from_rgb(69, 26, 3))
+                                .fill(if dark {
+                                    Color32::from_rgb(69, 26, 3)
+                                } else {
+                                    Color32::from_rgb(254, 243, 199)
+                                })
                                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
                                 .rounding(Rounding::same(4.0))
                                 .inner_margin(egui::Margin::same(8.0))
@@ -1179,20 +1231,32 @@ impl StemsExportView {
                                     ui.label(
                                         RichText::new(msg)
                                             .font(FontId::proportional(11.0))
-                                            .color(Color32::from_rgb(253, 186, 116)),
+                                            .color(if dark {
+                                                Color32::from_rgb(253, 186, 116)
+                                            } else {
+                                                Color32::from_rgb(146, 64, 14)
+                                            }),
                                     );
                                 });
                         } else {
                             egui::Frame::none()
-                                .fill(Color32::from_rgb(6, 78, 59))
+                                .fill(if dark {
+                                    Color32::from_rgb(6, 78, 59)
+                                } else {
+                                    Color32::from_rgb(209, 250, 229)
+                                })
                                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
                                 .rounding(Rounding::same(4.0))
                                 .inner_margin(egui::Margin::same(8.0))
                                 .show(ui, |ui| {
                                     ui.label(
-                                        RichText::new("✓ Broadcast Compliant: All stems and master pass true-peak ceiling checks.")
+                                        RichText::new("Broadcast Compliant: All stems and master pass true-peak ceiling checks.")
                                             .font(FontId::proportional(11.0))
-                                            .color(Color32::from_rgb(167, 243, 208)),
+                                            .color(if dark {
+                                                Color32::from_rgb(167, 243, 208)
+                                            } else {
+                                                Color32::from_rgb(6, 95, 70)
+                                            }),
                                     );
                                 });
                         }
@@ -1265,11 +1329,34 @@ impl StemsExportView {
             );
 
             ui.add_space(10.0);
+            let dark = ui.visuals().dark_mode;
+            let heading_col = if dark {
+                Color32::from_rgb(226, 232, 240)
+            } else {
+                Color32::from_rgb(15, 23, 42)
+            };
+            let muted_col = if dark {
+                Color32::from_rgb(148, 163, 184)
+            } else {
+                Color32::from_rgb(71, 85, 105)
+            };
+            let card_bg = if dark {
+                Color32::from_rgb(15, 23, 42)
+            } else {
+                Color32::from_rgb(241, 245, 249)
+            };
+            let card_border = if dark {
+                Color32::from_rgb(51, 65, 85)
+            } else {
+                Color32::from_rgb(203, 213, 225)
+            };
+            let accent_blue = crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248));
+
             ui.label(
                 RichText::new("Live Filename Preview")
                     .font(FontId::proportional(14.0))
                     .strong()
-                    .color(Color32::from_rgb(226, 232, 240)),
+                    .color(heading_col),
             );
             ui.add_space(4.0);
 
@@ -1278,21 +1365,21 @@ impl StemsExportView {
             let preview_master = self.master_filename_preview(&self.project_name);
 
             egui::Frame::none()
-                .fill(Color32::from_rgb(15, 23, 42))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85)))
+                .fill(card_bg)
+                .stroke(Stroke::new(1.0_f32, card_border))
                 .rounding(Rounding::same(4.0))
                 .inner_margin(egui::Margin::same(8.0))
                 .show(ui, |ui| {
                     ui.label(
                         RichText::new(format!("Track 1:  {}", preview_track))
                             .monospace()
-                            .color(Color32::from_rgb(148, 163, 184)),
+                            .color(muted_col),
                     );
                     if self.include_master {
                         ui.label(
                             RichText::new(format!("Master:   {}", preview_master))
                                 .monospace()
-                                .color(Color32::from_rgb(56, 189, 248)),
+                                .color(accent_blue),
                         );
                     }
                 });
@@ -1301,6 +1388,13 @@ impl StemsExportView {
 
     #[cfg(feature = "gui")]
     fn show_bottom_action_bar(&mut self, ui: &mut Ui) {
+        let dark = ui.visuals().dark_mode;
+        let muted_col = if dark {
+            Color32::from_rgb(148, 163, 184)
+        } else {
+            Color32::from_rgb(71, 85, 105)
+        };
+        let accent_blue = crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248));
         ui.horizontal(|ui| {
             let stems_count = self.total_stems_count();
             let est_size = self.estimated_size_mb(self.project_duration_seconds);
@@ -1312,20 +1406,20 @@ impl StemsExportView {
                         stems_count, est_size
                     ))
                     .font(FontId::proportional(13.0))
-                    .color(Color32::from_rgb(148, 163, 184)),
+                    .color(muted_col),
                 );
                 if let Some(ref msg) = self.status_message {
                     ui.label(
                         RichText::new(msg)
                             .font(FontId::proportional(11.0))
-                            .color(Color32::from_rgb(56, 189, 248)),
+                            .color(accent_blue),
                     );
                 }
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let btn_text = if self.is_exporting {
-                    RichText::new("⏳ Rendering Stems...")
+                    RichText::new("Rendering Stems...")
                         .font(FontId::proportional(14.0))
                         .strong()
                 } else {
