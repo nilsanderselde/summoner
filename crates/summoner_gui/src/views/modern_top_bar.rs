@@ -65,6 +65,10 @@ pub struct ModernTopBarState {
     pub pending_demo_template: Option<String>,
     #[serde(default)]
     pub requested_automation_param: Option<String>,
+    #[serde(default)]
+    pub requested_undo: bool,
+    #[serde(default)]
+    pub requested_redo: bool,
 }
 
 impl ModernTopBarState {
@@ -413,6 +417,8 @@ impl Default for ModernTopBarState {
             is_pro_mode: false,
             pending_demo_template: None,
             requested_automation_param: None,
+            requested_undo: false,
+            requested_redo: false,
         }
     }
 }
@@ -429,35 +435,67 @@ pub fn show_modern_top_bar(
         egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(false),
         |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            // Background frame
+            // Background frame (follows active theme visuals for dark/light/high-contrast)
             let full_rect = ui.available_rect_before_wrap();
             let rect = Rect::from_min_size(full_rect.min, Vec2::new(ui.available_width(), bar_height));
-            ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(10, 14, 24));
+            let bar_bg = ui.visuals().panel_fill;
+            let bar_border = ui.visuals().widgets.noninteractive.bg_stroke.color;
+            ui.painter().rect_filled(rect, 0.0, bar_bg);
             ui.painter().line_segment(
                 [rect.left_bottom(), rect.right_bottom()],
-                Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)),
+                Stroke::new(1.0_f32, bar_border),
             );
 
             ui.add_space(6.0);
 
             // Brand Logo & Menu Button
-            let logo_resp = ui.button(RichText::new("♦").font(FontId::proportional(16.0)).color(Color32::from_rgb(56, 189, 248)));
+            let logo_resp = ui.button(RichText::new("♦").font(FontId::proportional(16.0)).color(crate::theme::COLOR_PRIMARY));
             if logo_resp.clicked() {
                 on_menu_click();
             }
 
-            ui.add_space(6.0);
+            // Quick Undo / Redo toolbar buttons (ASCII labels avoid missing-glyph boxes)
+            if ui
+                .add(
+                    egui::Button::new(
+                        RichText::new("Undo")
+                            .font(FontId::proportional(9.5))
+                            .color(crate::theme::COLOR_TEXT_SECONDARY),
+                    )
+                    .min_size(Vec2::new(34.0, 22.0)),
+                )
+                .on_hover_text("Undo (Ctrl+Z)")
+                .clicked()
+            {
+                state.requested_undo = true;
+            }
+            if ui
+                .add(
+                    egui::Button::new(
+                        RichText::new("Redo")
+                            .font(FontId::proportional(9.5))
+                            .color(crate::theme::COLOR_TEXT_SECONDARY),
+                    )
+                    .min_size(Vec2::new(34.0, 22.0)),
+                )
+                .on_hover_text("Redo (Ctrl+Y)")
+                .clicked()
+            {
+                state.requested_redo = true;
+            }
+
+            ui.add_space(4.0);
 
             // Quick Preset Selector (Novice Top-Level UX)
             egui::Frame::none()
-                .fill(Color32::from_rgb(14, 20, 32))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                .fill(crate::theme::COLOR_SURFACE)
+                .stroke(Stroke::new(1.0_f32, crate::theme::COLOR_BORDER))
                 .rounding(Rounding::same(6.0))
                 .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_source("top_bar_preset_selector")
-                            .selected_text(RichText::new(&state.selected_preset).font(FontId::proportional(10.5)).strong().color(Color32::from_rgb(56, 189, 248)))
+                            .selected_text(RichText::new(&state.selected_preset).font(FontId::proportional(10.5)).strong().color(crate::theme::COLOR_PRIMARY))
                             .show_ui(ui, |ui| {
                                 for preset in &state.available_presets {
                                     let is_sel = state.selected_preset == *preset;
@@ -708,10 +746,10 @@ pub fn show_modern_top_bar(
                 // Scale lit VU segments proportionally to live master peak (-60 dB .. 0 dB)
                 let vu_norm = ((state.master_peak_db + 60.0) / 60.0).clamp(0.0, 1.0);
                 let segments: [(f32, f32, Color32); 4] = [
-                    (0.0, 0.60, Color32::from_rgb(16, 185, 129)),
+                    (0.0, 0.60, crate::theme::COLOR_EMERALD),
                     (0.60, 0.80, Color32::from_rgb(234, 179, 8)),
                     (0.80, 0.95, Color32::from_rgb(249, 115, 22)),
-                    (0.95, 1.00, Color32::from_rgb(244, 63, 94)),
+                    (0.95, 1.00, crate::theme::COLOR_DANGER),
                 ];
                 for (s_start, s_end, color) in segments {
                     if vu_norm <= s_start {
@@ -726,13 +764,13 @@ pub fn show_modern_top_bar(
 
                 // Peak dB readout
                 let peak_color = if state.master_peak_db > 0.0 {
-                    Color32::from_rgb(244, 63, 94)
+                    crate::theme::COLOR_DANGER
                 } else if state.master_peak_db > -6.0 {
-                    Color32::from_rgb(234, 179, 8)
+                    crate::theme::COLOR_ACCENT
                 } else if state.master_peak_db > -59.5 {
-                    Color32::from_rgb(16, 185, 129)
+                    crate::theme::COLOR_EMERALD
                 } else {
-                    Color32::from_rgb(100, 116, 139)
+                    crate::theme::COLOR_TEXT_MUTED
                 };
                 let peak_text = if state.master_peak_db <= -59.5 {
                     "-∞ dB".to_string()

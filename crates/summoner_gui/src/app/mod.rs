@@ -604,6 +604,14 @@ impl SummonerApp {
                     }
                     self.award_winning_view
                         .show_with_project(ui, &mut self.project);
+                    if self.award_winning_view.top_bar_state.requested_undo {
+                        self.award_winning_view.top_bar_state.requested_undo = false;
+                        self.handle_undo();
+                    }
+                    if self.award_winning_view.top_bar_state.requested_redo {
+                        self.award_winning_view.top_bar_state.requested_redo = false;
+                        self.handle_redo();
+                    }
                 }
             }
 
