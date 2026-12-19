@@ -6,6 +6,7 @@
 
 use std::f32::consts::TAU;
 use summoner_core::audio::Sample;
+use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
 
 /// 1-pole DC-blocking highpass filter (strictly zero-allocation).
 #[derive(Debug, Clone, Copy, Default)]
@@ -118,6 +119,97 @@ impl Default for StereoRoomDecorrelator {
     }
 }
 
+/// Zero-allocation output-stage wrapper applying gain calibration, optional DC blocking,
+/// and optional early-reflection stereo room decorrelation around any `AudioNode`.
+#[derive(Debug)]
+pub struct StudioStageNode<T> {
+    pub inner: T,
+    gain: f32,
+    dc_l: Option<DcBlocker1Pole>,
+    dc_r: Option<DcBlocker1Pole>,
+    room: Option<StereoRoomDecorrelator>,
+}
+
+impl<T: AudioNode> StudioStageNode<T> {
+    pub fn new(
+        inner: T,
+        gain: f32,
+        dc_cutoff_hz: Option<(f32, u32)>,
+        room: Option<StereoRoomDecorrelator>,
+    ) -> Self {
+        let (dc_l, dc_r) = match dc_cutoff_hz {
+            Some((hz, sr)) => (
+                Some(DcBlocker1Pole::new(hz, sr)),
+                Some(DcBlocker1Pole::new(hz, sr)),
+            ),
+            None => (None, None),
+        };
+        Self {
+            inner,
+            gain,
+            dc_l,
+            dc_r,
+            room,
+        }
+    }
+}
+
+impl<T: AudioNode> AudioNode for StudioStageNode<T> {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
+        self.inner.handle_event(event, ctx);
+    }
+
+    fn process(
+        &mut self,
+        inputs: &[&[Sample]],
+        outputs: &mut [&mut [Sample]],
+        ctx: &ProcessContext,
+    ) {
+        self.inner.process(inputs, outputs, ctx);
+        if outputs.is_empty() {
+            return;
+        }
+        let frames = outputs[0].len();
+        if outputs.len() >= 2 {
+            let (left, right) = outputs.split_at_mut(1);
+            let out_l = &mut left[0][..frames];
+            let out_r = &mut right[0][..frames];
+            for i in 0..frames {
+                let mut l = out_l[i] * self.gain;
+                let mut r = out_r[i] * self.gain;
+                if let Some(ref mut dc) = self.dc_l {
+                    l = dc.process(l);
+                }
+                if let Some(ref mut dc) = self.dc_r {
+                    r = dc.process(r);
+                }
+                if let Some(ref mut room) = self.room {
+                    let mono = 0.5 * (l + r);
+                    let (wl, wr) = room.process_pair(mono);
+                    out_l[i] = wl;
+                    out_r[i] = wr;
+                } else {
+                    out_l[i] = l.clamp(-1.0, 1.0);
+                    out_r[i] = r.clamp(-1.0, 1.0);
+                }
+            }
+        } else {
+            let out = &mut outputs[0][..frames];
+            for sample in out.iter_mut() {
+                let mut s = *sample * self.gain;
+                if let Some(ref mut dc) = self.dc_l {
+                    s = dc.process(s);
+                }
+                *sample = s.clamp(-1.0, 1.0);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,5 +245,50 @@ mod tests {
             last = dc.process(0.5);
         }
         assert!(last.abs() < 0.005, "Expected DC blocked, got {last}");
+    }
+
+    #[test]
+    fn test_studio_stage_node_zero_alloc_and_stereo() {
+        struct MonoDcStub;
+        impl AudioNode for MonoDcStub {
+            fn name(&self) -> &str {
+                "MonoDcStub"
+            }
+            fn handle_event(&mut self, _event: &NodeEvent, _ctx: &ProcessContext) {}
+            fn process(
+                &mut self,
+                _inputs: &[&[Sample]],
+                outputs: &mut [&mut [Sample]],
+                _ctx: &ProcessContext,
+            ) {
+                for ch in outputs.iter_mut() {
+                    for (i, s) in ch.iter_mut().enumerate() {
+                        *s = 0.4 + (TAU * 330.0 * i as f32 / 48_000.0).sin() * 0.5;
+                    }
+                }
+            }
+        }
+
+        let mut node = StudioStageNode::new(
+            MonoDcStub,
+            0.5,
+            Some((24.0, 48_000)),
+            Some(StereoRoomDecorrelator::new(131, 223, 0.16, 0.07)),
+        );
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let inputs: [&[Sample]; 0] = [];
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+
+        let _guard = AllocGuard::new();
+        node.process(&inputs, &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        drop(_guard);
+
+        let diff = out_l
+            .iter()
+            .zip(out_r.iter())
+            .map(|(l, r)| (l - r).abs())
+            .fold(0.0f32, f32::max);
+        assert!(diff > 0.01, "Expected stereo decorrelation, got {diff}");
     }
 }
