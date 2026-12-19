@@ -300,7 +300,7 @@ impl AwardWinningGuiView {
                         match lane
                             .curve
                             .points
-                            .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                            .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                         {
                             Ok(idx) => lane.curve.points[idx] = point,
                             Err(idx) => lane.curve.points.insert(idx, point),
@@ -354,7 +354,7 @@ impl AwardWinningGuiView {
                 match lane
                     .curve
                     .points
-                    .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                    .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                 {
                     Ok(idx) => lane.curve.points[idx] = point,
                     Err(idx) => lane.curve.points.insert(idx, point),
@@ -412,7 +412,7 @@ impl AwardWinningGuiView {
                     match lane
                         .curve
                         .points
-                        .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                        .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                     {
                         Ok(idx) => lane.curve.points[idx] = point,
                         Err(idx) => lane.curve.points.insert(idx, point),
@@ -510,7 +510,7 @@ impl AwardWinningGuiView {
                 match lane
                     .curve
                     .points
-                    .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                    .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                 {
                     Ok(idx) => lane.curve.points[idx] = point,
                     Err(idx) => lane.curve.points.insert(idx, point),
@@ -648,7 +648,7 @@ impl AwardWinningGuiView {
                     match lane
                         .curve
                         .points
-                        .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                        .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                     {
                         Ok(idx) => lane.curve.points[idx] = point,
                         Err(idx) => lane.curve.points.insert(idx, point),
@@ -711,7 +711,7 @@ impl AwardWinningGuiView {
                         match lane
                             .curve
                             .points
-                            .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                            .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                         {
                             Ok(idx) => lane.curve.points[idx] = point,
                             Err(idx) => lane.curve.points.insert(idx, point),
@@ -784,7 +784,7 @@ impl AwardWinningGuiView {
                 match lane
                     .curve
                     .points
-                    .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                    .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                 {
                     Ok(idx) => lane.curve.points[idx] = point,
                     Err(idx) => lane.curve.points.insert(idx, point),
@@ -868,7 +868,7 @@ impl AwardWinningGuiView {
                     match lane
                         .curve
                         .points
-                        .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                        .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                     {
                         Ok(idx) => lane.curve.points[idx] = point,
                         Err(idx) => lane.curve.points.insert(idx, point),
@@ -937,7 +937,7 @@ impl AwardWinningGuiView {
                 match lane
                     .curve
                     .points
-                    .binary_search_by(|p| p.beat.partial_cmp(&playhead_beat).unwrap())
+                    .binary_search_by(|p| p.beat.total_cmp(&playhead_beat))
                 {
                     Ok(idx) => lane.curve.points[idx] = point,
                     Err(idx) => lane.curve.points.insert(idx, point),

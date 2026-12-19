@@ -220,7 +220,7 @@ impl MpeEditorView {
         if let Some(note) = self.notes.iter_mut().find(|n| n.note_id == note_id) {
             let curve = note.curve_for_dimension_mut(dim);
             curve.push(MpeCurveNode::new(time_norm, value));
-            curve.sort_by(|a, b| a.time_norm.partial_cmp(&b.time_norm).unwrap());
+            curve.sort_by(|a, b| a.time_norm.total_cmp(&b.time_norm));
         }
     }
 
