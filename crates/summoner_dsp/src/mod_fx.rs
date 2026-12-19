@@ -20,13 +20,14 @@ const CHORUS_BUF_SIZE: usize = 4800; // ~100ms at 48kHz
 const FLANGER_BUF_SIZE: usize = 1024; // ~20ms at 48kHz
 const MAX_PHASER_STAGES: usize = 6;
 
-/// Chorus effect using LFO-modulated delay line.
+/// True-stereo Chorus effect using quadrature LFO-modulated delay lines.
 #[derive(Debug)]
 pub struct EffectChorus {
     pub depth: f32, // 0.0 to 1.0
     pub rate_hz: f32,
     pub mix: f32,
     buffer: [f32; CHORUS_BUF_SIZE],
+    buffer_r: [f32; CHORUS_BUF_SIZE],
     write_pos: usize,
     lfo_phase: f32,
 }
@@ -38,6 +39,7 @@ impl EffectChorus {
             rate_hz: 1.5,
             mix: 0.5,
             buffer: [0.0; CHORUS_BUF_SIZE],
+            buffer_r: [0.0; CHORUS_BUF_SIZE],
             write_pos: 0,
             lfo_phase: 0.0,
         }
@@ -55,6 +57,20 @@ impl SignalProcessor for EffectChorus {
         "EffectChorus"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.rate_hz = value.clamp(0.05, 10.0),
+                1 => self.depth = value.clamp(0.0, 1.0),
+                2 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -73,41 +89,58 @@ impl SignalProcessor for EffectChorus {
         let dt = self.rate_hz / sample_rate;
 
         for i in 0..num_samples {
-            let in_val = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            self.buffer[self.write_pos] = in_val;
+            self.buffer[self.write_pos] = in_l;
+            self.buffer_r[self.write_pos] = in_r;
 
-            let lfo_val = (self.lfo_phase * TAU).sin() * 0.5 + 0.5;
+            let lfo_l = (self.lfo_phase * TAU).sin() * 0.5 + 0.5;
+            let lfo_r = ((self.lfo_phase + 0.25) * TAU).sin() * 0.5 + 0.5;
             self.lfo_phase = (self.lfo_phase + dt) % 1.0;
 
-            let delay_samples = (0.010 + lfo_val * 0.015 * self.depth) * sample_rate; // 10ms..25ms delay
-            let read_pos = (self.write_pos as f32 + CHORUS_BUF_SIZE as f32 - delay_samples)
-                % CHORUS_BUF_SIZE as f32;
+            let delay_l = (0.010 + lfo_l * 0.015 * self.depth) * sample_rate; // 10ms..25ms delay
+            let read_l =
+                (self.write_pos as f32 + CHORUS_BUF_SIZE as f32 - delay_l) % CHORUS_BUF_SIZE as f32;
+            let rl_floor = read_l.floor() as usize;
+            let fl = read_l - rl_floor as f32;
+            let wet_l = self.buffer[rl_floor % CHORUS_BUF_SIZE]
+                + fl * (self.buffer[(rl_floor + 1) % CHORUS_BUF_SIZE]
+                    - self.buffer[rl_floor % CHORUS_BUF_SIZE]);
 
-            let r_floor = read_pos.floor() as usize;
-            let frac = read_pos - r_floor as f32;
-            let s0 = self.buffer[r_floor % CHORUS_BUF_SIZE];
-            let s1 = self.buffer[(r_floor + 1) % CHORUS_BUF_SIZE];
-            let wet = s0 + frac * (s1 - s0);
+            let delay_r = (0.010 + lfo_r * 0.015 * self.depth) * sample_rate;
+            let read_r =
+                (self.write_pos as f32 + CHORUS_BUF_SIZE as f32 - delay_r) % CHORUS_BUF_SIZE as f32;
+            let rr_floor = read_r.floor() as usize;
+            let fr = read_r - rr_floor as f32;
+            let wet_r = self.buffer_r[rr_floor % CHORUS_BUF_SIZE]
+                + fr * (self.buffer_r[(rr_floor + 1) % CHORUS_BUF_SIZE]
+                    - self.buffer_r[rr_floor % CHORUS_BUF_SIZE]);
 
-            let out_val = in_val * (1.0 - self.mix) + wet * self.mix;
+            let out_l = in_l * (1.0 - self.mix) + wet_l * self.mix;
+            let out_r = in_r * (1.0 - self.mix) + wet_r * self.mix;
 
             self.write_pos = (self.write_pos + 1) % CHORUS_BUF_SIZE;
 
-            for ch in outputs.iter_mut() {
-                if i < ch.len() {
-                    ch[i] = out_val;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
 }
 
-/// Flanger effect with feedback loop and short modulation delay.
+/// True-stereo Flanger effect with feedback loop and quadrature modulation delay.
 #[derive(Debug)]
 pub struct EffectFlanger {
     pub depth: f32,
@@ -115,6 +148,7 @@ pub struct EffectFlanger {
     pub rate_hz: f32,
     pub mix: f32,
     buffer: [f32; FLANGER_BUF_SIZE],
+    buffer_r: [f32; FLANGER_BUF_SIZE],
     write_pos: usize,
     lfo_phase: f32,
 }
@@ -127,6 +161,7 @@ impl EffectFlanger {
             rate_hz: 0.5,
             mix: 0.5,
             buffer: [0.0; FLANGER_BUF_SIZE],
+            buffer_r: [0.0; FLANGER_BUF_SIZE],
             write_pos: 0,
             lfo_phase: 0.0,
         }
@@ -144,6 +179,21 @@ impl SignalProcessor for EffectFlanger {
         "EffectFlanger"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.rate_hz = value.clamp(0.05, 10.0),
+                1 => self.depth = value.clamp(0.0, 1.0),
+                2 => self.feedback = value.clamp(-0.95, 0.95),
+                3 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -162,34 +212,51 @@ impl SignalProcessor for EffectFlanger {
         let dt = self.rate_hz / sample_rate;
 
         for i in 0..num_samples {
-            let in_val = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let lfo_val = (self.lfo_phase * TAU).sin() * 0.5 + 0.5;
+            let lfo_l = (self.lfo_phase * TAU).sin() * 0.5 + 0.5;
+            let lfo_r = ((self.lfo_phase + 0.25) * TAU).sin() * 0.5 + 0.5;
             self.lfo_phase = (self.lfo_phase + dt) % 1.0;
 
-            let delay_samples = (0.001 + lfo_val * 0.005 * self.depth) * sample_rate; // 1ms..6ms delay
-            let read_pos = (self.write_pos as f32 + FLANGER_BUF_SIZE as f32 - delay_samples)
+            let delay_l = (0.001 + lfo_l * 0.005 * self.depth) * sample_rate; // 1ms..6ms delay
+            let read_l = (self.write_pos as f32 + FLANGER_BUF_SIZE as f32 - delay_l)
                 % FLANGER_BUF_SIZE as f32;
+            let rl_floor = read_l.floor() as usize;
+            let fl = read_l - rl_floor as f32;
+            let wet_l = self.buffer[rl_floor % FLANGER_BUF_SIZE]
+                + fl * (self.buffer[(rl_floor + 1) % FLANGER_BUF_SIZE]
+                    - self.buffer[rl_floor % FLANGER_BUF_SIZE]);
 
-            let r_floor = read_pos.floor() as usize;
-            let frac = read_pos - r_floor as f32;
-            let s0 = self.buffer[r_floor % FLANGER_BUF_SIZE];
-            let s1 = self.buffer[(r_floor + 1) % FLANGER_BUF_SIZE];
-            let wet = s0 + frac * (s1 - s0);
+            let delay_r = (0.001 + lfo_r * 0.005 * self.depth) * sample_rate;
+            let read_r = (self.write_pos as f32 + FLANGER_BUF_SIZE as f32 - delay_r)
+                % FLANGER_BUF_SIZE as f32;
+            let rr_floor = read_r.floor() as usize;
+            let fr = read_r - rr_floor as f32;
+            let wet_r = self.buffer_r[rr_floor % FLANGER_BUF_SIZE]
+                + fr * (self.buffer_r[(rr_floor + 1) % FLANGER_BUF_SIZE]
+                    - self.buffer_r[rr_floor % FLANGER_BUF_SIZE]);
 
-            self.buffer[self.write_pos] = in_val + wet * self.feedback;
+            self.buffer[self.write_pos] = in_l + wet_l * self.feedback;
+            self.buffer_r[self.write_pos] = in_r + wet_r * self.feedback;
             self.write_pos = (self.write_pos + 1) % FLANGER_BUF_SIZE;
 
-            let out_val = in_val * (1.0 - self.mix) + wet * self.mix;
+            let out_l = in_l * (1.0 - self.mix) + wet_l * self.mix;
+            let out_r = in_r * (1.0 - self.mix) + wet_r * self.mix;
 
-            for ch in outputs.iter_mut() {
-                if i < ch.len() {
-                    ch[i] = out_val;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
@@ -211,16 +278,19 @@ impl AllPassStage {
     }
 }
 
-/// Multi-stage Phaser effect using cascading all-pass filters.
+/// True-stereo multi-stage Phaser effect using cascading all-pass filters.
 #[derive(Debug)]
 pub struct EffectPhaser {
     pub depth: f32,
     pub feedback: f32,
     pub rate_hz: f32,
     pub stages: u8,
+    pub mix: f32,
     stages_buf: [AllPassStage; MAX_PHASER_STAGES],
+    stages_buf_r: [AllPassStage; MAX_PHASER_STAGES],
     lfo_phase: f32,
     last_feedback: f32,
+    last_feedback_r: f32,
 }
 
 impl EffectPhaser {
@@ -230,9 +300,12 @@ impl EffectPhaser {
             feedback: 0.4,
             rate_hz: 0.5,
             stages: 4,
+            mix: 0.5,
             stages_buf: [AllPassStage::default(); MAX_PHASER_STAGES],
+            stages_buf_r: [AllPassStage::default(); MAX_PHASER_STAGES],
             lfo_phase: 0.0,
             last_feedback: 0.0,
+            last_feedback_r: 0.0,
         }
     }
 }
@@ -246,6 +319,22 @@ impl Default for EffectPhaser {
 impl SignalProcessor for EffectPhaser {
     fn name(&self) -> &str {
         "EffectPhaser"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.rate_hz = value.clamp(0.05, 10.0),
+                1 => self.depth = value.clamp(0.0, 1.0),
+                2 => self.feedback = value.clamp(-0.95, 0.95),
+                3 => self.stages = value.round().clamp(1.0, MAX_PHASER_STAGES as f32) as u8,
+                4 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
     }
 
     fn process_block(
@@ -267,34 +356,48 @@ impl SignalProcessor for EffectPhaser {
         let num_stages = (self.stages as usize).clamp(1, MAX_PHASER_STAGES);
 
         for i in 0..num_samples {
-            let in_val = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let lfo_val = (self.lfo_phase * TAU).sin() * 0.5 + 0.5;
+            let lfo_l = (self.lfo_phase * TAU).sin() * 0.5 + 0.5;
+            let lfo_r = ((self.lfo_phase + 0.25) * TAU).sin() * 0.5 + 0.5;
             self.lfo_phase = (self.lfo_phase + dt) % 1.0;
 
-            // Map LFO to allpass coefficient 'a'
             let min_freq = 200.0;
             let max_freq = 4000.0;
-            let center_freq = min_freq + lfo_val * (max_freq - min_freq) * self.depth;
-            let w0 = TAU * center_freq / sample_rate;
-            let a = (1.0 - w0.tan()) / (1.0 + w0.tan());
+            let w0_l = TAU * (min_freq + lfo_l * (max_freq - min_freq) * self.depth) / sample_rate;
+            let a_l = (1.0 - w0_l.tan()) / (1.0 + w0_l.tan());
+            let w0_r = TAU * (min_freq + lfo_r * (max_freq - min_freq) * self.depth) / sample_rate;
+            let a_r = (1.0 - w0_r.tan()) / (1.0 + w0_r.tan());
 
-            let mut stage_input = in_val + self.last_feedback * self.feedback;
+            let mut stage_l = in_l + self.last_feedback * self.feedback;
             for stage in self.stages_buf.iter_mut().take(num_stages) {
-                stage_input = stage.process(stage_input, a);
+                stage_l = stage.process(stage_l, a_l);
             }
-            self.last_feedback = stage_input;
+            self.last_feedback = stage_l;
 
-            let out_val = (in_val + stage_input) * 0.5;
+            let mut stage_r = in_r + self.last_feedback_r * self.feedback;
+            for stage in self.stages_buf_r.iter_mut().take(num_stages) {
+                stage_r = stage.process(stage_r, a_r);
+            }
+            self.last_feedback_r = stage_r;
 
-            for ch in outputs.iter_mut() {
-                if i < ch.len() {
-                    ch[i] = out_val;
-                }
+            let out_l = in_l * (1.0 - self.mix) + stage_l * self.mix;
+            let out_r = in_r * (1.0 - self.mix) + stage_r * self.mix;
+
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
@@ -334,5 +437,60 @@ mod tests {
             out_buf.iter().any(|&v| v != 0.0),
             "Phaser output should not be zero"
         );
+    }
+
+    #[test]
+    fn test_mod_fx_stereo_and_set_param_guards() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let in_l: Vec<f32> = (0..1024).map(|i| (i as f32 * 0.07).sin() * 0.8).collect();
+        let in_r = vec![0.0f32; 1024];
+        let mut out_l = vec![0.0f32; 1024];
+        let mut out_r = vec![0.0f32; 1024];
+
+        let mut chorus = EffectChorus::new();
+        chorus.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        assert!((chorus.rate_hz - 1.5).abs() < 1e-6);
+        chorus.handle_event(&NodeEvent::SetParam { id: 0, value: 3.0 }, &ctx);
+        chorus.handle_event(&NodeEvent::SetParam { id: 1, value: 0.9 }, &ctx);
+        chorus.handle_event(&NodeEvent::SetParam { id: 2, value: 0.8 }, &ctx);
+        chorus.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.1));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut flanger = EffectFlanger::new();
+        flanger.handle_event(
+            &NodeEvent::SetParam {
+                id: 2,
+                value: f32::INFINITY,
+            },
+            &ctx,
+        );
+        assert!((flanger.feedback - 0.5).abs() < 1e-6);
+        flanger.handle_event(&NodeEvent::SetParam { id: 3, value: 0.7 }, &ctx);
+        flanger.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.1));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut phaser = EffectPhaser::new();
+        phaser.handle_event(
+            &NodeEvent::SetParam {
+                id: 3,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        assert_eq!(phaser.stages, 4);
+        phaser.handle_event(&NodeEvent::SetParam { id: 3, value: 6.0 }, &ctx);
+        phaser.handle_event(&NodeEvent::SetParam { id: 4, value: 0.8 }, &ctx);
+        phaser.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.1));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
     }
 }
