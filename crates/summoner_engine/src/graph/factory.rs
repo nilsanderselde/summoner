@@ -417,11 +417,15 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["DelayNode"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(EffectDelay::new(
+            let mut delay = EffectDelay::new(
                 *params.get("delay_time").unwrap_or(&0.3),
                 *params.get("feedback").unwrap_or(&0.4),
                 *params.get("mix").unwrap_or(&0.3),
-            )))
+            );
+            if let Some(&d) = params.get("damp").or_else(|| params.get("damping")) {
+                delay.damp = d.clamp(0.0, 0.99);
+            }
+            Box::new(ProcessorNodeAdapter::new(delay))
         },
     },
     NodeRegistration {
@@ -547,6 +551,12 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 *params.get("drive").unwrap_or(&2.0),
                 *params.get("saturation").unwrap_or(&0.5),
             );
+            if let Some(&wf) = params.get("wow_flutter").or_else(|| params.get("flutter")) {
+                node.wow_flutter = wf.clamp(0.0, 1.0);
+            }
+            if let Some(&h) = params.get("hysteresis") {
+                node.hysteresis = h.clamp(0.0, 1.0);
+            }
             if let Some(&spd) = params.get("speed") {
                 if spd >= 25.0 {
                     node.set_speed(summoner_dsp::TapeSpeed::Ips30);

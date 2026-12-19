@@ -271,7 +271,10 @@ impl WaveguideBrass {
         let loss_phase = (a_loss * sw).atan2(1.0 - a_loss * cw);
         let loss_delay = (loss_phase / w).max(0.0);
 
-        let one_way_delay = (period_samples - horn_delay - loss_delay - 1.0) * 0.5;
+        // +2.4 samples compensates the write-before-read offset and slight phase lead of the
+        // mouthpiece DC blocker + outward-striking bandpass lip valve so self-oscillation locks
+        // cleanly onto concert pitch across C4..A4.
+        let one_way_delay = (period_samples - horn_delay - loss_delay + 2.4) * 0.5;
         one_way_delay.clamp(2.0, (MAX_BRASS_DELAY - 4) as f32)
     }
 
@@ -291,14 +294,15 @@ impl WaveguideBrass {
             MAX_BRASS_DELAY + write_idx - int_delay
         };
 
-        let i0 = if base_idx == 0 {
+        // Reading older samples as fractional delay increases: i1=wi-floor(d), i2=wi-floor(d)-1
+        let i0 = (base_idx + 1) % MAX_BRASS_DELAY;
+        let i1 = base_idx;
+        let i2 = if base_idx == 0 {
             MAX_BRASS_DELAY - 1
         } else {
             base_idx - 1
         };
-        let i1 = base_idx;
-        let i2 = (base_idx + 1) % MAX_BRASS_DELAY;
-        let i3 = (base_idx + 2) % MAX_BRASS_DELAY;
+        let i3 = if i2 == 0 { MAX_BRASS_DELAY - 1 } else { i2 - 1 };
 
         let y0 = buffer[i0];
         let y1 = buffer[i1];
@@ -314,47 +318,55 @@ impl WaveguideBrass {
         ((c3 * frac + c2) * frac + c1) * frac + c0
     }
 
-    /// Computes discrete time step of the Bernoulli non-linear lip-reed valve model.
+    /// Computes discrete time step of the self-excited bore-coupled Bernoulli lip-reed valve
+    /// (bandpass outward-striking mass-spring lip resonator coupled to the passive flared horn bore,
+    /// with zero synthetic phase-locked sine oscillator).
     #[inline]
     fn step_lip_model(&mut self, mouth_pressure: f32, backward_wave_ac: f32) -> f32 {
         let sr = self.sample_rate as f32;
-        let dt = 1.0 / sr;
         let total_mult = self.bore_length_multiplier();
         let eff_f0 = (self.frequency_hz.max(10.0) / total_mult).clamp(15.0, sr * 0.45);
-
-        // Phase-locked Bernoulli lip displacement at exact concert pitch eff_f0
-        let phase_inc = (2.0 * PI * eff_f0) / sr;
-        self.lip_phase = (self.lip_phase + phase_inc) % (2.0 * PI);
-
-        // Decaying tongue articulation transient oscillator at f_lip
-        let f_lip = eff_f0 * self.lip_tension.clamp(0.2, 3.0);
-        let w_lip = 2.0 * PI * f_lip.clamp(20.0, sr * 0.40);
-        let damping = self.lip_damping.clamp(0.05, 0.5);
-        let restoring_force = -w_lip * w_lip * self.lip_x_curr;
-        let damping_force = -2.0 * damping * w_lip * (self.lip_x_curr - self.lip_x_prev) / dt;
-        let x_next =
-            2.0 * self.lip_x_curr - self.lip_x_prev + (restoring_force + damping_force) * dt * dt;
-        self.lip_x_prev = self.lip_x_curr;
-        self.lip_x_curr = x_next.clamp(-1.0, 1.0);
-
         let p = mouth_pressure.clamp(0.0, 1.5);
         if p <= 1e-4 {
+            self.lip_x_curr *= 0.992;
+            self.lip_x_prev *= 0.992;
+            self.lip_phase *= 0.95;
             self.flow_dc_avg *= 0.995;
             return (backward_wave_ac * 0.72).clamp(-1.5, 1.5);
         }
 
-        // Nonlinear Bernoulli aperture opening modulated by pressure & brass overtone saturation
-        let lip_disp = self.lip_phase.sin() * p + self.lip_x_curr * 0.35;
-        let opening = (lip_disp + 0.35).max(0.0);
-        let jet_vel = (2.0 * p).sqrt();
-        let raw_flow = (opening * jet_vel * (1.0 + 0.6 * p)).tanh();
+        // Bandpass outward-striking mechanical lip resonator (zero at DC so steady mouth pressure
+        // never pins the lip shut; sign -1 matches outward-striking pressure-controlled valve).
+        let f_lip = eff_f0 * self.lip_tension.clamp(0.3, 2.5);
+        let w = (2.0 * PI * f_lip.clamp(20.0, sr * 0.40) / sr).min(0.85 * PI);
+        let r = (-PI * (self.lip_damping.clamp(0.04, 0.45) * 1.45 * eff_f0) / sr)
+            .exp()
+            .clamp(0.95, 0.993);
+        let a1 = -2.0 * r * w.cos();
+        let a2 = r * r;
 
-        let dc_alpha = 1.0 - (2.0 * PI * 12.0 / sr).clamp(0.0005, 0.02);
+        let dp = -(p - 0.85 * backward_wave_ac).clamp(-2.5, 2.5);
+        let d_dp = dp - self.lip_phase;
+        self.lip_phase = dp;
+        let b0 = (1.15 + 0.45 * p) * (1.0 - r);
+        let t_raw = b0 * d_dp - a1 * self.lip_x_curr - a2 * self.lip_x_prev;
+        let t = if t_raw.is_finite() {
+            t_raw.clamp(-2.0, 2.0)
+        } else {
+            0.0
+        };
+        self.lip_x_prev = self.lip_x_curr;
+        self.lip_x_curr = t;
+
+        // Nonlinear Bernoulli aperture opening modulated by forte blowing pressure
+        let opening = (t + self.lip_aperture.clamp(0.06, 0.35)).max(0.0);
+        let raw_flow = (opening * p.sqrt() * (1.35 + 0.45 * p)).tanh();
+        let dc_alpha = 1.0 - (2.0 * PI * 14.0 / sr).clamp(0.0005, 0.02);
         self.flow_dc_avg = dc_alpha * self.flow_dc_avg + (1.0 - dc_alpha) * raw_flow;
-        let u_flow_ac = raw_flow - self.flow_dc_avg;
+        let u_jet_ac = raw_flow - self.flow_dc_avg;
 
-        // Couple lip excitation into phase-compensated waveguide bore without loop detuning
-        (backward_wave_ac * 0.72 + u_flow_ac * 0.55).clamp(-1.5, 1.5)
+        // Flared bore standing wave locks exact concert pitch; lip valve supplies sustained energy
+        (backward_wave_ac * 0.93 + u_jet_ac * 0.32).clamp(-1.5, 1.5)
     }
 
     /// Computes and returns the next output audio sample.
@@ -403,7 +415,7 @@ impl WaveguideBrass {
         let dc_out = radiated_out - self.out_dc_x1 + 0.995 * self.out_dc_y1;
         self.out_dc_x1 = radiated_out;
         self.out_dc_y1 = dc_out;
-        dc_out.clamp(-1.0, 1.0)
+        (dc_out * 0.48).clamp(-1.0, 1.0)
     }
 }
 
@@ -449,6 +461,8 @@ pub struct WaveguideBrassNode {
     target_pressure: f32,
     current_pressure: f32,
     amp_env: f32,
+    stereo_buf: [f32; 512],
+    stereo_pos: usize,
 }
 
 impl WaveguideBrassNode {
@@ -462,6 +476,8 @@ impl WaveguideBrassNode {
             target_pressure: 0.0,
             current_pressure: 0.0,
             amp_env: 0.0,
+            stereo_buf: [0.0; 512],
+            stereo_pos: 0,
         }
     }
 }
@@ -530,6 +546,8 @@ impl AudioNode for WaveguideBrassNode {
         let atk_coeff = 1.0 - (-1.0 / (0.010 * sr)).exp();
         let rel_coeff = 1.0 - (-1.0 / (0.055 * sr)).exp();
 
+        let tap_l = ((0.0043 * sr) as usize).clamp(16, 511);
+        let tap_r = ((0.0071 * sr) as usize).clamp(24, 511);
         for i in 0..frames {
             let coeff = if self.gate { atk_coeff } else { rel_coeff };
             self.current_pressure += (self.target_pressure - self.current_pressure) * coeff;
@@ -542,10 +560,16 @@ impl AudioNode for WaveguideBrassNode {
             } else {
                 0.0
             };
-            let out_sample = self.brass.process_sample(excitation) * self.amp_env;
-            for ch in output.iter_mut() {
+            let mono = self.brass.process_sample(excitation) * self.amp_env;
+            self.stereo_buf[self.stereo_pos] = mono;
+            let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
+            let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];
+            self.stereo_pos = (self.stereo_pos + 1) & 511;
+            let out_l = (mono + 0.13 * (ref_l - ref_r)).clamp(-1.0, 1.0);
+            let out_r = (mono + 0.13 * (ref_r - ref_l)).clamp(-1.0, 1.0);
+            for (ch_idx, ch) in output.iter_mut().enumerate() {
                 if i < ch.len() {
-                    ch[i] = out_sample;
+                    ch[i] = if ch_idx == 1 { out_r } else { out_l };
                 }
             }
         }
@@ -732,9 +756,10 @@ mod tests {
             let exact_lag = best_lag as f32 + shift.clamp(-0.5, 0.5);
             let est_hz = sr as f32 / exact_lag;
             let cents = 1200.0 * (est_hz / expected_hz).log2().abs();
+            let rms = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt();
             assert!(
                 cents < 25.0,
-                "WaveguideBrass note {note} ({expected_hz:.2} Hz) out of tune: est={est_hz:.2} Hz ({cents:.1} cents)"
+                "WaveguideBrass note {note} ({expected_hz:.2} Hz) out of tune: est={est_hz:.2} Hz ({cents:.1} cents), rms={rms:.5}, global_max={global_max:.4}, best_lag={best_lag}"
             );
         }
     }

@@ -226,7 +226,7 @@ impl HornReflectionFilter {
         let fc = self.cutoff_hz.clamp(50.0, sr * 0.45);
         let q = FRAC_1_SQRT_2 * (1.0 + 0.3 * (self.flare_coefficient - 0.5));
         let omega = 2.0 * PI * fc / sr;
-        let alpha = (omega * 0.5).sin() / (2.0 * q.max(0.1));
+        let alpha = omega.sin() / (2.0 * q.max(0.1));
         let cos_w = omega.cos();
 
         // 2nd-order lowpass filter for reflected back-wave
