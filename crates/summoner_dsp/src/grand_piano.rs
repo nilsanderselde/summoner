@@ -343,7 +343,7 @@ impl GrandPianoVoice {
         }
     }
 
-    /// Configure voice parameters for a specific MIDI note and piano physics profile.
+    /// Configure voice parameters for a specific MIDI note and piano physics profile (12-TET A440).
     pub fn init_for_note(
         &mut self,
         note: u8,
@@ -353,16 +353,65 @@ impl GrandPianoVoice {
         global_inharmonicity_b: f32,
         global_unison_detune_cents: f32,
     ) {
-        self.note_number = note;
-        self.velocity = velocity.clamp(0.0, 1.0);
-        // Railsback stretch tuning (empirical curve: A0 ≈ -22 cents, C4 = 0, C8 ≈ +36 cents)
         let stretch_cents = if note < 60 {
             -22.0 * ((60.0 - note as f32) / 39.0).powi(2)
         } else {
             36.0 * ((note as f32 - 60.0) / 48.0).powf(2.1)
         };
-        self.frequency_hz =
-            440.0 * 2.0_f32.powf((note as f32 - 69.0 + stretch_cents * 0.01) / 12.0);
+        let stretched_hz = 440.0 * 2.0_f32.powf((note as f32 - 69.0 + stretch_cents * 0.01) / 12.0);
+        self.init_for_note_with_stretched_freq(
+            note,
+            velocity,
+            stretched_hz,
+            profile,
+            una_corda_shift,
+            global_inharmonicity_b,
+            global_unison_detune_cents,
+        );
+    }
+
+    /// Configure voice parameters with an explicit microtonal base frequency (Railsback stretch applied on top).
+    #[allow(clippy::too_many_arguments)]
+    pub fn init_for_note_with_freq(
+        &mut self,
+        note: u8,
+        velocity: f32,
+        base_hz: f32,
+        profile: GrandPianoProfile,
+        una_corda_shift: f32,
+        global_inharmonicity_b: f32,
+        global_unison_detune_cents: f32,
+    ) {
+        let stretch_cents = if note < 60 {
+            -22.0 * ((60.0 - note as f32) / 39.0).powi(2)
+        } else {
+            36.0 * ((note as f32 - 60.0) / 48.0).powf(2.1)
+        };
+        self.init_for_note_with_stretched_freq(
+            note,
+            velocity,
+            base_hz * 2.0_f32.powf(stretch_cents / 1200.0),
+            profile,
+            una_corda_shift,
+            global_inharmonicity_b,
+            global_unison_detune_cents,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn init_for_note_with_stretched_freq(
+        &mut self,
+        note: u8,
+        velocity: f32,
+        stretched_hz: f32,
+        profile: GrandPianoProfile,
+        una_corda_shift: f32,
+        global_inharmonicity_b: f32,
+        global_unison_detune_cents: f32,
+    ) {
+        self.note_number = note;
+        self.velocity = velocity.clamp(0.0, 1.0);
+        self.frequency_hz = stretched_hz;
         self.is_key_down = true;
         self.is_active = true;
         self.age_samples = 0;
@@ -752,6 +801,14 @@ impl ConcertGrandPiano {
 
     /// Trigger piano note on (MIDI note 21..108, velocity 0.0..1.0).
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        self.note_on_inner(note, velocity, None);
+    }
+
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, base_hz: f32) {
+        self.note_on_inner(note, velocity, Some(base_hz));
+    }
+
+    fn note_on_inner(&mut self, note: u8, velocity: f32, base_hz: Option<f32>) {
         let clamped_note = note.clamp(MIN_PIANO_NOTE, MAX_PIANO_NOTE);
         let vel = velocity.clamp(0.0, 1.0);
         if vel <= 0.001 {
@@ -775,14 +832,26 @@ impl ConcertGrandPiano {
         }
 
         let voice = &mut self.voices[selected_idx];
-        voice.init_for_note(
-            clamped_note,
-            vel,
-            self.profile,
-            self.una_corda_pedal,
-            self.string_inharmonicity_b,
-            self.unison_detune_cents,
-        );
+        if let Some(hz) = base_hz {
+            voice.init_for_note_with_freq(
+                clamped_note,
+                vel,
+                hz,
+                self.profile,
+                self.una_corda_pedal,
+                self.string_inharmonicity_b,
+                self.unison_detune_cents,
+            );
+        } else {
+            voice.init_for_note(
+                clamped_note,
+                vel,
+                self.profile,
+                self.una_corda_pedal,
+                self.string_inharmonicity_b,
+                self.unison_detune_cents,
+            );
+        }
 
         // Check if note is latched by sostenuto
         let key_idx =
@@ -1001,10 +1070,18 @@ impl AudioNode for ConcertGrandPianoNode {
         "ConcertGrandPianoNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.piano.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                if ctx.tuning_edo_divisions == 12 && (ctx.tuning_root_hz - 440.0).abs() < 1e-4 {
+                    self.piano.note_on(note, velocity);
+                } else {
+                    let clamped = note.clamp(MIN_PIANO_NOTE, MAX_PIANO_NOTE);
+                    self.piano
+                        .note_on_with_freq(note, velocity, ctx.note_to_hz(clamped as i32));
+                }
+            }
             NodeEvent::NoteOff { note } => self.piano.note_off(note),
             NodeEvent::SetParam { id: 0, value } => self.piano.set_sustain_pedal(value),
             NodeEvent::SetParam { id: 1, value } => self.piano.set_una_corda_pedal(value),

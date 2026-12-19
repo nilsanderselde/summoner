@@ -148,12 +148,12 @@ impl SignalProcessor for GranularSynthNode {
         "GranularSynthNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 self.pitch_track_mode = true;
-                self.set_midi_note(note);
+                self.set_note_pitch(ctx.note_to_hz(note as i32), ctx.tuning_root_hz);
                 self.releasing = false;
                 if self.midi_gated {
                     self.trigger_timer = f32::MAX;

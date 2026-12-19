@@ -278,9 +278,17 @@ impl FreeReedVoice {
     }
 
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        self.note_on_with_freq(
+            note,
+            velocity,
+            440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0),
+        );
+    }
+
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
         self.active = true;
         self.note = note;
-        self.freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+        self.freq = freq;
         self.velocity = velocity.clamp(0.01, 1.0);
         self.target_valve = 1.0;
     }
@@ -387,6 +395,14 @@ impl FreeReed {
     }
 
     pub fn note_on(&mut self, note: u8, velocity: f32) {
+        self.note_on_with_freq(
+            note,
+            velocity,
+            440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0),
+        );
+    }
+
+    pub fn note_on_with_freq(&mut self, note: u8, velocity: f32, freq: f32) {
         // Find existing voice on same note or steal oldest inactive
         let mut slot = None;
         for (i, v) in self.voices.iter().enumerate() {
@@ -404,7 +420,7 @@ impl FreeReed {
             }
         }
         let voice_idx = slot.unwrap_or(0);
-        self.voices[voice_idx].note_on(note, velocity);
+        self.voices[voice_idx].note_on_with_freq(note, velocity, freq);
     }
 
     pub fn note_off(&mut self, note: u8) {
@@ -625,10 +641,13 @@ impl AudioNode for FreeReedNode {
         "FreeReedNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.free_reed.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                self.free_reed
+                    .note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
+            }
             NodeEvent::NoteOff { note } => self.free_reed.note_off(note),
             NodeEvent::SetParam { id: 0, value } => self.free_reed.set_bellows_pressure(value),
             NodeEvent::SetParam { id: 1, value } => self.free_reed.set_cassotto_aperture(value),
