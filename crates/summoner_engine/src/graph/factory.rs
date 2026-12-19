@@ -15,10 +15,9 @@ use summoner_dsp::oscillators::{NoiseGen, OscPulse, OscSaw, OscSine, OscTriangle
 use summoner_dsp::traits::ProcessorNodeAdapter;
 use summoner_dsp::SamplerNode;
 use summoner_dsp::{
-    BitcrusherNode, CompressorNode, DistortionNode, DistortionType, EffectChorus, EffectDelay,
-    EffectFlanger, EffectPhaser, EffectReverb, FilterBiquad, FrequencyShifter, GranularSynthNode,
-    LimiterNode, LufsMeterNode, MidSideNode, ParametricEqNode, PitchShifterNode, RingModulator,
-    WavefolderNode,
+    BitcrusherNode, DistortionNode, DistortionType, EffectChorus, EffectDelay, EffectFlanger,
+    EffectPhaser, EffectReverb, FilterBiquad, FrequencyShifter, GranularSynthNode, LimiterNode,
+    LufsMeterNode, MidSideNode, ParametricEqNode, PitchShifterNode, RingModulator, WavefolderNode,
 };
 use summoner_project::schema::{NodeConfig, ProjectConfig};
 
@@ -361,7 +360,11 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "CompressorNode",
         aliases: &[],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(CompressorNode::new())),
+        create: |_config, _sample_rate| {
+            Box::new(ProcessorNodeAdapter::new(
+                summoner_dsp::StereoCompressorNode::new(),
+            ))
+        },
     },
     NodeRegistration {
         canonical: "LimiterNode",

@@ -16,13 +16,22 @@ pub(super) fn create_node_ui(target_name: &str) -> Option<Box<dyn DspNodeUi>> {
                 .with_param(DspParamDescriptor::new_linear("knee", "Soft Knee Width", 0.0, 18.0, 3.0, "dB", (180, 195, 215)))
         ),
         "MultibandCompressorNode" => Box::new(
-            GenericDspNodeUi::new("MultibandCompressorNode", "8-Band LR4 Multiband Compressor + TruePeakLimiter", DspNodeCategory::DynamicsMaster)
+            GenericDspNodeUi::new("MultibandCompressorNode", "3-Band SVF Multiband Dynamics Processor", DspNodeCategory::DynamicsMaster)
                 .with_param(DspParamDescriptor::new_linear("low_thresh", "Low Band Threshold", -40.0, 0.0, -18.0, "dB", (0, 229, 255)))
                 .with_param(DspParamDescriptor::new_linear("mid_thresh", "Mid Band Threshold", -40.0, 0.0, -16.0, "dB", (255, 171, 0)))
                 .with_param(DspParamDescriptor::new_linear("high_thresh", "High Band Threshold", -40.0, 0.0, -14.0, "dB", (153, 102, 255)))
                 .with_param(DspParamDescriptor::new_log("low_cross", "Low/Mid Crossover", 60.0, 500.0, 180.0, "Hz", (0, 230, 118)))
                 .with_param(DspParamDescriptor::new_log("high_cross", "Mid/High Crossover", 1000.0, 10000.0, 3500.0, "Hz", (255, 61, 113)))
                 .with_param(DspParamDescriptor::new_linear("master_gain", "Master Output Trim", -12.0, 12.0, 0.0, "dB", (180, 195, 215)))
+        ),
+        "MultibandCompressor8Node" => Box::new(
+            GenericDspNodeUi::new("MultibandCompressor8Node", "8-Band LR4 Multiband Compressor + TruePeakLimiter", DspNodeCategory::DynamicsMaster)
+                .with_param(DspParamDescriptor::new_linear("drive_db", "Input Drive", -12.0, 24.0, 0.0, "dB", (255, 171, 0)))
+                .with_param(DspParamDescriptor::new_linear("ceiling_db", "True-Peak Ceiling", -12.0, 0.0, -0.3, "dBTP", (255, 61, 113)))
+                .with_param(DspParamDescriptor::new_log("limiter_release_ms", "Limiter Release", 10.0, 500.0, 80.0, "ms", (0, 230, 118)))
+                .with_param(DspParamDescriptor::new_bool("maximizer_enabled", "Maximizer Enabled", true, (0, 229, 255)))
+                .with_param(DspParamDescriptor::new_linear("mix", "Dry/Wet Mix", 0.0, 1.0, 1.0, "", (153, 102, 255)))
+                .with_param(DspParamDescriptor::new_linear("output_gain_db", "Output Gain", -12.0, 12.0, 0.0, "dB", (180, 195, 215)))
         ),
         "MultibandDynamicsProcessor" => Box::new(
             GenericDspNodeUi::new("MultibandDynamicsProcessor", "Tri-Band Expander/Compressor Dynamics Matrix", DspNodeCategory::DynamicsMaster)

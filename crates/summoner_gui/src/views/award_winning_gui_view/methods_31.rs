@@ -980,7 +980,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multiband_compressor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎚 8-Band LR4 Multiband Compressor + TruePeakLimiter HUD")
+        egui::Window::new("🎚 3-Band SVF Multiband Compressor HUD")
             .id(egui::Id::new("multiband_compressor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

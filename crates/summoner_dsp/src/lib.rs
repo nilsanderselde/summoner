@@ -225,7 +225,7 @@ pub use composites::{
     AetherSynth, AtmosphericPadSynth, CyberpunkSubSynth, FmOperatorPair, GlitchAetherMachine,
     GlitchPercussionSynth, PluckSynth, SamplerDevice,
 };
-pub use compressor::CompressorNode;
+pub use compressor::{CompressorNode, StereoCompressorNode};
 pub use dc_coupled_cv::*;
 pub use delay::EffectDelay;
 pub use distortion::{DistortionNode, DistortionType};

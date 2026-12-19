@@ -851,3 +851,136 @@ fn test_two_independent_filters_on_single_synth_track_with_beats_and_curves() {
     }
     assert!(peak > 1e-4, "dual-filter track must produce audible signal");
 }
+
+#[test]
+fn test_dynamic_tempo_map_schedules_notes_and_automation() {
+    use summoner_project::schema::{
+        AutomationEventConfig, AutomationLaneConfig, SequenceConfig, TempoPointConfig, TrackConfig,
+        TrackerStepConfig,
+    };
+
+    let mut project = summoner_project::create_default_project("TempoMapTest");
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    // Beat 0..2 at 120 BPM = 1.0 s (48_000 frames); Beat 2..4 at 240 BPM = 0.5 s (24_000 frames)
+    project.transport.tempo_points = vec![
+        TempoPointConfig {
+            beat: 0.0,
+            bpm: 120.0,
+            curve: "jump".into(),
+            target_bpm: None,
+            ramp_length_beats: 0.0,
+        },
+        TempoPointConfig {
+            beat: 2.0,
+            bpm: 240.0,
+            curve: "jump".into(),
+            target_bpm: None,
+            ramp_length_beats: 0.0,
+        },
+    ];
+    let tc = TrackConfig {
+        id: 1,
+        name: "Lead".into(),
+        channels: 2,
+        gain: 1.0,
+        sequence: Some(SequenceConfig {
+            start_beat: 4.0,
+            steps: vec![TrackerStepConfig::default()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let lane = AutomationLaneConfig {
+        track_id: 1,
+        node_idx: Some(0),
+        param_id: "cutoff".into(),
+        events: vec![AutomationEventConfig::at_beat(4.0, 1200.0)],
+    };
+    let sched = build_schedule_with_transport(&tc, &[lane], &project.transport);
+    let note_on_frame = sched
+        .iter()
+        .find_map(|s| matches!(s.event, NodeEvent::NoteOn { .. }).then_some(s.frame))
+        .expect("scheduled NoteOn");
+    let auto_frame = sched
+        .iter()
+        .find_map(|s| matches!(s.event, NodeEvent::SetParam { id: 0, .. }).then_some(s.frame))
+        .expect("scheduled automation");
+    assert_eq!(
+        note_on_frame, 72_000,
+        "beat 4 must land at 1.5s = 72000 frames"
+    );
+    assert_eq!(
+        auto_frame, 72_000,
+        "beat 4 automation must land at 72000 frames"
+    );
+}
+
+#[test]
+fn test_stereo_bus_compressor_preserves_stereo_width() {
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = summoner_project::create_default_project("StereoBusComp");
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.tracks = vec![
+        TrackConfig {
+            id: 1,
+            name: "LeftOsc".into(),
+            channels: 2,
+            gain: 0.9,
+            pan: -0.9,
+            bus_target: Some("CompBus".into()),
+            send_to_master: false,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 220.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+        TrackConfig {
+            id: 2,
+            name: "RightOsc".into(),
+            channels: 2,
+            gain: 0.9,
+            pan: 0.9,
+            bus_target: Some("CompBus".into()),
+            send_to_master: false,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 330.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+        TrackConfig {
+            id: 3,
+            name: "CompBus".into(),
+            channels: 2,
+            gain: 1.0,
+            is_bus_track: true,
+            send_to_master: true,
+            nodes: vec![NodeConfig {
+                kind: "CompressorNode".into(),
+                params: Default::default(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+    ];
+    let mut runner = GraphRunner::new(&project);
+    let mut out_l = [0.0f32; 512];
+    let mut out_r = [0.0f32; 512];
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+    let side_energy: f32 = out_l
+        .iter()
+        .zip(out_r.iter())
+        .map(|(l, r)| (l - r) * (l - r))
+        .sum();
+    assert!(
+        side_energy > 0.1,
+        "Bus CompressorNode must preserve stereo width, side_energy={side_energy}"
+    );
+}

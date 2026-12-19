@@ -81,8 +81,23 @@ fn resolve_track_scl_tuning(
     summoner_harmony::SclTuning::parse(&contents).ok()
 }
 
+#[inline]
+fn beat_to_frame_with_tempo_map(
+    beat: f64,
+    sample_rate: u32,
+    bpm: f64,
+    tempo_map: Option<&summoner_core::TempoMap>,
+) -> u64 {
+    if let Some(map) = tempo_map {
+        map.beat_to_frame(beat.max(0.0))
+    } else {
+        let frames_per_beat = sample_rate as f64 * 60.0 / bpm.max(1.0);
+        (beat * frames_per_beat).round().max(0.0) as u64
+    }
+}
+
 /// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
-/// applying harmonic scale/chord lock and smooth 64-frame node automation interpolation.
+/// applying dynamic tempo map integration, harmonic scale/chord lock, and smooth 64-frame node automation interpolation.
 pub(super) fn build_schedule_with_transport(
     tc: &summoner_project::schema::TrackConfig,
     automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
@@ -90,7 +105,7 @@ pub(super) fn build_schedule_with_transport(
 ) -> Vec<ScheduledEvent> {
     let sample_rate = transport.sample_rate;
     let bpm = transport.bpm;
-    let frames_per_beat = sample_rate as f64 * 60.0 / bpm.max(1.0);
+    let tempo_map = (!transport.tempo_points.is_empty()).then(|| transport.to_tempo_map());
     let mut events = vec![ScheduledEvent::broadcast(0, NodeEvent::NoteOff { note: 0 })];
     let mut track_root_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
     let mut track_scale_lane: Option<Vec<summoner_project::schema::AutomationEventConfig>> = None;
@@ -169,7 +184,7 @@ pub(super) fn build_schedule_with_transport(
             let vel = (actual_step.velocity * seq.gain as f32 * fade_mult).clamp(0.0, 1.0);
             for r in 0..ratchet_count {
                 let beat = base_beat + r as f64 * sub_step_beats;
-                let on = (beat * frames_per_beat).round().max(0.0) as u64;
+                let on = beat_to_frame_with_tempo_map(beat, sample_rate, bpm, tempo_map.as_ref());
                 let mut pitched = raw_base_note;
                 if tc.follow_chord_track {
                     pitched += transport.active_chord_offset_at_beat(beat) as f64;
@@ -200,10 +215,12 @@ pub(super) fn build_schedule_with_transport(
                     pitched = scale.snap_note(pitched, key_root as u16, &tuning);
                 }
                 let note = pitched.round().clamp(0.0, 127.0) as u8;
-                let off = ((beat + (actual_step.gate as f64).clamp(0.01, 2.0) * sub_step_beats)
-                    * frames_per_beat)
-                    .round()
-                    .max(0.0) as u64;
+                let off = beat_to_frame_with_tempo_map(
+                    beat + (actual_step.gate as f64).clamp(0.01, 2.0) * sub_step_beats,
+                    sample_rate,
+                    bpm,
+                    tempo_map.as_ref(),
+                );
                 events.push(ScheduledEvent::broadcast(
                     on,
                     NodeEvent::NoteOn {
@@ -289,7 +306,15 @@ pub(super) fn build_schedule_with_transport(
                 "5" | "release" | "waveform" => 5,
                 other => other.parse::<u32>().unwrap_or(0),
             };
-            let sorted_events = lane.resolved_sorted_events(sample_rate, bpm);
+            let mut sorted_events = lane.resolved_sorted_events(sample_rate, bpm);
+            if let Some(ref map) = tempo_map {
+                for ev in &mut sorted_events {
+                    if let Some(b) = ev.beat {
+                        ev.frame = map.beat_to_frame(b.max(0.0));
+                    }
+                }
+                sorted_events.sort_by_key(|ev| ev.frame);
+            }
             const INTERP_STEP_FRAMES: u64 = 64;
             for idx in 0..sorted_events.len() {
                 let ev0 = &sorted_events[idx];

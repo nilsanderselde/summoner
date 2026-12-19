@@ -132,9 +132,156 @@ impl SignalProcessor for CompressorNode {
     }
 }
 
+/// Stereo-linked dynamic range compressor that preserves true L/R imaging on tracks and buses.
+/// Uses `max(|L|, |R|)` for detection when 2 inputs are supplied; an optional 3rd input (`input[2]`)
+/// serves as an external sidechain detector.
+#[derive(Debug)]
+pub struct StereoCompressorNode {
+    pub inner: CompressorNode,
+}
+
+impl StereoCompressorNode {
+    pub fn new() -> Self {
+        Self {
+            inner: CompressorNode::new(),
+        }
+    }
+
+    pub fn with_params(
+        threshold_db: f32,
+        ratio: f32,
+        attack_ms: f32,
+        release_ms: f32,
+        makeup_gain_db: f32,
+    ) -> Self {
+        Self {
+            inner: CompressorNode::with_params(
+                threshold_db,
+                ratio,
+                attack_ms,
+                release_ms,
+                makeup_gain_db,
+            ),
+        }
+    }
+}
+
+impl Default for StereoCompressorNode {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SignalProcessor for StereoCompressorNode {
+    fn name(&self) -> &str {
+        "CompressorNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            match id {
+                0 => self.inner.threshold = value.clamp(-60.0, 0.0),
+                1 => self.inner.ratio = value.clamp(1.0, 20.0),
+                2 => self.inner.attack = (value * 0.001).max(0.0001),
+                3 => self.inner.release = (value * 0.001).max(0.001),
+                4 => self.inner.makeup_gain = value.clamp(-24.0, 24.0),
+                _ => {}
+            }
+        }
+    }
+
+    fn process_block(
+        &mut self,
+        input: &[&[Sample]],
+        output: &mut [&mut [Sample]],
+        ctx: &ProcessContext,
+    ) {
+        if input.is_empty() || output.is_empty() {
+            return;
+        }
+        let num_samples = input[0].len().min(output[0].len());
+        let sr = if ctx.sample_rate > 0 {
+            ctx.sample_rate as f32
+        } else {
+            44100.0
+        };
+        let dt = 1.0 / sr;
+        let attack_coeff = (-dt / self.inner.attack.max(0.0001)).exp();
+        let release_coeff = (-dt / self.inner.release.max(0.001)).exp();
+        let has_ext_sc = input.len() >= 3 && !input[2].is_empty();
+
+        for i in 0..num_samples {
+            let in_l = input[0][i];
+            let in_r = if input.len() > 1 && i < input[1].len() {
+                input[1][i]
+            } else {
+                in_l
+            };
+            let detect = if has_ext_sc && i < input[2].len() {
+                input[2][i].abs()
+            } else {
+                in_l.abs().max(in_r.abs())
+            };
+            let level_db = 20.0 * detect.max(1e-5).log10();
+            let target_env = if level_db > self.inner.threshold {
+                level_db
+            } else {
+                -120.0
+            };
+            let coeff = if target_env > self.inner.env {
+                attack_coeff
+            } else {
+                release_coeff
+            };
+            self.inner.env = self.inner.env * coeff + target_env * (1.0 - coeff);
+
+            let mut gain_db = 0.0;
+            if self.inner.env > self.inner.threshold {
+                gain_db = -(self.inner.env - self.inner.threshold) * (1.0 - 1.0 / self.inner.ratio);
+            }
+            let gain = 10.0f32.powf((gain_db + self.inner.makeup_gain) / 20.0);
+
+            output[0][i] = in_l * gain;
+            if output.len() > 1 && i < output[1].len() {
+                output[1][i] = in_r * gain;
+            }
+            for ch in output.iter_mut().skip(2) {
+                if i < ch.len() {
+                    ch[i] = in_l * gain;
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_stereo_compressor_preserves_stereo_width() {
+        let mut comp = StereoCompressorNode::with_params(-18.0, 4.0, 2.0, 50.0, 0.0);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let in_l: Vec<f32> = (0..512).map(|i| (i as f32 * 0.05).sin() * 0.8).collect();
+        let in_r: Vec<f32> = (0..512).map(|i| -(i as f32 * 0.05).sin() * 0.8).collect();
+        let mut out_l = vec![0.0f32; 512];
+        let mut out_r = vec![0.0f32; 512];
+        comp.process_block(
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+        let diff_energy: f32 = out_l
+            .iter()
+            .zip(out_r.iter())
+            .map(|(l, r)| (l - r) * (l - r))
+            .sum();
+        assert!(
+            diff_energy > 1.0,
+            "StereoCompressorNode must preserve stereo image, diff_energy={diff_energy}"
+        );
+        assert!(out_l[500].abs() < in_l[500].abs() + 0.05);
+    }
 
     #[test]
     fn test_compressor_reduces_gain() {

@@ -13,13 +13,21 @@ pub(super) fn register_descriptors(descriptors: &mut HashMap<String, DspNodeDesc
         .with_param(DspParamSchema::knob("makeup", "Makeup Gain", 0.0, 24.0, 3.0, "dB", MacroRole::Tone, "Makeup Gain parameter"))
         .with_param(DspParamSchema::knob("knee", "Soft Knee Width", 0.0, 18.0, 3.0, "dB", MacroRole::Tone, "Soft Knee Width parameter"))
     );
-    descriptors.insert("MultibandCompressorNode".to_string(), DspNodeDescriptor::new("MultibandCompressorNode", "8-Band LR4 Multiband Compressor + TruePeakLimiter", DspNodeCategory::DynamicsMaster, "8-Band LR4 Linkwitz-Riley multiband compressor with integrated TruePeakLimiter maximizer")
+    descriptors.insert("MultibandCompressorNode".to_string(), DspNodeDescriptor::new("MultibandCompressorNode", "3-Band SVF Multiband Dynamics Processor", DspNodeCategory::DynamicsMaster, "3-Band SVF Multiband Dynamics Processor")
         .with_param(DspParamSchema::knob("low_thresh", "Low Band Threshold", -40.0, 0.0, -18.0, "dB", MacroRole::Tone, "Low Band Threshold parameter"))
         .with_param(DspParamSchema::knob("mid_thresh", "Mid Band Threshold", -40.0, 0.0, -16.0, "dB", MacroRole::Tone, "Mid Band Threshold parameter"))
         .with_param(DspParamSchema::knob("high_thresh", "High Band Threshold", -40.0, 0.0, -14.0, "dB", MacroRole::Tone, "High Band Threshold parameter"))
         .with_param(DspParamSchema::log_knob("low_cross", "Low/Mid Crossover", 60.0, 500.0, 180.0, "Hz", MacroRole::Tone, "Low/Mid Crossover logarithmic parameter"))
         .with_param(DspParamSchema::log_knob("high_cross", "Mid/High Crossover", 1000.0, 10000.0, 3500.0, "Hz", MacroRole::Tone, "Mid/High Crossover logarithmic parameter"))
         .with_param(DspParamSchema::knob("master_gain", "Master Output Trim", -12.0, 12.0, 0.0, "dB", MacroRole::Tone, "Master Output Trim parameter"))
+    );
+    descriptors.insert("MultibandCompressor8Node".to_string(), DspNodeDescriptor::new("MultibandCompressor8Node", "8-Band LR4 Multiband Compressor + TruePeakLimiter", DspNodeCategory::DynamicsMaster, "8-band Linkwitz-Riley (LR4) crossover compressor with integrated TruePeakLimiter maximizer")
+        .with_param(DspParamSchema::knob("drive_db", "Input Drive", -12.0, 24.0, 0.0, "dB", MacroRole::Tone, "Input drive into the 8-band LR4 compressor"))
+        .with_param(DspParamSchema::knob("ceiling_db", "True-Peak Ceiling", -12.0, 0.0, -0.3, "dBTP", MacroRole::Tone, "Integrated TruePeakLimiter ceiling"))
+        .with_param(DspParamSchema::log_knob("limiter_release_ms", "Limiter Release", 10.0, 500.0, 80.0, "ms", MacroRole::Tone, "Maximizer release time"))
+        .with_param(DspParamSchema::toggle("maximizer_enabled", "Maximizer Enabled", true, "Enable integrated TruePeakLimiter maximizer"))
+        .with_param(DspParamSchema::knob("mix", "Dry/Wet Mix", 0.0, 1.0, 1.0, "", MacroRole::Tone, "Parallel dry/wet blend"))
+        .with_param(DspParamSchema::knob("output_gain_db", "Output Gain", -12.0, 12.0, 0.0, "dB", MacroRole::Tone, "Master output trim"))
     );
     descriptors.insert("MultibandDynamicsProcessor".to_string(), DspNodeDescriptor::new("MultibandDynamicsProcessor", "Tri-Band Expander/Compressor Dynamics Matrix", DspNodeCategory::DynamicsMaster, "Tri-Band Expander/Compressor Dynamics Matrix")
         .with_param(DspParamSchema::knob("low_comp", "Low Band Compression", 0.0, 100.0, 35.0, "%", MacroRole::Tone, "Low Band Compression parameter"))
