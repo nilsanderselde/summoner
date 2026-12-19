@@ -32,7 +32,7 @@ pub fn show_co_producer_panel(
     project: &ProjectConfig,
     state: &mut CoProducerState,
 ) {
-    ui.heading("🤖 AI Co-Producer Panel");
+    ui.heading("AI Co-Producer Panel");
     ui.separator();
 
     ui.horizontal(|ui| {
@@ -45,7 +45,7 @@ pub fn show_co_producer_panel(
         if state.api_key.is_empty() {
             ui.label("(Local Simulation Mode Active)");
         } else {
-            ui.label("🟢 Connected");
+            ui.label("● Connected");
         }
     });
 
@@ -58,11 +58,11 @@ pub fn show_co_producer_panel(
             for (role, msg) in &state.messages {
                 ui.horizontal(|ui| {
                     if role == "user" {
-                        ui.colored_label(egui::Color32::from_rgb(26, 140, 255), "👤 You:");
+                        ui.colored_label(egui::Color32::from_rgb(26, 140, 255), "You:");
                     } else if role == "system" {
-                        ui.colored_label(egui::Color32::from_rgb(241, 196, 15), "⚙️ System:");
+                        ui.colored_label(egui::Color32::from_rgb(241, 196, 15), "System:");
                     } else {
-                        ui.colored_label(egui::Color32::from_rgb(46, 204, 113), "🤖 Co-Producer:");
+                        ui.colored_label(egui::Color32::from_rgb(46, 204, 113), "Co-Producer:");
                     }
                     ui.label(msg);
                 });
