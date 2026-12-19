@@ -772,7 +772,7 @@ pub(super) fn create_node_ui(target_name: &str) -> Option<Box<dyn DspNodeUi>> {
                 .with_param(DspParamDescriptor::new_bool("lock_memory_working_set_ram", "Lock Audio Memory in RAM (mlock)", true, (14, 165, 233)))
         ),
         "PipeOrganWindchest" => Box::new(
-            GenericDspNodeUi::new("PipeOrganWindchest", "Pipe Organ Slider Windchest & Bellows Reservoir Dynamic Engine", DspNodeCategory::Utility)
+            GenericDspNodeUi::new("PipeOrganWindchest", "Pipe Organ Slider Windchest & Bellows Reservoir Dynamic Engine", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("wind_reservoir_weight_mm_water", "Static Bellows Pressure Weight", 40.0, 180.0, 75.0, "mmH2O", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("windchest_volume_liters", "Windchest Buffer Air Volume", 20.0, 500.0, 120.0, "L", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("pallet_valve_pluck_force_n", "Key Pallet Valve Pluck Resistance", 0.2, 3.0, 0.85, "N", (239, 68, 68)))

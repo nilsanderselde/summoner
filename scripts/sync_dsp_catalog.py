@@ -99,6 +99,8 @@ def choose_canonical(name: str, category: str) -> str:
             return "Oboe"
         if has_any("bassoon", "contrabassoon"):
             return "Bassoon"
+        if has_any("airreed", "jet"):
+            return "WoodwindJet"
         if has_any("organ", "windchest", "harmonium", "accordion", "bandoneon", "reed"):
             return "PipeOrgan"
         if has_any("hurdy", "trompette"):
@@ -121,7 +123,9 @@ def choose_canonical(name: str, category: str) -> str:
             return "StruckIdiophoneResonator"
         if has_any("drum", "tabla", "bodhran", "membrane", "timbale", "timpani", "djembe", "taiko", "percussion", "snare", "kick", "conga", "bongo", "cajon", "tom", "tambour"):
             return "PercussionMembrane"
-        if has_any("vocal", "glottal", "throat", "formant", "choir", "voice"):
+        if has_any("glottal"):
+            return "GlottalPulse"
+        if has_any("vocal", "throat", "formant", "choir", "voice"):
             return "VocalTract"
         if has_any("spring"):
             return "SpringLattice"

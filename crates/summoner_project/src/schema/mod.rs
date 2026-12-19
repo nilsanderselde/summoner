@@ -1221,6 +1221,10 @@ pub struct TrackerStepConfig {
     pub pitch_offset: f32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mpe_pitch_curve: Vec<crate::harmony_lane::MpePitchPoint>,
+    /// Per-step parameter locks (parameter name or numeric ID -> value), emitted as `SetParam`
+    /// right after the step's `NoteOn` for Elektron/tracker-style step modulation.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub param_locks: std::collections::BTreeMap<String, f32>,
     #[serde(default = "default_active")]
     pub active: bool,
     #[serde(default)]
@@ -1240,6 +1244,7 @@ impl Default for TrackerStepConfig {
             pan: 0.0,
             pitch_offset: 0.0,
             mpe_pitch_curve: Vec::new(),
+            param_locks: std::collections::BTreeMap::new(),
             active: true,
             muted: false,
         }

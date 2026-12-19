@@ -290,6 +290,7 @@ pub fn import_pattern_from_midi_bytes(bytes: &[u8]) -> Result<SequenceConfig, St
                                 pan: 0.0,
                                 pitch_offset: 0.0,
                                 mpe_pitch_curve: Vec::new(),
+                                param_locks: std::collections::BTreeMap::new(),
                                 active: true,
                                 muted: false,
                             };

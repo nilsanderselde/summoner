@@ -251,7 +251,7 @@ pub(in crate::dsp_node_ui) fn register_descriptors(
         .with_param(DspParamSchema::knob("input_magnetic_drive_gain", "Input Coil Magnetic Drive Gain", -12.0, 18.0, 0.0, "dB", MacroRole::Tone, "Input electromagnetic driving coil saturation and high-frequency roll-off"))
         .with_param(DspParamSchema::knob("tank_chassis_isolation_springs", "Chassis Suspension Shock Isolation", 0.0, 1.0, 0.85, "iso", MacroRole::Space, "Shock mount spring suspension isolation rejecting stage vibrations"))
     );
-    descriptors.insert("RectilinearWaveguideMesh".to_string(), DspNodeDescriptor::new("RectilinearWaveguideMesh", "2D Rectilinear Acoustic Waveguide Mesh Plate", DspNodeCategory::TimeSpace, "Physical 2D finite-difference waveguide mesh simulating wave propagation across rectangular plates, membranes, and rooms with 4-port scattering junctions and lossy boundary conditions")
+    descriptors.insert("RectilinearWaveguideMesh".to_string(), DspNodeDescriptor::new("RectilinearWaveguideMesh", "2D Rectilinear Acoustic Waveguide Mesh Plate", DspNodeCategory::AcousticPhysicalModel, "Physical 2D finite-difference waveguide mesh simulating wave propagation across rectangular plates, membranes, and rooms with 4-port scattering junctions and lossy boundary conditions")
         .with_param(DspParamSchema::choice("mesh_grid_dimensions", "Spatial Discretization Mesh Grid", &["16x16 Grid (Fast Low Latency)", "32x32 Grid (Balanced Modal Richness)", "48x48 Grid (High Resolution Plate)", "64x64 Grid (Ultra Density)"], 1, "Spatial discretisation grid dimensions setting frequency bandwidth"))
         .with_param(DspParamSchema::knob("plate_aspect_ratio", "Rectangular Plate Aspect Ratio", 0.5, 2.0, 1.25, "X:Y", MacroRole::Space, "Length-to-width physical aspect ratio governing modal eigenmode distribution"))
         .with_param(DspParamSchema::knob("boundary_reflection_coeff", "Boundary Outer Perimeter Reflection", 0.5, 0.999, 0.96, "refl", MacroRole::Space, "Boundary reflection coefficient at plate outer perimeter"))
@@ -968,7 +968,7 @@ pub(in crate::dsp_node_ui) fn create_node_ui(
                 .with_param(DspParamDescriptor::new_linear("tank_chassis_isolation_springs", "Chassis Suspension Shock Isolation", 0.0, 1.0, 0.85, "iso", (14, 165, 233)))
         ),
         "RectilinearWaveguideMesh" => Box::new(
-            GenericDspNodeUi::new("RectilinearWaveguideMesh", "2D Rectilinear Acoustic Waveguide Mesh Plate", DspNodeCategory::TimeSpace)
+            GenericDspNodeUi::new("RectilinearWaveguideMesh", "2D Rectilinear Acoustic Waveguide Mesh Plate", DspNodeCategory::AcousticPhysicalModel)
                 .with_param(DspParamDescriptor::new_linear("mesh_grid_dimensions", "Spatial Discretization Mesh Grid", 0.0, 3.0, 1.0, "grid", (56, 189, 248)))
                 .with_param(DspParamDescriptor::new_linear("plate_aspect_ratio", "Rectangular Plate Aspect Ratio", 0.5, 2.0, 1.25, "X:Y", (245, 158, 11)))
                 .with_param(DspParamDescriptor::new_linear("boundary_reflection_coeff", "Boundary Outer Perimeter Reflection", 0.5, 0.999, 0.96, "refl", (239, 68, 68)))
