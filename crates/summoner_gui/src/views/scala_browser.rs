@@ -182,7 +182,7 @@ pub fn show_scala_browser_with_state(
     harmonic_ctx: &mut HarmonicContext,
 ) {
     ui.group(|ui| {
-        ui.heading("📜 Scala Microtonal & Scale Management");
+        ui.heading("Scala Microtonal & Scale Management");
 
         ui.horizontal(|ui| {
             ui.selectable_value(&mut state.current_tab, ScalaBrowserTab::PresetScales, "📜 Historical Presets");
@@ -213,7 +213,7 @@ pub fn show_scala_browser_with_state(
                                 ui.label(format!("{} EDO", scale.divisions));
                                 ui.label(&scale.description);
 
-                                let apply_btn = ui.button("🎯 Apply to Track");
+                                let apply_btn = ui.button("Apply to Track");
                                 if apply_btn.clicked() {
                                     apply_scale_to_context(scale, selected_track.as_deref_mut(), harmonic_ctx);
                                 }
@@ -313,7 +313,7 @@ pub fn show_custom_scale_builder_panel(
 
     ui.separator();
 
-    if ui.button("🎯 Apply Custom Scale").clicked() {
+    if ui.button("Apply Custom Scale").clicked() {
         let num_steps = builder.cents.len().saturating_sub(1).max(1);
         let scale_def = HistoricalScale {
             name: builder.name.clone(),
@@ -327,7 +327,7 @@ pub fn show_custom_scale_builder_panel(
 
 /// Renders the virtual keyboard visual for custom scale with cents labeled (Step 477).
 pub fn show_custom_keyboard_visual(ui: &mut egui::Ui, builder: &mut CustomScaleBuilder) {
-    ui.label(egui::RichText::new("🎹 Custom Scale Virtual Keyboard (Cents Labeled)").strong());
+    ui.label(egui::RichText::new("Custom Scale Virtual Keyboard (Cents Labeled)").strong());
     let total_cents = *builder.cents.last().unwrap_or(&1200.0);
     let (response, painter) = ui.allocate_painter(egui::vec2(500.0, 50.0), egui::Sense::click());
     let rect = response.rect;
@@ -398,7 +398,7 @@ pub fn show_custom_keyboard_visual(ui: &mut egui::Ui, builder: &mut CustomScaleB
 
 /// Renders the 2D Just Intonation Lattice View (Step 479).
 pub fn show_ji_lattice_view(ui: &mut egui::Ui, state: &mut JiLatticeState) {
-    ui.label(egui::RichText::new("🕸 Just Intonation 2D Harmonic Lattice").strong());
+    ui.label(egui::RichText::new("Just Intonation 2D Harmonic Lattice").strong());
     ui.label(
         "Horizontal axis = Perfect Fifths (3:2, ~702¢) | Vertical axis = Major Thirds (5:4, ~386¢)",
     );

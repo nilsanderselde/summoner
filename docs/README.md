@@ -19,7 +19,7 @@ Welcome to the official documentation for **Summoner DAW**, a headless-first, de
 | Document | Description |
 | :--- | :--- |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | High-level system architecture, crate topology, real-time audio thread rules, and content-addressed storage. |
-| [DSP_PRIMITIVES_AND_PRESETS.md](./DSP_PRIMITIVES_AND_PRESETS.md) | Atomic DSP nodes (`OscSaw`, `FilterLadder`, `FilterComb`, etc.), 22/22 calibrated physical modeling engines, 27 microtonal `note_to_hz` instruments, zero-alloc `SetParam` automation, and 47 verified factory presets. |
+| [DSP_PRIMITIVES_AND_PRESETS.md](./DSP_PRIMITIVES_AND_PRESETS.md) | Atomic DSP nodes (`OscSaw`, `FilterLadder`, `FilterComb`, etc.), 22/22 calibrated physical modeling engines, 38 microtonal `note_to_hz` instruments, zero-alloc `SetParam` automation, and 47 verified factory presets. |
 | [HARMONIC_BUS_AND_MICROTONAL.md](./HARMONIC_BUS_AND_MICROTONAL.md) | The reactive Global Harmonic Bus, 12-TET and arbitrary $N$-EDO microtonal tuning systems, and Scala (`.scl`/`.kbm`) integration. |
 | [PATCH_AND_SESSION_SPEC.md](./PATCH_AND_SESSION_SPEC.md) | Complete TOML session document schema, track pipelines, step sequencer ratchets/probabilities, and preset specifications. |
 | [SAMPLE_PACKS.md](./SAMPLE_PACKS.md) | End-user guide for open `.spack` sample packs, external library mounts (`pack://`, `lib://`), drop-in folders, and attribution. |

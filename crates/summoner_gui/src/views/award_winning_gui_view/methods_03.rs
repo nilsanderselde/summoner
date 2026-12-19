@@ -19,7 +19,7 @@ impl AwardWinningGuiView {
 
         // 0. Piano Roll Top Toolbar (Two-Tier: Novice vs Pro)
         ui.horizontal(|ui| {
-            ui.label(RichText::new("🎹 Piano Roll").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
+            ui.label(RichText::new("Piano Roll").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
             ui.add_space(6.0);
 
             // Track Selector ComboBox
@@ -41,16 +41,16 @@ impl AwardWinningGuiView {
             ui.add_space(4.0);
 
             // 1-Click Pro View Launchers (Full 4-Way Pro Parity)
-            if ui.button(RichText::new("📋 Arranger").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
+            if ui.button(RichText::new("Arranger").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
                 self.top_bar_state.active_tab = crate::views::modern_top_bar::ModernViewTab::Arranger;
             }
             if ui.button(RichText::new("∿ Modular").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
                 self.top_bar_state.active_tab = crate::views::modern_top_bar::ModernViewTab::Modular;
             }
-            if ui.button(RichText::new("🎚 Mixer").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
+            if ui.button(RichText::new("Mixer").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
                 self.top_bar_state.active_tab = crate::views::modern_top_bar::ModernViewTab::Mixer;
             }
-            if ui.button(RichText::new("🎭 Stage").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
+            if ui.button(RichText::new("Stage").font(FontId::proportional(10.0)).color(Color32::from_rgb(200, 215, 235))).clicked() {
                 self.top_bar_state.active_tab = crate::views::modern_top_bar::ModernViewTab::Performance;
             }
 
@@ -59,7 +59,7 @@ impl AwardWinningGuiView {
             // 1-Click Live Parameter Automation Launcher
             let mut pr_auto_param_req: Option<String> = None;
             egui::ComboBox::from_id_source("piano_roll_auto_selector")
-                .selected_text(RichText::new("📈 Auto ▾").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8)))
+                .selected_text(RichText::new("Auto ▾").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8)))
                 .show_ui(ui, |ui| {
                     if ui.selectable_label(false, "📈 Cutoff (Filter)").clicked() {
                         pr_auto_param_req = Some("cutoff".to_string());
@@ -119,7 +119,7 @@ impl AwardWinningGuiView {
 
                     // Master Bus Automation Options
                     ui.separator();
-                    ui.label(RichText::new("👑 Master Bus").font(FontId::proportional(9.0)).color(Color32::from_rgb(245, 158, 11)));
+                    ui.label(RichText::new("Master Bus").font(FontId::proportional(9.0)).color(Color32::from_rgb(245, 158, 11)));
                     if ui.selectable_label(false, "👑 Master Volume Gain").clicked() {
                         pr_auto_param_req = Some("master_gain".to_string());
                     }
@@ -177,7 +177,7 @@ impl AwardWinningGuiView {
             if ui.selectable_label(self.piano_roll_lane_mode == PianoRollLaneMode::PitchBend, RichText::new("Pitch").font(FontId::proportional(10.0)).color(p_col)).clicked() {
                 self.piano_roll_lane_mode = PianoRollLaneMode::PitchBend;
             }
-            if ui.button(RichText::new("📈 Auto").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8)))
+            if ui.button(RichText::new("Auto").font(FontId::proportional(10.0)).color(Color32::from_rgb(234, 179, 8)))
                 .on_hover_text("Open live parameter automation lane for the active lower lane parameter (Velocity, Gate, or Pitch)")
                 .clicked()
             {
@@ -317,7 +317,7 @@ impl AwardWinningGuiView {
 
                 if ui
                     .button(
-                        RichText::new("🎲 Humanize")
+                        RichText::new("Humanize")
                             .font(FontId::proportional(10.0))
                             .color(Color32::from_rgb(200, 215, 235)),
                     )

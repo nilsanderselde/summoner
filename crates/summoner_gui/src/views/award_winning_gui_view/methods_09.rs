@@ -414,7 +414,7 @@ impl AwardWinningGuiView {
                     // 1-Click Pro View Switchers
                     if ui
                         .button(
-                            RichText::new("📋 Arranger")
+                            RichText::new("Arranger")
                                 .font(FontId::proportional(10.0))
                                 .color(Color32::from_rgb(200, 215, 235)),
                         )
@@ -425,7 +425,7 @@ impl AwardWinningGuiView {
                     }
                     if ui
                         .button(
-                            RichText::new("🎹 Piano Roll")
+                            RichText::new("Piano Roll")
                                 .font(FontId::proportional(10.0))
                                 .color(Color32::from_rgb(200, 215, 235)),
                         )
@@ -436,7 +436,7 @@ impl AwardWinningGuiView {
                     }
                     if ui
                         .button(
-                            RichText::new("🎚 Mixer")
+                            RichText::new("Mixer")
                                 .font(FontId::proportional(10.0))
                                 .color(Color32::from_rgb(200, 215, 235)),
                         )
@@ -447,7 +447,7 @@ impl AwardWinningGuiView {
                     }
                     if ui
                         .button(
-                            RichText::new("🎭 Stage")
+                            RichText::new("Stage")
                                 .font(FontId::proportional(10.0))
                                 .color(Color32::from_rgb(200, 215, 235)),
                         )
@@ -509,7 +509,7 @@ impl AwardWinningGuiView {
                     let mut mod_auto_req = None;
                     egui::ComboBox::from_id_source("modular_auto_selector")
                         .selected_text(
-                            RichText::new("📈 Auto ▾")
+                            RichText::new("Auto ▾")
                                 .font(FontId::proportional(10.0))
                                 .color(Color32::from_rgb(234, 179, 8)),
                         )
@@ -632,7 +632,7 @@ impl AwardWinningGuiView {
                             // Master Bus Automation Options
                             ui.separator();
                             ui.label(
-                                RichText::new("👑 Master Bus")
+                                RichText::new("Master Bus")
                                     .font(FontId::proportional(9.0))
                                     .color(Color32::from_rgb(245, 158, 11)),
                             );
@@ -735,7 +735,7 @@ impl AwardWinningGuiView {
                     // "🔗 Track Chain ➔ Modular" One-Click Syncer
                     let sync_btn = ui.add(
                         egui::Button::new(
-                            RichText::new("🔗 Track Chain ➔ Modular")
+                            RichText::new("Track Chain ➔ Modular")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(168, 85, 247)),
@@ -751,7 +751,7 @@ impl AwardWinningGuiView {
                     // "🎛 Master Chain ➔ Modular" One-Click Syncer
                     let master_sync_btn = ui.add(
                         egui::Button::new(
-                            RichText::new("🎛 Master Chain ➔ Modular")
+                            RichText::new("Master Chain ➔ Modular")
                                 .font(FontId::proportional(10.0))
                                 .strong()
                                 .color(Color32::from_rgb(251, 191, 36)),
@@ -844,7 +844,7 @@ impl AwardWinningGuiView {
                             }
                             if ui
                                 .small_button(
-                                    RichText::new("📈 Auto").color(Color32::from_rgb(234, 179, 8)),
+                                    RichText::new("Auto").color(Color32::from_rgb(234, 179, 8)),
                                 )
                                 .clicked()
                             {
@@ -951,10 +951,10 @@ impl AwardWinningGuiView {
                     if ui.button("Flat").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::Flat);
                     }
-                    if ui.button("📈 Ramp Up").clicked() {
+                    if ui.button("Ramp Up").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::RampUp);
                     }
-                    if ui.button("📉 Ramp Down").clicked() {
+                    if ui.button("Ramp Down").clicked() {
                         self.apply_automation_quick_shape(AutomationQuickShape::RampDown);
                     }
                     if ui.button("∿ Sine LFO").clicked() {
