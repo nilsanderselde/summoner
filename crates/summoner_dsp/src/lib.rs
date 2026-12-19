@@ -137,6 +137,7 @@ pub mod waveguide_mesh;
 pub mod windchest;
 pub mod woodwind_jet;
 pub mod zero_gravity_fluid;
+mod zero_gravity_fluid_ext;
 
 pub use ai_mix_assistant::*;
 pub use ai_mixing::*;

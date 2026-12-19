@@ -703,11 +703,14 @@ impl NodeFactory {
     /// Return every canonical node kind registered in `NODE_REGISTRY` and `EXTENDED_NODE_REGISTRY`.
     pub fn registered_kinds() -> Vec<&'static str> {
         let mut kinds = Vec::with_capacity(
-            NODE_REGISTRY.len() + super::factory_extended::EXTENDED_NODE_REGISTRY.len(),
+            NODE_REGISTRY.len()
+                + super::factory_extended::EXTENDED_NODE_REGISTRY.len()
+                + super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.len(),
         );
         for reg in NODE_REGISTRY
             .iter()
             .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
+            .chain(super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.iter())
         {
             if !kinds.contains(&reg.canonical) {
                 kinds.push(reg.canonical);
@@ -721,6 +724,7 @@ impl NodeFactory {
         for reg in NODE_REGISTRY
             .iter()
             .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
+            .chain(super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.iter())
         {
             if reg.canonical == kind || reg.aliases.contains(&kind) {
                 return Some(reg.canonical);
@@ -753,6 +757,7 @@ impl NodeFactory {
         let reg = NODE_REGISTRY
             .iter()
             .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
+            .chain(super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.iter())
             .find(|r| r.canonical == canonical)?;
         Some((reg.create)(config, sample_rate))
     }
