@@ -188,7 +188,7 @@ pub use soundboard_bridge::*;
 pub use spatial_audio::*;
 pub use spatial_multichannel::*;
 pub use spatial_room::*;
-pub use stereo_room::{DcBlocker1Pole, StereoRoomDecorrelator};
+pub use stereo_room::{DcBlocker1Pole, StereoRoomDecorrelator, StudioStageNode};
 pub mod spectral_eq_alias {
     pub use crate::spectral_eq::*;
 }
