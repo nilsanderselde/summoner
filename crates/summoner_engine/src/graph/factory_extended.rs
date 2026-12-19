@@ -191,7 +191,14 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&leak) = params.get("crosstalk") {
                 organ.crosstalk_amount = leak;
             }
-            Box::new(ProcessorNodeAdapter::new(organ))
+            Box::new(summoner_dsp::StudioStageNode::new(
+                ProcessorNodeAdapter::new(organ),
+                1.0,
+                None,
+                Some(summoner_dsp::StereoRoomDecorrelator::new(
+                    131, 223, 0.14, 0.06,
+                )),
+            ))
         },
     },
     NodeRegistration {
@@ -285,24 +292,55 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "Shakuhachi",
         aliases: &["ShakuhachiNode", "ShakuhachiModel"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::Shakuhachi::new(sample_rate)),
+        create: |_config, sample_rate| {
+            let mut shaku = summoner_dsp::Shakuhachi::new(sample_rate);
+            shaku.master_gain = 0.42;
+            Box::new(summoner_dsp::StudioStageNode::new(
+                shaku,
+                1.0,
+                Some((24.0, sample_rate)),
+                Some(summoner_dsp::StereoRoomDecorrelator::new(
+                    157, 251, 0.15, 0.07,
+                )),
+            ))
+        },
     },
     NodeRegistration {
         canonical: "Koto",
         aliases: &["KotoNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::Koto::new(sample_rate)),
+        create: |_config, sample_rate| {
+            let mut koto = summoner_dsp::Koto::new(sample_rate);
+            koto.master_gain *= 0.55;
+            Box::new(koto)
+        },
     },
     NodeRegistration {
         canonical: "HurdyGurdy",
         aliases: &["HurdyGurdyNode"],
         create: |_config, sample_rate| {
-            Box::new(summoner_dsp::HurdyGurdy::new_instrument(sample_rate))
+            Box::new(summoner_dsp::StudioStageNode::new(
+                summoner_dsp::HurdyGurdy::new_instrument(sample_rate),
+                0.65,
+                Some((20.0, sample_rate)),
+                Some(summoner_dsp::StereoRoomDecorrelator::new(
+                    191, 293, 0.16, 0.07,
+                )),
+            ))
         },
     },
     NodeRegistration {
         canonical: "GlassArmonica",
         aliases: &["GlassArmonicaNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::GlassArmonica::new(sample_rate)),
+        create: |_config, sample_rate| {
+            let mut arm = summoner_dsp::GlassArmonica::new(sample_rate);
+            arm.master_gain *= 0.36;
+            Box::new(summoner_dsp::StudioStageNode::new(
+                arm,
+                1.0,
+                Some((20.0, sample_rate)),
+                None,
+            ))
+        },
     },
     NodeRegistration {
         canonical: "FreeReed",
