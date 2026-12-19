@@ -374,17 +374,62 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "EffectChorus",
         aliases: &["BbdChorusNode"],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(EffectChorus::new())),
+        create: |config, _sample_rate| {
+            let mut fx = EffectChorus::new();
+            if let Some(&v) = config.params.get("rate_hz").or(config.params.get("rate")) {
+                fx.rate_hz = v.clamp(0.05, 10.0);
+            }
+            if let Some(&v) = config.params.get("depth") {
+                fx.depth = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                fx.mix = v.clamp(0.0, 1.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(fx))
+        },
     },
     NodeRegistration {
         canonical: "EffectFlanger",
         aliases: &["ThroughZeroFlangerNode"],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(EffectFlanger::new())),
+        create: |config, _sample_rate| {
+            let mut fx = EffectFlanger::new();
+            if let Some(&v) = config.params.get("rate_hz").or(config.params.get("rate")) {
+                fx.rate_hz = v.clamp(0.05, 10.0);
+            }
+            if let Some(&v) = config.params.get("depth") {
+                fx.depth = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("feedback") {
+                fx.feedback = v.clamp(-0.95, 0.95);
+            }
+            if let Some(&v) = config.params.get("mix") {
+                fx.mix = v.clamp(0.0, 1.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(fx))
+        },
     },
     NodeRegistration {
         canonical: "EffectPhaser",
         aliases: &[],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(EffectPhaser::new())),
+        create: |config, _sample_rate| {
+            let mut fx = EffectPhaser::new();
+            if let Some(&v) = config.params.get("rate_hz").or(config.params.get("rate")) {
+                fx.rate_hz = v.clamp(0.05, 10.0);
+            }
+            if let Some(&v) = config.params.get("depth") {
+                fx.depth = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("feedback") {
+                fx.feedback = v.clamp(-0.95, 0.95);
+            }
+            if let Some(&v) = config.params.get("stages") {
+                fx.stages = v.round().clamp(1.0, 6.0) as u8;
+            }
+            if let Some(&v) = config.params.get("mix") {
+                fx.mix = v.clamp(0.0, 1.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(fx))
+        },
     },
     NodeRegistration {
         canonical: "RingModulator",
