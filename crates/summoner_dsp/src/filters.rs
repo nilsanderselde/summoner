@@ -18,13 +18,15 @@ use std::f32::consts::PI;
 use summoner_core::audio::Sample;
 use summoner_core::node::ProcessContext;
 
-/// 4-pole (24dB/octave) Moog-style nonlinear ladder filter.
+/// 4-pole (24dB/octave) true-stereo Moog-style nonlinear ladder filter.
 #[derive(Debug, Clone)]
 pub struct FilterLadder {
     pub cutoff: f32,
     pub resonance: f32,
     stage: [f32; 4],
     stage_tanh: [f32; 3],
+    stage_r: [f32; 4],
+    stage_tanh_r: [f32; 3],
 }
 
 impl FilterLadder {
@@ -34,50 +36,73 @@ impl FilterLadder {
             resonance: resonance.clamp(0.0, 4.0),
             stage: [0.0; 4],
             stage_tanh: [0.0; 3],
+            stage_r: [0.0; 4],
+            stage_tanh_r: [0.0; 3],
         }
     }
 
-    pub fn process_sample(&mut self, input: f32, sample_rate: u32) -> f32 {
+    #[inline]
+    fn step_channel(
+        input: f32,
+        cutoff: f32,
+        resonance: f32,
+        sample_rate: u32,
+        stage: &mut [f32; 4],
+        stage_tanh: &mut [f32; 3],
+    ) -> f32 {
         if sample_rate == 0 {
             return 0.0;
         }
-
         let input = if input.is_finite() {
             input.clamp(-100.0, 100.0)
         } else {
             0.0
         };
-        if !self.stage[0].is_finite() {
-            self.stage = [0.0; 4];
-            self.stage_tanh = [0.0; 3];
+        if !stage[0].is_finite() {
+            *stage = [0.0; 4];
+            *stage_tanh = [0.0; 3];
         }
-
-        let cutoff_norm = (self.cutoff / sample_rate as f32).clamp(0.0001, 0.49);
+        let cutoff_norm = (cutoff / sample_rate as f32).clamp(0.0001, 0.49);
         let f = (PI * cutoff_norm).sin();
-        let k = self.resonance;
-
-        // Feedback calculation
-        let res_input = input - 4.0 * k * self.stage[3];
+        let res_input = input - 4.0 * resonance * stage[3];
         let input_tanh = res_input.tanh();
-
-        self.stage[0] += f * (input_tanh - self.stage_tanh[0]);
-        self.stage_tanh[0] = self.stage[0].tanh();
-
-        self.stage[1] += f * (self.stage_tanh[0] - self.stage_tanh[1]);
-        self.stage_tanh[1] = self.stage[1].tanh();
-
-        self.stage[2] += f * (self.stage_tanh[1] - self.stage_tanh[2]);
-        self.stage_tanh[2] = self.stage[2].tanh();
-
-        self.stage[3] += f * (self.stage_tanh[2] - self.stage[3].tanh());
-
-        if !self.stage[3].is_finite() {
-            self.stage = [0.0; 4];
-            self.stage_tanh = [0.0; 3];
+        stage[0] += f * (input_tanh - stage_tanh[0]);
+        stage_tanh[0] = stage[0].tanh();
+        stage[1] += f * (stage_tanh[0] - stage_tanh[1]);
+        stage_tanh[1] = stage[1].tanh();
+        stage[2] += f * (stage_tanh[1] - stage_tanh[2]);
+        stage_tanh[2] = stage[2].tanh();
+        stage[3] += f * (stage_tanh[2] - stage[3].tanh());
+        if !stage[3].is_finite() {
+            *stage = [0.0; 4];
+            *stage_tanh = [0.0; 3];
             0.0
         } else {
-            self.stage[3]
+            stage[3]
         }
+    }
+
+    pub fn process_sample(&mut self, input: f32, sample_rate: u32) -> f32 {
+        Self::step_channel(
+            input,
+            self.cutoff,
+            self.resonance,
+            sample_rate,
+            &mut self.stage,
+            &mut self.stage_tanh,
+        )
+    }
+
+    /// Process right stereo channel with independent 4-pole ladder state.
+    pub fn process_sample_r(&mut self, input: f32, sample_rate: u32) -> f32 {
+        Self::step_channel(
+            input,
+            self.cutoff,
+            self.resonance,
+            sample_rate,
+            &mut self.stage_r,
+            &mut self.stage_tanh_r,
+        )
     }
 
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -91,18 +116,31 @@ impl FilterLadder {
             return;
         }
         let num_samples = outputs[0].len();
-        let in_buf = if !inputs.is_empty() && !inputs[0].is_empty() {
+        let in_l = if !inputs.is_empty() && !inputs[0].is_empty() {
             inputs[0]
         } else {
             &[]
         };
+        let in_r = if inputs.len() > 1 && !inputs[1].is_empty() {
+            inputs[1]
+        } else {
+            in_l
+        };
 
         for i in 0..num_samples {
-            let in_sample = if i < in_buf.len() { in_buf[i] } else { 0.0 };
-            let out_sample = self.process_sample(in_sample, ctx.sample_rate);
-            for out_ch in outputs.iter_mut() {
+            let l = if i < in_l.len() { in_l[i] } else { 0.0 };
+            let r = if i < in_r.len() { in_r[i] } else { l };
+            let out_l = self.process_sample(l, ctx.sample_rate);
+            let out_r = self.process_sample_r(r, ctx.sample_rate);
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -150,17 +188,28 @@ impl SignalProcessor for FilterLadder {
         {
             let num_samples = outputs[0].len();
             for i in 0..num_samples {
-                let in_sample =
-                    if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                        inputs[0][i]
-                    } else {
-                        0.0
-                    };
+                let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+                    inputs[0][i]
+                } else {
+                    0.0
+                };
+                let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                    inputs[1][i]
+                } else {
+                    in_l
+                };
 
-                let out_sample = self.process_sample(in_sample, ctx.sample_rate);
-                for out_ch in outputs.iter_mut() {
+                let out_l = self.process_sample(in_l, ctx.sample_rate);
+                let out_r = self.process_sample_r(in_r, ctx.sample_rate);
+                if i < outputs[0].len() {
+                    outputs[0][i] = out_l;
+                }
+                if outputs.len() > 1 && i < outputs[1].len() {
+                    outputs[1][i] = out_r;
+                }
+                for out_ch in outputs.iter_mut().skip(2) {
                     if i < out_ch.len() {
-                        out_ch[i] = out_sample;
+                        out_ch[i] = out_l;
                     }
                 }
             }
@@ -494,13 +543,17 @@ impl FilterSVF {
     }
 }
 
-/// Tuned delay line with feedback (Comb Filter) for physical modeling synthesis.
+const COMB_BUF_LEN: usize = 4800; // Down to 20 Hz at 96 kHz
+
+/// True-stereo tuned delay line with feedback (Comb Filter) for physical modeling synthesis.
 #[derive(Debug)]
 pub struct FilterComb {
     pub frequency: f32,
     pub feedback: f32,
-    buffer: [f32; 2048],
+    buffer: Box<[f32]>,
+    buffer_r: Box<[f32]>,
     write_pos: usize,
+    write_pos_r: usize,
 }
 
 impl FilterComb {
@@ -508,30 +561,63 @@ impl FilterComb {
         Self {
             frequency: frequency.max(20.0),
             feedback: feedback.clamp(-0.999, 0.999),
-            buffer: [0.0; 2048],
+            buffer: vec![0.0; COMB_BUF_LEN].into_boxed_slice(),
+            buffer_r: vec![0.0; COMB_BUF_LEN].into_boxed_slice(),
             write_pos: 0,
+            write_pos_r: 0,
         }
     }
 
-    pub fn process_sample(&mut self, input: f32, sample_rate: u32) -> f32 {
+    #[inline]
+    fn step_comb(
+        input: f32,
+        frequency: f32,
+        feedback: f32,
+        sample_rate: u32,
+        buffer: &mut [f32],
+        write_pos: &mut usize,
+    ) -> f32 {
         if sample_rate == 0 {
             return input;
         }
-
-        let delay_samples = (sample_rate as f32 / self.frequency).clamp(1.0, 2047.0);
-        let read_pos = (self.write_pos as f32 + 2048.0 - delay_samples) % 2048.0;
+        let buf_f = COMB_BUF_LEN as f32;
+        let delay_samples = (sample_rate as f32 / frequency).clamp(1.0, buf_f - 1.0);
+        let read_pos = (*write_pos as f32 + buf_f - delay_samples) % buf_f;
 
         let read_idx = read_pos.floor() as usize;
         let frac = read_pos % 1.0;
-        let next_idx = (read_idx + 1) % 2048;
+        let next_idx = (read_idx + 1) % COMB_BUF_LEN;
 
-        let delayed = self.buffer[read_idx] * (1.0 - frac) + self.buffer[next_idx] * frac;
-        let output = (input + delayed * self.feedback).clamp(-4.0, 4.0);
+        let delayed = buffer[read_idx] * (1.0 - frac) + buffer[next_idx] * frac;
+        let output = (input + delayed * feedback).clamp(-4.0, 4.0);
 
-        self.buffer[self.write_pos] = output;
-        self.write_pos = (self.write_pos + 1) % 2048;
+        buffer[*write_pos] = output;
+        *write_pos = (*write_pos + 1) % COMB_BUF_LEN;
 
         output
+    }
+
+    pub fn process_sample(&mut self, input: f32, sample_rate: u32) -> f32 {
+        Self::step_comb(
+            input,
+            self.frequency,
+            self.feedback,
+            sample_rate,
+            &mut self.buffer,
+            &mut self.write_pos,
+        )
+    }
+
+    /// Process right stereo channel with independent comb delay line.
+    pub fn process_sample_r(&mut self, input: f32, sample_rate: u32) -> f32 {
+        Self::step_comb(
+            input,
+            self.frequency,
+            self.feedback,
+            sample_rate,
+            &mut self.buffer_r,
+            &mut self.write_pos_r,
+        )
     }
 }
 
@@ -570,16 +656,28 @@ impl SignalProcessor for FilterComb {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let out_sample = self.process_sample(in_sample, ctx.sample_rate);
-            for out_ch in outputs.iter_mut() {
+            let out_l = self.process_sample(in_l, ctx.sample_rate);
+            let out_r = self.process_sample_r(in_r, ctx.sample_rate);
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -806,5 +904,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_ladder_and_comb_preserve_stereo_separation() {
+        let ctx = ProcessContext::new(96000, 120.0, 0);
+        let in_l: Vec<f32> = (0..512).map(|i| (i as f32 * 0.08).sin() * 0.6).collect();
+        let in_r = vec![0.0f32; 512];
+        let mut out_l = vec![0.0f32; 512];
+        let mut out_r = vec![0.0f32; 512];
+
+        let mut ladder = FilterLadder::new(1200.0, 1.5);
+        ladder.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.05));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut comb = FilterComb::new(25.0, 0.7);
+        let mut imp_l = vec![0.0f32; 4200];
+        let imp_r = vec![0.0f32; 4200];
+        imp_l[0] = 1.0;
+        let mut c_out_l = vec![0.0f32; 4200];
+        let mut c_out_r = vec![0.0f32; 4200];
+        comb.process_block(&[&imp_l, &imp_r], &mut [&mut c_out_l, &mut c_out_r], &ctx);
+        // 25 Hz at 96 kHz = 3840 samples (> old 2048 cap!)
+        assert!(c_out_l[3840].abs() > 0.5);
+        assert!(c_out_r.iter().all(|v| v.abs() < 1e-6));
     }
 }
