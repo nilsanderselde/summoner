@@ -803,14 +803,29 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             fs::create_dir_all(out_dir).expect("Failed to create output preset directory");
 
-            let entries = fs::read_dir(sfz_dir).expect("Failed to read SFZ directory");
+            let entries = match fs::read_dir(sfz_dir) {
+                Ok(e) => e,
+                Err(e) => {
+                    eprintln!("Error: Failed to read SFZ directory '{}': {}", sfz_dir, e);
+                    process::exit(1);
+                }
+            };
             let mut converted_count = 0;
 
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.extension().and_then(|e| e.to_str()) == Some("sfz") {
-                    let stem = path.file_stem().unwrap().to_string_lossy().to_string();
-                    let sfz_text = fs::read_to_string(&path).expect("Failed to read SFZ file");
+                    let stem = path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "sfz_preset".to_string());
+                    let sfz_text = match fs::read_to_string(&path) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            eprintln!("Warning: Skipping '{}': {}", path.display(), e);
+                            continue;
+                        }
+                    };
                     let patch = summoner_project::sfz::SfzPresetPatch::parse_sfz(&stem, &sfz_text);
 
                     let out_path = Path::new(out_dir).join(format!("{}.preset.toml", stem));
@@ -934,8 +949,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let content = fs::read_to_string(proj_path).expect("Failed to read project file");
-            let mut project = parse_project_toml(&content).expect("Failed to parse project TOML");
+            let mut project = crate::load_project_or_exit(proj_path);
 
             if let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) {
                 use summoner_sequencer::generative::GenerativeEngine;
