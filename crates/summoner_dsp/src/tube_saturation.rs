@@ -389,6 +389,23 @@ impl AudioNode for TubeSaturationNode {
         "TubeSaturationNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive = value.clamp(0.0, 4.0),
+                1 => self.dry_wet = value.clamp(0.0, 1.0),
+                2 => self.warmth = value.clamp(0.0, 1.0),
+                3 => self.sag_compression = value.clamp(0.0, 1.0),
+                4 => self.asymmetry = value.clamp(0.0, 1.0),
+                5 => self.output_gain = value.clamp(0.0, 2.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }

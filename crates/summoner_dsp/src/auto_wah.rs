@@ -266,12 +266,13 @@ impl SignalProcessor for AutoWah {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _context: &ProcessContext,
+        context: &ProcessContext,
     ) {
         if outputs.is_empty() {
             return;
         }
 
+        let sr = context.sample_rate.max(8000);
         let num_samples = outputs[0].len();
         let is_stereo = outputs.len() >= 2;
 
@@ -282,7 +283,7 @@ impl SignalProcessor for AutoWah {
             let l_in = if i < in_l.len() { in_l[i] } else { 0.0 };
             let r_in = if i < in_r.len() { in_r[i] } else { l_in };
 
-            let (l_out, r_out) = self.process_sample(l_in, r_in, 48000);
+            let (l_out, r_out) = self.process_sample(l_in, r_in, sr);
             outputs[0][i] = l_out;
             if is_stereo {
                 outputs[1][i] = r_out;
@@ -294,6 +295,23 @@ impl SignalProcessor for AutoWah {
 impl AudioNode for AutoWah {
     fn name(&self) -> &str {
         "AutoWahNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.base_freq_hz = value.clamp(60.0, 4000.0),
+                1 => self.mix = value.clamp(0.0, 1.0),
+                2 => self.resonance_q = value.clamp(0.5, 12.0),
+                3 => self.sensitivity = value.clamp(0.0, 2.0),
+                4 => self.sweep_range_octaves = value.clamp(0.5, 6.0),
+                5 => self.drive_db = value.clamp(0.0, 24.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(
