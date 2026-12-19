@@ -495,8 +495,11 @@ mod tests {
         assert_eq!(handle.sample_rate, 44100);
         assert_eq!(handle.total_frames, 44100);
 
-        // Allow background thread to read ahead initial chunk
-        thread::sleep(Duration::from_millis(50));
+        // Poll until background thread buffers initial chunk (up to 3s for busy CI runners)
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while handle.available_frames() == 0 && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
         assert!(
             handle.available_frames() > 0,
             "Background I/O thread should buffer initial chunk"
@@ -512,7 +515,10 @@ mod tests {
 
         // Test seeking
         handle.seek_frame(22050);
-        thread::sleep(Duration::from_millis(50));
+        let seek_deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while handle.available_frames() < 256 && std::time::Instant::now() < seek_deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
         let read_after_seek = handle.read_frames(&mut out_l, &mut out_r, 256);
         assert_eq!(read_after_seek, 256);
 

@@ -172,26 +172,23 @@ pub fn show_arranger(
         if ui.button("Zoom Selection").clicked() {
             *pixels_per_beat = 80.0;
         }
+    });
+
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Ruler:");
+        ui.selectable_value(&mut state.ruler_format, RulerTimeFormat::BarsBeats, "Bars");
+        ui.selectable_value(
+            &mut state.ruler_format,
+            RulerTimeFormat::MinutesSeconds,
+            "Time",
+        );
+        ui.selectable_value(&mut state.ruler_format, RulerTimeFormat::SMPTE, "SMPTE");
 
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.label("Ruler:");
-            ui.selectable_value(&mut state.ruler_format, RulerTimeFormat::BarsBeats, "Bars");
-            ui.selectable_value(
-                &mut state.ruler_format,
-                RulerTimeFormat::MinutesSeconds,
-                "Time",
-            );
-            ui.selectable_value(&mut state.ruler_format, RulerTimeFormat::SMPTE, "SMPTE");
-        });
-
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label("Height:");
-            ui.selectable_value(&mut state.default_track_height, 34.0, "Compact");
-            ui.selectable_value(&mut state.default_track_height, 56.0, "Normal");
-            ui.selectable_value(&mut state.default_track_height, 96.0, "Tall");
-        });
+        ui.label("Height:");
+        ui.selectable_value(&mut state.default_track_height, 34.0, "Compact");
+        ui.selectable_value(&mut state.default_track_height, 56.0, "Normal");
+        ui.selectable_value(&mut state.default_track_height, 96.0, "Tall");
 
         ui.separator();
         ui.label("Grid:");

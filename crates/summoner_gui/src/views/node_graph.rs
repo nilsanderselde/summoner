@@ -230,7 +230,7 @@ pub fn show_node_graph(
         );
         let mut perf_ui = ui.child_ui(perf_rect, egui::Layout::top_down(egui::Align::Min), None);
         egui::Frame::window(ui.style()).show(&mut perf_ui, |ui| {
-            ui.collapsing("⏱️ Performance Profile", |ui| {
+            ui.collapsing("Performance Profile", |ui| {
                 ui.checkbox(&mut graph.parallel_execution, "Parallel Rayon Execution");
                 ui.separator();
                 let total_micros: u128 = graph.node_timings.iter().map(|d| d.as_micros()).sum();

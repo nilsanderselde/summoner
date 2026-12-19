@@ -438,13 +438,18 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                             } else {
                                 text
                             };
-                            ui.painter().text(
-                                button_rect.center(),
-                                egui::Align2::CENTER_CENTER,
+                            let wrap_w = (button_rect.width() - 16.0).max(20.0);
+                            let galley = ui.painter().layout(
                                 display_text,
-                                egui::FontId::proportional(18.0),
+                                egui::FontId::proportional(14.0),
                                 egui::Color32::WHITE,
+                                wrap_w,
                             );
+                            let text_pos = egui::pos2(
+                                button_rect.center().x - galley.size().x * 0.5,
+                                button_rect.center().y - galley.size().y * 0.5,
+                            );
+                            ui.painter().galley(text_pos, galley, egui::Color32::WHITE);
 
                             // Step 145: Loop progress bar indicator inside each lit/armed slot
                             if is_armed {
