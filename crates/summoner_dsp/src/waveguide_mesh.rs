@@ -324,6 +324,7 @@ pub struct WaveguideMeshNode {
     strike_phase: f32,
     strike_amp: f32,
     striking: bool,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl WaveguideMeshNode {
@@ -333,6 +334,7 @@ impl WaveguideMeshNode {
             strike_phase: 0.0,
             strike_amp: 0.0,
             striking: false,
+            room: crate::stereo_room::StereoRoomDecorrelator::new(173, 283, 0.18, 0.08),
         }
     }
 }
@@ -385,11 +387,7 @@ impl AudioNode for WaveguideMeshNode {
                 0.0
             };
             let out_sample = self.mesh.process_sample(ext + strike_exc);
-            for ch in output.iter_mut() {
-                if i < ch.len() {
-                    ch[i] = out_sample;
-                }
-            }
+            self.room.write_sample(output, i, out_sample);
         }
     }
 }

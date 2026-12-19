@@ -653,6 +653,7 @@ impl SignalProcessor for CommutedPluckedString {
 pub struct CommutedPluckedStringNode {
     pub plucked_string: CommutedPluckedString,
     active_note: Option<u8>,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl CommutedPluckedStringNode {
@@ -660,6 +661,7 @@ impl CommutedPluckedStringNode {
         Self {
             plucked_string: CommutedPluckedString::new(sample_rate),
             active_note: None,
+            room: crate::stereo_room::StereoRoomDecorrelator::new(157, 269, 0.15, 0.06),
         }
     }
 }
@@ -709,9 +711,21 @@ impl AudioNode for CommutedPluckedStringNode {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        ctx: &ProcessContext,
+        _ctx: &ProcessContext,
     ) {
-        self.plucked_string.process_block(inputs, outputs, ctx);
+        if outputs.is_empty() {
+            return;
+        }
+        let num_samples = outputs[0].len();
+        for i in 0..num_samples {
+            let ext = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+                inputs[0][i]
+            } else {
+                0.0
+            };
+            let mono = self.plucked_string.process_sample(ext);
+            self.room.write_sample(outputs, i, mono);
+        }
     }
 }
 

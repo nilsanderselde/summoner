@@ -112,6 +112,7 @@ pub mod spectral_resynthesis;
 pub mod spectrogram_art;
 pub mod spring_lattice;
 pub mod stem_separator;
+pub mod stereo_room;
 pub mod stock_instruments;
 pub mod streaming_sampler;
 pub mod tape_saturation;
@@ -187,6 +188,7 @@ pub use soundboard_bridge::*;
 pub use spatial_audio::*;
 pub use spatial_multichannel::*;
 pub use spatial_room::*;
+pub use stereo_room::{DcBlocker1Pole, StereoRoomDecorrelator};
 pub mod spectral_eq_alias {
     pub use crate::spectral_eq::*;
 }
@@ -301,6 +303,7 @@ pub struct PluckedStringNode {
     damp_env: f32,
     gate: bool,
     active_note: Option<u8>,
+    room: StereoRoomDecorrelator,
 }
 
 impl PluckedStringNode {
@@ -312,6 +315,7 @@ impl PluckedStringNode {
             damp_env: 0.0,
             gate: false,
             active_note: None,
+            room: StereoRoomDecorrelator::new(149, 257, 0.14, 0.06),
         }
     }
 }
@@ -379,11 +383,7 @@ impl AudioNode for PluckedStringNode {
                 self.damp_env *= damp_coeff;
             }
             let sample = self.string.process_sample() * self.onset_env * self.damp_env;
-            for out_ch in output.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = sample;
-                }
-            }
+            self.room.write_sample(output, i, sample);
         }
     }
 }
