@@ -156,6 +156,18 @@ pub enum SoloMode {
     Afl,
 }
 
+/// Deterministic sequencer voice-allocation policy for a track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum VoiceMode {
+    /// Overlapping notes play independently (default).
+    #[default]
+    Poly,
+    /// Overlapping notes choke the preceding note immediately before retriggering.
+    Mono,
+    /// Overlapping notes retune the active voice via `SetParam(id=0)` without retriggering envelopes.
+    Legato,
+}
+
 impl SoloMode {
     /// Short badge label for channel strips.
     pub fn label(self) -> &'static str {
@@ -1009,6 +1021,9 @@ pub struct TrackConfig {
     /// (e.g. `"pack://virtuosity-drums/presets/virtuosity_studio.preset.toml"`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instrument_preset: Option<String>,
+    /// Deterministic voice handling policy (`Poly`, `Mono`, or `Legato`).
+    #[serde(default)]
+    pub voice_mode: VoiceMode,
 }
 
 /// Auxiliary send routing configuration.
@@ -1096,6 +1111,7 @@ impl Default for TrackConfig {
             stereo_width: 1.0,
             solo_mode: SoloMode::default(),
             instrument_preset: None,
+            voice_mode: VoiceMode::default(),
         }
     }
 }
