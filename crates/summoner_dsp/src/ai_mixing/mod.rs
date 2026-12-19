@@ -145,6 +145,7 @@ pub struct SpectralNeuralResynthesizerNode {
     pub target_timbre: TargetTimbre,
     pub morph_amount: f32, // 0.0 (original) to 1.0 (full morph)
     phase: f32,
+    phase_r: f32,
 }
 
 impl Default for SpectralNeuralResynthesizerNode {
@@ -159,6 +160,7 @@ impl SpectralNeuralResynthesizerNode {
             target_timbre,
             morph_amount: morph_amount.clamp(0.0, 1.0),
             phase: 0.0,
+            phase_r: 0.0,
         }
     }
 
@@ -168,12 +170,17 @@ impl SpectralNeuralResynthesizerNode {
     }
 
     #[inline]
-    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+    fn step_channel(
+        input: f32,
+        sample_rate: f32,
+        target_timbre: TargetTimbre,
+        morph_amount: f32,
+        phase: &mut f32,
+    ) -> f32 {
         let abs_in = input.abs();
         if abs_in < 1e-6 {
             return 0.0;
         }
-
         let sr = if sample_rate.is_finite() && sample_rate > 0.0 {
             sample_rate
         } else {
@@ -181,21 +188,16 @@ impl SpectralNeuralResynthesizerNode {
         };
         let fundamental = (abs_in * 440.0 + 110.0).clamp(60.0, 2000.0);
         let phase_inc = (2.0 * std::f32::consts::PI * fundamental) / sr;
-        self.phase = (self.phase + phase_inc) % (2.0 * std::f32::consts::PI);
+        *phase = (*phase + phase_inc) % (2.0 * std::f32::consts::PI);
 
-        let synthesized = match self.target_timbre {
+        let synthesized = match target_timbre {
             TargetTimbre::Violin => {
-                self.phase.sin() * 0.6
-                    + (self.phase * 2.0).sin() * 0.3
-                    + (self.phase * 3.0).sin() * 0.1
+                phase.sin() * 0.6 + (*phase * 2.0).sin() * 0.3 + (*phase * 3.0).sin() * 0.1
             }
-            TargetTimbre::Brass => {
-                let saw = 1.0 - (self.phase / std::f32::consts::PI);
-                saw * 0.8
-            }
-            TargetTimbre::Flute => self.phase.sin() * 0.9 + (self.phase * 2.0).sin() * 0.05,
+            TargetTimbre::Brass => (1.0 - (*phase / std::f32::consts::PI)) * 0.8,
+            TargetTimbre::Flute => phase.sin() * 0.9 + (*phase * 2.0).sin() * 0.05,
             TargetTimbre::AnalogSynth => {
-                if self.phase < std::f32::consts::PI {
+                if *phase < std::f32::consts::PI {
                     0.8
                 } else {
                     -0.8
@@ -203,14 +205,39 @@ impl SpectralNeuralResynthesizerNode {
             }
         };
 
-        let morphed = input * (1.0 - self.morph_amount) + synthesized * abs_in * self.morph_amount;
-        morphed.clamp(-1.0, 1.0)
+        (input * (1.0 - morph_amount) + synthesized * abs_in * morph_amount).clamp(-1.0, 1.0)
+    }
+
+    #[inline]
+    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+        Self::step_channel(
+            input,
+            sample_rate,
+            self.target_timbre,
+            self.morph_amount,
+            &mut self.phase,
+        )
+    }
+
+    #[inline]
+    pub fn process_sample_r_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+        Self::step_channel(
+            input,
+            sample_rate,
+            self.target_timbre,
+            self.morph_amount,
+            &mut self.phase_r,
+        )
     }
 }
 
 impl SignalProcessor for SpectralNeuralResynthesizerNode {
     fn name(&self) -> &str {
         "SpectralNeuralResynthesizerNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -225,10 +252,20 @@ impl SignalProcessor for SpectralNeuralResynthesizerNode {
         let sr = ctx.sample_rate as f32;
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample_with_rate(inputs[0][i], sr);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample_with_rate(in_l, sr);
+            let out_r = self.process_sample_r_with_rate(in_r, sr);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -353,6 +390,7 @@ pub struct VocalPitchFormantCorrectorNode {
     pub correction_speed: f32,  // 0.0 (off) to 1.0 (instant autotune)
     pub formant_shift: f32,     // 0.5 (octave down) to 2.0 (octave up)
     delay_line: Vec<f32>,
+    delay_line_r: Vec<f32>,
     write_idx: usize,
 }
 
@@ -371,6 +409,7 @@ impl VocalPitchFormantCorrectorNode {
             correction_speed: correction_speed.clamp(0.0, 1.0),
             formant_shift: formant_shift.clamp(0.5, 2.0),
             delay_line: vec![0.0; 2048],
+            delay_line_r: vec![0.0; 2048],
             write_idx: 0,
         }
     }
@@ -379,14 +418,10 @@ impl VocalPitchFormantCorrectorNode {
     pub fn process_sample(&mut self, input: f32) -> f32 {
         self.delay_line[self.write_idx] = input;
         self.write_idx = (self.write_idx + 1) % self.delay_line.len();
-
-        // Formant shifted read-out
         let read_offset = (self.formant_shift * 128.0) as usize % self.delay_line.len();
         let read_idx =
             (self.write_idx + self.delay_line.len() - read_offset) % self.delay_line.len();
         let delayed = self.delay_line[read_idx];
-
-        // Blend pitch corrected formant sample
         (input * (1.0 - self.correction_speed * 0.5) + delayed * self.correction_speed * 0.5)
             .clamp(-1.0, 1.0)
     }
@@ -395,6 +430,10 @@ impl VocalPitchFormantCorrectorNode {
 impl SignalProcessor for VocalPitchFormantCorrectorNode {
     fn name(&self) -> &str {
         "VocalPitchFormantCorrectorNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -407,11 +446,29 @@ impl SignalProcessor for VocalPitchFormantCorrectorNode {
             return;
         }
         let len = outputs[0].len().min(inputs[0].len());
+        let buf_len = self.delay_line.len();
+        let read_offset = (self.formant_shift * 128.0) as usize % buf_len;
+        let wet = self.correction_speed * 0.5;
+        let dry = 1.0 - wet;
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            self.delay_line[self.write_idx] = in_l;
+            self.delay_line_r[self.write_idx] = in_r;
+            self.write_idx = (self.write_idx + 1) % buf_len;
+            let read_idx = (self.write_idx + buf_len - read_offset) % buf_len;
+            let out_l = (in_l * dry + self.delay_line[read_idx] * wet).clamp(-1.0, 1.0);
+            let out_r = (in_r * dry + self.delay_line_r[read_idx] * wet).clamp(-1.0, 1.0);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -451,6 +508,8 @@ pub struct NeuralAudioRepairNode {
     pub click_threshold: f32,
     prev_sample: f32,
     prev_diff: f32,
+    prev_sample_r: f32,
+    prev_diff_r: f32,
 }
 
 impl Default for NeuralAudioRepairNode {
@@ -465,30 +524,53 @@ impl NeuralAudioRepairNode {
             click_threshold,
             prev_sample: 0.0,
             prev_diff: 0.0,
+            prev_sample_r: 0.0,
+            prev_diff_r: 0.0,
         }
     }
 
     #[inline]
-    pub fn process_sample(&mut self, input: f32) -> f32 {
-        let diff = (input - self.prev_sample).abs();
-        let second_diff = (diff - self.prev_diff).abs();
-
-        let repaired = if second_diff > self.click_threshold {
-            // Cubic linear interpolation repair over spike
-            self.prev_sample + self.prev_diff * 0.5
+    fn step_channel(input: f32, thresh: f32, prev_s: &mut f32, prev_d: &mut f32) -> f32 {
+        let diff = (input - *prev_s).abs();
+        let second_diff = (diff - *prev_d).abs();
+        let repaired = if second_diff > thresh {
+            *prev_s + *prev_d * 0.5
         } else {
             input
         };
-
-        self.prev_diff = diff;
-        self.prev_sample = repaired;
+        *prev_d = diff;
+        *prev_s = repaired;
         repaired.clamp(-1.0, 1.0)
+    }
+
+    #[inline]
+    pub fn process_sample(&mut self, input: f32) -> f32 {
+        Self::step_channel(
+            input,
+            self.click_threshold,
+            &mut self.prev_sample,
+            &mut self.prev_diff,
+        )
+    }
+
+    #[inline]
+    pub fn process_sample_r(&mut self, input: f32) -> f32 {
+        Self::step_channel(
+            input,
+            self.click_threshold,
+            &mut self.prev_sample_r,
+            &mut self.prev_diff_r,
+        )
     }
 }
 
 impl SignalProcessor for NeuralAudioRepairNode {
     fn name(&self) -> &str {
         "NeuralAudioRepairNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -502,10 +584,20 @@ impl SignalProcessor for NeuralAudioRepairNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample_r(in_r);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -684,6 +776,7 @@ pub struct NeuralHarmonicExciterNode {
     pub drive: f32,
     pub mix: f32,
     hp_state: f32,
+    hp_state_r: f32,
 }
 
 impl Default for NeuralHarmonicExciterNode {
@@ -698,19 +791,25 @@ impl NeuralHarmonicExciterNode {
             drive,
             mix: mix.clamp(0.0, 1.0),
             hp_state: 0.0,
+            hp_state_r: 0.0,
         }
     }
 
     #[inline]
     pub fn process_sample(&mut self, input: f32) -> f32 {
-        // High-pass filter above 8 kHz
         let hp = input - self.hp_state;
         self.hp_state = self.hp_state * 0.85 + input * 0.15;
-
-        // Neural non-linear harmonic saturation (odd + even harmonics)
         let driven = hp * self.drive;
         let excited = driven.tanh() + 0.5 * (driven * driven).tanh();
+        (input + excited * self.mix).clamp(-1.0, 1.0)
+    }
 
+    #[inline]
+    pub fn process_sample_r(&mut self, input: f32) -> f32 {
+        let hp = input - self.hp_state_r;
+        self.hp_state_r = self.hp_state_r * 0.85 + input * 0.15;
+        let driven = hp * self.drive;
+        let excited = driven.tanh() + 0.5 * (driven * driven).tanh();
         (input + excited * self.mix).clamp(-1.0, 1.0)
     }
 }
@@ -718,6 +817,10 @@ impl NeuralHarmonicExciterNode {
 impl SignalProcessor for NeuralHarmonicExciterNode {
     fn name(&self) -> &str {
         "NeuralHarmonicExciterNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -731,10 +834,20 @@ impl SignalProcessor for NeuralHarmonicExciterNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample(in_l);
+            let out_r = self.process_sample_r(in_r);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
