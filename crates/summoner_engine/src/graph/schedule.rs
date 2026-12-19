@@ -43,11 +43,23 @@ fn is_track_scale_automation_param(param_id: &str) -> bool {
 pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
     match clean_param.to_lowercase().as_str() {
         "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" => 0,
-        "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback" => 1,
-        "2" | "attack" | "damping" | "room_size" | "env_mod" => 2,
-        "3" | "decay" => 3,
-        "4" | "sustain" | "accent" => 4,
-        "5" | "release" | "waveform" => 5,
+        "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback"
+        | "grain_duration_ms" | "decay_t60_sec" | "ground_damping" => 1,
+        "2"
+        | "attack"
+        | "damping"
+        | "room_size"
+        | "env_mod"
+        | "density"
+        | "high_damping"
+        | "duffing_nonlinearity" => 2,
+        "3" | "decay" | "scrub_position" | "dispersion_factor" | "boundary_tension" => 3,
+        "4" | "sustain" | "accent" | "spray" | "wet_mix" => 4,
+        "5" | "release" | "waveform" | "dry_wet" | "stereo_width" => 5,
+        "6" | "freeze" => 6,
+        "7" | "cloud_feedback" => 7,
+        "8" | "reverse_probability" => 8,
+        "9" | "stereo_spread" => 9,
         other => other.parse::<u32>().unwrap_or(0),
     }
 }
