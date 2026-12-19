@@ -7,11 +7,11 @@ pub fn show_modern_asset_browser(
     on_drag_preset: impl FnMut(&str),
 ) {
     let mut _on_drag = on_drag_preset;
-    let total_height = ui.available_height();
+    let total_height = ui.available_height().max(240.0);
 
-    ui.horizontal(|ui| {
-        // Far Left Icon Dock Strip (Width: ~40px)
-        let dock_w = 40.0;
+    ui.horizontal_top(|ui| {
+        // Far Left Icon Dock Strip (Width: ~34px)
+        let dock_w = 34.0;
         egui::Frame::none()
             .fill(Color32::from_rgb(10, 14, 24))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(24, 34, 52)))
@@ -48,9 +48,9 @@ pub fn show_modern_asset_browser(
                 });
             });
 
-        // Main Collapsible Asset Browser Panel (Width: ~220px)
+        // Main Collapsible Asset Browser Panel (Width: ~190px)
         if !state.is_collapsed {
-            let panel_w = 210.0;
+            let panel_w = 186.0;
             egui::Frame::none()
                 .fill(Color32::from_rgb(14, 20, 32))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
@@ -58,9 +58,11 @@ pub fn show_modern_asset_browser(
                 .inner_margin(egui::Margin::symmetric(8.0, 8.0))
                 .show(ui, |ui| {
                     ui.set_width(panel_w);
-                    ui.set_height(total_height);
+                    ui.set_max_width(panel_w);
+                    ui.set_min_height((total_height - 18.0).max(200.0));
                     ui.vertical(|ui| {
                         ui.set_width(panel_w);
+                        ui.set_max_width(panel_w);
 
                         // Header
                         ui.horizontal(|ui| {
@@ -147,10 +149,13 @@ pub fn show_modern_asset_browser(
                         ui.separator();
                         ui.add_space(4.0);
 
-                        // Folder & Item Tree
+                        // Folder & Item Tree (fill full available sidebar height)
                         egui::ScrollArea::vertical()
                             .id_source("modern_asset_browser_tree_scroll")
+                            .auto_shrink([false, false])
+                            .max_height((total_height - 190.0).max(160.0))
                             .show(ui, |ui| {
+                                ui.set_max_width(panel_w - 8.0);
                                 let folders = state.selected_category.default_folders();
                                 let query = state.search_query.trim().to_lowercase();
 
@@ -211,12 +216,37 @@ pub fn show_modern_asset_browser(
                                                 } else {
                                                     Color32::from_rgb(200, 215, 235)
                                                 };
-                                                let btn = ui.selectable_label(
-                                                    is_sel,
-                                                    RichText::new(format!("♪ {}", file))
+                                                let display_label = if let Some(rest) =
+                                                    file.strip_prefix("pack://")
+                                                {
+                                                    let pack =
+                                                        rest.split('/').next().unwrap_or(rest);
+                                                    let stem = rest
+                                                        .rsplit('/')
+                                                        .next()
+                                                        .unwrap_or("")
+                                                        .trim_end_matches(".preset.toml");
+                                                    if pack == "oramics-drum-machines"
+                                                        && !stem.is_empty()
+                                                    {
+                                                        format!("oramics ({stem})")
+                                                    } else {
+                                                        pack.to_string()
+                                                    }
+                                                } else {
+                                                    file.to_string()
+                                                };
+                                                let btn = ui
+                                                    .add(egui::SelectableLabel::new(
+                                                        is_sel,
+                                                        RichText::new(format!(
+                                                            "♪ {}",
+                                                            display_label
+                                                        ))
                                                         .font(FontId::proportional(10.0))
                                                         .color(file_col),
-                                                );
+                                                    ))
+                                                    .on_hover_text(file);
                                                 if btn.clicked() {
                                                     state.selected_item = Some(file.to_string());
                                                     _on_drag(file);

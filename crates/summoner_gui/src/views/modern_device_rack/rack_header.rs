@@ -16,18 +16,19 @@ pub(super) fn show_device_box_header(
     let [r, g, b, _] = cat_accent.to_array();
     // 1. Device Box Header (Rule 2 from GUI_RULES.md)
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Device Rack").font(FontId::proportional(12.0)).strong().color(Color32::from_rgb(241, 245, 249)));
-        ui.add_space(8.0);
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(RichText::new("Device Rack").font(FontId::proportional(11.5)).strong().color(Color32::from_rgb(241, 245, 249)));
         let pwr_col = if state.is_enabled { Color32::from_rgb(56, 189, 248) } else { Color32::from_rgb(100, 116, 139) };
-        if ui.button(RichText::new("PWR").font(FontId::proportional(10.0)).strong().color(pwr_col)).on_hover_text("Bypass / Enable Active Device").clicked() {
+        if ui.button(RichText::new("PWR").font(FontId::proportional(9.5)).strong().color(pwr_col)).on_hover_text("Bypass / Enable Active Device").clicked() {
             state.toggle_device_bypass(state.selected_chain_idx);
         }
 
-        // DSP Module Selection Dropdown
+        // DSP Module Selection Dropdown (width-capped so long names never overlap right-aligned controls)
         let cur_display = opt_desc.map(|d| d.display_name.clone()).unwrap_or_else(|| state.device_name.clone());
 
         egui::ComboBox::from_id_source("device_rack_module_selector")
-            .selected_text(RichText::new(cur_display).font(FontId::proportional(11.0)).color(cat_accent))
+            .width(185.0)
+            .selected_text(RichText::new(cur_display).font(FontId::proportional(10.5)).color(cat_accent))
             .show_ui(ui, |ui| {
                 for desc in registry.list_all() {
                     let is_sel = state.selected_node_kind.as_deref() == Some(&desc.kind_id);
@@ -69,13 +70,24 @@ pub(super) fn show_device_box_header(
             });
 
         if let Some(desc) = opt_desc {
+            let short_cat = match desc.category.name() {
+                "Composite Instrument" | "Composite Synthesizers" | "Composite Synth" => {
+                    "Composite"
+                }
+                "Distortion / Saturation" => "Distortion",
+                "Dynamics / Master" => "Dynamics",
+                "Spatial / Surround" => "Spatial",
+                "Spectral / Resynthesis" => "Spectral",
+                "Physical Model" => "Physical",
+                other => other,
+            };
             egui::Frame::none()
                 .fill(Color32::from_rgba_unmultiplied(r, g, b, 25))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(r, g, b, 80)))
                 .rounding(Rounding::same(3.0))
-                .inner_margin(egui::Margin::symmetric(5.0, 2.0))
+                .inner_margin(egui::Margin::symmetric(4.0, 2.0))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(desc.category.name()).font(FontId::proportional(9.0)).color(cat_accent));
+                    ui.label(RichText::new(short_cat).font(FontId::proportional(9.0)).color(cat_accent));
                 });
         }
 
