@@ -53,7 +53,7 @@ impl SummonerApp {
                                     .map(|f| f.to_string_lossy().to_string())
                                     .unwrap_or_else(|| path.display().to_string());
                                 if ui
-                                    .button(format!("📄 {}", label))
+                                    .button(label)
                                     .on_hover_text(path.display().to_string())
                                     .clicked()
                                 {
@@ -125,10 +125,7 @@ impl SummonerApp {
                 });
 
                 ui.menu_button("View", |ui| {
-                    if ui
-                        .selectable_label(self.dark_theme, "🌙 Dark Theme")
-                        .clicked()
-                    {
+                    if ui.selectable_label(self.dark_theme, "Dark Theme").clicked() {
                         self.dark_theme = true;
                         ui.close_menu();
                     }
@@ -300,7 +297,7 @@ impl SummonerApp {
             let track_copy = self
                 .selected_track_id
                 .and_then(|tid| self.project.tracks.iter_mut().find(|t| t.id == tid));
-            egui::Window::new("📜 Scala Historical Scale Browser")
+            egui::Window::new("Scala Historical Scale Browser")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([580.0, 360.0])
@@ -318,7 +315,7 @@ impl SummonerApp {
         // Audio Driver Settings & Device Selector Panel (Step 1269)
         if self.show_audio_driver_modal {
             let mut is_open = self.show_audio_driver_modal;
-            egui::Window::new("🎧 Audio Driver Settings & Native Device Selector")
+            egui::Window::new("Audio Driver Settings & Native Device Selector")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([460.0, 320.0])
@@ -338,7 +335,7 @@ impl SummonerApp {
         // Peak Headroom & EBU R128 Loudness Metering Display (Step 1270 & Step 1272)
         if self.show_loudness_meter_panel {
             let mut is_open = self.show_loudness_meter_panel;
-            egui::Window::new("📊 Peak Headroom & EBU R128 Loudness Meter")
+            egui::Window::new("Peak Headroom & EBU R128 Loudness Meter")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([420.0, 110.0])
@@ -358,7 +355,7 @@ impl SummonerApp {
         // MPE Expression Curve Editor Modal (Step 1265)
         if self.show_mpe_editor_modal {
             let mut is_open = self.show_mpe_editor_modal;
-            egui::Window::new("🎛 MIDI MPE Expression Curve Editor")
+            egui::Window::new("MIDI MPE Expression Curve Editor")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([460.0, 280.0])
@@ -394,7 +391,7 @@ impl SummonerApp {
         // Project Backup Snapshots Manager Modal (Step 1266 & Step 1273)
         if self.show_backup_manager_modal {
             let mut is_open = self.show_backup_manager_modal;
-            egui::Window::new("💾 Project Backup Snapshots Manager")
+            egui::Window::new("Project Backup Snapshots Manager")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([500.0, 320.0])
@@ -470,7 +467,7 @@ impl SummonerApp {
         // Neural Audio Style Transfer Preview Modal (Step 1267)
         if self.show_style_transfer_modal {
             let mut is_open = self.show_style_transfer_modal;
-            egui::Window::new("🎨 Neural Audio Style Transfer Preview")
+            egui::Window::new("Neural Audio Style Transfer Preview")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([440.0, 240.0])
@@ -523,7 +520,7 @@ impl SummonerApp {
         // Multi-Channel Spectral Equalizer Node Modal (Step 1262)
         if self.show_spectral_eq_modal {
             let mut is_open = self.show_spectral_eq_modal;
-            egui::Window::new("🎚 Multi-Channel Spectral Equalizer")
+            egui::Window::new("Multi-Channel Spectral Equalizer")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([520.0, 300.0])
@@ -556,7 +553,7 @@ impl SummonerApp {
         // 3D Spatial Audio Panner Canvas Modal (Step 1301)
         if self.show_spatial_panner_modal {
             let mut is_open = self.show_spatial_panner_modal;
-            egui::Window::new("🎧 3D Spatial Audio Panner Canvas")
+            egui::Window::new("3D Spatial Audio Panner Canvas")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([520.0, 480.0])
@@ -582,7 +579,7 @@ impl SummonerApp {
         // Live Performance Macro Rack Modal (Step 1321)
         if self.show_live_macro_rack_modal {
             let mut is_open = self.show_live_macro_rack_modal;
-            egui::Window::new("🎛 Live Performance Macro Rack")
+            egui::Window::new("Live Performance Macro Rack")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([720.0, 480.0])
@@ -595,7 +592,7 @@ impl SummonerApp {
         // 3D FFT Waterfall Spectrogram Modal (Step 1322)
         if self.show_spectrogram_3d_modal {
             let mut is_open = self.show_spectrogram_3d_modal;
-            egui::Window::new("🌊 3D FFT Waterfall Spectrogram")
+            egui::Window::new("3D FFT Waterfall Spectrogram")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([680.0, 440.0])
@@ -621,7 +618,7 @@ impl SummonerApp {
         // Multi-Track Peak Meter Bridge Modal (Step 1324)
         if self.show_meter_bridge_modal {
             let mut is_open = self.show_meter_bridge_modal;
-            egui::Window::new("📊 Multi-Track Peak Metering Bridge")
+            egui::Window::new("Multi-Track Peak Metering Bridge")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([640.0, 420.0])
@@ -634,7 +631,7 @@ impl SummonerApp {
         // High-DPI Display Scaling Panel Modal (Step 1325)
         if self.show_dpi_scale_panel_modal {
             let mut is_open = self.show_dpi_scale_panel_modal;
-            egui::Window::new("🖥 High-DPI Display Scaling & Calibration")
+            egui::Window::new("High-DPI Display Scaling & Calibration")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([600.0, 400.0])
@@ -1081,7 +1078,7 @@ impl SummonerApp {
                 "Press Ctrl+Z to undo micro-commits using Summoner's built-in Git DAG engine.",
                 "Enable Beginner Mode from the View menu to focus on essential controls without clutter.",
             ];
-            egui::Window::new("💡 Productivity Tips")
+            egui::Window::new("Productivity Tips")
                 .open(&mut is_open)
                 .resizable(false)
                 .collapsible(false)
@@ -1119,7 +1116,7 @@ impl SummonerApp {
         // Help > User Manual & Sample Packs Guide Modal
         if self.show_user_manual_modal {
             let mut is_open = self.show_user_manual_modal;
-            egui::Window::new("📖 Summoner User Manual & Sample Packs Guide")
+            egui::Window::new("Summoner User Manual & Sample Packs Guide")
                 .open(&mut is_open)
                 .resizable(true)
                 .default_size([760.0, 520.0])

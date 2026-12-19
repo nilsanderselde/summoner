@@ -486,9 +486,9 @@ impl WaveguideMeshView {
             );
 
             let materials = [
-                (MeshMaterialProfile::Membrane, "🥁 Membrane (Drum)"),
-                (MeshMaterialProfile::Plate, "🔔 Plate (Metal)"),
-                (MeshMaterialProfile::AcousticBar, "🪵 Acoustic Bar (Wood)"),
+                (MeshMaterialProfile::Membrane, "Membrane (Drum)"),
+                (MeshMaterialProfile::Plate, "Plate (Metal)"),
+                (MeshMaterialProfile::AcousticBar, "Acoustic Bar (Wood)"),
             ];
 
             for (mat, label) in materials {
@@ -536,9 +536,9 @@ impl WaveguideMeshView {
             );
 
             let boundaries = [
-                (MeshBoundaryType::Clamped, "🔒 Clamped"),
+                (MeshBoundaryType::Clamped, "Clamped"),
                 (MeshBoundaryType::Free, "〰 Free"),
-                (MeshBoundaryType::DampedAbsorption, "🧽 Absorbing"),
+                (MeshBoundaryType::DampedAbsorption, "Absorbing"),
             ];
 
             for (bnd, label) in boundaries {
@@ -579,7 +579,7 @@ impl WaveguideMeshView {
             ui.add_space(8.0);
 
             let strike_btn = egui::Button::new(
-                RichText::new("💥 Strike")
+                RichText::new("Strike")
                     .font(FontId::proportional(11.0))
                     .strong()
                     .color(Color32::from_rgb(255, 215, 0)),
@@ -594,7 +594,7 @@ impl WaveguideMeshView {
             }
 
             let reset_btn = egui::Button::new(
-                RichText::new("🔄 Reset")
+                RichText::new("Reset")
                     .font(FontId::proportional(11.0))
                     .color(Color32::from_rgb(244, 63, 94)),
             )
