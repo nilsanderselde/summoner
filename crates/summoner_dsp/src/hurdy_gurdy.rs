@@ -686,6 +686,9 @@ impl AudioNode for HurdyGurdy {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => self.set_crank_speed(value),
+            NodeEvent::SetParam { id: 1, value } => self.set_chien_clearance(value),
+            NodeEvent::SetParam { id: 2, value } => self.set_wrist_acceleration(value),
             NodeEvent::SetParam { .. } => {}
         }
     }

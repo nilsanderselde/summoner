@@ -344,12 +344,18 @@ impl AudioNode for WaveguideMeshNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
-        if let NodeEvent::NoteOn { note, velocity } = *event {
-            let norm = ((note as f32 - 36.0) / 48.0).clamp(0.0, 1.0);
-            self.mesh.courant = 0.22 + norm * 0.44;
-            self.strike_phase = 0.0;
-            self.strike_amp = velocity.clamp(0.15, 1.0) * 0.55;
-            self.striking = true;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let norm = ((note as f32 - 36.0) / 48.0).clamp(0.0, 1.0);
+                self.mesh.courant = 0.22 + norm * 0.44;
+                self.strike_phase = 0.0;
+                self.strike_amp = velocity.clamp(0.15, 1.0) * 0.55;
+                self.striking = true;
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.mesh.courant = value.clamp(0.10, 0.68);
+            }
+            NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }
     }
 

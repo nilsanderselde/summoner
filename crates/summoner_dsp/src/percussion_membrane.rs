@@ -642,15 +642,24 @@ impl AudioNode for PercussionMembraneNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
-        if let NodeEvent::NoteOn { note, velocity } = *event {
-            let hz = (440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)).clamp(55.0, 600.0);
-            for m in &mut self.membrane.modes {
-                m.y1 *= 0.35;
-                m.y2 *= 0.35;
+        match *event {
+            NodeEvent::NoteOn { note, velocity } => {
+                let hz = (440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)).clamp(55.0, 600.0);
+                for m in &mut self.membrane.modes {
+                    m.y1 *= 0.35;
+                    m.y2 *= 0.35;
+                }
+                self.membrane.set_frequency(hz);
+                self.membrane
+                    .trigger_strike(velocity.clamp(0.15, 1.0), 0.45, 0.25);
             }
-            self.membrane.set_frequency(hz);
-            self.membrane
-                .trigger_strike(velocity.clamp(0.15, 1.0), 0.45, 0.25);
+            NodeEvent::SetParam { id: 0, value } => {
+                self.membrane.set_frequency(value.clamp(35.0, 800.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.membrane.set_radial_position(value.clamp(0.0, 1.0));
+            }
+            NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }
     }
 

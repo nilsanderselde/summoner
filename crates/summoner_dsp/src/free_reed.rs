@@ -630,6 +630,12 @@ impl AudioNode for FreeReedNode {
         match *event {
             NodeEvent::NoteOn { note, velocity } => self.free_reed.note_on(note, velocity),
             NodeEvent::NoteOff { note } => self.free_reed.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => self.free_reed.set_bellows_pressure(value),
+            NodeEvent::SetParam { id: 1, value } => self.free_reed.set_cassotto_aperture(value),
+            NodeEvent::SetParam { id: 2, value } => self.free_reed.set_musette_detune(value),
+            NodeEvent::SetParam { id: 3, value } => {
+                self.free_reed.set_register_mask(value.max(0.0) as u32);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
