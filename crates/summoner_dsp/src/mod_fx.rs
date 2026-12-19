@@ -374,9 +374,11 @@ impl SignalProcessor for EffectPhaser {
             let min_freq = 200.0;
             let max_freq = 4000.0;
             let w0_l = TAU * (min_freq + lfo_l * (max_freq - min_freq) * self.depth) / sample_rate;
-            let a_l = (1.0 - w0_l.tan()) / (1.0 + w0_l.tan());
+            let t_l = (w0_l * 0.5).clamp(1e-4, 1.4).tan();
+            let a_l = (1.0 - t_l) / (1.0 + t_l);
             let w0_r = TAU * (min_freq + lfo_r * (max_freq - min_freq) * self.depth) / sample_rate;
-            let a_r = (1.0 - w0_r.tan()) / (1.0 + w0_r.tan());
+            let t_r = (w0_r * 0.5).clamp(1e-4, 1.4).tan();
+            let a_r = (1.0 - t_r) / (1.0 + t_r);
 
             let mut stage_l = in_l + self.last_feedback * self.feedback;
             for stage in self.stages_buf.iter_mut().take(num_stages) {
@@ -492,5 +494,16 @@ mod tests {
         phaser.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
         assert!(out_l.iter().any(|v| v.abs() > 0.1));
         assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        // Verify phaser stays finite & active at both low (22.05 kHz) and hi-res (96 kHz) rates
+        for sr in [22050u32, 96000u32] {
+            let sr_ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut p = EffectPhaser::new();
+            p.depth = 1.0;
+            p.mix = 1.0;
+            p.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &sr_ctx);
+            assert!(out_l.iter().all(|v| v.is_finite()));
+            assert!(out_l.iter().any(|v| v.abs() > 0.05));
+        }
     }
 }

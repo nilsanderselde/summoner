@@ -53,7 +53,7 @@ impl MultibandCompressorNode {
         }
     }
 
-    fn sync_crossovers(&mut self) {
+    pub fn sync_crossovers(&mut self) {
         self.filter_low.cutoff = self.low_mid_freq;
         self.filter_mid_low.cutoff = self.low_mid_freq;
         self.filter_low_r.cutoff = self.low_mid_freq;

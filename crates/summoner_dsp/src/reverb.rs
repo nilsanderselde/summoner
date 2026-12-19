@@ -17,6 +17,8 @@ use crate::traits::SignalProcessor;
 use summoner_core::audio::Sample;
 use summoner_core::node::ProcessContext;
 
+const BASE_SAMPLE_RATE: f32 = 44100.0;
+const MAX_SR_SCALE: usize = 4; // Supports up to ~176.4 kHz / 192 kHz cleanly without realloc
 const COMB_TUNINGS: [usize; 4] = [1116, 1277, 1422, 1617];
 const ALLPASS_TUNINGS: [usize; 2] = [556, 341];
 const STEREO_SPREAD: usize = 23;
@@ -30,22 +32,38 @@ const ALLPASS_TUNINGS_R: [usize; 2] = [
     ALLPASS_TUNINGS[0] + STEREO_SPREAD,
     ALLPASS_TUNINGS[1] + STEREO_SPREAD,
 ];
+const MAX_COMB_LEN: usize = 1618 * MAX_SR_SCALE;
+const MAX_COMB_LEN_R: usize = 1641 * MAX_SR_SCALE;
+const MAX_AP_LEN: usize = 557 * MAX_SR_SCALE;
+const MAX_AP_LEN_R: usize = 580 * MAX_SR_SCALE;
 
-/// True-stereo Schroeder-Moorer Reverb processor (4 parallel comb + 2 series all-pass per channel).
+fn scaled_len(base: usize, sr: u32, max_len: usize) -> usize {
+    let ratio = (sr.max(8000) as f32) / BASE_SAMPLE_RATE;
+    ((base as f32 * ratio).round() as usize).clamp(1, max_len)
+}
+
+/// True-stereo Schroeder-Moorer Reverb processor (4 parallel comb + 2 series all-pass per channel),
+/// with sample-rate-scaled delay lines up to 192 kHz and zero-allocation `SetParam` automation.
 #[derive(Debug)]
 pub struct EffectReverb {
     pub room_size: f32,
     pub damping: f32,
     pub mix: f32,
-    comb_buffers: Box<[[f32; 1618]; 4]>,
+    active_sr: u32,
+    comb_lengths: [usize; 4],
+    comb_lengths_r: [usize; 4],
+    allpass_lengths: [usize; 2],
+    allpass_lengths_r: [usize; 2],
+    dc_coeff: f32,
+    comb_buffers: Box<[f32]>,
     comb_pos: [usize; 4],
     comb_damp: [f32; 4],
-    allpass_buffers: Box<[[f32; 557]; 2]>,
+    allpass_buffers: Box<[f32]>,
     allpass_pos: [usize; 2],
-    comb_buffers_r: Box<[[f32; 1641]; 4]>,
+    comb_buffers_r: Box<[f32]>,
     comb_pos_r: [usize; 4],
     comb_damp_r: [f32; 4],
-    allpass_buffers_r: Box<[[f32; 580]; 2]>,
+    allpass_buffers_r: Box<[f32]>,
     allpass_pos_r: [usize; 2],
     dc_x1_l: f32,
     dc_y1_l: f32,
@@ -55,48 +73,93 @@ pub struct EffectReverb {
 
 impl EffectReverb {
     pub fn new(room_size: f32, mix: f32) -> Self {
-        Self {
+        Self::new_with_rate(room_size, mix, 44100)
+    }
+
+    pub fn new_with_rate(room_size: f32, mix: f32, sample_rate: u32) -> Self {
+        let sr = sample_rate.max(8000);
+        let mut node = Self {
             room_size: room_size.clamp(0.0, 0.98),
             damping: 0.2,
             mix: mix.clamp(0.0, 1.0),
-            comb_buffers: Box::new([[0.0; 1618]; 4]),
+            active_sr: 0,
+            comb_lengths: COMB_TUNINGS,
+            comb_lengths_r: COMB_TUNINGS_R,
+            allpass_lengths: ALLPASS_TUNINGS,
+            allpass_lengths_r: ALLPASS_TUNINGS_R,
+            dc_coeff: 0.997,
+            comb_buffers: vec![0.0; MAX_COMB_LEN * 4].into_boxed_slice(),
             comb_pos: [0; 4],
             comb_damp: [0.0; 4],
-            allpass_buffers: Box::new([[0.0; 557]; 2]),
+            allpass_buffers: vec![0.0; MAX_AP_LEN * 2].into_boxed_slice(),
             allpass_pos: [0; 2],
-            comb_buffers_r: Box::new([[0.0; 1641]; 4]),
+            comb_buffers_r: vec![0.0; MAX_COMB_LEN_R * 4].into_boxed_slice(),
             comb_pos_r: [0; 4],
             comb_damp_r: [0.0; 4],
-            allpass_buffers_r: Box::new([[0.0; 580]; 2]),
+            allpass_buffers_r: vec![0.0; MAX_AP_LEN_R * 2].into_boxed_slice(),
             allpass_pos_r: [0; 2],
             dc_x1_l: 0.0,
             dc_y1_l: 0.0,
             dc_x1_r: 0.0,
             dc_y1_r: 0.0,
+        };
+        node.sync_sample_rate(sr);
+        node
+    }
+
+    #[inline]
+    fn sync_sample_rate(&mut self, sr: u32) {
+        let sr = sr.max(8000);
+        if self.active_sr == sr {
+            return;
         }
+        self.active_sr = sr;
+        for c in 0..4 {
+            self.comb_lengths[c] = scaled_len(COMB_TUNINGS[c], sr, MAX_COMB_LEN);
+            self.comb_lengths_r[c] = scaled_len(COMB_TUNINGS_R[c], sr, MAX_COMB_LEN_R);
+            self.comb_pos[c] %= self.comb_lengths[c];
+            self.comb_pos_r[c] %= self.comb_lengths_r[c];
+        }
+        for a in 0..2 {
+            self.allpass_lengths[a] = scaled_len(ALLPASS_TUNINGS[a], sr, MAX_AP_LEN);
+            self.allpass_lengths_r[a] = scaled_len(ALLPASS_TUNINGS_R[a], sr, MAX_AP_LEN_R);
+            self.allpass_pos[a] %= self.allpass_lengths[a];
+            self.allpass_pos_r[a] %= self.allpass_lengths_r[a];
+        }
+        // Matches 0.997 (~21 Hz DC blocker) at 44.1 kHz and preserves cutoff across rates
+        self.dc_coeff = if sr == 44100 {
+            0.997
+        } else {
+            (-std::f32::consts::TAU * 21.1 / sr as f32).exp()
+        };
     }
 
     pub fn process_sample(&mut self, input: f32) -> f32 {
         let mut comb_sum = 0.0f32;
+        let feedback = 0.7 + 0.28 * self.room_size;
 
-        for (c, &buf_len) in COMB_TUNINGS.iter().enumerate() {
+        for c in 0..4 {
+            let buf_len = self.comb_lengths[c];
+            let base = c * MAX_COMB_LEN;
             let pos = self.comb_pos[c];
-            let delayed = self.comb_buffers[c][pos];
+            let delayed = self.comb_buffers[base + pos];
 
             self.comb_damp[c] += self.damping * (delayed - self.comb_damp[c]);
-            self.comb_buffers[c][pos] = input + self.comb_damp[c] * (0.7 + 0.28 * self.room_size);
+            self.comb_buffers[base + pos] = input + self.comb_damp[c] * feedback;
 
             self.comb_pos[c] = (pos + 1) % buf_len;
             comb_sum += delayed;
         }
 
         let mut ap_out = comb_sum * 0.25;
-        for (a, &buf_len) in ALLPASS_TUNINGS.iter().enumerate() {
+        for a in 0..2 {
+            let buf_len = self.allpass_lengths[a];
+            let base = a * MAX_AP_LEN;
             let pos = self.allpass_pos[a];
-            let delayed = self.allpass_buffers[a][pos];
+            let delayed = self.allpass_buffers[base + pos];
 
             let new_val = ap_out + delayed * 0.5;
-            self.allpass_buffers[a][pos] = new_val;
+            self.allpass_buffers[base + pos] = new_val;
             ap_out = delayed - new_val * 0.5;
 
             self.allpass_pos[a] = (pos + 1) % buf_len;
@@ -108,13 +171,14 @@ impl EffectReverb {
     /// Process a stereo frame preserving dry L/R imaging with decorrelated stereo wet reflections.
     #[inline]
     pub fn process_stereo_sample(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
-        // Highpass wet input (~20 Hz) so high-room-size comb banks never amplify sub-10 Hz DC offsets.
+        // Highpass wet input (~21 Hz) so high-room-size comb banks never amplify sub-10 Hz DC offsets.
+        let dc_c = self.dc_coeff;
         let raw_w_l = in_l * 0.85 + in_r * 0.15;
         let raw_w_r = in_r * 0.85 + in_l * 0.15;
-        let wet_in_l = raw_w_l - self.dc_x1_l + 0.997 * self.dc_y1_l;
+        let wet_in_l = raw_w_l - self.dc_x1_l + dc_c * self.dc_y1_l;
         self.dc_x1_l = raw_w_l;
         self.dc_y1_l = if wet_in_l.is_finite() { wet_in_l } else { 0.0 };
-        let wet_in_r = raw_w_r - self.dc_x1_r + 0.997 * self.dc_y1_r;
+        let wet_in_r = raw_w_r - self.dc_x1_r + dc_c * self.dc_y1_r;
         self.dc_x1_r = raw_w_r;
         self.dc_y1_r = if wet_in_r.is_finite() { wet_in_r } else { 0.0 };
         let wet_in_l = self.dc_y1_l;
@@ -122,39 +186,47 @@ impl EffectReverb {
         let feedback = 0.7 + 0.28 * self.room_size;
 
         let mut comb_sum_l = 0.0f32;
-        for (c, &buf_len) in COMB_TUNINGS.iter().enumerate() {
+        for c in 0..4 {
+            let buf_len = self.comb_lengths[c];
+            let base = c * MAX_COMB_LEN;
             let pos = self.comb_pos[c];
-            let delayed = self.comb_buffers[c][pos];
+            let delayed = self.comb_buffers[base + pos];
             self.comb_damp[c] += self.damping * (delayed - self.comb_damp[c]);
-            self.comb_buffers[c][pos] = wet_in_l + self.comb_damp[c] * feedback;
+            self.comb_buffers[base + pos] = wet_in_l + self.comb_damp[c] * feedback;
             self.comb_pos[c] = (pos + 1) % buf_len;
             comb_sum_l += delayed;
         }
         let mut ap_l = comb_sum_l * 0.25;
-        for (a, &buf_len) in ALLPASS_TUNINGS.iter().enumerate() {
+        for a in 0..2 {
+            let buf_len = self.allpass_lengths[a];
+            let base = a * MAX_AP_LEN;
             let pos = self.allpass_pos[a];
-            let delayed = self.allpass_buffers[a][pos];
+            let delayed = self.allpass_buffers[base + pos];
             let new_val = ap_l + delayed * 0.5;
-            self.allpass_buffers[a][pos] = new_val;
+            self.allpass_buffers[base + pos] = new_val;
             ap_l = delayed - new_val * 0.5;
             self.allpass_pos[a] = (pos + 1) % buf_len;
         }
 
         let mut comb_sum_r = 0.0f32;
-        for (c, &buf_len) in COMB_TUNINGS_R.iter().enumerate() {
+        for c in 0..4 {
+            let buf_len = self.comb_lengths_r[c];
+            let base = c * MAX_COMB_LEN_R;
             let pos = self.comb_pos_r[c];
-            let delayed = self.comb_buffers_r[c][pos];
+            let delayed = self.comb_buffers_r[base + pos];
             self.comb_damp_r[c] += self.damping * (delayed - self.comb_damp_r[c]);
-            self.comb_buffers_r[c][pos] = wet_in_r + self.comb_damp_r[c] * feedback;
+            self.comb_buffers_r[base + pos] = wet_in_r + self.comb_damp_r[c] * feedback;
             self.comb_pos_r[c] = (pos + 1) % buf_len;
             comb_sum_r += delayed;
         }
         let mut ap_r = comb_sum_r * 0.25;
-        for (a, &buf_len) in ALLPASS_TUNINGS_R.iter().enumerate() {
+        for a in 0..2 {
+            let buf_len = self.allpass_lengths_r[a];
+            let base = a * MAX_AP_LEN_R;
             let pos = self.allpass_pos_r[a];
-            let delayed = self.allpass_buffers_r[a][pos];
+            let delayed = self.allpass_buffers_r[base + pos];
             let new_val = ap_r + delayed * 0.5;
-            self.allpass_buffers_r[a][pos] = new_val;
+            self.allpass_buffers_r[base + pos] = new_val;
             ap_r = delayed - new_val * 0.5;
             self.allpass_pos_r[a] = (pos + 1) % buf_len;
         }
@@ -175,14 +247,31 @@ impl SignalProcessor for EffectReverb {
         "EffectReverb"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.room_size = value.clamp(0.0, 0.98),
+                1 => self.damping = value.clamp(0.0, 0.99),
+                2 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if outputs.is_empty() {
             return;
+        }
+        if ctx.sample_rate > 0 {
+            self.sync_sample_rate(ctx.sample_rate);
         }
 
         let num_samples = outputs[0].len();
@@ -387,5 +476,65 @@ mod tests {
         assert_eq!(out2, 0.5);
         let out3 = conv.process_sample(0.0);
         assert_eq!(out3, 0.25);
+    }
+
+    #[test]
+    fn test_effect_reverb_scales_with_sample_rate_and_set_param() {
+        use summoner_core::node::NodeEvent;
+
+        let ctx_44 = ProcessContext::new(44100, 120.0, 0);
+        let ctx_96 = ProcessContext::new(96000, 120.0, 0);
+
+        let mut rev_44 = EffectReverb::new_with_rate(0.75, 1.0, 44100);
+        let mut rev_96 = EffectReverb::new_with_rate(0.75, 1.0, 96000);
+
+        rev_44.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx_44,
+        );
+        rev_44.handle_event(
+            &NodeEvent::SetParam {
+                id: 1,
+                value: f32::INFINITY,
+            },
+            &ctx_44,
+        );
+        assert!((rev_44.room_size - 0.75).abs() < 1e-6);
+        assert!((rev_44.damping - 0.2).abs() < 1e-6);
+        rev_44.handle_event(&NodeEvent::SetParam { id: 1, value: 0.45 }, &ctx_44);
+        assert!((rev_44.damping - 0.45).abs() < 1e-6);
+
+        let n = 6000;
+        let mut impulse = vec![0.0f32; n];
+        impulse[0] = 1.0;
+        let zeros = vec![0.0f32; n];
+        let mut out_l_44 = vec![0.0f32; n];
+        let mut out_r_44 = vec![0.0f32; n];
+        let mut out_l_96 = vec![0.0f32; n];
+        let mut out_r_96 = vec![0.0f32; n];
+
+        rev_44.process_block(
+            &[&impulse[..], &zeros[..]],
+            &mut [&mut out_l_44[..], &mut out_r_44[..]],
+            &ctx_44,
+        );
+        rev_96.process_block(
+            &[&impulse[..], &zeros[..]],
+            &mut [&mut out_l_96[..], &mut out_r_96[..]],
+            &ctx_96,
+        );
+
+        let first_44 = out_l_44.iter().position(|v| v.abs() > 1e-4).unwrap();
+        let first_96 = out_l_96.iter().position(|v| v.abs() > 1e-4).unwrap();
+        let ratio = first_96 as f32 / first_44 as f32;
+        assert!(
+            ratio > 2.0 && ratio < 2.35,
+            "Expected ~2.18x comb/allpass delay scaling (got first_44={first_44}, first_96={first_96}, ratio={ratio})"
+        );
+        assert!(out_l_96.iter().all(|v| v.is_finite()));
+        assert!(out_r_96.iter().all(|v| v.is_finite()));
     }
 }
