@@ -77,6 +77,11 @@ impl SignalProcessor for OscSaw {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 if !self.has_processed {
@@ -268,6 +273,11 @@ impl SignalProcessor for OscPulse {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 if !self.has_processed {
@@ -362,6 +372,11 @@ impl SignalProcessor for OscSine {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 if !self.has_processed {
@@ -469,6 +484,11 @@ impl SignalProcessor for OscTriangle {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 if !self.has_processed {

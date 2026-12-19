@@ -304,7 +304,7 @@ impl SignalProcessor for DrumMachineDevice {
             NodeEvent::NoteOff { note } => {
                 self.release_note(note);
             }
-            NodeEvent::SetParam { id: 0, value } => {
+            NodeEvent::SetParam { id: 0, value } if value.is_finite() => {
                 self.macro_view.master_gain = value.clamp(0.0, 2.0);
             }
             NodeEvent::SetParam { .. } => {}

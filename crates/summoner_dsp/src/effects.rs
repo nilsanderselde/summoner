@@ -54,6 +54,11 @@ impl SignalProcessor for EffectDelay {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::SetParam { id: 0, value } => {
                 self.delay_time_sec = value.clamp(0.01, 1.0);
@@ -190,6 +195,11 @@ impl SignalProcessor for EffectReverb {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::SetParam { id: 0, value } => {
                 self.room_size = value.clamp(0.0, 0.98);
@@ -280,6 +290,9 @@ impl SignalProcessor for NoiseGateNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             match id {
                 0 => self.threshold_db = value.clamp(-90.0, 0.0),
                 1 => self.ratio = value.clamp(1.0, 20.0),
@@ -389,6 +402,9 @@ impl SignalProcessor for DeesserNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
         if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
             match id {
                 0 => self.frequency = value.clamp(1500.0, 16000.0),
                 1 => self.threshold_db = value.clamp(-60.0, 0.0),
