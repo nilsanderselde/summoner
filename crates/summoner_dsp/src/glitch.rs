@@ -40,6 +40,19 @@ impl SignalProcessor for GlitchGate {
         "GlitchGate"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.rate_hz = value.clamp(0.1, 2000.0),
+                1 => self.pulse_width = value.clamp(0.01, 0.99),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -54,10 +67,15 @@ impl SignalProcessor for GlitchGate {
         let num_samples = outputs[0].len();
 
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
+            };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
             };
 
             let gate_mult = if self.phase < self.pulse_width {
@@ -67,22 +85,23 @@ impl SignalProcessor for GlitchGate {
             };
             self.phase = (self.phase + dt) % 1.0;
 
-            let out_sample = in_sample * gate_mult;
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = in_l * gate_mult;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = in_r * gate_mult;
             }
         }
     }
 }
 
-/// Beat-repeat / stutter buffer effect.
+/// True-stereo beat-repeat / stutter buffer effect.
 #[derive(Debug)]
 pub struct GlitchStutter {
     pub stutter_active: bool,
     pub stutter_len_frames: usize,
     buffer: [f32; 4096],
+    buffer_r: [f32; 4096],
     write_pos: usize,
     stutter_pos: usize,
     start_idx: usize,
@@ -94,6 +113,7 @@ impl GlitchStutter {
             stutter_active: false,
             stutter_len_frames: stutter_len_frames.clamp(64, 4095),
             buffer: [0.0; 4096],
+            buffer_r: [0.0; 4096],
             write_pos: 0,
             stutter_pos: 0,
             start_idx: 0,
@@ -114,6 +134,19 @@ impl SignalProcessor for GlitchStutter {
         "GlitchStutter"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.set_active(value >= 0.5),
+                1 => self.stutter_len_frames = value.round().clamp(64.0, 4095.0) as usize,
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -126,37 +159,45 @@ impl SignalProcessor for GlitchStutter {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            self.buffer[self.write_pos] = in_sample;
-            let out_sample = if self.stutter_active {
+            self.buffer[self.write_pos] = in_l;
+            self.buffer_r[self.write_pos] = in_r;
+            let (out_l, out_r) = if self.stutter_active {
                 let read_idx = (self.start_idx + self.stutter_pos) % 4096;
                 self.stutter_pos = (self.stutter_pos + 1) % self.stutter_len_frames;
-                self.buffer[read_idx]
+                (self.buffer[read_idx], self.buffer_r[read_idx])
             } else {
-                in_sample
+                (in_l, in_r)
             };
 
             self.write_pos = (self.write_pos + 1) % 4096;
 
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
 }
 
-/// Micro-timing swing and shuffle delay.
+/// True-stereo micro-timing swing and shuffle delay.
 #[derive(Debug)]
 pub struct GlitchShuffle {
     pub shuffle_amount: f32, // 0.0 to 1.0
     buffer: [f32; 1024],
+    buffer_r: [f32; 1024],
     write_pos: usize,
 }
 
@@ -165,6 +206,7 @@ impl GlitchShuffle {
         Self {
             shuffle_amount: shuffle_amount.clamp(0.0, 1.0),
             buffer: [0.0; 1024],
+            buffer_r: [0.0; 1024],
             write_pos: 0,
         }
     }
@@ -173,6 +215,14 @@ impl GlitchShuffle {
 impl SignalProcessor for GlitchShuffle {
     fn name(&self) -> &str {
         "GlitchShuffle"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.shuffle_amount = value.clamp(0.0, 1.0);
+            }
+        }
     }
 
     fn process_block(
@@ -189,27 +239,35 @@ impl SignalProcessor for GlitchShuffle {
         let num_samples = outputs[0].len();
 
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            self.buffer[self.write_pos] = in_sample;
+            self.buffer[self.write_pos] = in_l;
+            self.buffer_r[self.write_pos] = in_r;
             let read_idx = (self.write_pos + 1024 - delay_frames) % 1024;
-            let out_sample = self.buffer[read_idx];
+            let out_l = self.buffer[read_idx];
+            let out_r = self.buffer_r[read_idx];
             self.write_pos = (self.write_pos + 1) % 1024;
 
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
 }
 
-/// Tape stop & tape start pitch deceleration/acceleration envelope processor.
+/// True-stereo tape stop & tape start pitch deceleration/acceleration envelope processor.
 #[derive(Debug)]
 pub struct TapeStop {
     pub is_stopping: bool,
@@ -217,6 +275,7 @@ pub struct TapeStop {
     pub stop_time_sec: f32,
     pub start_time_sec: f32,
     buffer: [f32; 8192],
+    buffer_r: [f32; 8192],
     write_pos: usize,
     read_pos: f32,
 }
@@ -229,6 +288,7 @@ impl TapeStop {
             stop_time_sec: stop_time_sec.max(0.05),
             start_time_sec: start_time_sec.max(0.05),
             buffer: [0.0; 8192],
+            buffer_r: [0.0; 8192],
             write_pos: 0,
             read_pos: 0.0,
         }
@@ -242,6 +302,20 @@ impl TapeStop {
 impl SignalProcessor for TapeStop {
     fn name(&self) -> &str {
         "TapeStop"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.trigger_stop(value >= 0.5),
+                1 => self.stop_time_sec = value.clamp(0.05, 5.0),
+                2 => self.start_time_sec = value.clamp(0.05, 5.0),
+                _ => {}
+            }
+        }
     }
 
     fn process_block(
@@ -258,13 +332,19 @@ impl SignalProcessor for TapeStop {
         let num_samples = outputs[0].len();
 
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            self.buffer[self.write_pos] = in_sample;
+            self.buffer[self.write_pos] = in_l;
+            self.buffer_r[self.write_pos] = in_r;
 
             if self.is_stopping {
                 self.speed = (self.speed - dt / self.stop_time_sec).max(0.0);
@@ -277,29 +357,35 @@ impl SignalProcessor for TapeStop {
             let frac = self.read_pos % 1.0;
             let next_idx = (read_idx + 1) % 8192;
 
-            let out_sample = if self.speed <= 0.001 {
-                0.0
+            let (out_l, out_r) = if self.speed <= 0.001 {
+                (0.0, 0.0)
             } else {
-                self.buffer[read_idx] * (1.0 - frac) + self.buffer[next_idx] * frac
+                (
+                    self.buffer[read_idx] * (1.0 - frac) + self.buffer[next_idx] * frac,
+                    self.buffer_r[read_idx] * (1.0 - frac) + self.buffer_r[next_idx] * frac,
+                )
             };
 
             self.write_pos = (self.write_pos + 1) % 8192;
 
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
 }
 
-/// Real-time audio reverser buffer playback effect.
+/// True-stereo real-time audio reverser buffer playback effect.
 #[derive(Debug)]
 pub struct AudioReverse {
     pub block_size: usize,
     buffer_a: [f32; 2048],
     buffer_b: [f32; 2048],
+    buffer_a_r: [f32; 2048],
+    buffer_b_r: [f32; 2048],
     write_a: bool,
     pos: usize,
 }
@@ -310,6 +396,8 @@ impl AudioReverse {
             block_size: block_size.clamp(64, 2048),
             buffer_a: [0.0; 2048],
             buffer_b: [0.0; 2048],
+            buffer_a_r: [0.0; 2048],
+            buffer_b_r: [0.0; 2048],
             write_a: true,
             pos: 0,
         }
@@ -319,6 +407,15 @@ impl AudioReverse {
 impl SignalProcessor for AudioReverse {
     fn name(&self) -> &str {
         "AudioReverse"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.block_size = value.round().clamp(64.0, 2048.0) as usize;
+                self.pos = self.pos.min(self.block_size - 1);
+            }
+        }
     }
 
     fn process_block(
@@ -333,20 +430,27 @@ impl SignalProcessor for AudioReverse {
 
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
-            let in_sample = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
+            let in_l = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
                 inputs[0][i]
             } else {
                 0.0
             };
-
-            let out_sample = if self.write_a {
-                self.buffer_a[self.pos] = in_sample;
-                let rev_idx = self.block_size - 1 - self.pos;
-                self.buffer_b[rev_idx]
+            let in_r = if inputs.len() > 1 && !inputs[1].is_empty() && i < inputs[1].len() {
+                inputs[1][i]
             } else {
-                self.buffer_b[self.pos] = in_sample;
+                in_l
+            };
+
+            let (out_l, out_r) = if self.write_a {
+                self.buffer_a[self.pos] = in_l;
+                self.buffer_a_r[self.pos] = in_r;
                 let rev_idx = self.block_size - 1 - self.pos;
-                self.buffer_a[rev_idx]
+                (self.buffer_b[rev_idx], self.buffer_b_r[rev_idx])
+            } else {
+                self.buffer_b[self.pos] = in_l;
+                self.buffer_b_r[self.pos] = in_r;
+                let rev_idx = self.block_size - 1 - self.pos;
+                (self.buffer_a[rev_idx], self.buffer_a_r[rev_idx])
             };
 
             self.pos += 1;
@@ -355,10 +459,11 @@ impl SignalProcessor for AudioReverse {
                 self.write_a = !self.write_a;
             }
 
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
+            if i < outputs[0].len() {
+                outputs[0][i] = out_l;
+            }
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
             }
         }
     }
@@ -401,5 +506,54 @@ mod tests {
         reverse.process_block(&[&in_buf[..]], &mut [&mut out_rev[..]], &ctx);
 
         assert!(tape.speed < 1.0);
+    }
+
+    #[test]
+    fn test_glitch_fx_stereo_and_set_param() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let in_l = [0.7f32; 128];
+        let in_r = [0.0f32; 128];
+        let mut out_l = [0.0f32; 128];
+        let mut out_r = [0.0f32; 128];
+
+        let mut gate = GlitchGate::new(100.0, 0.5);
+        gate.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        assert!((gate.rate_hz - 100.0).abs() < 1e-6);
+        gate.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.5));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut stutter = GlitchStutter::new(64);
+        stutter.handle_event(&NodeEvent::SetParam { id: 0, value: 1.0 }, &ctx);
+        stutter.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(stutter.stutter_active);
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut shuffle = GlitchShuffle::new(0.2);
+        shuffle.handle_event(&NodeEvent::SetParam { id: 0, value: 0.5 }, &ctx);
+        assert!((shuffle.shuffle_amount - 0.5).abs() < 1e-6);
+        shuffle.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.5));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
+
+        let mut rev = AudioReverse::new(64);
+        rev.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::INFINITY,
+            },
+            &ctx,
+        );
+        assert_eq!(rev.block_size, 64);
+        rev.process_block(&[&in_l, &in_r], &mut [&mut out_l, &mut out_r], &ctx);
+        assert!(out_l.iter().any(|v| v.abs() > 0.5));
+        assert!(out_r.iter().all(|v| v.abs() < 1e-6));
     }
 }
