@@ -602,8 +602,27 @@ impl SummonerApp {
                         self.award_winning_view
                             .sync_chiptune_tracker_params(&self.param_bus);
                     }
+                    if let Some(sel_id) = self.selected_track_id {
+                        if let Some(tr) = self.project.tracks.iter().find(|t| t.id == sel_id) {
+                            self.award_winning_view.inspector_state.voice_mode = tr.voice_mode;
+                        }
+                    }
                     self.award_winning_view
                         .show_with_project(ui, &mut self.project);
+                    if let Some(new_mode) = self
+                        .award_winning_view
+                        .inspector_state
+                        .requested_voice_mode_change
+                        .take()
+                    {
+                        if let Some(sel_id) = self.selected_track_id {
+                            if let Some(tr) =
+                                self.project.tracks.iter_mut().find(|t| t.id == sel_id)
+                            {
+                                tr.voice_mode = new_mode;
+                            }
+                        }
+                    }
                     if self.award_winning_view.top_bar_state.requested_undo {
                         self.award_winning_view.top_bar_state.requested_undo = false;
                         self.handle_undo();
