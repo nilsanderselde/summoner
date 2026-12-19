@@ -25,6 +25,9 @@ pub struct SidechainRoute {
     pub threshold_db: f32,  // -60.0 ..= 0.0 dB
     pub ratio: f32,         // 1.0 ..= 20.0
     pub current_gr_db: f32, // Real-time gain reduction (e.g. -6.5 dB)
+    /// When `true`, routes source audio into destination aux input (`in[1]`, e.g., Vocoder carrier)
+    /// instead of driving gain ducking.
+    pub route_to_aux_input: bool,
 }
 
 impl SidechainRoute {
@@ -37,6 +40,7 @@ impl SidechainRoute {
             threshold_db: -18.0,
             ratio: 4.0,
             current_gr_db: 0.0,
+            route_to_aux_input: false,
         }
     }
 }
@@ -192,6 +196,7 @@ impl SidechainMatrixView {
                         cell.threshold_db = sc.threshold_db;
                         cell.ratio = sc.ratio;
                         cell.depth_pct = (sc.send_gain * 100.0).clamp(0.0, 100.0);
+                        cell.route_to_aux_input = sc.route_to_aux_input;
                     }
                     self.attack_ms = sc.attack_ms;
                     self.release_ms = sc.release_ms;
@@ -229,7 +234,7 @@ impl SidechainMatrixView {
                     ratio: cell.ratio,
                     attack_ms: self.attack_ms,
                     release_ms: self.release_ms,
-                    route_to_aux_input: false,
+                    route_to_aux_input: cell.route_to_aux_input,
                 });
             }
         }
@@ -444,6 +449,19 @@ impl SidechainMatrixView {
                             egui::Slider::new(&mut self.sidechain_hpf_hz, 20.0..=500.0).text("Hz"),
                         );
                     });
+
+                    ui.separator();
+                    let sel_src = self.selected_source_idx;
+                    let sel_dst = self.selected_dest_idx;
+                    if let Some(route) = self.get_route_mut(sel_src, sel_dst) {
+                        ui.vertical(|ui| {
+                            ui.label(egui::RichText::new("Selected Route Mode").strong());
+                            ui.checkbox(&mut route.route_to_aux_input, "Aux Input (Vocoder)")
+                                .on_hover_text(
+                                    "Feed source audio into destination in[1] (e.g., Vocoder external carrier) instead of envelope ducking.",
+                                );
+                        });
+                    }
                 });
             });
         });
@@ -481,6 +499,7 @@ mod tests {
         cell.threshold_db = -22.0;
         cell.ratio = 6.0;
         cell.depth_pct = 85.0;
+        cell.route_to_aux_input = true;
         view.attack_ms = 3.5;
         view.release_ms = 140.0;
 
@@ -490,6 +509,7 @@ mod tests {
         assert_eq!(project.sidechain_routes[0].dest_track_id, 20);
         assert_eq!(project.sidechain_routes[0].threshold_db, -22.0);
         assert_eq!(project.sidechain_routes[0].ratio, 6.0);
+        assert!(project.sidechain_routes[0].route_to_aux_input);
 
         let mut view2 = SidechainMatrixView::new();
         view2.sync_from_project(&project);
@@ -498,6 +518,7 @@ mod tests {
         assert_eq!(roundtrip.threshold_db, -22.0);
         assert_eq!(roundtrip.ratio, 6.0);
         assert!((roundtrip.depth_pct - 85.0).abs() < 1e-4);
+        assert!(roundtrip.route_to_aux_input);
         assert_eq!(view2.attack_ms, 3.5);
         assert_eq!(view2.release_ms, 140.0);
     }
