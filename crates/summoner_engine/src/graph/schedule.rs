@@ -40,7 +40,7 @@ fn is_track_scale_automation_param(param_id: &str) -> bool {
         || param_id.eq_ignore_ascii_case("track.tuning_root_hz")
 }
 
-fn resolve_param_id(clean_param: &str) -> u32 {
+pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
     match clean_param.to_lowercase().as_str() {
         "0" | "freq" | "frequency" | "cutoff" | "gain" | "drive" | "rate" | "pitch" => 0,
         "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback" => 1,
@@ -474,6 +474,24 @@ pub struct CompiledSidechainRoute {
     pub hpf_state: f32,
     pub lpf_state: f32,
     pub current_gr_db: f32,
+}
+
+/// Pre-compiled control-rate cross-track modulation link ready for zero-allocation RT evaluation.
+#[derive(Debug, Clone)]
+pub struct CompiledModulationLink {
+    pub source_idx: usize,
+    pub dest_idx: usize,
+    pub dest_node_idx: Option<usize>,
+    pub param_id: u32,
+    pub min: f32,
+    pub max: f32,
+    pub attack_ms: f32,
+    pub release_ms: f32,
+    pub depth: f32,
+    pub inverted: bool,
+    pub mode: summoner_project::schema::ModulationLinkMode,
+    pub env_state: f32,
+    pub last_value: f32,
 }
 
 /// Pre-decoded, sample-rate-aligned audio clip ready for zero-allocation RT playback.

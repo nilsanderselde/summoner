@@ -75,6 +75,53 @@ pub struct ProjectConfig {
     /// Declarative multi-target macro knob bindings (fans out `macro.<name>` lanes deterministically).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macro_bindings: Vec<MacroBindingConfig>,
+    /// Continuous control-rate cross-track modulation links (zero-alloc envelope follower / LFO routing).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modulation_links: Vec<ModulationLinkConfig>,
+}
+
+/// Signal extraction mode for a [`ModulationLinkConfig`].
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum ModulationLinkMode {
+    /// Smoothed RMS/peak envelope follower mapped from `0.0..=1.0` to `min..=max`.
+    #[default]
+    EnvelopeFollower,
+    /// Mean signed block value mapped from `-1.0..=1.0` to `min..=max` (ideal for `OscLFO` tracks).
+    BipolarAudio,
+    /// Mean positive half-wave block value mapped from `0.0..=1.0` to `min..=max`.
+    UnipolarPositive,
+}
+
+/// Declarative cross-track modulation link (source track envelope/LFO -> dest node `SetParam`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModulationLinkConfig {
+    pub source_track_id: u64,
+    pub dest_track_id: u64,
+    #[serde(default)]
+    pub dest_node_idx: Option<usize>,
+    pub param_id: String,
+    pub min: f32,
+    pub max: f32,
+    #[serde(default = "default_mod_attack_ms")]
+    pub attack_ms: f32,
+    #[serde(default = "default_mod_release_ms")]
+    pub release_ms: f32,
+    #[serde(default = "default_gain")]
+    pub depth: f32,
+    #[serde(default)]
+    pub inverted: bool,
+    #[serde(default)]
+    pub mode: ModulationLinkMode,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+fn default_mod_attack_ms() -> f32 {
+    5.0
+}
+
+fn default_mod_release_ms() -> f32 {
+    80.0
 }
 
 /// Single destination parameter driven by a [`MacroBindingConfig`].
@@ -265,6 +312,7 @@ impl Default for ProjectConfig {
             library_mounts: Vec::new(),
             master_nodes: Vec::new(),
             macro_bindings: Vec::new(),
+            modulation_links: Vec::new(),
         }
     }
 }
