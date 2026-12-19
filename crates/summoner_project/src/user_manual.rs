@@ -727,18 +727,19 @@ impl UserManual {
             "Use master_nodes inserts, Elektron-style step param_locks, multi-target macro_bindings, audio-rate Vocoder carrier routing, and live tuning morphing.",
             "Summoner exposes deterministic, zero-allocation routing and modulation controls identically offline and live.\n\n\
             ### Master Bus Inserts (`master_nodes`)\n\
-            - Add `[[master_nodes]]` entries to your session TOML to process the summed stereo master bus through nodes like `CompressorNode` (`StereoCompressorNode`) and `MultibandCompressor8Node`.\n\n\
+            - Add `[[master_nodes]]` entries to your session TOML—or click **`Master FX ({n})`** in the **Console Mixer** top toolbar or Master bus strip—to process the summed stereo master bus through nodes like `CompressorNode` (`StereoCompressorNode`), `MultibandCompressor8Node`, `TruePeakLimiter`, `TapeSaturationNode`, `TubeSaturationNode`, and `FilterLadder`.\n\n\
             ### Per-Step Parameter Locks (`param_locks`)\n\
-            - Attach a `param_locks` map (e.g. `{ freq = 880.0, cutoff = 1800.0 }`) to any `TrackerStepConfig`. Locks emit `SetParam` right after `NoteOn`/tuning on the step trigger frame.\n\n\
+            - Attach a `param_locks` map (e.g. `{ freq = 880.0, cutoff = 1800.0 }`) to any `TrackerStepConfig`. Locks emit `SetParam` right after `NoteOn`/tuning on the step trigger frame.\n\
+            - In the **Piano Roll / Step Grid**, locked steps show amber `FX:{n}` badges and `P` markers; expand **`Tracker FX & Param Locks`** to edit `fx.vol`, `fx.glide`, `fx.offset`, `fx.arp`, or clear all locks.\n\n\
             ### Multi-Target Macro Fan-Out (`macro_bindings`)\n\
-            - Define `[[macro_bindings]]` with `name`, default `value` (`0.0..=1.0`), and `targets` (`track_id`, `node_idx`, `param_id`, `min`, `max`, `inverted`) to drive multiple tracks and parameters from one `macro.<name>` lane.\n\n\
+            - Define `[[macro_bindings]]` with `name`, default `value` (`0.0..=1.0`), and `targets` (`track_id`, `node_idx`, `param_id`, `min`, `max`, `inverted`) to drive multiple tracks and parameters from one `macro.<name>` lane. Open **`Macros ({n})`** in the **Console Mixer** top toolbar to edit bindings live.\n\n\
             ### Vocoder Dual-Input Sidechain, Modulation Links & Dynamic Tuning Morphing\n\
-            - Set `route_to_aux_input = true` on a `SidechainRouteConfig` to feed a source track into a destination track's auxiliary input (`in[1]`, such as `VocoderNode`'s external carrier) instead of gain ducking.\n\
-            - Define `[[modulation_links]]` (`ModulationLinkConfig` with `source_track_id`, `dest_track_id`, `dest_node_idx`, `param_id`, `min`, `max`, `attack_ms`, `release_ms`, `depth`, `inverted`, `mode` = `EnvelopeFollower` | `BipolarAudio` | `UnipolarPositive`) to drive parameters continuously at control rate (zero RT allocation).\n\
+            - Set `route_to_aux_input = true` on a `SidechainRouteConfig`—or tick **`Aux Input (Vocoder)`** in the **Sidechain Matrix** view—to feed a source track into a destination track's auxiliary input (`in[1]`, such as `VocoderNode`'s external carrier) instead of gain ducking.\n\
+            - Define `[[modulation_links]]` (`ModulationLinkConfig` with `source_track_id`, `dest_track_id`, `dest_node_idx`, `param_id`, `min`, `max`, `attack_ms`, `release_ms`, `depth`, `inverted`, `mode` = `EnvelopeFollower` | `BipolarAudio` | `UnipolarPositive`)—or click **`Mod Links ({n})`** in the **Console Mixer** top toolbar—to drive parameters continuously at control rate (zero RT allocation).\n\
             - Automate `track.tuning_edo` and `track.tuning_root_hz` to morph microtonal divisions (e.g. `12` -> `19`-EDO) and concert pitch (`440` -> `432` Hz) mid-song across bars.\n\n\
             ### Tracker Effect Commands & Track Voice Modes\n\
             - Step `param_locks` support classic tracker commands: `fx.vol` (`Cxx` velocity multiplier `0.0..=2.0`), `fx.arp` (`0xy` 50 Hz 3-note chip arp in active EDO), `fx.glide` (`3xx` exponential portamento in ms), and `fx.offset` (`9xx` `0.0..=0.999` sample start offset targeted exclusively to sampler nodes).\n\
-            - Set `voice_mode` on any track to `Poly` (default), `Mono` (choke overlapping notes before retrigger), or `Legato` (retune active voice via `SetParam id=0` without retriggering envelopes).",
+            - Set `voice_mode` on any track—or toggle **`Voices: Poly | Mono | Legato`** in the **Modern Inspector**—to `Poly` (default), `Mono` (choke overlapping notes before retrigger), or `Legato` (retune active voice via `SetParam id=0` without retriggering envelopes).",
         )
         .with_keywords(&[
             "master_nodes",
