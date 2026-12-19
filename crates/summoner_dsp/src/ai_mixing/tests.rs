@@ -185,3 +185,40 @@ fn test_step_1120_zero_allocation_dsp_processing() {
 
     assert!(out_buf.iter().all(|s| s.is_finite()));
 }
+
+#[test]
+fn test_ai_mixing_sample_rate_awareness() {
+    let input = vec![0.5f32; 480];
+    let mut out_48k_a = vec![0.0f32; 480];
+    let mut out_96k_a = vec![0.0f32; 480];
+    let mut resynth_48k = SpectralNeuralResynthesizerNode::new(TargetTimbre::Violin, 1.0);
+    let mut resynth_96k = SpectralNeuralResynthesizerNode::new(TargetTimbre::Violin, 1.0);
+    resynth_48k.process_block(
+        &[&input[..]],
+        &mut [&mut out_48k_a[..]],
+        &ProcessContext::new(48000, 120.0, 0),
+    );
+    resynth_96k.process_block(
+        &[&input[..]],
+        &mut [&mut out_96k_a[..]],
+        &ProcessContext::new(96000, 120.0, 0),
+    );
+    // At 96 kHz, 2 samples advance the same phase as 1 sample at 48 kHz.
+    assert!((out_48k_a[10] - out_96k_a[21]).abs() < 1e-4);
+
+    let mut out_48k_b = vec![0.0f32; 480];
+    let mut out_96k_b = vec![0.0f32; 480];
+    let mut bass_48k = NeuralBassGeneratorNode::new(1.0);
+    let mut bass_96k = NeuralBassGeneratorNode::new(1.0);
+    bass_48k.process_block(
+        &[&input[..]],
+        &mut [&mut out_48k_b[..]],
+        &ProcessContext::new(48000, 120.0, 0),
+    );
+    bass_96k.process_block(
+        &[&input[..]],
+        &mut [&mut out_96k_b[..]],
+        &ProcessContext::new(96000, 120.0, 0),
+    );
+    assert!((out_48k_b[10] - out_96k_b[21]).abs() < 1e-4);
+}

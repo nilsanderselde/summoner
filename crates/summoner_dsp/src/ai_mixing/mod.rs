@@ -164,13 +164,23 @@ impl SpectralNeuralResynthesizerNode {
 
     #[inline]
     pub fn process_sample(&mut self, input: f32) -> f32 {
+        self.process_sample_with_rate(input, 44100.0)
+    }
+
+    #[inline]
+    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
         let abs_in = input.abs();
         if abs_in < 1e-6 {
             return 0.0;
         }
 
+        let sr = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            48000.0
+        };
         let fundamental = (abs_in * 440.0 + 110.0).clamp(60.0, 2000.0);
-        let phase_inc = (2.0 * std::f32::consts::PI * fundamental) / 44100.0;
+        let phase_inc = (2.0 * std::f32::consts::PI * fundamental) / sr;
         self.phase = (self.phase + phase_inc) % (2.0 * std::f32::consts::PI);
 
         let synthesized = match self.target_timbre {
@@ -207,14 +217,15 @@ impl SignalProcessor for SpectralNeuralResynthesizerNode {
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if inputs.is_empty() || outputs.is_empty() {
             return;
         }
+        let sr = ctx.sample_rate as f32;
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
+            let sample = self.process_sample_with_rate(inputs[0][i], sr);
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = sample;
