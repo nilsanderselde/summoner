@@ -1,7 +1,8 @@
 // Summoner - Deterministic, Headless-First DAW
 // Copyright (C) 2026 nilsanderselde - AGPLv3 License
 
-use super::schedule::build_schedule_with_transport;
+use super::runner::*;
+use super::schedule::*;
 use summoner_core::node::NodeEvent;
 use summoner_project::schema::{SequenceConfig, TrackConfig, TrackerStepConfig, TransportConfig};
 
@@ -198,5 +199,478 @@ fn test_voice_mode_mono_legato_and_fx_offset() {
     assert!(
         (retune - 391.995).abs() < 0.5,
         "Expected G4 Hz, got {retune}"
+    );
+}
+
+#[test]
+fn test_master_nodes_insert_chain_zero_alloc_and_audible() {
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = summoner_project::create_default_project("MasterNodesTest");
+    project.transport.sample_rate = 48_000;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".into(),
+        channels: 2,
+        gain: 0.9,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".into(),
+            params: [("freq".into(), 220.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+    // Add a master bus MultibandCompressor8Node + StereoCompressorNode insert chain
+    project.master_nodes = vec![
+        NodeConfig {
+            kind: "CompressorNode".into(),
+            params: Default::default(),
+            plugin_state: None,
+        },
+        NodeConfig {
+            kind: "MultibandCompressor8Node".into(),
+            params: [("drive_db".into(), 6.0)].into_iter().collect(),
+            plugin_state: None,
+        },
+    ];
+    let mut runner = GraphRunner::new(&project);
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    let _guard = summoner_core::allocator::AllocGuard::new();
+    runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+    drop(_guard);
+    let peak = out_l
+        .iter()
+        .chain(out_r.iter())
+        .fold(0.0f32, |m, &x| m.max(x.abs()));
+    assert!(
+        peak > 0.05 && out_l.iter().chain(out_r.iter()).all(|x| x.is_finite()),
+        "master_nodes chain must process audio cleanly, peak={peak}"
+    );
+}
+
+#[test]
+fn test_step_param_locks_modulate_synth_deterministically() {
+    use summoner_project::schema::{
+        NodeConfig, ProjectConfig, SequenceConfig, TrackConfig, TrackerStepConfig,
+    };
+
+    let build_proj = |lock_cutoff: bool| {
+        let mut step = TrackerStepConfig {
+            note: 60.0,
+            velocity: 0.9,
+            gate: 1.0,
+            active: true,
+            ..Default::default()
+        };
+        if lock_cutoff {
+            step.param_locks.insert("freq".into(), 880.0);
+        }
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![TrackConfig {
+            id: 1,
+            name: "PLockTone".into(),
+            channels: 2,
+            gain: 0.8,
+            send_to_master: true,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 220.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 1.0,
+                steps: vec![step],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        out_l
+    };
+
+    let unlocked = render(&build_proj(false));
+    let locked = render(&build_proj(true));
+    let max_diff = unlocked
+        .iter()
+        .zip(locked.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.2,
+        "param_locks freq=880 must audibly override OscSine freq=220, max_diff={max_diff}"
+    );
+}
+
+#[test]
+fn test_vocoder_dual_input_sidechain_carrier_routing() {
+    use summoner_project::schema::{NodeConfig, ProjectConfig, SidechainRouteConfig, TrackConfig};
+
+    let build_proj = |route_carrier: bool| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![
+            TrackConfig {
+                id: 1,
+                name: "Modulator".into(),
+                channels: 2,
+                gain: 0.9,
+                send_to_master: false,
+                bus_target: Some("VocBus".into()),
+                nodes: vec![NodeConfig {
+                    kind: "OscSaw".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "Carrier".into(),
+                channels: 2,
+                gain: 0.9,
+                send_to_master: false,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 880.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 3,
+                name: "VocBus".into(),
+                channels: 2,
+                gain: 1.0,
+                is_bus_track: true,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "Vocoder".into(),
+                    params: Default::default(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+        ];
+        if route_carrier {
+            project.sidechain_routes.push(SidechainRouteConfig {
+                source_track_id: 2,
+                dest_track_id: 3,
+                send_gain: 1.0,
+                route_to_aux_input: true,
+                ..Default::default()
+            });
+        }
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        for b in 0..4 {
+            ctx.frame_position = b * 512;
+            runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        }
+        drop(_guard);
+        out_l
+    };
+
+    let without_carrier = render(&build_proj(false));
+    let with_carrier = render(&build_proj(true));
+    let max_diff = without_carrier
+        .iter()
+        .zip(with_carrier.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.02 && with_carrier.iter().all(|s| s.is_finite()),
+        "Vocoder aux carrier routing must audibly change output under AllocGuard, max_diff={max_diff}"
+    );
+}
+
+#[test]
+fn test_macro_binding_fans_out_to_multiple_tracks_and_nodes_zero_alloc() {
+    use summoner_project::schema::{
+        AutomationEventConfig, AutomationLaneConfig, MacroBindingConfig, MacroTargetConfig,
+        NodeConfig, ProjectConfig, TrackConfig,
+    };
+
+    let build_proj = |macro_val: f32| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![
+            TrackConfig {
+                id: 1,
+                name: "T1".into(),
+                channels: 2,
+                gain: 0.5,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "T2".into(),
+                channels: 2,
+                gain: 0.5,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+        ];
+        project.macro_bindings.push(MacroBindingConfig {
+            name: "tone".into(),
+            value: 0.0,
+            targets: vec![
+                MacroTargetConfig {
+                    track_id: 1,
+                    node_idx: Some(0),
+                    param_id: "freq".into(),
+                    min: 220.0,
+                    max: 880.0,
+                    inverted: false,
+                },
+                MacroTargetConfig {
+                    track_id: 2,
+                    node_idx: Some(0),
+                    param_id: "freq".into(),
+                    min: 110.0,
+                    max: 440.0,
+                    inverted: true,
+                },
+            ],
+        });
+        project.automation_lanes.push(AutomationLaneConfig {
+            track_id: 1,
+            param_id: "macro.tone".into(),
+            node_idx: None,
+            events: vec![AutomationEventConfig::at_frame(0, macro_val)],
+        });
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        drop(_guard);
+        out_l
+    };
+
+    let lo = render(&build_proj(0.0));
+    let hi = render(&build_proj(1.0));
+    let max_diff = lo
+        .iter()
+        .zip(hi.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.2,
+        "macro.tone fan-out must audibly modulate both tracks under AllocGuard, max_diff={max_diff}"
+    );
+}
+
+#[test]
+fn test_dynamic_mid_song_tuning_morphing() {
+    use summoner_project::schema::{
+        AutomationCurve, AutomationEventConfig, AutomationLaneConfig, NodeConfig, ProjectConfig,
+        SequenceConfig, TrackConfig, TrackerStepConfig,
+    };
+
+    let mut project = ProjectConfig::default();
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0; // 24,000 frames / beat
+    let tc = TrackConfig {
+        id: 1,
+        name: "MicroMorph".into(),
+        channels: 2,
+        gain: 0.8,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".into(),
+            params: Default::default(),
+            plugin_state: None,
+        }],
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![
+                TrackerStepConfig {
+                    note: 60.0,
+                    velocity: 0.9,
+                    gate: 0.9,
+                    active: true,
+                    ..Default::default()
+                },
+                TrackerStepConfig {
+                    note: 60.0,
+                    velocity: 0.9,
+                    gate: 0.9,
+                    active: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let lanes = vec![
+        AutomationLaneConfig {
+            track_id: 1,
+            param_id: "track.tuning_edo".into(),
+            node_idx: None,
+            events: vec![
+                AutomationEventConfig::at_frame(0, 12.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_frame(24_000, 19.0).with_curve(AutomationCurve::Hold),
+            ],
+        },
+        AutomationLaneConfig {
+            track_id: 1,
+            param_id: "track.tuning_root_hz".into(),
+            node_idx: None,
+            events: vec![
+                AutomationEventConfig::at_frame(0, 440.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_frame(24_000, 432.0).with_curve(AutomationCurve::Hold),
+            ],
+        },
+    ];
+    let sched = build_schedule_with_transport(&tc, &lanes, &project.transport);
+    let freqs: Vec<f32> = sched
+        .iter()
+        .filter_map(|ev| match ev.event {
+            summoner_core::node::NodeEvent::SetParam { id: 0, value } => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(freqs.len(), 2, "Expected 2 tuning-morphed note frequencies");
+    let expected_12 = 440.0 * 2.0f32.powf((60.0 - 69.0) / 12.0);
+    let expected_19 = 432.0 * 2.0f32.powf((60.0 - 69.0) / 19.0);
+    assert!(
+        (freqs[0] - expected_12).abs() < 0.1,
+        "step 0 expected {expected_12}, got {}",
+        freqs[0]
+    );
+    assert!(
+        (freqs[1] - expected_19).abs() < 0.1,
+        "step 1 expected {expected_19}, got {}",
+        freqs[1]
+    );
+}
+
+#[test]
+fn test_cross_track_modulation_link_envelope_follower_zero_alloc() {
+    use summoner_project::schema::{
+        ModulationLinkConfig, ModulationLinkMode, NodeConfig, ProjectConfig, TrackConfig,
+    };
+
+    let build_proj = |mod_enabled: bool| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![
+            TrackConfig {
+                id: 1,
+                name: "ModSource".into(),
+                channels: 2,
+                gain: 0.9,
+                send_to_master: false,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 110.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "ModTarget".into(),
+                channels: 2,
+                gain: 0.8,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+        ];
+        if mod_enabled {
+            project.modulation_links.push(ModulationLinkConfig {
+                source_track_id: 1,
+                dest_track_id: 2,
+                dest_node_idx: Some(0),
+                param_id: "freq".into(),
+                min: 220.0,
+                max: 880.0,
+                attack_ms: 1.0,
+                release_ms: 40.0,
+                depth: 1.5,
+                inverted: false,
+                mode: ModulationLinkMode::EnvelopeFollower,
+                enabled: true,
+            });
+        }
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        for b in 0..4 {
+            ctx.frame_position = b * 512;
+            runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        }
+        drop(_guard);
+        (out_l, runner.modulation_links.first().map(|l| l.last_value))
+    };
+
+    let (base, _) = render(&build_proj(false));
+    let (modded, last_freq) = render(&build_proj(true));
+    let max_diff = base
+        .iter()
+        .zip(modded.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    let lf = last_freq.expect("Expected compiled modulation link");
+    assert!(
+        lf > 400.0 && max_diff > 0.2,
+        "EnvelopeFollower mod link must sweep target freq above 400 Hz under AllocGuard, last_freq={lf}, max_diff={max_diff}"
     );
 }
