@@ -383,11 +383,16 @@ pub fn parse_chord_notes(chord_str: &str, base_octave: u8) -> Vec<f64> {
     if chord_str.is_empty() {
         return vec![];
     }
-    let (root_name, suffix) = if chord_str.len() >= 2 && matches!(&chord_str[1..2], "#" | "b") {
-        (&chord_str[..2], &chord_str[2..])
-    } else {
-        (&chord_str[..1], &chord_str[1..])
+    let mut chars = chord_str.char_indices();
+    let Some((_, first_ch)) = chars.next() else {
+        return vec![];
     };
+    let split_idx = match chars.next() {
+        Some((idx, '#' | 'b')) => idx + 1,
+        Some((idx, _)) => idx,
+        None => first_ch.len_utf8(),
+    };
+    let (root_name, suffix) = chord_str.split_at(split_idx);
 
     let root_pc: i32 = match root_name.to_uppercase().as_str() {
         "C" => 0,
