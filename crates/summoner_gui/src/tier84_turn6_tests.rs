@@ -75,6 +75,33 @@ pub mod pure_tests {
                 p.target_node_kind,
                 p.id
             );
+
+            // Verify NodeFactory resolves every preset to a real DSP engine (no silent CV/Gain/LFO traps)
+            let canonical =
+                summoner_engine::graph::NodeFactory::resolve_canonical(p.target_node_kind)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "Preset {} target {} must resolve in NodeFactory",
+                            p.id, p.target_node_kind
+                        )
+                    });
+            assert_ne!(
+                canonical, "GainNode",
+                "Preset {} ({}) resolved to GainNode passthrough",
+                p.id, p.target_node_kind
+            );
+            assert_ne!(
+                canonical, "DcCoupledCvNode",
+                "Preset {} ({}) resolved to silent DcCoupledCvNode",
+                p.id, p.target_node_kind
+            );
+            if p.id != "chaotic_lorenz_modulator" {
+                assert_ne!(
+                    canonical, "OscLFO",
+                    "Preset {} ({}) resolved to OscLFO instead of an audio engine",
+                    p.id, p.target_node_kind
+                );
+            }
         }
     }
 
