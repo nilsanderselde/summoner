@@ -12,9 +12,20 @@ impl AwardWinningGuiView {
         };
         let min_canvas_h = (self.tracks.len() as f32 * 38.0 + 40.0).max(260.0);
         let canvas_height = (ui.available_height() - rack_reserve).max(min_canvas_h);
+        let dark_mode = ui.visuals().dark_mode;
+        let canvas_bg = if dark_mode {
+            Color32::from_rgb(10, 14, 24)
+        } else {
+            Color32::from_rgb(245, 247, 250)
+        };
+        let canvas_stroke = if dark_mode {
+            Color32::from_rgb(28, 40, 60)
+        } else {
+            Color32::from_rgb(203, 213, 225)
+        };
         egui::Frame::none()
-            .fill(Color32::from_rgb(10, 14, 24))
-            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+            .fill(canvas_bg)
+            .stroke(Stroke::new(1.0_f32, canvas_stroke))
             .rounding(Rounding::same(6.0))
             .show(ui, |ui| {
                 ui.set_height(canvas_height);
@@ -32,10 +43,20 @@ impl AwardWinningGuiView {
                 // 1. Timeline Header Ruler (Measures 1..17)
                 let ruler_h = 28.0;
                 let ruler_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), ruler_h));
-                painter.rect_filled(ruler_rect, 0.0, Color32::from_rgb(14, 20, 32));
+                let ruler_bg = if dark_mode {
+                    Color32::from_rgb(14, 20, 32)
+                } else {
+                    Color32::from_rgb(226, 232, 240)
+                };
+                let ruler_border = if dark_mode {
+                    Color32::from_rgb(36, 50, 74)
+                } else {
+                    Color32::from_rgb(203, 213, 225)
+                };
+                painter.rect_filled(ruler_rect, 0.0, ruler_bg);
                 painter.line_segment(
                     [ruler_rect.left_bottom(), ruler_rect.right_bottom()],
-                    Stroke::new(1.0_f32, Color32::from_rgb(36, 50, 74)),
+                    Stroke::new(1.0_f32, ruler_border),
                 );
 
                 // Loop Bracket
@@ -59,6 +80,16 @@ impl AwardWinningGuiView {
                     Stroke::new(2.0_f32, Color32::from_rgb(56, 189, 248)),
                 );
 
+                let bar_div_col = if dark_mode {
+                    Color32::from_rgb(50, 65, 90)
+                } else {
+                    Color32::from_rgb(180, 192, 208)
+                };
+                let bar_num_col = if dark_mode {
+                    Color32::from_rgb(148, 163, 184)
+                } else {
+                    Color32::from_rgb(71, 85, 105)
+                };
                 for bar in 1..=17 {
                     let bar_x = rect.left() + header_w + ((bar - 1) as f32 * 4.0 * ppb);
                     painter.line_segment(
@@ -66,14 +97,14 @@ impl AwardWinningGuiView {
                             egui::pos2(bar_x, ruler_rect.top()),
                             egui::pos2(bar_x, ruler_rect.bottom()),
                         ],
-                        Stroke::new(1.0_f32, Color32::from_rgb(50, 65, 90)),
+                        Stroke::new(1.0_f32, bar_div_col),
                     );
                     painter.text(
                         egui::pos2(bar_x + 4.0, ruler_rect.top() + 6.0),
                         egui::Align2::LEFT_TOP,
                         format!("{}", bar),
                         FontId::proportional(10.0),
-                        Color32::from_rgb(148, 163, 184),
+                        bar_num_col,
                     );
                 }
 
@@ -93,38 +124,59 @@ impl AwardWinningGuiView {
                     Vec2::new(tool_btn_w + 2.0, tool_btn_h),
                 );
 
-                let p_bg = if self.arranger_tool_mode == ArrangerToolMode::Pointer {
+                let tool_idle_bg = if dark_mode {
+                    Color32::from_rgb(20, 28, 44)
+                } else {
+                    Color32::from_rgb(203, 213, 225)
+                };
+                let tool_idle_fg = if dark_mode {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(30, 41, 59)
+                };
+                let p_active = self.arranger_tool_mode == ArrangerToolMode::Pointer;
+                let s_active = self.arranger_tool_mode == ArrangerToolMode::Slice;
+                let f_active = self.arranger_tool_mode == ArrangerToolMode::Fade;
+                let p_bg = if p_active {
                     Color32::from_rgb(26, 140, 255)
                 } else {
-                    Color32::from_rgb(20, 28, 44)
+                    tool_idle_bg
                 };
-                let s_bg = if self.arranger_tool_mode == ArrangerToolMode::Slice {
+                let s_bg = if s_active {
                     Color32::from_rgb(236, 72, 153)
                 } else {
-                    Color32::from_rgb(20, 28, 44)
+                    tool_idle_bg
                 };
-                let f_bg = if self.arranger_tool_mode == ArrangerToolMode::Fade {
+                let f_bg = if f_active {
                     Color32::from_rgb(16, 185, 129)
                 } else {
-                    Color32::from_rgb(20, 28, 44)
+                    tool_idle_bg
                 };
 
                 painter.rect_filled(t_pointer, 3.0, p_bg);
                 painter.text(
                     t_pointer.center(),
                     egui::Align2::CENTER_CENTER,
-                    "↖ Sel",
-                    FontId::proportional(9.0),
-                    Color32::WHITE,
+                    "Sel",
+                    FontId::proportional(9.5),
+                    if p_active {
+                        Color32::WHITE
+                    } else {
+                        tool_idle_fg
+                    },
                 );
 
                 painter.rect_filled(t_slice, 3.0, s_bg);
                 painter.text(
                     t_slice.center(),
                     egui::Align2::CENTER_CENTER,
-                    "✂ Cut",
-                    FontId::proportional(9.0),
-                    Color32::WHITE,
+                    "Cut",
+                    FontId::proportional(9.5),
+                    if s_active {
+                        Color32::WHITE
+                    } else {
+                        tool_idle_fg
+                    },
                 );
 
                 painter.rect_filled(t_fade, 3.0, f_bg);
@@ -132,8 +184,12 @@ impl AwardWinningGuiView {
                     t_fade.center(),
                     egui::Align2::CENTER_CENTER,
                     "Fade",
-                    FontId::proportional(9.0),
-                    Color32::WHITE,
+                    FontId::proportional(9.5),
+                    if f_active {
+                        Color32::WHITE
+                    } else {
+                        tool_idle_fg
+                    },
                 );
 
                 let s_key_pressed = ui.input(|i| i.key_pressed(egui::Key::S) && !i.modifiers.ctrl);
@@ -387,17 +443,24 @@ impl AwardWinningGuiView {
                         egui::pos2(rect.left(), row_top),
                         Vec2::new(header_w, row_h),
                     );
-                    let head_bg = if is_sel {
-                        Color32::from_rgb(20, 28, 44)
+                    let head_bg = if dark_mode {
+                        if is_sel {
+                            Color32::from_rgb(20, 28, 44)
+                        } else {
+                            Color32::from_rgb(14, 18, 28)
+                        }
+                    } else if is_sel {
+                        Color32::from_rgb(219, 234, 254)
                     } else {
-                        Color32::from_rgb(14, 18, 28)
+                        Color32::from_rgb(238, 242, 247)
+                    };
+                    let head_stroke = if dark_mode {
+                        Color32::from_rgb(28, 38, 56)
+                    } else {
+                        Color32::from_rgb(203, 213, 225)
                     };
                     painter.rect_filled(head_rect, 2.0, head_bg);
-                    painter.rect_stroke(
-                        head_rect,
-                        2.0,
-                        Stroke::new(1.0_f32, Color32::from_rgb(28, 38, 56)),
-                    );
+                    painter.rect_stroke(head_rect, 2.0, Stroke::new(1.0_f32, head_stroke));
 
                     // Track Index & Name
                     let col = Color32::from_rgb(
@@ -431,7 +494,11 @@ impl AwardWinningGuiView {
                         },
                         &name_str,
                         FontId::proportional(10.0),
-                        Color32::from_rgb(241, 245, 249),
+                        if dark_mode {
+                            Color32::from_rgb(241, 245, 249)
+                        } else {
+                            Color32::from_rgb(15, 23, 42)
+                        },
                     );
 
                     if is_pro {
@@ -695,7 +762,12 @@ impl AwardWinningGuiView {
                             Vec2::new(45.0, 8.0),
                         )
                     };
-                    painter.rect_filled(pill_rect, 4.0, Color32::from_rgb(8, 12, 20));
+                    let pill_bg = if dark_mode {
+                        Color32::from_rgb(8, 12, 20)
+                    } else {
+                        Color32::from_rgb(203, 213, 225)
+                    };
+                    painter.rect_filled(pill_rect, 4.0, pill_bg);
                     let fill_w = pill_rect.width() * (track.gain / 1.5).clamp(0.0, 1.0);
                     painter.rect_filled(
                         Rect::from_min_size(pill_rect.min, Vec2::new(fill_w, pill_rect.height())),
@@ -708,14 +780,25 @@ impl AwardWinningGuiView {
                         egui::pos2(rect.left() + header_w, row_top),
                         Vec2::new(track_area_w, row_h),
                     );
-                    let lane_bg = if is_sel {
-                        Color32::from_rgb(16, 24, 38)
+                    let lane_bg = if dark_mode {
+                        if is_sel {
+                            Color32::from_rgb(16, 24, 38)
+                        } else {
+                            Color32::from_rgb(10, 14, 22)
+                        }
+                    } else if is_sel {
+                        Color32::from_rgb(232, 241, 252)
                     } else {
-                        Color32::from_rgb(10, 14, 22)
+                        Color32::from_rgb(248, 250, 252)
                     };
                     painter.rect_filled(lane_rect, 2.0, lane_bg);
 
                     // Bar divider lines across lane
+                    let lane_div = if dark_mode {
+                        Color32::from_rgb(24, 32, 48)
+                    } else {
+                        Color32::from_rgb(214, 222, 232)
+                    };
                     for bar in 1..=17 {
                         let bar_x = rect.left() + header_w + ((bar - 1) as f32 * 4.0 * ppb);
                         painter.line_segment(
@@ -723,7 +806,7 @@ impl AwardWinningGuiView {
                                 egui::pos2(bar_x, lane_rect.top()),
                                 egui::pos2(bar_x, lane_rect.bottom()),
                             ],
-                            Stroke::new(0.5_f32, Color32::from_rgb(24, 32, 48)),
+                            Stroke::new(0.5_f32, lane_div),
                         );
                     }
 
