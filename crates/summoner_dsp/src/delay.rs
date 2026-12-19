@@ -17,17 +17,17 @@ use crate::traits::SignalProcessor;
 use summoner_core::audio::Sample;
 use summoner_core::node::ProcessContext;
 
-const MAX_DELAY_SAMPLES: usize = 96000; // 2000 ms @ 48kHz
+const MAX_DELAY_SAMPLES: usize = 192000; // 2000 ms @ 96kHz
 
-/// Stereo ping-pong delay processor with circular buffer max 2000ms.
+/// Stereo ping-pong delay processor with circular buffer max 2000ms (up to 96kHz).
 #[derive(Debug)]
 pub struct EffectDelay {
     pub delay_time_sec: f32,
     pub feedback: f32,
     pub damp: f32,
     pub mix: f32,
-    buffer_l: Vec<f32>,
-    buffer_r: Vec<f32>,
+    buffer_l: Box<[f32]>,
+    buffer_r: Box<[f32]>,
     write_pos: usize,
     damp_l: f32,
     damp_r: f32,
@@ -40,8 +40,8 @@ impl EffectDelay {
             feedback: feedback.clamp(0.0, 0.98),
             damp: 0.2,
             mix: mix.clamp(0.0, 1.0),
-            buffer_l: vec![0.0; MAX_DELAY_SAMPLES],
-            buffer_r: vec![0.0; MAX_DELAY_SAMPLES],
+            buffer_l: vec![0.0; MAX_DELAY_SAMPLES].into_boxed_slice(),
+            buffer_r: vec![0.0; MAX_DELAY_SAMPLES].into_boxed_slice(),
             write_pos: 0,
             damp_l: 0.0,
             damp_r: 0.0,
@@ -58,6 +58,21 @@ impl Default for EffectDelay {
 impl SignalProcessor for EffectDelay {
     fn name(&self) -> &str {
         "EffectDelay"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.delay_time_sec = value.clamp(0.001, 2.0),
+                1 => self.feedback = value.clamp(0.0, 0.98),
+                2 => self.damp = value.clamp(0.0, 0.99),
+                3 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
     }
 
     fn process_block(
@@ -133,5 +148,51 @@ mod tests {
 
         delay.process_block(&[&in_buf[..]], &mut [&mut out_delay[..]], &ctx);
         assert!(out_delay.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn test_effect_delay_full_2s_at_96khz_and_set_param() {
+        use summoner_core::node::NodeEvent;
+
+        let ctx = ProcessContext::new(96000, 120.0, 0);
+        let mut delay = EffectDelay::new(1.2, 0.0, 1.0);
+        delay.handle_event(
+            &NodeEvent::SetParam {
+                id: 0,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        delay.handle_event(
+            &NodeEvent::SetParam {
+                id: 1,
+                value: f32::INFINITY,
+            },
+            &ctx,
+        );
+        assert!((delay.delay_time_sec - 1.2).abs() < 1e-5);
+        assert_eq!(delay.feedback, 0.0);
+
+        let total = 120_000;
+        let mut in_l = vec![0.0f32; total];
+        let in_r = vec![0.0f32; total];
+        in_l[0] = 1.0;
+        let mut out_l = vec![0.0f32; total];
+        let mut out_r = vec![0.0f32; total];
+
+        delay.process_block(
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+
+        let expected = (1.2 * 96000.0) as usize; // 115,200 > old 96,000 cap
+        assert!(
+            out_l[expected - 2..=expected + 2]
+                .iter()
+                .any(|v| v.abs() > 0.5),
+            "Expected impulse echo around sample {expected} at 96 kHz"
+        );
+        assert!(out_l[95_990..96_010].iter().all(|v| v.abs() < 1e-5));
     }
 }
