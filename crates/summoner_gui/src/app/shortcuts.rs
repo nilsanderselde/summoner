@@ -89,14 +89,16 @@ impl SummonerApp {
         }
 
         // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y Undo and Redo
-        if is_ctrl && ctx.input(|i| i.key_pressed(egui::Key::Z)) {
+        // PianoRoll handles its own local pattern undo/redo stack to avoid double-undoing.
+        let in_piano_roll = matches!(self.current_view, ViewMode::PianoRoll(_));
+        if !in_piano_roll && is_ctrl && ctx.input(|i| i.key_pressed(egui::Key::Z)) {
             if is_shift {
                 self.handle_redo();
             } else {
                 self.handle_undo();
             }
         }
-        if is_ctrl && ctx.input(|i| i.key_pressed(egui::Key::Y)) {
+        if !in_piano_roll && is_ctrl && ctx.input(|i| i.key_pressed(egui::Key::Y)) {
             self.handle_redo();
         }
 

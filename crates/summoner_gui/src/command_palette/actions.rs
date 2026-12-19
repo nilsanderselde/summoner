@@ -189,7 +189,7 @@ pub(super) fn default_actions() -> Vec<CommandAction> {
                 label: "Open Touch Control & Slider Rack".into(),
                 category: "GUI".into(),
                 action_id: "open_touch_controls".into(),
-                shortcut_hint: Some("Ctrl+K".into()),
+                shortcut_hint: None,
             },
             // Tier 49 Actions (Steps 1301-1305)
             CommandAction {

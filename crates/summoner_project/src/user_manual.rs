@@ -377,7 +377,7 @@ impl UserManual {
             HelpCategory::MixingAndEffects,
             "Routing signals to sub-mixes, setting up ducking compressors, and managing delay compensation.",
             "Summoner's mixer engine features automatic whole-graph Plugin Delay Compensation (PDC).\n\n\
-            - **Bus Tracks:** Create a Bus Track (`Ctrl+Shift+B`) and assign individual track outputs to it.\n\
+            - **Bus Tracks:** Create a Bus Track (`Tracks` menu -> `New Bus Track`) and assign individual track outputs to it.\n\
             - **Sidechain Ducking:** Add a compressor to your bass track. In the Sidechain Source selector, choose your Kick drum track.\n\
             - **VCA Groups:** Control relative fader levels across multiple tracks without altering their audio routing.",
         )
@@ -497,8 +497,8 @@ impl UserManual {
             "Enable Metronome & Count-In",
             "Turn on the Metronome click and set a 1-bar pre-roll count-in.",
             "transport.metronome",
-            "Click the metronome icon in the top transport bar.",
-            Some("K"),
+            "Click the metronome icon in the top transport bar or press Ctrl+Shift+M.",
+            Some("Ctrl+Shift+M"),
         )
         .add_step(
             "Record & Play Back",
@@ -582,6 +582,136 @@ impl UserManual {
             None,
         );
         self.insert_tutorial(tut_packs);
+
+        // Topic 8: Voice-Led Progression Generator & Microtonal Tuning Presets
+        let t_harmony = HelpTopic::new(
+            "harmony_gen_prog",
+            "Harmony Generator (Gen Prog) & Microtonal Tuning Bank",
+            HelpCategory::MidiAndSequencing,
+            "Generate voice-led chord progressions directly into the Piano Roll and switch between built-in .scl and N-EDO tuning systems.",
+            "Summoner treats harmony and microtonal tuning as first-class primitives across the GUI and CLI.\n\n\
+            ### Piano Roll Progression Generator (`Gen Prog`)\n\
+            - Open the Piano Roll and locate the `Chords:` strip.\n\
+            - Click **Gen Prog** to pick a style (`IDM Modal`, `Dark Techno`, `Neo-Soul`, `Cinematic Dorian`, or `Bohlen-Pierce Alien`).\n\
+            - Apply the generated voice-led progression directly to the transport and chord track.\n\
+            - Headless equivalent: `summon harmonize`.\n\n\
+            ### Microtonal Tuning Presets\n\
+            - Switch between 12-EDO, 19-EDO, 31-EDO, Bohlen-Pierce, and custom `.scl` Scala files.\n\
+            - Inspect tuning ratios and intervals from the CLI with `summon tuning-info`.",
+        )
+        .with_keywords(&[
+            "harmony",
+            "gen prog",
+            "progression",
+            "chord",
+            "voice leading",
+            "tuning",
+            "scala",
+            "scl",
+            "edo",
+            "bohlen-pierce",
+            "microtonal",
+            "harmonize",
+        ])
+        .with_related(&["piano_roll", "modular_patching"]);
+        self.insert_topic(t_harmony);
+
+        // Topic 9: Automation Per-Node Targeting, Beat Timestamps & Bezier Curves
+        let t_auto = HelpTopic::new(
+            "automation_curves",
+            "Automation Node Targeting, Beat Timestamps & Bezier Curves",
+            HelpCategory::MixingAndEffects,
+            "Automate individual DSP nodes in a chain independently using beat-aligned breakpoints and shaped curves.",
+            "Automation lanes support precise per-node targeting and expressive curves in both TOML sessions and real-time playback.\n\n\
+            ### Targeting a Specific Node\n\
+            - Set `node_idx = 0` (or prefix `param_id = \"node.1.cutoff\"`) to sweep one device independently of other devices on the same track.\n\
+            - Leave `node_idx` unset to broadcast legacy parameter automation across all nodes on the track.\n\n\
+            ### Beat-Aligned Breakpoints & Curves\n\
+            - Events accept either `beat` (tempo-relative) or `frame` (sample-exact) timestamps.\n\
+            - Supported curve types include `Linear`, `Step`, `Exponential`, `Logarithmic`, `SCurve`, and cubic `Bezier` (`bezier = [c1, c2]`).",
+        )
+        .with_keywords(&[
+            "automation",
+            "node_idx",
+            "bezier",
+            "curve",
+            "beat",
+            "breakpoint",
+            "envelope",
+            "parameter",
+            "sweep",
+        ])
+        .with_shortcut("Shift+R")
+        .with_related(&["mixer_sidechain", "modular_patching"]);
+        self.insert_topic(t_auto);
+
+        // Topic 10: Spectral, Formant & 8-Band Mastering DSP
+        let t_master = HelpTopic::new(
+            "spectral_formant_mastering",
+            "Spectral Freeze, Formant Morphing & 8-Band LR4 Mastering",
+            HelpCategory::MasteringAndDelivery,
+            "Shape textures with SpectralFreezeNode and FormantMorphFilterNode, and master with the 8-band LR4 MultibandCompressorNode.",
+            "Summoner includes zero-allocation spectral, vocal-tract, and mastering processors.\n\n\
+            ### Creative Spectral & Formant DSP\n\
+            - `SpectralFreezeNode`: Capture and sustain spectral snapshots with `freeze`, `shimmer_semitones`, `blur`, and `mix`.\n\
+            - `FormantMorphFilterNode`: 3-band parallel biquad vocal-tract resonator with `vowel_morph`, `formant_shift`, `resonance`, and `mix`.\n\
+            - `TapeSaturationNode`: Hysteresis tape saturation fixed to eliminate high-frequency AC bias buzz.\n\n\
+            ### 8-Band LR4 Multiband Dynamics & Maximizer\n\
+            - `MultibandCompressorNode`: Zero-allocation 8-band Linkwitz-Riley (LR4) crossover compressor with an integrated `TruePeakLimiter` brickwall ceiling.\n\
+            - Export finished stems and masters with `summon render-wav --stems <DIR>` or `Ctrl+Shift+E`.",
+        )
+        .with_keywords(&[
+            "spectral",
+            "freeze",
+            "formant",
+            "vowel",
+            "multiband",
+            "lr4",
+            "8-band",
+            "limiter",
+            "true peak",
+            "tape",
+            "mastering",
+        ])
+        .with_shortcut("Ctrl+Shift+E")
+        .with_related(&["mixer_sidechain", "immersive_mastering"]);
+        self.insert_topic(t_master);
+
+        // Topic 11: Physical-Modeling Instruments & Procedural Drum Kits
+        let t_phys = HelpTopic::new(
+            "physical_modeling_drums",
+            "Physical-Modeling Instruments & Procedural Drum Kits",
+            HelpCategory::InstrumentsAndSampling,
+            "Explore 17 literature-grounded physical models, true-stereo reverb, MIDI-gated VocalTractNode, and 5 built-in drum kits.",
+            "Every acoustic instrument model runs deterministically with zero heap allocation on the audio thread.\n\n\
+            ### Upgraded Physical Models\n\
+            - **Keys:** `ConcertGrandPiano`, `ElectricPianoNode` (Rhodes Mk I), and `Clavinet` (Hohner D6 dual-coil pickups with auto-wah).\n\
+            - **Strings & Plucked:** `BowedString`, `PluckedStringNode`, `CommutedPluckedString`, `SitarNode`, `Koto`, and `HurdyGurdy`.\n\
+            - **Glass, Organs & Winds:** `GlassArmonica`, `PipeOrgan`, `TonewheelOrgan`, `FreeReed` (accordion/bandoneon), `Shakuhachi`, and MIDI-gated `VocalTractNode`.\n\
+            - **Percussion & Space:** `StruckIdiophoneResonatorNode`, `PercussionMembraneNode`, and `ReverbTrueStereo`.\n\n\
+            ### Procedural Factory Drum Kits (`DrumMachineDevice`)\n\
+            - Select via `kit = 0..=4`: `0` TR-808, `1` TR-909, `2` IDM Glitch, `3` Gabber Overdrive, `4` Acoustic Studio.\n\
+            - For multi-velocity recorded drums, install open `.spack` kits via `summon pack install virtuosity-drums`.",
+        )
+        .with_keywords(&[
+            "physical modeling",
+            "piano",
+            "rhodes",
+            "clavinet",
+            "bowed",
+            "sitar",
+            "koto",
+            "organ",
+            "shakuhachi",
+            "vocal tract",
+            "reverb",
+            "drum kit",
+            "808",
+            "909",
+            "acoustic studio",
+        ])
+        .with_related(&["sample_packs", "piano_roll"]);
+        self.insert_topic(t_phys);
     }
 }
 
