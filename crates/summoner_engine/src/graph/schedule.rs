@@ -281,6 +281,10 @@ pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &s
                     None
                 }
             }),
+            "MultiChannelSpectralEqualizerNode" => lower
+                .strip_prefix("band_")
+                .and_then(|rest| rest.strip_suffix("_gain"))
+                .and_then(|n| n.parse::<u32>().ok().filter(|&i| i < 128)),
             _ => None,
         };
         if let Some(id) = mapped {

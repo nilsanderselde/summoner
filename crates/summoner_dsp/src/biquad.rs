@@ -70,6 +70,14 @@ impl FilterBiquad {
         b
     }
 
+    /// Clear filter delay states for both stereo channels.
+    pub fn reset(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
+        self.z1_r = 0.0;
+        self.z2_r = 0.0;
+    }
+
     pub fn calculate_coeffs(&mut self) {
         use std::f32::consts::PI;
         let sr = if self.sample_rate > 0.0 {
