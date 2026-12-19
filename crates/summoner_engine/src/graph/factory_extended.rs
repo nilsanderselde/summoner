@@ -395,12 +395,55 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "PlateTank",
         aliases: &["PlateTankNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::PlateTankNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::PlateTankNode::new(sample_rate);
+            let mut dirty = false;
+            if let Some(&v) = config.params.get("decay_t60_sec") {
+                node.plate.decay_t60_sec = v.clamp(0.1, 20.0);
+                dirty = true;
+            }
+            if let Some(&v) = config.params.get("high_damping") {
+                node.plate.high_damping = v.clamp(0.0, 1.0);
+                dirty = true;
+            }
+            if let Some(&v) = config.params.get("dispersion_factor") {
+                node.plate.dispersion_factor = v.clamp(0.0, 1.0);
+                dirty = true;
+            }
+            if dirty {
+                node.plate.update_parameters();
+            }
+            if let Some(&v) = config.params.get("wet_mix") {
+                node.plate.wet_mix = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("stereo_width") {
+                node.plate.stereo_width = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "SpringLattice",
         aliases: &["SpringLatticeNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::SpringLatticeNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::SpringLatticeNode::new(sample_rate);
+            let mut dirty = false;
+            if let Some(&v) = config.params.get("ground_damping") {
+                node.lattice.ground_damping = v.clamp(0.001, 0.5);
+                dirty = true;
+            }
+            if let Some(&v) = config.params.get("duffing_nonlinearity") {
+                node.lattice.duffing_nonlinearity = v.clamp(0.0, 5.0);
+            }
+            if let Some(&v) = config.params.get("boundary_tension") {
+                node.lattice.boundary_tension = v.clamp(0.0, 2.0);
+                dirty = true;
+            }
+            if dirty {
+                node.lattice.update_physics();
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "CommutedPluckedString",
@@ -504,10 +547,36 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "GranularCloudNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::GranularCloudNode::new_with_fallback(
-                sample_rate,
-            ))
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::GranularCloudNode::new_with_fallback(sample_rate);
+            if let Some(&v) = config.params.get("grain_duration_ms") {
+                node.grain_duration_ms = v.clamp(5.0, 500.0);
+            }
+            if let Some(&v) = config.params.get("density") {
+                node.density = v.clamp(1.0, 250.0);
+            }
+            if let Some(&v) = config.params.get("scrub_position") {
+                node.scrub_position = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("spray") {
+                node.spray = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("dry_wet") {
+                node.dry_wet = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("freeze") {
+                node.freeze = v >= 0.5;
+            }
+            if let Some(&v) = config.params.get("feedback") {
+                node.feedback = v.clamp(0.0, 0.95);
+            }
+            if let Some(&v) = config.params.get("reverse_probability") {
+                node.reverse_probability = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = config.params.get("stereo_spread") {
+                node.stereo_spread = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
