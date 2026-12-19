@@ -46,8 +46,12 @@ summon latency-probe [--sample-rate <N>] [--block-size <S>] [--budget-ms <M>] [-
 summon benchmark [PROJECT_PATH] [--frames <N>] [--runs <R>] [--block-size <B>] [--json]
 summon soak [--tracks <N>] [--blocks <B>] [--block-size <S>] [--json]
 
-# Version control & patch export
+# Validate session schema (exits 1 on errors)
+summon validate [PROJECT_PATH]
+
+# Version control & patch / plugin export
 summon patch-export [PROJECT_PATH]
+summon patch-export-clap [PROJECT_PATH] [OUTPUT_DIR]
 summon patch-to-pr [PROJECT_DIR] [--repo owner/repo] [--title "TITLE"]
 summon undo [PROJECT_DIR]
 summon redo [PROJECT_DIR]
