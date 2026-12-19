@@ -417,6 +417,34 @@ impl GraphRunner {
             self.scheduler.reset_stage();
             self.scheduler.tasks_dispatched += stage_len as u64;
 
+            // Inject audio-rate sidechain routes targeting this stage's aux input (e.g. Vocoder carrier)
+            // before spawning Phase A workers, keeping per-track buffers strictly disjoint.
+            {
+                let stage_tracks = self.scheduler.stage_slice(stage);
+                let mut aux_cleared = [false; MAX_FAST_MIX_TRACKS];
+                for route in &self.sidechain_routes {
+                    if !route.route_to_aux_input
+                        || route.source_idx >= self.track_buffers.len()
+                        || route.dest_idx >= self.track_in_buffers.len()
+                        || !stage_tracks.contains(&route.dest_idx)
+                    {
+                        continue;
+                    }
+                    if route.dest_idx < MAX_FAST_MIX_TRACKS && !aux_cleared[route.dest_idx] {
+                        self.track_in_buffers[route.dest_idx][1][..block_size].fill(0.0);
+                        aux_cleared[route.dest_idx] = true;
+                    }
+                    let gain = route.send_gain;
+                    for i in 0..block_size {
+                        let mono = (self.track_buffers[route.source_idx][0][i]
+                            + self.track_buffers[route.source_idx][1][i])
+                            * 0.5
+                            * gain;
+                        self.track_in_buffers[route.dest_idx][1][i] += mono;
+                    }
+                }
+            }
+
             // Phase A: Disjoint per-track DSP synthesis/insert chain & PDC across RT worker pool.
             {
                 let scheduler = &self.scheduler;
@@ -537,7 +565,10 @@ impl GraphRunner {
                 // Apply Sidechain Matrix dynamic ducking routes targeting this track (zero-alloc)
                 let sc_sr = ctx.sample_rate.max(1) as f32;
                 for route in &mut self.sidechain_routes {
-                    if route.dest_idx == track_idx && route.source_idx < self.track_buffers.len() {
+                    if !route.route_to_aux_input
+                        && route.dest_idx == track_idx
+                        && route.source_idx < self.track_buffers.len()
+                    {
                         let atk_s = (route.attack_ms * 0.001).max(0.0001);
                         let rel_s = (route.release_ms * 0.001).max(0.001);
                         let atk_coeff = (-1.0 / (atk_s * sc_sr)).exp();

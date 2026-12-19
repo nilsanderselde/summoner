@@ -428,6 +428,7 @@ pub struct CompiledSidechainRoute {
     pub ratio: f32,
     pub attack_ms: f32,
     pub release_ms: f32,
+    pub route_to_aux_input: bool,
     pub env_state: f32,
     pub hpf_state: f32,
     pub lpf_state: f32,

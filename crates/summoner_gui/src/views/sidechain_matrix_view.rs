@@ -229,6 +229,7 @@ impl SidechainMatrixView {
                     ratio: cell.ratio,
                     attack_ms: self.attack_ms,
                     release_ms: self.release_ms,
+                    route_to_aux_input: false,
                 });
             }
         }

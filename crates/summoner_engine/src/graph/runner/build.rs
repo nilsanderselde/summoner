@@ -376,6 +376,7 @@ impl GraphRunner {
                         ratio: r.ratio,
                         attack_ms: r.attack_ms,
                         release_ms: r.release_ms,
+                        route_to_aux_input: r.route_to_aux_input,
                         env_state: 0.0,
                         hpf_state: 0.0,
                         lpf_state: 0.0,
