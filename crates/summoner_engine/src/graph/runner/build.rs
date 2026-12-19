@@ -22,10 +22,70 @@ use summoner_core::track::Track;
 use summoner_dsp::filters::{DcBlockFilter, HighCutFilter, LowCutFilter};
 use summoner_project::schema::ProjectConfig;
 
+fn expand_macro_automation_lanes(
+    project: &ProjectConfig,
+) -> std::borrow::Cow<'_, [summoner_project::schema::AutomationLaneConfig]> {
+    if project.macro_bindings.is_empty() {
+        return std::borrow::Cow::Borrowed(&project.automation_lanes);
+    }
+    let mut expanded = project.automation_lanes.clone();
+    for binding in &project.macro_bindings {
+        if binding.targets.is_empty() {
+            continue;
+        }
+        let macro_param = format!("macro.{}", binding.name);
+        let matching: Vec<_> = project
+            .automation_lanes
+            .iter()
+            .filter(|l| {
+                l.param_id.eq_ignore_ascii_case(&macro_param)
+                    || l.param_id.eq_ignore_ascii_case(&binding.name)
+            })
+            .collect();
+        for target in &binding.targets {
+            if matching.is_empty() {
+                let norm = binding.value.clamp(0.0, 1.0);
+                let t = if target.inverted { 1.0 - norm } else { norm };
+                let val = target.min + t * (target.max - target.min);
+                expanded.push(summoner_project::schema::AutomationLaneConfig {
+                    track_id: target.track_id,
+                    param_id: target.param_id.clone(),
+                    node_idx: target.node_idx,
+                    events: vec![summoner_project::schema::AutomationEventConfig::at_frame(
+                        0, val,
+                    )],
+                });
+            } else {
+                for src_lane in &matching {
+                    let mapped_events = src_lane
+                        .events
+                        .iter()
+                        .map(|ev| {
+                            let norm = ev.value.clamp(0.0, 1.0);
+                            let t = if target.inverted { 1.0 - norm } else { norm };
+                            let mut mapped = *ev;
+                            mapped.value = target.min + t * (target.max - target.min);
+                            mapped
+                        })
+                        .collect();
+                    expanded.push(summoner_project::schema::AutomationLaneConfig {
+                        track_id: target.track_id,
+                        param_id: target.param_id.clone(),
+                        node_idx: target.node_idx,
+                        events: mapped_events,
+                    });
+                }
+            }
+        }
+    }
+    std::borrow::Cow::Owned(expanded)
+}
+
 impl GraphRunner {
     pub fn new(project: &ProjectConfig) -> Self {
         type DecodedStereoPair = (std::sync::Arc<Vec<f32>>, std::sync::Arc<Vec<f32>>);
         let library_resolver = summoner_project::library::LibraryResolver::for_project(project);
+        let expanded_lanes = expand_macro_automation_lanes(project);
         let mut tracks = Vec::new();
         let mut track_meta = Vec::new();
         let mut decoded_wav_cache: std::collections::HashMap<String, DecodedStereoPair> =
@@ -125,8 +185,7 @@ impl GraphRunner {
                     }
                 }
             }
-            let events =
-                build_schedule_with_transport(tc, &project.automation_lanes, &project.transport);
+            let events = build_schedule_with_transport(tc, &expanded_lanes, &project.transport);
             track.set_schedule(events);
             tracks.push(track);
         }

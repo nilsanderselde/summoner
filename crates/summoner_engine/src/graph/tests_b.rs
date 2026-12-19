@@ -1189,3 +1189,98 @@ fn test_vocoder_dual_input_sidechain_carrier_routing() {
         "Vocoder aux carrier routing must audibly change output under AllocGuard, max_diff={max_diff}"
     );
 }
+
+#[test]
+fn test_macro_binding_fans_out_to_multiple_tracks_and_nodes_zero_alloc() {
+    use summoner_project::schema::{
+        AutomationEventConfig, AutomationLaneConfig, MacroBindingConfig, MacroTargetConfig,
+        NodeConfig, ProjectConfig, TrackConfig,
+    };
+
+    let build_proj = |macro_val: f32| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![
+            TrackConfig {
+                id: 1,
+                name: "T1".into(),
+                channels: 2,
+                gain: 0.5,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "T2".into(),
+                channels: 2,
+                gain: 0.5,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            },
+        ];
+        project.macro_bindings.push(MacroBindingConfig {
+            name: "tone".into(),
+            value: 0.0,
+            targets: vec![
+                MacroTargetConfig {
+                    track_id: 1,
+                    node_idx: Some(0),
+                    param_id: "freq".into(),
+                    min: 220.0,
+                    max: 880.0,
+                    inverted: false,
+                },
+                MacroTargetConfig {
+                    track_id: 2,
+                    node_idx: Some(0),
+                    param_id: "freq".into(),
+                    min: 110.0,
+                    max: 440.0,
+                    inverted: true,
+                },
+            ],
+        });
+        project.automation_lanes.push(AutomationLaneConfig {
+            track_id: 1,
+            param_id: "macro.tone".into(),
+            node_idx: None,
+            events: vec![AutomationEventConfig::at_frame(0, macro_val)],
+        });
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        drop(_guard);
+        out_l
+    };
+
+    let lo = render(&build_proj(0.0));
+    let hi = render(&build_proj(1.0));
+    let max_diff = lo
+        .iter()
+        .zip(hi.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.2,
+        "macro.tone fan-out must audibly modulate both tracks under AllocGuard, max_diff={max_diff}"
+    );
+}
