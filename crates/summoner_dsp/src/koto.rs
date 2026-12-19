@@ -512,10 +512,8 @@ impl Koto {
         }
     }
 
-    /// Trigger note by MIDI pitch number. Maps to the closest string or wraps to 13 strings.
-    pub fn note_on(&mut self, midi_note: u8, velocity: f32) {
-        // Map MIDI notes: D4 = 62 -> String 1, G3 = 55 -> String 2, A3 = 57 -> String 3, etc.
-        let string_idx = match midi_note {
+    fn midi_to_string_idx(midi_note: u8) -> usize {
+        match midi_note {
             62 => 0,  // D4
             55 => 1,  // G3
             57 => 2,  // A3
@@ -535,7 +533,12 @@ impl Koto {
             80 => 12, // Ab5
             81 => 12, // A5
             _ => (midi_note as usize) % NUM_KOTO_STRINGS,
-        };
+        }
+    }
+
+    /// Trigger note by MIDI pitch number. Maps to the closest string or wraps to 13 strings.
+    pub fn note_on(&mut self, midi_note: u8, velocity: f32) {
+        let string_idx = Self::midi_to_string_idx(midi_note);
         self.pluck_string(string_idx, velocity);
     }
 
@@ -637,10 +640,18 @@ impl AudioNode for Koto {
         "KotoSynthesizer"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                if ctx.tuning_edo_divisions != 12 || (ctx.tuning_root_hz - 440.0).abs() >= 1e-3 {
+                    let idx = Self::midi_to_string_idx(note);
+                    self.strings[idx].nominal_freq_hz =
+                        ctx.note_to_hz(note as i32).clamp(40.0, 4000.0);
+                    self.strings[idx].recalculate_delays(self.sample_rate);
+                }
+                self.note_on(note, velocity);
+            }
             NodeEvent::NoteOff { note } => self.note_off(note),
             NodeEvent::SetParam { id: 0, value } => {
                 for i in 0..13 {
@@ -773,6 +784,34 @@ mod tests {
         assert!(
             decay_db < -30.0,
             "Koto pluck must decay by at least 30 dB in 2s, got decay_db={decay_db} (early={early_rms}, late={late_rms})"
+        );
+    }
+
+    #[test]
+    fn test_koto_microtonal_note_on_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let mut koto = Koto::new(48000);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
+
+        let idx = Koto::midi_to_string_idx(69);
+        let _guard = AllocGuard::new();
+        summoner_core::node::AudioNode::handle_event(
+            &mut koto,
+            &NodeEvent::NoteOn {
+                note: 69,
+                velocity: 0.90,
+            },
+            &ctx,
+        );
+        drop(_guard);
+
+        let expected = ctx.note_to_hz(69).clamp(40.0, 4000.0);
+        assert!(
+            (koto.strings[idx].nominal_freq_hz - expected).abs() < 1e-2,
+            "Expected microtonal Koto string freq {expected}, got {}",
+            koto.strings[idx].nominal_freq_hz
         );
     }
 }
