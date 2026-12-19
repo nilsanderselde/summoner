@@ -1,6 +1,24 @@
 use super::*;
 
 #[cfg(feature = "gui")]
+fn is_internal_browser_entry(name: &str) -> bool {
+    const SUFFIXES: &[&str] = &[
+        "Guard",
+        "Config",
+        "Result",
+        "Event",
+        "Bus",
+        "GestureEngine",
+        "FingeringEngine",
+        "Coupler",
+        "Token",
+        "Writer",
+        "Error",
+    ];
+    SUFFIXES.iter().any(|s| name.ends_with(s))
+}
+
+#[cfg(feature = "gui")]
 pub fn show_modern_asset_browser(
     ui: &mut egui::Ui,
     state: &mut ModernAssetBrowserState,
@@ -13,8 +31,11 @@ pub fn show_modern_asset_browser(
         // Far Left Icon Dock Strip (Width: ~34px)
         let dock_w = 34.0;
         egui::Frame::none()
-            .fill(Color32::from_rgb(10, 14, 24))
-            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(24, 34, 52)))
+            .fill(ui.visuals().panel_fill)
+            .stroke(Stroke::new(
+                1.0_f32,
+                ui.visuals().widgets.noninteractive.bg_stroke.color,
+            ))
             .show(ui, |ui| {
                 ui.set_width(dock_w);
                 ui.set_height(total_height);
@@ -52,8 +73,11 @@ pub fn show_modern_asset_browser(
         if !state.is_collapsed {
             let panel_w = 186.0;
             egui::Frame::none()
-                .fill(Color32::from_rgb(14, 20, 32))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                .fill(ui.visuals().panel_fill)
+                .stroke(Stroke::new(
+                    1.0_f32,
+                    ui.visuals().widgets.noninteractive.bg_stroke.color,
+                ))
                 .rounding(Rounding::same(6.0))
                 .inner_margin(egui::Margin::symmetric(8.0, 8.0))
                 .show(ui, |ui| {
@@ -145,7 +169,20 @@ pub fn show_modern_asset_browser(
                             ui.add_space(2.0);
                         }
 
-                        ui.add_space(8.0);
+                        ui.add_space(6.0);
+                        if matches!(
+                            state.selected_category,
+                            BrowserCategory::Instruments
+                                | BrowserCategory::AudioFx
+                                | BrowserCategory::MidiFx
+                        ) {
+                            ui.checkbox(
+                                &mut state.show_internal_entries,
+                                RichText::new("Show engine internals")
+                                    .font(FontId::proportional(9.5))
+                                    .color(crate::theme::COLOR_TEXT_MUTED),
+                            );
+                        }
                         ui.separator();
                         ui.add_space(4.0);
 
@@ -166,13 +203,20 @@ pub fn show_modern_asset_browser(
                                         .iter()
                                         .copied()
                                         .filter(|file| {
+                                            if !state.show_internal_entries
+                                                && is_internal_browser_entry(file)
+                                            {
+                                                return false;
+                                            }
                                             query.is_empty()
                                                 || folder_matches
                                                 || file.to_lowercase().contains(&query)
                                         })
                                         .collect();
 
-                                    if !query.is_empty() && matching_files.is_empty() {
+                                    if (!query.is_empty() || !state.show_internal_entries)
+                                        && matching_files.is_empty()
+                                    {
                                         continue;
                                     }
 
