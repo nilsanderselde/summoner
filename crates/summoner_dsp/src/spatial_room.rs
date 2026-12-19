@@ -505,6 +505,19 @@ impl AudioNode for SpatialRoomNode {
         "SpatialRoomNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.set_rt60(value.clamp(0.05, 10.0)),
+                1 => self.dry_wet = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],

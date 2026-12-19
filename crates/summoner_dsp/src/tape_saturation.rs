@@ -507,6 +507,26 @@ impl AudioNode for TapeSaturationNode {
         "TapeSaturationNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive = value.clamp(0.0, 4.0),
+                1 => self.dry_wet = value.clamp(0.0, 1.0),
+                2 => self.tone = value.clamp(0.0, 1.0),
+                3 => self.saturation = value.clamp(0.0, 2.0),
+                4 => self.bias = value.clamp(0.0, 1.0),
+                5 => self.head_bump = value.clamp(0.0, 1.0),
+                6 => self.wow_flutter = value.clamp(0.0, 1.0),
+                7 => self.hysteresis = value.clamp(0.0, 1.0),
+                8 => self.output_gain = value.clamp(0.0, 2.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -638,5 +658,27 @@ mod tests {
             max_abs < 1e-5,
             "Tape saturation must remain silent on zero input (no audible AC bias buzz), got {max_abs}"
         );
+    }
+
+    #[test]
+    fn test_tape_saturation_set_param_zero_alloc_and_nan_safe() {
+        use summoner_core::node::NodeEvent;
+        let mut tape = TapeSaturationNode::new(1.0, 0.25);
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let _guard = AllocGuard::new();
+        AudioNode::handle_event(&mut tape, &NodeEvent::SetParam { id: 0, value: 2.5 }, &ctx);
+        AudioNode::handle_event(&mut tape, &NodeEvent::SetParam { id: 1, value: 0.75 }, &ctx);
+        AudioNode::handle_event(
+            &mut tape,
+            &NodeEvent::SetParam {
+                id: 2,
+                value: f32::NAN,
+            },
+            &ctx,
+        );
+        drop(_guard);
+        assert!((tape.drive - 2.5).abs() < 1e-5);
+        assert!((tape.dry_wet - 0.75).abs() < 1e-5);
+        assert!(tape.tone.is_finite());
     }
 }

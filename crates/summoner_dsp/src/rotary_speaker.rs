@@ -494,6 +494,29 @@ impl AudioNode for RotarySpeakerNode {
         "RotarySpeakerNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => {
+                    let speed = match value.round().clamp(0.0, 2.0) as u8 {
+                        0 => RotarySpeed::Chorale,
+                        1 => RotarySpeed::Brake,
+                        _ => RotarySpeed::Tremolo,
+                    };
+                    self.speaker.set_speed(speed);
+                }
+                1 => self.speaker.wet_mix = value.clamp(0.0, 1.0),
+                2 => self.speaker.horn_drum_balance_pct = value.clamp(0.0, 100.0),
+                3 => self.speaker.drive_saturation_db = value.clamp(0.0, 24.0),
+                4 => self.speaker.mic_spread_deg = value.clamp(0.0, 180.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(
         &mut self,
         inputs: &[&[Sample]],
