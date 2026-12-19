@@ -90,3 +90,22 @@ Every composite device provides two complementary presentation interfaces in `su
 
 1. **Micro View:** Full modular canvas exposing the underlying node graph, allowing users to rewire signals, add modulation nodes, or inspect internal node outputs.
 2. **Macro View:** Streamlined control panel presenting primary parameters (e.g., Cutoff, Resonance, Attack, Release, Osc Mix) as macro knobs.
+
+---
+
+## 5. Spectral, Formant, Dynamics & Physical-Modeling Suite
+
+All processors below run with zero heap allocations inside `process` / `process_block` (verified by `crates/summoner_engine/tests/rt_safety.rs` under `AllocGuard` with active upstream audio, `NoteOn`/`NoteOff`, and swept `SetParam` lanes).
+
+### Spectral, Formant & Mastering Processors
+- **`SpectralFreezeNode`** (alias `SpectralFreeze`): Dual-window Hann-squared overlap-add spectral freeze/shimmer (`freeze`, `shimmer_semitones`, `blur`, `mix`).
+- **`FormantMorphFilterNode`**: Stereo 3-band parallel biquad vocal-tract resonator (`A-E-I-O-U`, `vowel_morph`, `formant_shift`, `resonance`, `mix`).
+- **`MultibandCompressorNode`**: 8-band Linkwitz-Riley (LR4) crossover dynamics processor with integrated `TruePeakLimiter` brickwall maximizer.
+- **`TapeSaturationNode`**: Hysteresis tape saturation with high-frequency AC bias buzz eliminated.
+- **`ReverbTrueStereo`**: Decorrelated true-stereo algorithmic room/cathedral reverb.
+
+### Upgraded Physical Models & Procedural Drum Kits
+- **Keys:** `ConcertGrandPiano`, `ElectricPianoNode` (Rhodes Mk I tine/bell/bark), `Clavinet` (Hohner D6 dual-coil pickups, separated differentiator/coil-LP state, post-wah 18 Hz DC blocker, stereo coil parallax).
+- **Strings & Plucked:** `BowedString` (post-envelope DC blocker + early-reflection stereo room width), `PluckedStringNode` (quiescent init, `NoteOff` damping, decay `SetParam`), `CommutedPluckedString`, `SitarNode`, `Koto`, `HurdyGurdy`.
+- **Glass, Organs, Winds & Vocal:** `GlassArmonica`, `PipeOrgan`, `TonewheelOrgan`, `FreeReed` (accordion/bandoneon), `Shakuhachi`, and MIDI-gated `VocalTractNode` (post-envelope DC blocker + stereo chamber width).
+- **Percussion:** `StruckIdiophoneResonatorNode`, `PercussionMembraneNode`, `GlitchPercussionSynth` (quiescent init + stereo DC blocker), and `DrumMachineDevice` with 5 built-in 16-pad GM kits (`kit = 0..=4`: `Tr808`, `Tr909`, `IdmGlitch`, `GabberOverdrive`, `AcousticStudio`).

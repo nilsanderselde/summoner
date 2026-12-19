@@ -24,7 +24,7 @@ Welcome to the official documentation for **Summoner DAW**, a headless-first, de
 | [PATCH_AND_SESSION_SPEC.md](./PATCH_AND_SESSION_SPEC.md) | Complete TOML session document schema, track pipelines, step sequencer ratchets/probabilities, and preset specifications. |
 | [SAMPLE_PACKS.md](./SAMPLE_PACKS.md) | End-user guide for open `.spack` sample packs, external library mounts (`pack://`, `lib://`), drop-in folders, and attribution. |
 | [VERSION_CONTROL_ENGINE.md](./VERSION_CONTROL_ENGINE.md) | The embedded `libgit2` micro-commit engine, DAG traversal for undo/redo, and patch export features. |
-| [CLI_AND_HEADLESS.md](./CLI_AND_HEADLESS.md) | Headless daemon commands (`summon play`, `summon render`), UDP OSC remote server, and MIDI Clock synchronization. |
+| [CLI_AND_HEADLESS.md](./CLI_AND_HEADLESS.md) | CLI commands (`summon play`, `summon render-wav`, `summon export-stems`, `summon harmonize`, `summon pack`), UDP OSC remote server, and MIDI Clock synchronization. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Developer guide, coding standards, real-time safety guardrails, testing/doctests/fuzzing, and commit conventions. |
 
 ---
@@ -48,11 +48,12 @@ cargo build --release
 # Run unit and doctests
 make test
 
-# Launch CLI playback
-cargo run --bin summon -- play local/presets/freepats/freepats_gm.preset.toml
+# Generate a starter project and render offline to WAV
+cargo run -p summon -- generate-template 19edo-idm starter.toml
+cargo run -p summon -- render-wav starter.toml starter.wav --bit-depth 24 --sample-rate 48000
 
 # Launch GPU-accelerated GUI
-cargo run --bin summoner_gui
+cargo run -p summon --features gui -- gui starter.toml
 ```
 
 ---

@@ -1,21 +1,34 @@
 # Summoner DAW — CLI & Headless Operation
 
-This document covers command-line flags, offline rendering daemon commands, the **UDP OSC Remote Control Server**, and **MIDI Clock Synchronization** interfaces provided by `summon`.
+This document covers command-line flags, offline rendering commands, the **UDP OSC Remote Control Server**, and **MIDI Clock Synchronization** interfaces provided by `summon`.
 
 ---
 
-## 1. CLI Commands & Headless Daemon
+## 1. CLI Commands & Headless Execution
 
-The CLI binary (`summon`) provides full access to the audio engine, allowing offline rendering, script automation, and headless cloud execution without running a GUI.
+The CLI binary (`summon`) provides full access to the audio engine, allowing offline rendering, script automation, diagnostics, and headless CI execution without running a GUI.
 
 ### Command Reference
 
 ```bash
-# Play a session file or preset live
-summon play <SESSION_OR_PRESET_PATH> [--bpm <BPM>] [--sample-rate <SR>] [--midi-clock-out <DEVICE>]
+# Play a session file live (optionally sending 24 PPQN MIDI clock)
+summon play [PROJECT_PATH] [--midi-clock-out <DEVICE>]
+
+# Launch the GPU-accelerated GUI (or capture a 7-view screenshot tour)
+summon gui [PROJECT_PATH] [--screenshot-tour <OUT_DIR>]
 
 # Render a session file offline to WAV (bit-exact, 16-bit or 24-bit)
-summon render-wav <SESSION_PATH> <OUTPUT_WAV_PATH> [--frames <N>] [--sample-rate <SR>] [--bit-depth 16|24] [--normalize-lufs <LUFS>] [--dither none|tpdf|shaped]
+summon render-wav [PROJECT_PATH] [OUTPUT_WAV_PATH] [--frames <N>] [--sample-rate <HZ>] [--bit-depth 16|24] [--normalize-lufs <LUFS>] [--dither none|tpdf|shaped] [--stems <DIR>]
+
+# Export individual track stems (+ optional master)
+summon export-stems [PROJECT_PATH] [OUTPUT_DIR] [--bit-depth 16|24] [--sample-rate <HZ>] [--frames <N>] [--normalize-lufs <LUFS>] [--dither none|tpdf|shaped] [--include-master]
+
+# Generate starter templates & voice-led chord progressions
+summon generate-template <19edo-idm|idm-crown-jewel|synthwave> [OUTPUT_TOML]
+summon harmonize [PROJECT_PATH] [--style=idm-modal] [--tonic=0] [--bars=4] [--seed=42] [--output=OUT_TOML]
+
+# Inspect microtonal tunings (.scl / N-EDO / built-in presets)
+summon tuning-info [--preset <NAME> | --edo <N>] [--ref-hz 440.0] [--list] [--json]
 
 # Manage open .spack sample packs and external library mounts (see docs/SAMPLE_PACKS.md)
 summon pack list [--registry <PATH>]
@@ -25,25 +38,31 @@ summon pack install <PACK_ID|--all> [--registry <PATH>] [--dir <DIR>]
 summon pack mount <NAME> <DIR_OR_ARCHIVE>
 summon pack mounts
 
-# Launch headless daemon for RPC / server integration
-summon daemon --port 8000
+# Verify zero simulated capabilities (CI gate)
+summon capabilities [--deny-simulated]
 
-# Print CLI version and build target info
-summon version
+# Hardware latency probe, benchmarks & zero-alloc soak tests
+summon latency-probe [--sample-rate <N>] [--block-size <S>] [--budget-ms <M>] [--json]
+summon benchmark [PROJECT_PATH] [--frames <N>] [--runs <R>] [--block-size <B>] [--json]
+summon soak [--tracks <N>] [--blocks <B>] [--block-size <S>] [--json]
+
+# Version control & patch export
+summon patch-export [PROJECT_PATH]
+summon patch-to-pr [PROJECT_DIR] [--repo owner/repo] [--title "TITLE"]
+summon undo [PROJECT_DIR]
+summon redo [PROJECT_DIR]
+
+# Print CLI usage (--help, -h, help, --version, -v)
+summon --help
 ```
 
-### CLI Arguments & Options
-
-- `--bpm <FLOAT>`: Override session BPM.
-- `--sample-rate <INT>`: Set target audio sample rate ($44100$, $48000$, $96000$).
-- `--midi-clock-out <STRING>`: Enable MIDI Clock Output (24 PPQN) to specified hardware MIDI port.
-- `--preset <PATH>`: Load a specific `.preset.toml` device file into the session runner.
+Run `summon --help` for the complete list of additional project, conversion, scripting, spatial ADM, and batch commands.
 
 ---
 
 ## 2. UDP OSC Remote Control Server
 
-Summoner includes an embedded **UDP Open Sound Control (OSC) Server** listening on UDP port `8000` (configurable) for remote playback and parameter control.
+Summoner includes an embedded **UDP Open Sound Control (OSC) Server** (default UDP port `8000`) for remote playback and parameter control.
 
 ### Supported OSC Messages
 
@@ -52,14 +71,14 @@ Summoner includes an embedded **UDP Open Sound Control (OSC) Server** listening 
 | `/play` | None | Start session transport playback. |
 | `/stop` | None | Stop session transport playback and reset playhead to zero. |
 | `/bpm` | `[float]` | Update transport tempo in BPM dynamically. |
-| `/param` | `[string, float]` | Set parameter by ID (e.g., `"/param", "cutoff", 2400.0`). |
+| `/param` | `[u64, f32]` | Set parameter by numeric `ParamId` (e.g., `"/param", 1001, 0.75`). |
 
 ---
 
 ## 3. MIDI Clock Synchronization
 
-Summoner provides hardware-grade MIDI Clock synchronization in `summoner_core::midi_clock`:
+Summoner provides hardware-grade MIDI Clock synchronization in `summoner_core::midi_clock` and `summoner_engine::midi_engine`:
 
-- **24 PPQN Generator:** Transmits `0xF8` MIDI Clock bytes every $1/24$th of a quarter note beat during playback.
+- **24 PPQN Generator:** Transmits `0xF8` MIDI Clock bytes every 1/24th of a quarter-note beat during playback.
 - **Start / Stop / Continue:** Emits `0xFA` (Start), `0xFC` (Stop), and `0xFB` (Continue) System Real-Time messages.
-- **Receiver / External Sync:** Listens to incoming MIDI clock streams to slave transport tempo.
+- **Receiver / External Sync:** Listens to incoming MIDI clock streams to follow external transport tempo.
