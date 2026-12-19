@@ -352,7 +352,7 @@ impl BezierAutomationEditorView {
         let node = AutomationNode::new(id, snapped_time, val, AutomationCurveType::Linear);
         self.nodes.push(node);
         self.nodes
-            .sort_by(|a, b| a.time_beats.partial_cmp(&b.time_beats).unwrap());
+            .sort_by(|a, b| a.time_beats.total_cmp(&b.time_beats));
         self.nodes
             .iter()
             .position(|n| (n.time_beats - snapped_time).abs() < 0.001)

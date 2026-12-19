@@ -26,7 +26,7 @@ pub struct AutomationCurve {
 
 impl AutomationCurve {
     pub fn new(mut points: Vec<AutomationPoint>) -> Self {
-        points.sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
         Self { points }
     }
 
@@ -51,7 +51,12 @@ impl AutomationCurve {
             }
         }
 
-        let t = ((beat - p0.beat) / (p1.beat - p0.beat)) as f32;
+        let denom = p1.beat - p0.beat;
+        let t = if denom.abs() > 1e-12 {
+            ((beat - p0.beat) / denom) as f32
+        } else {
+            0.0
+        };
 
         match p0.interp {
             Interpolation::Linear => p0.value + t * (p1.value - p0.value),
@@ -123,9 +128,7 @@ impl AutomationLane {
         for pt in &mut self.curve.points {
             pt.beat = (pt.beat / snap).round() * snap;
         }
-        self.curve
-            .points
-            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        self.curve.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
     }
 
     pub fn add_line_segment(
@@ -157,9 +160,7 @@ impl AutomationLane {
             .retain(|p| p.beat < start_beat || p.beat > end_beat);
         self.curve.points.push(p1);
         self.curve.points.push(p2);
-        self.curve
-            .points
-            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        self.curve.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -201,9 +202,7 @@ impl AutomationLane {
         self.curve.points.push(p1);
         self.curve.points.push(p2);
         self.curve.points.push(p3);
-        self.curve
-            .points
-            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        self.curve.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
     }
 
     /// Freehand pencil draw mode: insert or update an individual point.
@@ -220,7 +219,7 @@ impl AutomationLane {
         match self
             .curve
             .points
-            .binary_search_by(|p| p.beat.partial_cmp(&beat).unwrap())
+            .binary_search_by(|p| p.beat.total_cmp(&beat))
         {
             Ok(idx) => self.curve.points[idx] = pt,
             Err(idx) => self.curve.points.insert(idx, pt),
@@ -264,9 +263,7 @@ impl AutomationLane {
                 interp: Interpolation::Linear,
             });
         }
-        self.curve
-            .points
-            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        self.curve.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
     }
 
     /// Add an S-curve (cubic hermite smoothstep) segment between two points.
@@ -305,9 +302,7 @@ impl AutomationLane {
                 interp: Interpolation::Smooth,
             });
         }
-        self.curve
-            .points
-            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        self.curve.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
     }
 
     /// Thin dense automation curve points using the Ramer-Douglas-Peucker algorithm.
@@ -317,7 +312,7 @@ impl AutomationLane {
         }
         let mut thinned = Vec::with_capacity(self.curve.points.len());
         rdp_recursive(&self.curve.points, epsilon.max(1e-5), &mut thinned);
-        thinned.sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+        thinned.sort_by(|a, b| a.beat.total_cmp(&b.beat));
         thinned.dedup_by(|a, b| (a.beat - b.beat).abs() < 1e-6);
         self.curve.points = thinned;
     }
@@ -472,7 +467,7 @@ impl AutomationTimeline {
             match lane
                 .curve
                 .points
-                .binary_search_by(|p| p.beat.partial_cmp(&beat).unwrap())
+                .binary_search_by(|p| p.beat.total_cmp(&beat))
             {
                 Ok(idx) => lane.curve.points[idx] = point,
                 Err(idx) => lane.curve.points.insert(idx, point),
