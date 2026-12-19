@@ -11,7 +11,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Bowl")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🔮 Open Crystal Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248))))
+        egui::Button::new(RichText::new("Open Crystal Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
             .rounding(Rounding::same(4.0))
@@ -27,7 +27,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🍷 Open Glass Armonica HUD")
+                    RichText::new("Open Glass Armonica HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -55,7 +55,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Vielle")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎻 Open Hurdy-Gurdy HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))))
+        egui::Button::new(RichText::new("Open Hurdy-Gurdy HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
             .rounding(Rounding::same(4.0))
@@ -69,7 +69,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Chien")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🐕 Open Trompette Chien Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68))))
+        egui::Button::new(RichText::new("Open Trompette Chien Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(239, 68, 68))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(239, 68, 68)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(239, 68, 68)))
             .rounding(Rounding::same(4.0))
@@ -85,7 +85,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Hoa")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌐 Open 5th-Order Ambisonic Radar HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248))))
+        egui::Button::new(RichText::new("Open 5th-Order Ambisonic Radar HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
             .rounding(Rounding::same(4.0))
@@ -104,7 +104,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🧬 Open 2D Neural Timbre Morph HUD")
+                    RichText::new("Open 2D Neural Timbre Morph HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -134,7 +134,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "StemExportFormat"
     {
         if ui.add(
-        egui::Button::new(RichText::new("📦 Open Multi-Track Stems Export Modal").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(14, 165, 233))))
+        egui::Button::new(RichText::new("Open Multi-Track Stems Export Modal").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(14, 165, 233))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(14, 165, 233)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(14, 165, 233)))
             .rounding(Rounding::same(4.0))
@@ -149,7 +149,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "BowedString"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎻 Open Bowed String Acoustic Friction HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248))))
+        egui::Button::new(RichText::new("Open Bowed String Acoustic Friction HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(56, 189, 248))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(56, 189, 248)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(56, 189, 248)))
             .rounding(Rounding::same(4.0))
@@ -163,7 +163,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "Shakuhachi"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎍 Open Shakuhachi Bamboo Flute HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153))))
+        egui::Button::new(RichText::new("Open Shakuhachi Bamboo Flute HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(52, 211, 153)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 211, 153)))
             .rounding(Rounding::same(4.0))
@@ -177,7 +177,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Jawari")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪕 Open Sitar Curved Jawari Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))))
+        egui::Button::new(RichText::new("Open Sitar Curved Jawari Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(245, 158, 11)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
             .rounding(Rounding::same(4.0))
@@ -192,7 +192,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "WoodwindJetNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪈 Open Turkish Ney Flute Embouchure HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(45, 212, 191))))
+        egui::Button::new(RichText::new("Open Turkish Ney Flute Embouchure HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(45, 212, 191))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(45, 212, 191)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(45, 212, 191)))
             .rounding(Rounding::same(4.0))
@@ -206,7 +206,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "SteelpanModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🛢 Open Caribbean Steelpan Annular Resonance HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Caribbean Steelpan Annular Resonance HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -222,7 +222,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "MbiraModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎵 Open Lamellophone Mbira & Kalimba Tine HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
+        egui::Button::new(RichText::new("Open Lamellophone Mbira & Kalimba Tine HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
@@ -238,7 +238,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "KotoSoundboard"
     {
         if ui.add(
-        egui::Button::new(RichText::new("箏 Open Japanese Koto 13-String Zither HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))))
+        egui::Button::new(RichText::new("Open Japanese Koto 13-String Zither HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(245, 158, 11)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
             .rounding(Rounding::same(4.0))
@@ -254,7 +254,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "AcousticBalineseGamelanJegoganBronzeBar"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🔔 Open Balinese Gamelan Gender Metallophone HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153))))
+        egui::Button::new(RichText::new("Open Balinese Gamelan Gender Metallophone HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(52, 211, 153)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 211, 153)))
             .rounding(Rounding::same(4.0))
@@ -270,7 +270,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "DulcimerCimbalomModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎼 Open Hammered Dulcimer & Cimbalom String Dispersion HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
+        egui::Button::new(RichText::new("Open Hammered Dulcimer & Cimbalom String Dispersion HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
@@ -284,7 +284,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "ClavinetD6"
     {
         if ui.add(
-        egui::Button::new(RichText::new("⚡ Open Electromechanical Clavinet D6 String-Anvil HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22))))
+        egui::Button::new(RichText::new("Open Electromechanical Clavinet D6 String-Anvil HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(249, 115, 22))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(249, 115, 22)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(249, 115, 22)))
             .rounding(Rounding::same(4.0))
@@ -299,7 +299,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Wurlitzer")
     {
         if ui.add(
-        egui::Button::new(RichText::new("⚡ Open Tine & Reed Electric Piano HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36))))
+        egui::Button::new(RichText::new("Open Tine & Reed Electric Piano HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(251, 191, 36))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(251, 191, 36)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(251, 191, 36)))
             .rounding(Rounding::same(4.0))
@@ -316,7 +316,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Drawbar")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎹 Open 9-Drawbar Tonewheel Organ HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open 9-Drawbar Tonewheel Organ HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -330,7 +330,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "ConcertGrandPianoNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎹 Open Concert Grand Piano HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(229, 169, 60))))
+        egui::Button::new(RichText::new("Open Concert Grand Piano HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(229, 169, 60))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(229, 169, 60)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(229, 169, 60)))
             .rounding(Rounding::same(4.0))
@@ -344,7 +344,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "PipeOrganModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("⛪ Open Pipe Organ Windchest HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50))))
+        egui::Button::new(RichText::new("Open Pipe Organ Windchest HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 50)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 50)))
             .rounding(Rounding::same(4.0))
@@ -360,7 +360,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "BrassInstrumentProfile"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎺 Open Waveguide Brass Acoustic Lip-Reed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
+        egui::Button::new(RichText::new("Open Waveguide Brass Acoustic Lip-Reed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
@@ -376,7 +376,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "VocalTractProfile"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🗣 Open Vocal Tract 44-Cylinder Area Function HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153))))
+        egui::Button::new(RichText::new("Open Vocal Tract 44-Cylinder Area Function HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(52, 211, 153))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(52, 211, 153)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 211, 153)))
             .rounding(Rounding::same(4.0))
@@ -392,7 +392,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "RotaryCabinetModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌪 Open Vintage Rotary Speaker Cabinet & Doppler HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Vintage Rotary Speaker Cabinet & Doppler HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -411,7 +411,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "FreeReedOscillator"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪗 Open Free-Reed Aeroelastic Phase Portrait HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))))
+        egui::Button::new(RichText::new("Open Free-Reed Aeroelastic Phase Portrait HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
             .rounding(Rounding::same(4.0))
@@ -426,7 +426,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "GranularPitchShifter"
     {
         if ui.add(
-        egui::Button::new(RichText::new("☁ Open Granular Cloud Synthesis HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Granular Cloud Synthesis HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -442,7 +442,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "SpringMassLattice"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌀 Open Spring-Mass Lattice Deformation HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0))))
+        egui::Button::new(RichText::new("Open Spring-Mass Lattice Deformation HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 170, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 170, 0)))
             .rounding(Rounding::same(4.0))
@@ -460,7 +460,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "WaveguideMesh"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌐 Open 2D Physical Waveguide Resonator Mesh HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open 2D Physical Waveguide Resonator Mesh HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -477,7 +477,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "KarplusStrong"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎸 Open Plucked & Struck Waveguide String HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
+        egui::Button::new(RichText::new("Open Plucked & Struck Waveguide String HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
@@ -493,7 +493,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "BellowsDynamics"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪗 Open Bellows Compression Dynamics HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(217, 119, 6))))
+        egui::Button::new(RichText::new("Open Bellows Compression Dynamics HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(217, 119, 6))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(217, 119, 6)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(217, 119, 6)))
             .rounding(Rounding::same(4.0))
@@ -510,7 +510,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "SitarBridge"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪕 Open Sitar Curved Jawari Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))))
+        egui::Button::new(RichText::new("Open Sitar Curved Jawari Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(245, 158, 11))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(245, 158, 11)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(245, 158, 11)))
             .rounding(Rounding::same(4.0))
@@ -525,7 +525,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "SpruceSoundboard"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪵 Open Spruce Soundboard & Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))))
+        egui::Button::new(RichText::new("Open Spruce Soundboard & Bridge HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(16, 185, 129))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(16, 185, 129)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
             .rounding(Rounding::same(4.0))
@@ -540,7 +540,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "DroneStrings"
     {
         if ui.add(
-        egui::Button::new(RichText::new("✨ Open Sympathetic Resonance Coupling HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Sympathetic Resonance Coupling HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -558,7 +558,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "WoodwindJetNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌬 Open Woodwind Air-Jet Embouchure HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Woodwind Air-Jet Embouchure HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -575,7 +575,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "ToneholeLattice"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🕳 Open Woodwind 6-Tonehole Radiation HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
+        egui::Button::new(RichText::new("Open Woodwind 6-Tonehole Radiation HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
@@ -594,7 +594,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🛸 Open Plate Dispersion & APDN Reverb HUD")
+                    RichText::new("Open Plate Dispersion & APDN Reverb HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -628,7 +628,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🥁 Open Membrane Cavity & Drum Displacement HUD")
+                    RichText::new("Open Membrane Cavity & Drum Displacement HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -660,7 +660,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Utaguchi")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎋 Open Shakuhachi Embouchure & Meri/Kari HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Shakuhachi Embouchure & Meri/Kari HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -677,7 +677,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("HelmholtzOrbit")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎻 Open Bowed String Stick-Slip Friction & Orbit HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
+        egui::Button::new(RichText::new("Open Bowed String Stick-Slip Friction & Orbit HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 107, 43))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 107, 43)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 107, 43)))
             .rounding(Rounding::same(4.0))
@@ -694,7 +694,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("PneumaticPipeOrganFluteRank")
     {
         if ui.add(
-        egui::Button::new(RichText::new("⛪ Open Pipe Organ Rank Voicing & Flue Cutup HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50))))
+        egui::Button::new(RichText::new("Open Pipe Organ Rank Voicing & Flue Cutup HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 50))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 50)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 50)))
             .rounding(Rounding::same(4.0))
@@ -711,7 +711,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("ElectricPiano")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎹 Open Electric Piano Tine & Tremolo Orbit HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 183, 3))))
+        egui::Button::new(RichText::new("Open Electric Piano Tine & Tremolo Orbit HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 183, 3))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 183, 3)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 183, 3)))
             .rounding(Rounding::same(4.0))
@@ -728,7 +728,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "NonlinearSpringReverbTank"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌀 Open Spring Reverb Tank & Mechanical Dispersion HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Spring Reverb Tank & Mechanical Dispersion HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -744,7 +744,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "ResonantPhasedCombArray"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🪮 Open Spectral Comb Resonator & Matrix HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
+        egui::Button::new(RichText::new("Open Spectral Comb Resonator & Matrix HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
@@ -759,7 +759,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "WavefrontReflectionNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌊 Open Wavefront Reflection Raytracing HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Wavefront Reflection Raytracing HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -773,7 +773,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "DiffractivePropagationNode"
     {
         if ui.add(
-        egui::Button::new(RichText::new("📐 Open Diffractive Wave Propagation HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0))))
+        egui::Button::new(RichText::new("Open Diffractive Wave Propagation HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 0)))
             .rounding(Rounding::same(4.0))
@@ -788,7 +788,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "MembranePercussionModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🥁 Open Elastic Drumhead Membrane Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0))))
+        egui::Button::new(RichText::new("Open Elastic Drumhead Membrane Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 170, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 170, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 170, 0)))
             .rounding(Rounding::same(4.0))
@@ -802,7 +802,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "MembranePlateModel"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🍽 Open Coupled 2D Membrane & Plate Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Coupled 2D Membrane & Plate Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -821,7 +821,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "ModalIdiophoneChimeBank"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎵 Open Struck Idiophone Modal Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 190, 40))))
+        egui::Button::new(RichText::new("Open Struck Idiophone Modal Resonator HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 190, 40))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 190, 40)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 190, 40)))
             .rounding(Rounding::same(4.0))
@@ -835,7 +835,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "SonarHydrophoneView"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌊 Open Underwater Acoustic Sonar & Hydrophone HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 210, 255))))
+        egui::Button::new(RichText::new("Open Underwater Acoustic Sonar & Hydrophone HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 210, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 210, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 210, 255)))
             .rounding(Rounding::same(4.0))
@@ -853,7 +853,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Hoa5thOrder")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌐 Open 5th-Order Ambisonics HOA5 Binaural HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(157, 78, 221))))
+        egui::Button::new(RichText::new("Open 5th-Order Ambisonics HOA5 Binaural HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(157, 78, 221))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(157, 78, 221)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(157, 78, 221)))
             .rounding(Rounding::same(4.0))
@@ -870,7 +870,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("MpeghSpatializer")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎧 Open MPEG-H 3D Immersive Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open MPEG-H 3D Immersive Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -886,7 +886,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("AtmosSpatializer")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎬 Open Dolby Atmos 9.1.6 3D Room Raytracer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open Dolby Atmos 9.1.6 3D Room Raytracer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -902,7 +902,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("AuroSpatializer")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🏔 Open Auro-3D 13.1 Tri-Level Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 171, 0))))
+        egui::Button::new(RichText::new("Open Auro-3D 13.1 Tri-Level Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 171, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 171, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 171, 0)))
             .rounding(Rounding::same(4.0))
@@ -917,7 +917,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("NhkSpatializer")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🛰 Open NHK 22.2 Super Hi-Vision Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open NHK 22.2 Super Hi-Vision Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -933,7 +933,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("WaveFieldSynthesis")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌊 Open WFS Holographic Acoustic Array HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open WFS Holographic Acoustic Array HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -949,7 +949,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("HrtfPanner")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🎧 Open Binaural HRTF 3D Orbit Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Binaural HRTF 3D Orbit Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -965,7 +965,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("BinauralRoom")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🏛 Open Binaural BRIR Room Impulse Response HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open Binaural BRIR Room Impulse Response HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -984,7 +984,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🚀 Open Continuous 3D Doppler Spatializer HUD")
+                    RichText::new("Open Continuous 3D Doppler Spatializer HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -1015,7 +1015,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("ShoeboxRoom")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🏛️ Open 3D Shoebox Room Acoustics & Reverb HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open 3D Shoebox Room Acoustics & Reverb HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -1032,7 +1032,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "RotaryDopplerView"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌪️ Open Stereo Rotary Doppler & Acoustic Visualizer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open Stereo Rotary Doppler & Acoustic Visualizer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -1048,7 +1048,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("RaytracedRoom")
     {
         if ui.add(
-        egui::Button::new(RichText::new("⚡ Open Acoustic Early Reflections Raytracer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
+        egui::Button::new(RichText::new("Open Acoustic Early Reflections Raytracer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 215, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 215, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 215, 0)))
             .rounding(Rounding::same(4.0))
@@ -1063,7 +1063,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "AtmosSurroundView"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌌 Open 7.1.4 Dolby Atmos Surround Bed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open 7.1.4 Dolby Atmos Surround Bed HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -1077,7 +1077,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "AtmosProximityView"
     {
         if ui.add(
-        egui::Button::new(RichText::new("📡 Open 7.1.4 Dolby Atmos Spherical Proximity HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0))))
+        egui::Button::new(RichText::new("Open 7.1.4 Dolby Atmos Spherical Proximity HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(255, 180, 0))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(255, 180, 0)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 180, 0)))
             .rounding(Rounding::same(4.0))
@@ -1092,7 +1092,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "MpeghTrajectorySpatializer"
     {
         if ui.add(
-        egui::Button::new(RichText::new("💫 Open MPEG-H 3D Dynamic Trajectory HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open MPEG-H 3D Dynamic Trajectory HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -1107,7 +1107,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "Nhk222Spatializer"
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌐 Open NHK 22.2 3-Layer Spherical Immersion HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open NHK 22.2 3-Layer Spherical Immersion HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -1123,7 +1123,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind.contains("Hoa4Sphere")
     {
         if ui.add(
-        egui::Button::new(RichText::new("🌐 Open HOA 4th-Order 25-ch Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
+        egui::Button::new(RichText::new("Open HOA 4th-Order 25-ch Spatializer HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 229, 255))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 229, 255)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 229, 255)))
             .rounding(Rounding::same(4.0))
@@ -1139,7 +1139,7 @@ pub(super) fn show_hud_launchers_a(
         || active_kind == "MpeghSpatialAudio"
     {
         if ui.add(
-        egui::Button::new(RichText::new("📡 Open MPEG-H 3D Spatial Audio & HRTF HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
+        egui::Button::new(RichText::new("Open MPEG-H 3D Spatial Audio & HRTF HUD").font(FontId::proportional(10.5)).strong().color(crate::theme::readable_accent(ui, Color32::from_rgb(0, 255, 180))))
             .fill(crate::theme::tinted_surface(ui, Color32::from_rgb(0, 255, 180)))
             .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0, 255, 180)))
             .rounding(Rounding::same(4.0))
@@ -1155,7 +1155,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🚀 Open 3D Spatial Trajectory & Granular HUD")
+                    RichText::new("Open 3D Spatial Trajectory & Granular HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -1187,7 +1187,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("📡 Open 3D Ambisonic Trajectory Radar HUD")
+                    RichText::new("Open 3D Ambisonic Trajectory Radar HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -1218,7 +1218,7 @@ pub(super) fn show_hud_launchers_a(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌐 Open HOA 7.1.4 3D Spatializer HUD")
+                    RichText::new("Open HOA 7.1.4 3D Spatializer HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(

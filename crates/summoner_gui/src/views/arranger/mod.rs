@@ -228,10 +228,12 @@ pub fn show_automation_lane(
                         "➰"
                     }
                 };
+                let auto_amber =
+                    crate::theme::readable_accent(ui, egui::Color32::from_rgb(217, 159, 6));
                 let head = ui.label(
                     egui::RichText::new(format!("{} {}", shape_icon, lane.param_id))
                         .font(egui::FontId::proportional(11.0))
-                        .color(egui::Color32::from_rgb(241, 196, 15)),
+                        .color(auto_amber),
                 );
 
                 head.context_menu(|ui| {
@@ -262,7 +264,12 @@ pub fn show_automation_lane(
         );
         let lane_rect = lane_resp.rect;
 
-        painter.rect_filled(lane_rect, 1.0, egui::Color32::from_rgb(14, 14, 18));
+        let lane_bg = if ui.visuals().dark_mode {
+            egui::Color32::from_rgb(14, 14, 18)
+        } else {
+            egui::Color32::from_rgb(238, 242, 247)
+        };
+        painter.rect_filled(lane_rect, 1.0, lane_bg);
 
         let points = &lane.curve.points;
         if !points.is_empty() {

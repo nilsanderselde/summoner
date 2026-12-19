@@ -16,7 +16,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🧬 Open Neural Timbre Morph HUD")
+                    RichText::new("Open Neural Timbre Morph HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -46,7 +46,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌐 Open Neural Radiance Field HUD")
+                    RichText::new("Open Neural Radiance Field HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -77,7 +77,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎤 Open Neural Vocal Stylizer HUD")
+                    RichText::new("Open Neural Vocal Stylizer HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -110,7 +110,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎙 Open Speech-to-Singing HUD")
+                    RichText::new("Open Speech-to-Singing HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -141,7 +141,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("👥 Open Choir Formant HUD")
+                    RichText::new("Open Choir Formant HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -170,7 +170,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎙 Open Vocoder Morpher HUD")
+                    RichText::new("Open Vocoder Morpher HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -201,7 +201,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🌊 Open Neural Wavetable HUD")
+                    RichText::new("Open Neural Wavetable HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -231,7 +231,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🗣 Open Phoneme Morpher HUD")
+                    RichText::new("Open Phoneme Morpher HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -261,7 +261,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🏛 Open Neural Dereverb HUD")
+                    RichText::new("Open Neural Dereverb HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -291,7 +291,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("✨ Open Super-Resolution HUD")
+                    RichText::new("Open Super-Resolution HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
@@ -322,7 +322,7 @@ pub(super) fn show_hud_launchers_d(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎸 Open NAM Amp HUD")
+                    RichText::new("Open NAM Amp HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(crate::theme::readable_accent(
