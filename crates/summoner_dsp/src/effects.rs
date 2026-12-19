@@ -502,13 +502,14 @@ impl SignalProcessor for DeesserNode {
     }
 }
 
-/// Harmonic Exciter node for adding synthesized high-frequency harmonics.
+/// True-stereo Harmonic Exciter node for adding synthesized high-frequency harmonics.
 #[derive(Debug)]
 pub struct HarmonicExciterNode {
     pub frequency: f32,
     pub drive: f32,
     pub blend: f32,
     hp_state: f32,
+    hp_state_r: f32,
 }
 
 impl HarmonicExciterNode {
@@ -518,6 +519,7 @@ impl HarmonicExciterNode {
             drive: 2.0,
             blend: 0.3,
             hp_state: 0.0,
+            hp_state_r: 0.0,
         }
     }
 }
@@ -531,6 +533,20 @@ impl Default for HarmonicExciterNode {
 impl SignalProcessor for HarmonicExciterNode {
     fn name(&self) -> &str {
         "HarmonicExciterNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.frequency = value.clamp(500.0, 16000.0),
+                1 => self.drive = value.clamp(0.1, 10.0),
+                2 => self.blend = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
     }
 
     fn process_block(
@@ -549,24 +565,34 @@ impl SignalProcessor for HarmonicExciterNode {
             44100.0
         };
         let dt = 1.0 / sr;
-        let hp_alpha = (-2.0 * std::f32::consts::PI * self.frequency * dt).exp();
+        let hp_alpha =
+            (-2.0 * std::f32::consts::PI * self.frequency.clamp(500.0, sr * 0.45) * dt).exp();
 
         for i in 0..num_samples {
-            let in_sample = inputs[0][i];
-            let hp_signal = in_sample - self.hp_state;
-            self.hp_state = self.hp_state * hp_alpha + in_sample * (1.0 - hp_alpha);
+            let in_l = inputs[0][i];
+            let in_r = if inputs.len() > 1 && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
 
-            let driven = hp_signal * self.drive;
-            let harmonic = (driven.sin() + 0.5 * driven.powi(2)).clamp(-1.0, 1.0);
+            let hp_l = in_l - self.hp_state;
+            self.hp_state = self.hp_state * hp_alpha + in_l * (1.0 - hp_alpha);
+            let dl = hp_l * self.drive;
+            let harm_l = (dl.sin() + 0.5 * dl.powi(2)).clamp(-1.0, 1.0);
 
-            for (ch_idx, out_ch) in outputs.iter_mut().enumerate() {
+            let hp_r = in_r - self.hp_state_r;
+            self.hp_state_r = self.hp_state_r * hp_alpha + in_r * (1.0 - hp_alpha);
+            let dr = hp_r * self.drive;
+            let harm_r = (dr.sin() + 0.5 * dr.powi(2)).clamp(-1.0, 1.0);
+
+            outputs[0][i] = in_l + harm_l * self.blend;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = in_r + harm_r * self.blend;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    let s = if ch_idx < inputs.len() && i < inputs[ch_idx].len() {
-                        inputs[ch_idx][i]
-                    } else {
-                        in_sample
-                    };
-                    out_ch[i] = s + harmonic * self.blend;
+                    out_ch[i] = in_l + harm_l * self.blend;
                 }
             }
         }
