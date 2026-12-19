@@ -8,7 +8,7 @@ This document details the embedded **`libgit2` Micro-Commit Engine**, session DA
 
 In traditional DAWs, undo history is an in-memory stack lost upon closing the project or crashing.
 
-Summoner DAW embeds a native Git repository (`libgit2` via the `git2` crate) directly inside every project directory (`.summoner/`). Every parameter tweak, sequence edit, or node routing change creates an atomic, in-memory **micro-commit** on a Directed Acyclic Graph (DAG).
+Summoner DAW provides both an in-memory micro-commit DAG (`GitSessionDag` in `crates/summoner_project/src/git_dag.rs`, keyed by 12-hex BLAKE3 hashes with friendly milestones) and a native Git repository (`libgit2` via the `git2` crate, `open_or_init_repo`) initialized directly in the project directory (`.git/`). Meanwhile, `.summoner/` stores session operational state: `.summoner/backups/`, `.summoner/session.lock`, and `.summoner/scratch/`.
 
 ```
 [Commit A: Initial Session]
@@ -36,5 +36,6 @@ Summoner DAW embeds a native Git repository (`libgit2` via the `git2` crate) dir
 Because session files are stored in Git-native format:
 
 1. **Patch Generation (`summon patch-export`):** Export session branches or state diffs as standard Git `.patch` files.
-2. **Patch to PR (`summon patch-to-pr`):** Export sound design changes or preset creations directly as GitHub Pull Requests or Git patches for collaborative music production.
-3. **Merging Sessions:** Merge tracks or presets from another contributor's session using Git merge algorithms.
+2. **CLAP Template Export (`summon patch-export-clap`):** Export a session as a standalone CLAP plugin template project.
+3. **Patch to PR (`summon patch-to-pr`):** Export sound design changes or preset creations directly as GitHub Pull Requests or Git patches for collaborative music production.
+4. **Merging Sessions:** Merge tracks or presets from another contributor's session using Git merge algorithms.
