@@ -26,17 +26,28 @@ Summoner DAW enforces strict real-time audio constraints to prevent xruns, audio
 We provide shortcuts via `Makefile`:
 
 ```bash
-# Check compilation and clippy lints across all workspace crates
-make check
+# Run the full CI gate (fmt check, clippy -D warnings w/ summon/gui, tests, capabilities --deny-simulated)
+make verify
 
-# Run unit tests and doctests
+# Run unit tests and doctests (with gui feature)
 make test
 
-# Format codebase according to Rust guidelines
+# Check compilation without producing binaries
+make check
+
+# Check formatting / auto-format
 make fmt
+make fmt-fix
 
 # Build release binaries
 make build
+```
+
+Also run these repository hygiene scripts when modifying module sizes or `factory*.rs` catalog entries:
+
+```bash
+python scripts/check_file_sizes.py
+python scripts/sync_dsp_catalog.py --check
 ```
 
 ---

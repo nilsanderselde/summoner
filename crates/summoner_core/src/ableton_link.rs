@@ -633,17 +633,29 @@ mod tests {
         let addr1 = peer1.local_addr().unwrap();
         let addr2 = peer2.local_addr().unwrap();
 
+        fn wait_for_network(peer: &LinkUdpPeer) -> usize {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            loop {
+                let n = peer.poll_network();
+                if n >= 1 {
+                    return n;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "timed out waiting for Link UDP datagram"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
+
         peer1.send_ping(addr2).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        assert!(peer2.poll_network() >= 1);
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        assert!(peer1.poll_network() >= 1);
+        assert!(wait_for_network(&peer2) >= 1);
+        assert!(wait_for_network(&peer1) >= 1);
         assert_eq!(peer1.engine.query_audio_block_sync().num_peers, 1);
 
         peer1.engine.set_playing(true);
         peer1.broadcast_sync(addr2).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        assert!(peer2.poll_network() >= 1);
+        assert!(wait_for_network(&peer2) >= 1);
         assert!(peer2.engine.is_playing());
         assert!((peer2.engine.tempo() - 128.0).abs() < 1e-4);
         assert!(addr1.port() > 0);

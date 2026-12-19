@@ -166,13 +166,14 @@ impl ClapHostEngine {
     }
 
     pub fn process_block(&mut self, buffer: &mut ClapProcessBuffer) {
-        // Sort automations by sample offset for sample-accurate ramp processing
-        buffer.automations.sort_by_key(|a| a.sample_offset);
+        // Sort automations by sample offset without scratch-buffer allocation
+        buffer.automations.sort_unstable_by_key(|a| a.sample_offset);
         for auto in &buffer.automations {
             self.parameters.insert(auto.param_id, auto.value);
         }
 
-        self.mpe_handler = buffer.mpe_events.clone();
+        self.mpe_handler.clear();
+        self.mpe_handler.extend_from_slice(&buffer.mpe_events);
 
         // Process audio channels
         let gain = *self.parameters.get(&0).unwrap_or(&1.0);
