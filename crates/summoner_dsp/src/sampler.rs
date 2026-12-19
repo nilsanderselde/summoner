@@ -475,11 +475,18 @@ impl SignalProcessor for SamplerNode {
         "SamplerNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, .. } => {
-                self.trigger_pitch(note as f64 - 60.0);
+                if ctx.tuning_edo_divisions == 12 && (ctx.tuning_root_hz - 440.0).abs() < 1e-3 {
+                    self.trigger_pitch(note as f64 - 60.0);
+                } else {
+                    let root_c4_12tet = 440.0 * 2.0f32.powf(-9.0 / 12.0);
+                    self.trigger_pitch(0.0);
+                    self.playback_rate =
+                        (ctx.note_to_hz(note as i32) / root_c4_12tet).clamp(0.0625, 16.0) as f64;
+                }
             }
             NodeEvent::NoteOff { .. } => {
                 self.stop();
@@ -682,12 +689,22 @@ impl SignalProcessor for MultiSamplerNode {
         "MultiSamplerNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
                 self.trigger_note_zero_alloc(note, vel_u8.max(1));
+                if ctx.tuning_edo_divisions != 12 || (ctx.tuning_root_hz - 440.0).abs() >= 1e-3 {
+                    if let Some(idx) = self.active_region_idx {
+                        if let Some(region) = self.bank.regions.get(idx) {
+                            let root_hz =
+                                440.0 * 2.0f32.powf((region.pitch_keycenter as f32 - 69.0) / 12.0);
+                            self.playback_rate =
+                                (ctx.note_to_hz(note as i32) / root_hz).clamp(0.0625, 16.0) as f64;
+                        }
+                    }
+                }
             }
             NodeEvent::NoteOff { .. } => {
                 self.stop();
@@ -1147,6 +1164,56 @@ mod tests {
             (out_m[0] - 0.75).abs() < 0.01,
             "Expected MultiSamplerNode offset start at ~0.75, got {}",
             out_m[0]
+        );
+    }
+
+    #[test]
+    fn test_samplers_microtonal_note_on() {
+        use summoner_core::node::NodeEvent;
+        let data = vec![0.25f32; 256];
+        let mut sampler = SamplerNode::new();
+        sampler.set_buffer(Arc::new(SampleBuffer::new(data.clone(), 48_000, 1)));
+        let mut ctx = ProcessContext::new(48_000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
+
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        sampler.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        drop(_guard);
+
+        let root_c4_12tet = 440.0 * 2.0f32.powf(-9.0 / 12.0);
+        let expected_rate = (ctx.note_to_hz(60) / root_c4_12tet) as f64;
+        assert!(
+            (sampler.playback_rate - expected_rate).abs() < 1e-4,
+            "Expected microtonal playback_rate {}, got {}",
+            expected_rate,
+            sampler.playback_rate
+        );
+
+        let mut bank = MultiSampleBank::new_default_gm_bank(48_000);
+        bank.regions[0].buffer = Some(Arc::new(SampleBuffer::new(data, 48_000, 1)));
+        bank.regions[0].lokey = 0;
+        bank.regions[0].hikey = 127;
+        bank.regions[0].pitch_keycenter = 60;
+        let mut multi = MultiSamplerNode::new(bank);
+        multi.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        assert!(
+            (multi.playback_rate - expected_rate).abs() < 1e-4,
+            "Expected MultiSamplerNode microtonal playback_rate {}, got {}",
+            expected_rate,
+            multi.playback_rate
         );
     }
 }

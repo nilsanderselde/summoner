@@ -197,7 +197,17 @@ pub struct TonewheelOrgan {
     dc_y1: f32,
     #[serde(skip)]
     click_noise_state: u32,
+    #[serde(skip)]
+    last_tuning_edo: u32,
+    #[serde(skip)]
+    last_tuning_root_hz: f32,
 }
+
+/// Authentic Hammond B3 synchronous tonewheel gear-ratio deviations (A4 = exact 440.0 Hz,
+/// locked exact 2^k octaves, subtle sub-cent pitch-class offsets vs 12-TET).
+const GEAR_OFFSET_CENTS: [f32; 12] = [
+    0.35, -0.45, 0.20, -0.30, 0.50, -0.25, 0.40, -0.15, 0.30, 0.0, -0.40, 0.25,
+];
 
 impl TonewheelOrgan {
     /// Creates a new physical modeling tonewheel organ synthesizer.
@@ -205,11 +215,6 @@ impl TonewheelOrgan {
         let sr = sample_rate.max(8000);
         let prof = TonewheelOrganProfile::ClassicGospel;
 
-        // Authentic Hammond B3 synchronous tonewheel gear-ratio deviations (A4 = exact 440.0 Hz,
-        // locked exact 2^k octaves, subtle sub-cent pitch-class offsets vs 12-TET).
-        const GEAR_OFFSET_CENTS: [f32; 12] = [
-            0.35, -0.45, 0.20, -0.30, 0.50, -0.25, 0.40, -0.15, 0.30, 0.0, -0.40, 0.25,
-        ];
         let mut tonewheel_freqs = [0.0f32; NUM_TONEWHEELS];
         for (i, freq) in tonewheel_freqs.iter_mut().enumerate() {
             let midi_note = 24.0 + i as f32;
@@ -244,6 +249,8 @@ impl TonewheelOrgan {
             dc_x1: 0.0,
             dc_y1: 0.0,
             click_noise_state: 0x9E37_79B9,
+            last_tuning_edo: 12,
+            last_tuning_root_hz: 440.0,
         };
 
         // Initialize pseudo-random initial phases across wheels to prevent phase alignment spikes
@@ -494,6 +501,25 @@ impl TonewheelOrgan {
 
         self.dc_y1.clamp(-1.0, 1.0)
     }
+
+    fn sync_tuning(&mut self, ctx: &ProcessContext) {
+        let edo = ctx.tuning_edo_divisions.max(1);
+        let root_hz = if ctx.tuning_root_hz.is_finite() && ctx.tuning_root_hz > 0.0 {
+            ctx.tuning_root_hz
+        } else {
+            440.0
+        };
+        if edo == self.last_tuning_edo && (root_hz - self.last_tuning_root_hz).abs() <= 1e-4 {
+            return;
+        }
+        for (i, freq) in self.tonewheel_freqs.iter_mut().enumerate() {
+            let base_hz = ctx.note_to_hz(24 + i as i32);
+            let gear_ratio = 2.0_f32.powf(GEAR_OFFSET_CENTS[i % 12] / 1200.0);
+            *freq = (base_hz * gear_ratio).max(8.0);
+        }
+        self.last_tuning_edo = edo;
+        self.last_tuning_root_hz = root_hz;
+    }
 }
 
 impl SignalProcessor for TonewheelOrgan {
@@ -501,18 +527,37 @@ impl SignalProcessor for TonewheelOrgan {
         "TonewheelOrgan"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
+                self.sync_tuning(ctx);
                 self.note_on(note, velocity);
             }
             NodeEvent::NoteOff { note } => {
                 self.note_off(note);
             }
-            NodeEvent::SetParam { id: 0, value } => {
-                self.master_gain = value.clamp(0.0, 2.0);
-            }
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
+                0 => self.master_gain = value.clamp(0.0, 2.0),
+                1 => self.key_click_amount = value.clamp(0.0, 1.0),
+                2 => self.crosstalk_amount = value.clamp(0.0, 1.0),
+                3 => self.percussion_enabled = value >= 0.5,
+                4 => {
+                    self.vibrato_mode = match value.round().clamp(0.0, 6.0) as u8 {
+                        0 => VibratoChorusMode::Off,
+                        1 => VibratoChorusMode::V1,
+                        2 => VibratoChorusMode::C1,
+                        3 => VibratoChorusMode::V2,
+                        4 => VibratoChorusMode::C2,
+                        5 => VibratoChorusMode::V3,
+                        _ => VibratoChorusMode::C3,
+                    };
+                }
+                10..=18 => {
+                    self.drawbars[(id - 10) as usize] = value.clamp(0.0, 8.0);
+                }
+                _ => {}
+            },
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -631,5 +676,51 @@ mod tests {
         for _ in 0..10 {
             organ.process_block(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         }
+    }
+
+    #[test]
+    fn test_tonewheel_organ_microtonal_and_set_param_zero_alloc() {
+        let mut organ = TonewheelOrgan::new(48000);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
+
+        let _guard = AllocGuard::new();
+        organ.handle_event(
+            &summoner_core::node::NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.85,
+            },
+            &ctx,
+        );
+        organ.handle_event(
+            &summoner_core::node::NodeEvent::SetParam { id: 1, value: 0.6 },
+            &ctx,
+        );
+        organ.handle_event(
+            &summoner_core::node::NodeEvent::SetParam { id: 2, value: 0.2 },
+            &ctx,
+        );
+        organ.handle_event(
+            &summoner_core::node::NodeEvent::SetParam { id: 3, value: 0.0 },
+            &ctx,
+        );
+        organ.handle_event(
+            &summoner_core::node::NodeEvent::SetParam { id: 4, value: 6.0 },
+            &ctx,
+        );
+        organ.handle_event(
+            &summoner_core::node::NodeEvent::SetParam { id: 10, value: 4.5 },
+            &ctx,
+        );
+        drop(_guard);
+
+        let expected_c4 = ctx.note_to_hz(60) * 2.0_f32.powf(GEAR_OFFSET_CENTS[0] / 1200.0);
+        assert!((organ.tonewheel_freqs[36] - expected_c4).abs() < 1e-2);
+        assert!((organ.key_click_amount - 0.6).abs() < 1e-5);
+        assert!((organ.crosstalk_amount - 0.2).abs() < 1e-5);
+        assert!(!organ.percussion_enabled);
+        assert_eq!(organ.vibrato_mode, VibratoChorusMode::C3);
+        assert!((organ.drawbars[0] - 4.5).abs() < 1e-5);
     }
 }

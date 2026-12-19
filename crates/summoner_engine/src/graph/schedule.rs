@@ -58,7 +58,7 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "pos_x" => 0,
         "1" | "res" | "resonance" | "q" | "pw" | "pulse_width" | "depth" | "mix" | "feedback"
         | "grain_duration_ms" | "decay_t60_sec" | "ground_damping" | "p2" | "ceiling_db"
-        | "master_dry_wet" | "pos_y" => 1,
+        | "master_dry_wet" | "pos_y" | "key_click" => 1,
         "2"
         | "attack"
         | "damping"
@@ -73,7 +73,9 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "knee_db"
         | "resonance_q"
         | "horn_drum_balance_pct"
-        | "pos_z" => 2,
+        | "pos_z"
+        | "organ_crosstalk"
+        | "leakage" => 2,
         "3"
         | "decay"
         | "scrub_position"
@@ -85,7 +87,8 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "transformer_iron"
         | "release_ms"
         | "sensitivity"
-        | "drive_saturation_db" => 3,
+        | "drive_saturation_db"
+        | "percussion_enabled" => 3,
         "4"
         | "sustain"
         | "accent"
@@ -97,12 +100,22 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
         | "crosstalk"
         | "isp_protection"
         | "sweep_range_octaves"
-        | "mic_spread_deg" => 4,
+        | "mic_spread_deg"
+        | "vibrato_mode" => 4,
         "5" | "release" | "waveform" | "dry_wet" | "stereo_width" | "p6" | "head_bump" => 5,
         "6" | "freeze" | "p7" | "wow_flutter" => 6,
         "7" | "cloud_feedback" | "p8" | "hysteresis" => 7,
         "8" | "reverse_probability" | "output_gain" => 8,
         "9" | "stereo_spread" => 9,
+        "10" | "drawbar_1" => 10,
+        "11" | "drawbar_2" => 11,
+        "12" | "drawbar_3" => 12,
+        "13" | "drawbar_4" => 13,
+        "14" | "drawbar_5" => 14,
+        "15" | "drawbar_6" => 15,
+        "16" | "drawbar_7" => 16,
+        "17" | "drawbar_8" => 17,
+        "18" | "drawbar_9" => 18,
         other => other.parse::<u32>().unwrap_or(0),
     }
 }
