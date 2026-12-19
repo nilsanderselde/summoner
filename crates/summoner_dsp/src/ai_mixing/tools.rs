@@ -154,6 +154,20 @@ impl AudioNode for AutomatedDynamicEqNode {
         "AutomatedDynamicEqNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.notch_frequency_hz = value.clamp(20.0, 20000.0),
+                1 => self.max_cut_db = value.clamp(0.0, 24.0),
+                2 => self.sidechain_threshold = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -232,6 +246,19 @@ impl SignalProcessor for NeuralTransientShaperNode {
 impl AudioNode for NeuralTransientShaperNode {
     fn name(&self) -> &str {
         "NeuralTransientShaperNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.attack_gain = value.clamp(0.25, 4.0),
+                1 => self.sustain_gain = value.clamp(0.25, 4.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -358,6 +385,14 @@ impl SignalProcessor for NeuralBassGeneratorNode {
 impl AudioNode for NeuralBassGeneratorNode {
     fn name(&self) -> &str {
         "NeuralBassGeneratorNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.sub_octave_mix = value.clamp(0.0, 1.0);
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
