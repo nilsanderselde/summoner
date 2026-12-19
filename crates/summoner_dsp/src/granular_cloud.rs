@@ -630,13 +630,14 @@ impl AudioNode for GranularCloudNode {
         self.process_block(inputs, outputs, ctx);
     }
 
-    fn handle_event(&mut self, event: &NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &NodeEvent, ctx: &ProcessContext) {
         match *event {
             NodeEvent::NoteOn { note, .. } => {
                 self.midi_active = true;
                 self.gate_open = true;
-                // Fallback source root is A4 (MIDI 69, 440 Hz)
-                self.pitch_semitones = (note as f32 - 69.0).clamp(-36.0, 24.0);
+                // Fallback source root is A4 (MIDI 69, 440 Hz), honoring track tuning
+                let hz = ctx.note_to_hz(note as i32).max(20.0);
+                self.pitch_semitones = (12.0 * (hz / 440.0).log2()).clamp(-36.0, 24.0);
                 self.trigger_accumulator = 1.0;
                 self.spawn_grain();
             }
@@ -800,5 +801,27 @@ mod tests {
         assert!((cloud.feedback - 0.35).abs() < 1e-3);
         assert!((cloud.reverse_probability - 0.50).abs() < 1e-3);
         assert!((cloud.stereo_spread - 0.90).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_granular_cloud_microtonal_note_on() {
+        let mut cloud = GranularCloudNode::new_with_fallback(48000);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
+        let _guard = summoner_core::allocator::AllocGuard::new();
+        summoner_core::node::AudioNode::handle_event(
+            &mut cloud,
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx,
+        );
+        drop(_guard);
+
+        let expected_hz = ctx.note_to_hz(60).max(20.0);
+        let expected_semi = (12.0 * (expected_hz / 440.0).log2()).clamp(-36.0, 24.0);
+        assert!((cloud.pitch_semitones - expected_semi).abs() < 1e-3);
     }
 }

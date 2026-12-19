@@ -339,12 +339,26 @@ impl SignalProcessor for StreamingSamplerNode {
         "StreamingSamplerNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
                 self.trigger_note(note, vel_u8.max(1));
+                if ctx.tuning_edo_divisions != 12 || (ctx.tuning_root_hz - 440.0).abs() >= 1e-3 {
+                    let note_hz = ctx.note_to_hz(note as i32);
+                    for v in self
+                        .voices
+                        .iter_mut()
+                        .filter(|v| v.active && v.note == note)
+                    {
+                        if let Some(region) = self.bank.regions.get(v.region_idx) {
+                            let root_hz =
+                                440.0 * 2.0f32.powf((region.pitch_keycenter as f32 - 69.0) / 12.0);
+                            v.playback_rate = (note_hz / root_hz).clamp(0.0625, 16.0) as f64;
+                        }
+                    }
+                }
             }
             NodeEvent::NoteOff { note, .. } => {
                 self.stop_note(note);
