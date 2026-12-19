@@ -116,6 +116,9 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 "Validation complete: {} errors, {} warnings.",
                 errors, warnings
             );
+            if errors > 0 {
+                std::process::exit(1);
+            }
         }
         "profile" => {
             let path_str = args
