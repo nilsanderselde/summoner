@@ -26,15 +26,17 @@ pub enum DrumKitPreset {
     Tr909,
     IdmGlitch,
     GabberOverdrive,
+    AcousticStudio,
 }
 
 impl DrumKitPreset {
-    /// Parse a numeric `kit` parameter (`0=808, 1=909, 2=IDM, 3=Gabber`).
+    /// Parse a numeric `kit` parameter (`0=808, 1=909, 2=IDM, 3=Gabber, 4=Acoustic`).
     pub fn from_f32(v: f32) -> Self {
         match v.round() as i32 {
             1 => Self::Tr909,
             2 => Self::IdmGlitch,
             3 => Self::GabberOverdrive,
+            4 => Self::AcousticStudio,
             _ => Self::Tr808,
         }
     }
@@ -45,6 +47,7 @@ impl DrumKitPreset {
             Self::Tr909 => "TR-909 Punch Kit",
             Self::IdmGlitch => "IDM Micro-Glitch Kit",
             Self::GabberOverdrive => "Gabber Overdrive Kit",
+            Self::AcousticStudio => "Acoustic Studio Kit",
         }
     }
 }
@@ -71,6 +74,19 @@ fn normalize_headroom(buf: &mut [f32], target_peak: f32) {
     }
 }
 
+fn remove_dc_1pole(buf: &mut [f32], sr: u32) {
+    let r = (1.0 - TAU * 18.0 / (sr.max(8_000) as f32)).clamp(0.990, 0.9995);
+    let mut x1 = 0.0f32;
+    let mut y1 = 0.0f32;
+    for s in buf.iter_mut() {
+        let x = *s;
+        let y = x - x1 + r * y1;
+        x1 = x;
+        y1 = y;
+        *s = y;
+    }
+}
+
 fn synth_kick(
     sr: u32,
     start_hz: f32,
@@ -90,13 +106,15 @@ fn synth_kick(
         phase += TAU * freq / sr as f32;
         let amp = (-t / decay_s).exp();
         let punch_click = if t < 0.004 {
-            (1.0 - t / 0.004) * click * (0.6 + 0.4 * rng.next_bipolar())
+            // Bipolar beater transient prevents positive DC pulse shift
+            (1.0 - t / 0.004) * click * rng.next_bipolar()
         } else {
             0.0
         };
         let raw = phase.sin() * amp + punch_click;
         out.push((raw * drive).tanh());
     }
+    remove_dc_1pole(&mut out, sr);
     normalize_headroom(&mut out, 0.96);
     out
 }
@@ -254,6 +272,9 @@ impl DrumMachineDevice {
             }
             DrumKitPreset::GabberOverdrive => {
                 (220.0, 52.0, 0.38, 4.20, 0.95, 210.0, 0.15, 1.50, 1.18, 1.1)
+            }
+            DrumKitPreset::AcousticStudio => {
+                (148.0, 56.0, 0.19, 1.18, 0.48, 188.0, 0.13, 1.05, 1.04, 0.92)
             }
         };
 
@@ -426,6 +447,7 @@ mod tests {
             DrumKitPreset::Tr909,
             DrumKitPreset::IdmGlitch,
             DrumKitPreset::GabberOverdrive,
+            DrumKitPreset::AcousticStudio,
         ] {
             let mut dev = DrumMachineDevice::with_procedural_kit(sr, preset);
             assert_eq!(dev.pads.len(), 16);

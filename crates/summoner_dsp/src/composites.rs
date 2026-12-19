@@ -669,12 +669,13 @@ pub struct GlitchPercussionSynth {
     pub comb_filter: FilterComb,
     pub stutter: GlitchStutter,
     pub perc_env: EnvADSR,
+    dc_x1: [f32; 2],
+    dc_y1: [f32; 2],
 }
 
 impl GlitchPercussionSynth {
     pub fn new(pitch_freq: f32) -> Self {
-        let mut perc_env = EnvADSR::new(0.001, 0.08, 0.0, 0.001);
-        perc_env.trigger(true);
+        let perc_env = EnvADSR::new(0.001, 0.08, 0.0, 0.001);
 
         Self {
             noise: NoiseGen::new(NoiseType::White),
@@ -683,6 +684,8 @@ impl GlitchPercussionSynth {
             comb_filter: FilterComb::new(pitch_freq * 2.0, 0.8),
             stutter: GlitchStutter::new(256),
             perc_env,
+            dc_x1: [0.0; 2],
+            dc_y1: [0.0; 2],
         }
     }
 
@@ -765,6 +768,23 @@ impl SignalProcessor for GlitchPercussionSynth {
                     .process_block(&[&temp_l[..chunk_len]], &mut out_slices, ctx);
             }
             offset += chunk_len;
+        }
+
+        // Remove asymmetric bitcrusher/comb DC offset (~18 Hz highpass corner)
+        let r_dc = (1.0 - std::f32::consts::TAU * 18.0 / (ctx.sample_rate.max(8000) as f32))
+            .clamp(0.990, 0.9995);
+        for (ch_idx, out_ch) in outputs.iter_mut().take(2).enumerate() {
+            let mut x1 = self.dc_x1[ch_idx];
+            let mut y1 = self.dc_y1[ch_idx];
+            for s in out_ch.iter_mut().take(num_samples) {
+                let x = *s;
+                let y = x - x1 + r_dc * y1;
+                x1 = x;
+                y1 = if y.is_finite() { y } else { 0.0 };
+                *s = y1.clamp(-1.0, 1.0);
+            }
+            self.dc_x1[ch_idx] = x1;
+            self.dc_y1[ch_idx] = y1;
         }
     }
 }

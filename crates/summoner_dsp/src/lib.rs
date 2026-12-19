@@ -296,15 +296,20 @@ use summoner_core::node::{AudioNode, ProcessContext};
 pub struct PluckedStringNode {
     pub string: KarplusStrongString,
     onset_env: f32,
+    damp_env: f32,
+    gate: bool,
+    active_note: Option<u8>,
 }
 
 impl PluckedStringNode {
     pub fn new(frequency: f32, sample_rate: u32) -> Self {
-        let mut string = KarplusStrongString::new(frequency, sample_rate, 0.99);
-        string.pluck(1.0);
+        let string = KarplusStrongString::new(frequency, sample_rate, 0.99);
         Self {
             string,
-            onset_env: 1.0,
+            onset_env: 0.0,
+            damp_env: 0.0,
+            gate: false,
+            active_note: None,
         }
     }
 }
@@ -326,8 +331,15 @@ impl AudioNode for PluckedStringNode {
                 self.string.set_frequency(ctx.note_to_hz(note as i32), sr);
                 self.string.pluck(velocity.clamp(0.0, 1.0));
                 self.onset_env = 0.0;
+                self.damp_env = 1.0;
+                self.gate = true;
+                self.active_note = Some(note);
             }
-            NodeEvent::NoteOff { .. } => {}
+            NodeEvent::NoteOff { note } => {
+                if self.active_note.is_none() || self.active_note == Some(note) {
+                    self.gate = false;
+                }
+            }
             NodeEvent::SetParam { id: 0, value } => {
                 let sr = if ctx.sample_rate > 0 {
                     ctx.sample_rate
@@ -335,6 +347,9 @@ impl AudioNode for PluckedStringNode {
                     44100
                 };
                 self.string.set_frequency(value.max(10.0), sr);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.string.set_decay(value);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -353,11 +368,15 @@ impl AudioNode for PluckedStringNode {
         let num_samples = output[0].len();
         let sr = _ctx.sample_rate.max(8000) as f32;
         let atk_inc = 1.0 / (0.0035 * sr);
+        let damp_coeff = (-1.0 / (0.045 * sr)).exp();
         for i in 0..num_samples {
             if self.onset_env < 1.0 {
                 self.onset_env = (self.onset_env + atk_inc).min(1.0);
             }
-            let sample = self.string.process_sample() * self.onset_env;
+            if !self.gate {
+                self.damp_env *= damp_coeff;
+            }
+            let sample = self.string.process_sample() * self.onset_env * self.damp_env;
             for out_ch in output.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = sample;

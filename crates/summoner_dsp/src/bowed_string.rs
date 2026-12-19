@@ -503,6 +503,10 @@ pub struct BowedStringNode {
     target_bow_vel: f32,
     current_bow_vel: f32,
     amp_env: f32,
+    out_dc_x1: f32,
+    out_dc_y1: f32,
+    stereo_buf: [f32; 512],
+    stereo_pos: usize,
 }
 
 impl BowedStringNode {
@@ -516,6 +520,10 @@ impl BowedStringNode {
             target_bow_vel: 0.0,
             current_bow_vel: 0.0,
             amp_env: 0.0,
+            out_dc_x1: 0.0,
+            out_dc_y1: 0.0,
+            stereo_buf: [0.0; 512],
+            stereo_pos: 0,
         }
     }
 }
@@ -587,6 +595,9 @@ impl AudioNode for BowedStringNode {
         // Let string & body resonate naturally after bow lift (slow gentle tail fade)
         let tail_coeff = 1.0 - (-1.0 / (0.280 * sr)).exp();
 
+        let r_dc = (1.0 - 2.0 * PI * 18.0 / sr).clamp(0.990, 0.9995);
+        let tap_l = ((0.0047 * sr) as usize).clamp(16, 511);
+        let tap_r = ((0.0073 * sr) as usize).clamp(24, 511);
         for i in 0..frames {
             let b_coeff = if self.gate { atk_coeff } else { bow_rel_coeff };
             let e_coeff = if self.gate { atk_coeff } else { tail_coeff };
@@ -600,10 +611,21 @@ impl AudioNode for BowedStringNode {
             } else {
                 0.0
             };
-            let out_sample = self.bowed_string.process_sample(excitation) * self.amp_env;
-            for ch in output.iter_mut() {
+            let raw = self.bowed_string.process_sample(excitation) * self.amp_env;
+            // Post-envelope DC blocker removes sub-18 Hz residual from asymmetric Helmholtz wave shaping
+            let dc = raw - self.out_dc_x1 + r_dc * self.out_dc_y1;
+            self.out_dc_x1 = raw;
+            self.out_dc_y1 = if dc.is_finite() { dc } else { 0.0 };
+            let mono = self.out_dc_y1;
+            self.stereo_buf[self.stereo_pos] = mono;
+            let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
+            let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];
+            self.stereo_pos = (self.stereo_pos + 1) & 511;
+            let out_l = (mono + 0.14 * (ref_l - ref_r)).clamp(-1.0, 1.0);
+            let out_r = (mono + 0.14 * (ref_r - ref_l)).clamp(-1.0, 1.0);
+            for (ch_idx, ch) in output.iter_mut().enumerate() {
                 if i < ch.len() {
-                    ch[i] = out_sample;
+                    ch[i] = if ch_idx == 1 { out_r } else { out_l };
                 }
             }
         }

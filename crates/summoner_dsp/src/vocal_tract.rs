@@ -557,6 +557,10 @@ pub struct VocalTractNode {
     amp_env: f32,
     velocity: f32,
     was_silent: bool,
+    out_dc_x1: f32,
+    out_dc_y1: f32,
+    stereo_buf: [f32; 512],
+    stereo_pos: usize,
 }
 
 impl VocalTractNode {
@@ -569,6 +573,10 @@ impl VocalTractNode {
             amp_env: 1.0,
             velocity: 1.0,
             was_silent: false,
+            out_dc_x1: 0.0,
+            out_dc_y1: 0.0,
+            stereo_buf: [0.0; 512],
+            stereo_pos: 0,
         }
     }
 
@@ -584,6 +592,10 @@ impl VocalTractNode {
             amp_env: 0.0,
             velocity: 0.0,
             was_silent: true,
+            out_dc_x1: 0.0,
+            out_dc_y1: 0.0,
+            stereo_buf: [0.0; 512],
+            stereo_pos: 0,
         }
     }
 }
@@ -666,13 +678,16 @@ impl AudioNode for VocalTractNode {
         let rel = 1.0 - (-1.0 / (0.045 * sr)).exp();
 
         let has_ext = !inputs.is_empty() && inputs[0].iter().any(|s| s.abs() > 1e-6);
+        let r_dc = (1.0 - std::f32::consts::TAU * 22.0 / sr).clamp(0.990, 0.9995);
+        let tap_l = ((0.0039 * sr) as usize).clamp(16, 511);
+        let tap_r = ((0.0067 * sr) as usize).clamp(24, 511);
 
         for i in 0..num_samples {
             let target = if self.gate { self.velocity } else { 0.0 };
             let coeff = if self.gate { atk } else { rel };
             self.amp_env += (target - self.amp_env) * coeff;
 
-            if has_ext {
+            let raw_opt = if has_ext {
                 self.was_silent = false;
                 self.tract.internal_glottis_gain = 0.0;
                 let ext_in = if i < inputs[0].len() {
@@ -680,31 +695,43 @@ impl AudioNode for VocalTractNode {
                 } else {
                     0.0
                 };
-                let out_sample = (self.tract.process_sample(ext_in) * 0.75).clamp(-1.0, 1.0);
-                for ch in outputs.iter_mut() {
-                    if i < ch.len() {
-                        ch[i] = out_sample;
-                    }
-                }
+                Some((self.tract.process_sample(ext_in) * 0.75).clamp(-1.0, 1.0))
             } else if self.amp_env > 1e-6 || self.gate {
                 self.was_silent = false;
                 self.tract.internal_glottis_gain = 0.4 * self.amp_env;
-                let out_sample = self.tract.process_sample(0.0).clamp(-1.0, 1.0);
-                for ch in outputs.iter_mut() {
-                    if i < ch.len() {
-                        ch[i] = out_sample;
-                    }
-                }
+                Some(self.tract.process_sample(0.0).clamp(-1.0, 1.0))
             } else {
                 if !self.was_silent {
                     self.tract.reset();
                     self.tract.internal_glottis_gain = 0.0;
+                    self.out_dc_x1 = 0.0;
+                    self.out_dc_y1 = 0.0;
+                    self.stereo_buf.fill(0.0);
+                    self.stereo_pos = 0;
                     self.was_silent = true;
                 }
-                for ch in outputs.iter_mut() {
-                    if i < ch.len() {
-                        ch[i] = 0.0;
-                    }
+                None
+            };
+
+            let (out_l, out_r) = if let Some(raw) = raw_opt {
+                let dc = raw - self.out_dc_x1 + r_dc * self.out_dc_y1;
+                self.out_dc_x1 = raw;
+                self.out_dc_y1 = if dc.is_finite() { dc } else { 0.0 };
+                let mono = self.out_dc_y1;
+                self.stereo_buf[self.stereo_pos] = mono;
+                let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
+                let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];
+                self.stereo_pos = (self.stereo_pos + 1) & 511;
+                (
+                    (mono + 0.12 * (ref_l - ref_r)).clamp(-1.0, 1.0),
+                    (mono + 0.12 * (ref_r - ref_l)).clamp(-1.0, 1.0),
+                )
+            } else {
+                (0.0, 0.0)
+            };
+            for (ch_idx, ch) in outputs.iter_mut().enumerate() {
+                if i < ch.len() {
+                    ch[i] = if ch_idx == 1 { out_r } else { out_l };
                 }
             }
         }
