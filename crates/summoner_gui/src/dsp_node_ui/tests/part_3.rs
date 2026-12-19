@@ -177,8 +177,8 @@ fn test_tier135_inventory_count_and_parameter_completeness() {
     assert!(registry.list_all().len() >= 1445, "Registry list_all must be >= 1445");
 
     let tier135_nodes = [
-        ("FranklinGlassArmonica", DspNodeCategory::Oscillator),
-        ("FrenchHurdyGurdy", DspNodeCategory::Oscillator),
+        ("FranklinGlassArmonica", DspNodeCategory::AcousticPhysicalModel),
+        ("FrenchHurdyGurdy", DspNodeCategory::AcousticPhysicalModel),
         ("NonlinearJawariBridge", DspNodeCategory::FilterEq),
         ("TrompetteChienBridge", DspNodeCategory::DistortionSaturation),
         ("CassottoToneChamber", DspNodeCategory::FilterEq),
