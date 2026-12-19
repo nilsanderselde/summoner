@@ -177,11 +177,11 @@ impl AudioNode for QuantumStateVectorOscillator {
         "QuantumStateVectorOscillator"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                self.frequency = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                self.frequency = ctx.note_to_hz(note as i32);
                 self.midi_gated = true;
                 self.gate = true;
                 self.active_note = Some(note);

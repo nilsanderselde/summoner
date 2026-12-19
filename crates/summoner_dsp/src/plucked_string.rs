@@ -671,11 +671,11 @@ impl AudioNode for CommutedPluckedStringNode {
         "CommutedPluckedStringNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                let hz = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                let hz = ctx.note_to_hz(note as i32);
                 self.plucked_string.set_palm_mute(0.0);
                 self.plucked_string.set_frequency(hz);
                 let vel = velocity.clamp(0.15, 1.0);
@@ -803,6 +803,27 @@ mod tests {
         assert!(
             peak > 0.05,
             "CommutedPluckedStringNode must sound after NoteOn, got peak {peak}"
+        );
+    }
+
+    #[test]
+    fn test_commuted_plucked_string_respects_microtonal_tuning() {
+        use summoner_core::node::NodeEvent;
+        let mut node = CommutedPluckedStringNode::new(48000);
+        let mut ctx_19 = ProcessContext::new(48000, 120.0, 0);
+        ctx_19.tuning_edo_divisions = 19;
+        node.handle_event(
+            &NodeEvent::NoteOn {
+                note: 60,
+                velocity: 0.9,
+            },
+            &ctx_19,
+        );
+        let expected_hz = ctx_19.note_to_hz(60);
+        assert!(
+            (node.plucked_string.frequency_hz - expected_hz).abs() < 1e-3,
+            "expected 19-EDO Hz {expected_hz}, got {}",
+            node.plucked_string.frequency_hz
         );
     }
 }

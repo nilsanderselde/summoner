@@ -646,11 +646,11 @@ impl AudioNode for PercussionMembraneNode {
         "PercussionMembraneNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
-                let hz = (440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)).clamp(55.0, 600.0);
+                let hz = ctx.note_to_hz(note as i32).clamp(55.0, 600.0);
                 for m in &mut self.membrane.modes {
                     m.y1 *= 0.35;
                     m.y2 *= 0.35;

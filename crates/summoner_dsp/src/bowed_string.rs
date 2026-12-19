@@ -533,7 +533,7 @@ impl AudioNode for BowedStringNode {
         "BowedStringNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
@@ -545,7 +545,7 @@ impl AudioNode for BowedStringNode {
                     }
                     return;
                 }
-                let freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                let freq = ctx.note_to_hz(note as i32);
                 self.bowed_string.set_frequency(freq);
                 self.target_bow_vel = (0.18 + vel * 0.42).clamp(0.0, 1.2);
                 self.active_note = Some(note);

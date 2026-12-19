@@ -296,13 +296,13 @@ impl AudioNode for ModalSynthesisNode {
         "ModalSynthesisNode"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel = velocity.clamp(0.0, 1.0);
                 if vel > 0.001 {
-                    let freq = 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+                    let freq = ctx.note_to_hz(note as i32);
                     self.engine.set_fundamental(freq);
                     self.engine.trigger_strike(vel);
                 }

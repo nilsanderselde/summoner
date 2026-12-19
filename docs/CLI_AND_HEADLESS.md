@@ -14,7 +14,7 @@ The CLI binary (`summon`) provides full access to the audio engine, allowing off
 # Play a session file live (optionally sending 24 PPQN MIDI clock)
 summon play [PROJECT_PATH] [--midi-clock-out <DEVICE>]
 
-# Launch the GPU-accelerated GUI (or capture a 7-view screenshot tour)
+# Launch the GPU-accelerated GUI (or capture a 15-view screenshot tour)
 summon gui [PROJECT_PATH] [--screenshot-tour <OUT_DIR>]
 
 # Render a session file offline to WAV (bit-exact, 16-bit or 24-bit)
