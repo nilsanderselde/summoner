@@ -292,6 +292,34 @@ pub fn accent_text(ui: &egui::Ui) -> Color32 {
     }
 }
 
+/// Adapt an accent color for readable foreground text against the active `panel_fill`.
+/// Returns `color` unchanged in Dark mode, and darkens it proportionally in Light mode
+/// until it satisfies WCAG AA contrast (4.5:1) while preserving its hue.
+#[cfg(feature = "gui")]
+pub fn readable_accent(ui: &egui::Ui, color: Color32) -> Color32 {
+    if ui.visuals().dark_mode {
+        return color;
+    }
+    let bg = ui.visuals().panel_fill;
+    let mut scale = 1.0_f32;
+    for _ in 0..10 {
+        let candidate = Color32::from_rgb(
+            (color.r() as f32 * scale).round() as u8,
+            (color.g() as f32 * scale).round() as u8,
+            (color.b() as f32 * scale).round() as u8,
+        );
+        if contrast_ratio(candidate, bg) >= 4.5 {
+            return candidate;
+        }
+        scale *= 0.78;
+    }
+    Color32::from_rgb(
+        (color.r() as f32 * scale).round() as u8,
+        (color.g() as f32 * scale).round() as u8,
+        (color.b() as f32 * scale).round() as u8,
+    )
+}
+
 /// Sets application UI scaling factor (pixels per point).
 #[cfg(feature = "gui")]
 pub fn set_ui_scale(ctx: &egui::Context, scale_factor: f32) {
@@ -341,6 +369,11 @@ mod tests {
                 assert!(
                     relative_luminance(light_tint) > 0.5,
                     "Light theme tinted surface should remain bright"
+                );
+                let readable_cyan = readable_accent(ui, COLOR_PRIMARY);
+                assert!(
+                    meets_wcag_aa(readable_cyan, ui.visuals().panel_fill),
+                    "readable_accent must meet WCAG AA contrast in Light mode"
                 );
             });
         });
