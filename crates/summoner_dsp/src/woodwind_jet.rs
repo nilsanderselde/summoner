@@ -629,6 +629,21 @@ impl AudioNode for WoodwindJetNode {
             NodeEvent::NoteOff { .. } if self.midi_gated => {
                 self.gate_open = false;
             }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.woodwind.set_frequency(value.clamp(40.0, 4200.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.woodwind.set_blowing_pressure(value.clamp(0.0, 4.0));
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.woodwind.set_breath_noise(value.clamp(0.0, 1.0));
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.woodwind.vibrato_depth = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.woodwind.flutter_rate_hz = value.clamp(0.0, 40.0);
+            }
             _ => {}
         }
     }
