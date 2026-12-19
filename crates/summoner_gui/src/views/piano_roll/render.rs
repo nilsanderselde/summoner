@@ -581,6 +581,25 @@ pub fn show_piano_roll(
                                                 step.ratchet, step.micro_shift
                                             ));
                                         }
+                                        // Param-lock / tracker FX indicator badge
+                                        if !step.param_locks.is_empty() {
+                                            let summary = step
+                                                .param_locks
+                                                .iter()
+                                                .map(|(k, v)| format!("{k}={v:.2}"))
+                                                .collect::<Vec<_>>()
+                                                .join(", ");
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "FX:{}",
+                                                    step.param_locks.len()
+                                                ))
+                                                .size(9.0)
+                                                .strong()
+                                                .color(crate::theme::accent_text(ui)),
+                                            )
+                                            .on_hover_text(summary);
+                                        }
 
                                         // Mini piano keyboard pitch key preview (Step 449)
                                         let note_label = note_name_for_pitch(
@@ -640,6 +659,89 @@ pub fn show_piano_roll(
                                         egui::Slider::new(&mut step.pitch_offset, -100.0..=100.0)
                                             .text("Pitch Cents"),
                                     );
+                                    ui.separator();
+                                    ui.collapsing("Tracker FX & Param Locks", |ui| {
+                                        let mut vol =
+                                            step.param_locks.get("fx.vol").copied().unwrap_or(1.0);
+                                        if ui
+                                            .add(
+                                                egui::Slider::new(&mut vol, 0.0..=2.0)
+                                                    .text("Vol (Cxx)"),
+                                            )
+                                            .changed()
+                                        {
+                                            if (vol - 1.0).abs() < 0.01 {
+                                                step.param_locks.remove("fx.vol");
+                                            } else {
+                                                step.param_locks.insert("fx.vol".into(), vol);
+                                            }
+                                        }
+                                        let mut glide = step
+                                            .param_locks
+                                            .get("fx.glide")
+                                            .copied()
+                                            .unwrap_or(0.0);
+                                        if ui
+                                            .add(
+                                                egui::Slider::new(&mut glide, 0.0..=500.0)
+                                                    .text("Glide ms (3xx)"),
+                                            )
+                                            .changed()
+                                        {
+                                            if glide < 1.0 {
+                                                step.param_locks.remove("fx.glide");
+                                            } else {
+                                                step.param_locks.insert("fx.glide".into(), glide);
+                                            }
+                                        }
+                                        let mut offset = step
+                                            .param_locks
+                                            .get("fx.offset")
+                                            .copied()
+                                            .unwrap_or(0.0);
+                                        if ui
+                                            .add(
+                                                egui::Slider::new(&mut offset, 0.0..=0.99)
+                                                    .text("Offset (9xx)"),
+                                            )
+                                            .changed()
+                                        {
+                                            if offset < 0.005 {
+                                                step.param_locks.remove("fx.offset");
+                                            } else {
+                                                step.param_locks.insert("fx.offset".into(), offset);
+                                            }
+                                        }
+                                        ui.horizontal(|ui| {
+                                            ui.label("Arp (0xy):");
+                                            let cur_arp = step
+                                                .param_locks
+                                                .get("fx.arp")
+                                                .copied()
+                                                .unwrap_or(0.0);
+                                            for (code, label) in [
+                                                (0.0_f32, "Off"),
+                                                (0x37 as f32, "Min"),
+                                                (0x47 as f32, "Maj"),
+                                                (0x0C as f32, "Oct"),
+                                            ] {
+                                                let active = (cur_arp - code).abs() < 0.5;
+                                                if ui.selectable_label(active, label).clicked() {
+                                                    if code == 0.0 {
+                                                        step.param_locks.remove("fx.arp");
+                                                    } else {
+                                                        step.param_locks
+                                                            .insert("fx.arp".into(), code);
+                                                    }
+                                                }
+                                            }
+                                        });
+                                        if !step.param_locks.is_empty()
+                                            && ui.button("Clear All Locks").clicked()
+                                        {
+                                            step.param_locks.clear();
+                                        }
+                                    });
                                 });
                             });
                             i += 1;
@@ -1006,6 +1108,16 @@ pub fn show_piano_roll(
                             3.0,
                             egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
                         );
+                        // Compact amber badge on notes with parameter locks / tracker FX commands
+                        if !step.param_locks.is_empty() && note_rect.width() >= 14.0 {
+                            painter.text(
+                                egui::pos2(note_rect.left() + 3.0, note_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                "P",
+                                egui::FontId::proportional(8.5),
+                                crate::theme::COLOR_ACCENT,
+                            );
+                        }
 
                         // Snapped note guide for out-of-scale pitches under per-beat scale automation (U3.2)
                         if !state.per_beat_scale_guides.is_empty() {
