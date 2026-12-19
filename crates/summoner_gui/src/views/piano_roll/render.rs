@@ -62,7 +62,7 @@ pub fn show_piano_roll(
                                     ui.vertical(|ui| {
                                         let mut active = step.gate > 0.0 && !step.muted;
                                         let step_label = if step.muted {
-                                            format!("{} 🔇", i + 1)
+                                            format!("{} [M]", i + 1)
                                         } else {
                                             format!("{}", i + 1)
                                         };
@@ -143,11 +143,11 @@ pub fn show_piano_roll(
                                 .response
                                 .context_menu(|ui| {
                                     ui.heading("Step Properties");
-                                    ui.checkbox(&mut step.muted, "🔇 Mute Step");
-                                    if ui.button("📋 Copy Step").clicked() {
+                                    ui.checkbox(&mut step.muted, "Mute Step");
+                                    if ui.button("Copy Step").clicked() {
                                         state.copied_step = Some(step.clone());
                                     }
-                                    if ui.button("📥 Paste Step").clicked() {
+                                    if ui.button("Paste Step").clicked() {
                                         if let Some(ref cs) = state.copied_step {
                                             *step = cs.clone();
                                         }
@@ -584,7 +584,7 @@ pub fn show_piano_roll(
                     painter.text(
                         loop_rect.left_center() + egui::vec2(4.0, 0.0),
                         egui::Align2::LEFT_CENTER,
-                        "🔁 LOOP",
+                        "LOOP",
                         egui::FontId::proportional(9.0),
                         loop_text,
                     );
@@ -695,7 +695,7 @@ pub fn show_piano_roll(
                         }
 
                         note_interact.context_menu(|ui| {
-                            if ui.button("🗑 Delete Note").clicked() {
+                            if ui.button("Delete Note").clicked() {
                                 note_to_delete = Some(idx);
                                 ui.close_menu();
                             }

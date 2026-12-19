@@ -313,15 +313,29 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     // Step 138: Tap tempo button with BPM display
+                    let dark_mode = ui.visuals().dark_mode;
                     let bpm_str = format!("BPM: {:.1}", stage.bpm_display);
                     let bpm_btn = ui.add(
-                        egui::Button::new(
-                            egui::RichText::new(&bpm_str)
-                                .size(40.0)
-                                .strong()
-                                .color(egui::Color32::WHITE),
-                        )
-                        .fill(egui::Color32::from_gray(25)),
+                        egui::Button::new(egui::RichText::new(&bpm_str).size(40.0).strong().color(
+                            if dark_mode {
+                                egui::Color32::WHITE
+                            } else {
+                                egui::Color32::from_rgb(15, 23, 42)
+                            },
+                        ))
+                        .fill(if dark_mode {
+                            egui::Color32::from_gray(25)
+                        } else {
+                            egui::Color32::from_rgb(226, 232, 240)
+                        })
+                        .stroke(egui::Stroke::new(
+                            1.0_f32,
+                            if dark_mode {
+                                egui::Color32::from_gray(60)
+                            } else {
+                                egui::Color32::from_rgb(203, 213, 225)
+                            },
+                        )),
                     );
 
                     if bpm_btn.clicked() {
@@ -335,7 +349,11 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                             egui::Align2::CENTER_TOP,
                             "Click to Tap Tempo",
                             egui::FontId::proportional(12.0),
-                            egui::Color32::LIGHT_BLUE,
+                            if dark_mode {
+                                egui::Color32::LIGHT_BLUE
+                            } else {
+                                egui::Color32::from_rgb(2, 132, 199)
+                            },
                         );
                     }
 
@@ -391,6 +409,8 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                                 let idx = row * 4 + col;
                                 let hk = slot_hotkey_label(idx);
 
+                                let dark_mode = ui.visuals().dark_mode;
+                                let is_occupied = stage.pattern_slots[idx].is_some();
                                 let (text, color, is_armed, is_pending) =
                                     if let Some(s) = &stage.pattern_slots[idx] {
                                         (
@@ -402,7 +422,11 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                                     } else {
                                         (
                                             format!("[{}] Empty", hk),
-                                            egui::Color32::from_gray(30),
+                                            if dark_mode {
+                                                egui::Color32::from_gray(30)
+                                            } else {
+                                                egui::Color32::from_rgb(226, 232, 240)
+                                            },
                                             false,
                                             false,
                                         )
@@ -427,7 +451,27 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                                     let time = ui.input(|i| i.time);
                                     let pulse = (time * 5.0).sin().abs() as f32;
                                     ui.ctx().request_repaint();
-                                    color.linear_multiply(0.5 + 0.5 * pulse)
+                                    if dark_mode {
+                                        color.linear_multiply(0.5 + 0.5 * pulse)
+                                    } else {
+                                        egui::Color32::from_rgba_unmultiplied(
+                                            color.r(),
+                                            color.g(),
+                                            color.b(),
+                                            (80.0 + 70.0 * pulse) as u8,
+                                        )
+                                    }
+                                } else if !dark_mode {
+                                    if is_occupied {
+                                        egui::Color32::from_rgba_unmultiplied(
+                                            color.r(),
+                                            color.g(),
+                                            color.b(),
+                                            55,
+                                        )
+                                    } else {
+                                        color
+                                    }
                                 } else {
                                     color.linear_multiply(0.3)
                                 };
@@ -435,9 +479,17 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                                 ui.painter().rect_filled(button_rect, 10.0, fill_color);
 
                                 let stroke_color = if response.hovered() {
-                                    egui::Color32::WHITE
+                                    if dark_mode {
+                                        egui::Color32::WHITE
+                                    } else {
+                                        egui::Color32::from_rgb(15, 23, 42)
+                                    }
                                 } else if is_pending {
-                                    egui::Color32::YELLOW
+                                    egui::Color32::from_rgb(217, 119, 6)
+                                } else if !dark_mode && !is_occupied {
+                                    egui::Color32::from_rgb(148, 163, 184)
+                                } else if !dark_mode {
+                                    crate::theme::readable_accent(ui, color)
                                 } else {
                                     color
                                 };
@@ -447,6 +499,13 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                                     egui::Stroke::new(2.0f32, stroke_color),
                                 );
 
+                                let text_color = if dark_mode {
+                                    egui::Color32::WHITE
+                                } else if is_occupied || is_pending {
+                                    egui::Color32::from_rgb(15, 23, 42)
+                                } else {
+                                    egui::Color32::from_rgb(71, 85, 105)
+                                };
                                 let display_text = if is_pending {
                                     format!("{}\n(WAIT)", text)
                                 } else {
@@ -456,14 +515,14 @@ pub fn show_stage_view(ui: &mut egui::Ui, stage: &mut StageView, transport: &mut
                                 let galley = ui.painter().layout(
                                     display_text,
                                     egui::FontId::proportional(14.0),
-                                    egui::Color32::WHITE,
+                                    text_color,
                                     wrap_w,
                                 );
                                 let text_pos = egui::pos2(
                                     button_rect.center().x - galley.size().x * 0.5,
                                     button_rect.center().y - galley.size().y * 0.5,
                                 );
-                                ui.painter().galley(text_pos, galley, egui::Color32::WHITE);
+                                ui.painter().galley(text_pos, galley, text_color);
 
                                 // Step 145: Loop progress bar indicator inside each lit/armed slot
                                 if is_armed {

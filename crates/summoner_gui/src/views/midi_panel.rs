@@ -51,7 +51,7 @@ impl Default for VirtualKeyboardState {
 pub fn show_midi_mapping_panel(ui: &mut egui::Ui, mappings: &mut Vec<MidiControllerMapping>) {
     ui.group(|ui| {
         ui.horizontal(|ui| {
-            ui.heading("🎛️ MIDI Controller Mappings");
+            ui.heading("MIDI Controller Mappings");
             ui.separator();
             if ui.button("➕ Add Mapping").clicked() {
                 mappings.push(MidiControllerMapping::new(
@@ -124,13 +124,13 @@ pub fn show_midi_monitor_panel(
 ) {
     ui.group(|ui| {
         ui.horizontal(|ui| {
-            ui.heading("📊 MIDI Monitor & Status");
+            ui.heading("MIDI Monitor & Status");
             ui.separator();
-            if ui.button("🚨 PANIC (All Off)").clicked() {
+            if ui.button("PANIC (All Off)").clicked() {
                 on_panic();
                 monitor_log.log_event(0, 0, "PANIC", 123, 0);
             }
-            if ui.button("🗑️ Clear Log").clicked() {
+            if ui.button("Clear Log").clicked() {
                 monitor_log.clear();
             }
         });
@@ -177,7 +177,7 @@ pub fn show_virtual_keyboard_panel(
 ) {
     ui.group(|ui| {
         ui.horizontal(|ui| {
-            ui.heading("🎹 Dedicated Virtual MIDI Keyboard");
+            ui.heading("Dedicated Virtual MIDI Keyboard");
             ui.separator();
             ui.label("Octave:");
             if ui.button("➖ Oct -").clicked() && state.base_octave > 0 {
@@ -211,7 +211,7 @@ pub fn show_virtual_keyboard_panel(
                 });
 
             ui.toggle_value(&mut state.qwerty_enabled, "⌨️ QWERTY Key Mode");
-            ui.toggle_value(&mut state.show_window, "🗖 Pop Out Window");
+            ui.toggle_value(&mut state.show_window, "Pop Out Window");
         });
 
         ui.separator();
@@ -400,7 +400,7 @@ pub fn show_virtual_keyboard_window(
 ) {
     if state.show_window {
         let mut open = state.show_window;
-        egui::Window::new("🎹 Virtual MIDI Keyboard")
+        egui::Window::new("Virtual MIDI Keyboard")
             .open(&mut open)
             .resizable(true)
             .show(ctx, |ui| {
