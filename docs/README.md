@@ -24,7 +24,7 @@ Welcome to the official documentation for **Summoner DAW**, a headless-first, de
 | [PATCH_AND_SESSION_SPEC.md](./PATCH_AND_SESSION_SPEC.md) | Complete TOML session document schema, track pipelines, step sequencer ratchets/probabilities, and preset specifications. |
 | [SAMPLE_PACKS.md](./SAMPLE_PACKS.md) | End-user guide for open `.spack` sample packs, external library mounts (`pack://`, `lib://`), drop-in folders, and attribution. |
 | [VERSION_CONTROL_ENGINE.md](./VERSION_CONTROL_ENGINE.md) | The embedded `libgit2` micro-commit engine, DAG traversal for undo/redo, and patch export features. |
-| [CLI_AND_HEADLESS.md](./CLI_AND_HEADLESS.md) | CLI commands (`summon play`, `summon render-wav`, `summon export-stems`, `summon generate-template`, `summon harmonize`, `summon tuning-info`, `summon pack`, `summon validate`, `summon capabilities`, 18-view `--screenshot-tour`), UDP OSC remote server, and MIDI Clock synchronization. |
+| [CLI_AND_HEADLESS.md](./CLI_AND_HEADLESS.md) | All 49 CLI commands (`summon play`, `summon render-wav`, `summon export-stems`, `summon generate-template`, `summon harmonize`, `summon tuning-info`, `summon pack`, `summon validate`, `summon capabilities`, 19-view `--screenshot-tour`), UDP OSC remote server, and MIDI Clock synchronization. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Developer guide, coding standards, real-time safety guardrails, testing/doctests/fuzzing, and commit conventions. |
 
 ---
@@ -45,8 +45,8 @@ cd summoner
 # Build release binaries
 cargo build --release
 
-# Run unit and doctests
-make test
+# Run full CI verification gate (fmt, clippy, tests, capabilities)
+make verify
 
 # Generate a starter project and render offline to WAV
 cargo run -p summon -- generate-template 19edo-idm starter.toml
