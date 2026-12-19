@@ -105,11 +105,11 @@ pub(super) fn render_track_clips(
                 }
                 ui.close_menu();
             }
-            if ui.button("🎹 Edit in Piano Roll").clicked() {
+            if ui.button("Edit in Piano Roll").clicked() {
                 *ctx.navigation_target = Some(ViewMode::PianoRoll(track_id));
                 ui.close_menu();
             }
-            if ui.button("📋 Duplicate Clip (Ctrl+D)").clicked() {
+            if ui.button("Duplicate Clip (Ctrl+D)").clicked() {
                 dup_clip = true;
                 ui.close_menu();
             }
@@ -121,7 +121,7 @@ pub(super) fn render_track_clips(
                 *ctx.duplicate_clip_target = Some((track_id, dup));
                 ui.close_menu();
             }
-            if ui.button("🔁 Fill Loop Region").clicked() {
+            if ui.button("Fill Loop Region").clicked() {
                 // Step 442
                 fill_loop_region(seq, ctx.loop_start_beat, ctx.loop_end_beat);
                 ui.close_menu();
@@ -165,13 +165,13 @@ pub(super) fn render_track_clips(
                 ); // Step 586
             });
             ui.separator();
-            if ui.button("🔄 Reverse Clip").clicked() {
+            if ui.button("Reverse Clip").clicked() {
                 // Step 431
                 seq.is_reversed = !seq.is_reversed;
                 seq.steps.reverse();
                 ui.close_menu();
             }
-            if ui.button("🔊 Normalize Clip Peak").clicked() {
+            if ui.button("Normalize Clip Peak").clicked() {
                 // Step 433
                 normalize_clip(seq);
                 ui.close_menu();
@@ -185,19 +185,19 @@ pub(super) fn render_track_clips(
                 seq.make_unique();
                 ui.close_menu();
             }
-            if ui.button("🎨 Electric Blue Color").clicked() {
+            if ui.button("Electric Blue Color").clicked() {
                 seq.clip_color = Some([26, 140, 255]);
                 ui.close_menu();
             }
-            if ui.button("🎨 Orange Color").clicked() {
+            if ui.button("Orange Color").clicked() {
                 seq.clip_color = Some([255, 107, 43]);
                 ui.close_menu();
             }
-            if ui.button("🎨 Emerald Color").clicked() {
+            if ui.button("Emerald Color").clicked() {
                 seq.clip_color = Some([46, 204, 113]);
                 ui.close_menu();
             }
-            if ui.button("🗑 Delete Clip").clicked() {
+            if ui.button("Delete Clip").clicked() {
                 del_clip = true;
                 ui.close_menu();
             }
@@ -459,7 +459,7 @@ pub(super) fn render_track_clips(
                 }
                 ui.close_menu();
             }
-            if ui.button("📋 Duplicate Audio Clip").clicked() {
+            if ui.button("Duplicate Audio Clip").clicked() {
                 audio_clips_to_dup.push(duplicate_audio_clip(audio_clip));
                 ui.close_menu();
             }
@@ -471,11 +471,11 @@ pub(super) fn render_track_clips(
                 slip_audio_clip(audio_clip, -0.25, 44100, ctx.bpm);
                 ui.close_menu();
             }
-            if ui.button("🔄 Reverse Audio").clicked() {
+            if ui.button("Reverse Audio").clicked() {
                 audio_clip.is_reversed = !audio_clip.is_reversed;
                 ui.close_menu();
             }
-            if ui.button("🗑 Delete Audio Clip").clicked() {
+            if ui.button("Delete Audio Clip").clicked() {
                 audio_clips_to_del.push(audio_clip.id.clone());
                 ui.close_menu();
             }
