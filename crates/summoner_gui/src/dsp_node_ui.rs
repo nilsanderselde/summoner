@@ -420,42 +420,189 @@ impl DspNodeDescriptor {
         let (r, g, b) = self.category.color_rgb();
         let cat_color = Color32::from_rgb(r, g, b);
 
+        let avail_w = ui.available_width().max(120.0);
+        let compact = avail_w < 340.0;
+
         ui.vertical(|ui| {
-            // Node Header
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(self.category.icon()).font(FontId::proportional(14.0)));
-                ui.label(
-                    RichText::new(&self.display_name)
-                        .font(FontId::proportional(12.0))
-                        .strong()
-                        .color(Color32::from_rgb(241, 245, 249)),
+            ui.set_max_width(avail_w);
+            // Node Header (wraps cleanly inside narrow Inspector sidebars)
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(self.category.icon()).font(FontId::proportional(13.0)));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&self.display_name)
+                            .font(FontId::proportional(11.5))
+                            .strong()
+                            .color(Color32::from_rgb(241, 245, 249)),
+                    )
+                    .wrap(),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    egui::Frame::none()
-                        .fill(Color32::from_rgba_unmultiplied(r, g, b, 40))
-                        .rounding(Rounding::same(4.0))
-                        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-                        .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(self.category.name())
-                                    .font(FontId::proportional(9.0))
-                                    .color(cat_color),
-                            );
-                        });
-                });
+                egui::Frame::none()
+                    .fill(Color32::from_rgba_unmultiplied(r, g, b, 40))
+                    .rounding(Rounding::same(4.0))
+                    .inner_margin(egui::Margin::symmetric(5.0, 1.5))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(self.category.name())
+                                .font(FontId::proportional(8.5))
+                                .color(cat_color),
+                        );
+                    });
             });
 
             ui.add_space(2.0);
-            ui.label(
-                RichText::new(&self.description)
-                    .font(FontId::proportional(10.0))
-                    .color(Color32::from_rgb(148, 163, 184)),
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&self.description)
+                        .font(FontId::proportional(9.5))
+                        .color(Color32::from_rgb(148, 163, 184)),
+                )
+                .wrap(),
             );
-            ui.add_space(8.0);
+            ui.add_space(6.0);
             ui.separator();
             ui.add_space(6.0);
 
-            // Parameter Grid
+            if compact {
+                // Narrow sidebar layout: label + value row, full-width control below (no right-edge clipping)
+                for (p_i, p) in self.params.iter().enumerate() {
+                    let default_val = match &p.widget {
+                        DspWidgetKind::RotaryKnob { default, .. } => *default,
+                        DspWidgetKind::VerticalFader { default, .. } => *default,
+                        DspWidgetKind::Toggle { default } => {
+                            if *default {
+                                1.0
+                            } else {
+                                0.0
+                            }
+                        }
+                        DspWidgetKind::EnumChoice { default_idx, .. } => *default_idx as f32,
+                        _ => 0.0,
+                    };
+                    let val = param_values.entry(p.id.clone()).or_insert(default_val);
+
+                    match &p.widget {
+                        DspWidgetKind::RotaryKnob {
+                            min,
+                            max,
+                            unit,
+                            is_logarithmic,
+                            ..
+                        } => {
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&p.name)
+                                            .font(FontId::proportional(9.5))
+                                            .color(Color32::from_rgb(226, 232, 240)),
+                                    )
+                                    .truncate(),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            RichText::new(format!("{:.2} {}", *val, unit))
+                                                .font(FontId::proportional(9.5))
+                                                .color(Color32::from_rgb(56, 189, 248)),
+                                        );
+                                    },
+                                );
+                            });
+                            let slider = if *is_logarithmic {
+                                egui::Slider::new(val, *min..=*max)
+                                    .logarithmic(true)
+                                    .show_value(false)
+                            } else {
+                                egui::Slider::new(val, *min..=*max).show_value(false)
+                            };
+                            ui.spacing_mut().slider_width = (avail_w - 12.0).max(80.0);
+                            ui.add(slider);
+                        }
+                        DspWidgetKind::VerticalFader { min, max, unit, .. } => {
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&p.name)
+                                            .font(FontId::proportional(9.5))
+                                            .color(Color32::from_rgb(226, 232, 240)),
+                                    )
+                                    .truncate(),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            RichText::new(format!("{:.1} {}", *val, unit))
+                                                .font(FontId::proportional(9.5))
+                                                .color(Color32::from_rgb(56, 189, 248)),
+                                        );
+                                    },
+                                );
+                            });
+                            ui.spacing_mut().slider_width = (avail_w - 12.0).max(80.0);
+                            ui.add(egui::Slider::new(val, *min..=*max).show_value(false));
+                        }
+                        DspWidgetKind::Toggle { .. } => {
+                            let mut b = *val >= 0.5;
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(&p.name)
+                                        .font(FontId::proportional(9.5))
+                                        .color(Color32::from_rgb(226, 232, 240)),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui.checkbox(&mut b, "").changed() {
+                                            *val = if b { 1.0 } else { 0.0 };
+                                        }
+                                        ui.label(
+                                            RichText::new(if b { "ON" } else { "OFF" })
+                                                .font(FontId::proportional(9.0))
+                                                .color(if b {
+                                                    Color32::from_rgb(34, 197, 94)
+                                                } else {
+                                                    Color32::from_rgb(148, 163, 184)
+                                                }),
+                                        );
+                                    },
+                                );
+                            });
+                        }
+                        DspWidgetKind::EnumChoice { choices, .. } => {
+                            let idx = (*val as usize).min(choices.len().saturating_sub(1));
+                            let current_str = choices.get(idx).cloned().unwrap_or_default();
+                            ui.label(
+                                RichText::new(&p.name)
+                                    .font(FontId::proportional(9.5))
+                                    .color(Color32::from_rgb(226, 232, 240)),
+                            );
+                            egui::ComboBox::from_id_source(format!("combo_{}_{}", self.kind_id, p.id))
+                                .width((ui.available_width() - 6.0).max(80.0))
+                                .selected_text(&current_str)
+                                .show_ui(ui, |ui| {
+                                    for (c_i, choice) in choices.iter().enumerate() {
+                                        ui.selectable_value(val, c_i as f32, choice);
+                                    }
+                                });
+                        }
+                        _ => {}
+                    }
+                    ui.add_space(3.0);
+
+                    if let Some(bus) = param_bus {
+                        let pid =
+                            ParamId(track_id as u32 * 1000 + node_idx as u32 * 20 + p_i as u32);
+                        if bus.get(pid).is_some() {
+                            bus.set(pid, *val);
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Wide Parameter Grid
             egui::Grid::new(format!("pro_grid_{}", self.kind_id))
                 .num_columns(3)
                 .spacing([12.0, 8.0])

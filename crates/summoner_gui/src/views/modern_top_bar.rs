@@ -400,7 +400,7 @@ impl Default for ModernTopBarState {
             is_playing: false,
             is_recording: false,
             is_looping: true,
-            master_peak_db: 1.2,
+            master_peak_db: -60.0,
             active_tab: ModernViewTab::Arranger,
             selected_preset: default_selected_preset(),
             available_presets: default_available_presets(),
@@ -705,27 +705,41 @@ pub fn show_modern_top_bar(
                 vu_painter.rect_filled(vu_rect, 2.0, Color32::from_rgb(14, 20, 32));
                 vu_painter.rect_stroke(vu_rect, 2.0, Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)));
 
-                // Draw gradient bars: Green (0..60%) -> Yellow (60..80%) -> Orange (80..95%) -> Pink (95..100%)
-                let segments = [
+                // Scale lit VU segments proportionally to live master peak (-60 dB .. 0 dB)
+                let vu_norm = ((state.master_peak_db + 60.0) / 60.0).clamp(0.0, 1.0);
+                let segments: [(f32, f32, Color32); 4] = [
                     (0.0, 0.60, Color32::from_rgb(16, 185, 129)),
                     (0.60, 0.80, Color32::from_rgb(234, 179, 8)),
                     (0.80, 0.95, Color32::from_rgb(249, 115, 22)),
-                    (0.95, 1.00, Color32::from_rgb(236, 72, 153)),
+                    (0.95, 1.00, Color32::from_rgb(244, 63, 94)),
                 ];
                 for (s_start, s_end, color) in segments {
+                    if vu_norm <= s_start {
+                        break;
+                    }
+                    let lit_end = s_end.min(vu_norm);
                     let seg_left = vu_rect.left() + (vu_rect.width() * s_start);
-                    let seg_w = vu_rect.width() * (s_end - s_start);
+                    let seg_w = vu_rect.width() * (lit_end - s_start);
                     let seg_rect = Rect::from_min_size(egui::pos2(seg_left, vu_rect.top() + 1.0), Vec2::new(seg_w, vu_rect.height() - 2.0));
                     vu_painter.rect_filled(seg_rect, 1.0, color);
                 }
 
                 // Peak dB readout
                 let peak_color = if state.master_peak_db > 0.0 {
-                    Color32::from_rgb(56, 189, 248)
-                } else {
+                    Color32::from_rgb(244, 63, 94)
+                } else if state.master_peak_db > -6.0 {
+                    Color32::from_rgb(234, 179, 8)
+                } else if state.master_peak_db > -59.5 {
                     Color32::from_rgb(16, 185, 129)
+                } else {
+                    Color32::from_rgb(100, 116, 139)
                 };
-                ui.label(RichText::new(format!("{:+.1}dB", state.master_peak_db)).font(FontId::proportional(10.0)).strong().color(peak_color));
+                let peak_text = if state.master_peak_db <= -59.5 {
+                    "-∞ dB".to_string()
+                } else {
+                    format!("{:+.1}dB", state.master_peak_db)
+                };
+                ui.label(RichText::new(peak_text).font(FontId::proportional(10.0)).strong().color(peak_color));
             });
 
             ui.add_space(4.0);
