@@ -530,6 +530,10 @@ pub fn show_node_graph(
         }
 
         // Draw active dragging edge
+        let cable_audio_color = crate::theme::primary_text(ui);
+        let cable_ctrl_color =
+            crate::theme::readable_accent(ui, egui::Color32::from_rgb(250, 200, 60));
+        let cable_hover_color = crate::theme::readable_accent(ui, egui::Color32::YELLOW);
         if let Some((from_node, from_port, current_pos)) = state.dragging_edge {
             if let Some(start_pos) = port_centers.get(&(from_node, from_port, false)) {
                 let control_1 = *start_pos + egui::vec2(50.0 * state.zoom, 0.0);
@@ -538,7 +542,7 @@ pub fn show_node_graph(
                     points: [*start_pos, control_1, control_2, current_pos],
                     closed: false,
                     fill: egui::Color32::TRANSPARENT,
-                    stroke: egui::Stroke::new(2.0f32 * state.zoom, egui::Color32::WHITE).into(),
+                    stroke: egui::Stroke::new(2.0f32 * state.zoom, cable_audio_color).into(),
                 }));
             }
         }
@@ -562,12 +566,12 @@ pub fn show_node_graph(
                     .is_some_and(|p| edge_rect.contains(p));
 
                 let base_color = if edge.to_port == 0 {
-                    egui::Color32::WHITE
+                    cable_audio_color
                 } else {
-                    egui::Color32::from_rgb(250, 200, 60) // Control-rate amber/yellow
+                    cable_ctrl_color
                 };
                 let stroke_color = if is_hovered {
-                    egui::Color32::YELLOW
+                    cable_hover_color
                 } else {
                     base_color
                 };
