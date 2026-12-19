@@ -158,7 +158,9 @@ enum DiskWriterCommand {
     CloseTrack {
         track_id: u64,
     },
-    StopRecording,
+    StopRecording {
+        done: std::sync::mpsc::SyncSender<()>,
+    },
     Shutdown,
 }
 
@@ -332,7 +334,7 @@ impl DiskRecordingWorker {
                             }
                         }
                     }
-                    DiskWriterCommand::StopRecording => {
+                    DiskWriterCommand::StopRecording { done } => {
                         is_recording = false;
                         for track in active_tracks.values_mut() {
                             if let Some(res) = track.flush_and_close() {
@@ -341,6 +343,7 @@ impl DiskRecordingWorker {
                                 }
                             }
                         }
+                        let _ = done.send(());
                     }
                     DiskWriterCommand::Shutdown => {
                         for (_, mut track) in active_tracks.drain() {
@@ -641,10 +644,15 @@ impl AudioRecorder {
     pub fn stop_recording(&mut self) -> Vec<RecordedTakeResult> {
         self.state = RecordState::Inactive;
 
-        let _ = self.cmd_tx.send(DiskWriterCommand::StopRecording);
-
-        // Allow disk worker to flush all remaining samples
-        thread::sleep(Duration::from_millis(60));
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
+        if self
+            .cmd_tx
+            .send(DiskWriterCommand::StopRecording { done: done_tx })
+            .is_ok()
+        {
+            // Wait deterministically for the disk worker to flush all remaining samples
+            let _ = done_rx.recv_timeout(Duration::from_secs(5));
+        }
 
         if let Ok(mut lock) = self.completed_takes.lock() {
             let comp = crate::latency_probe::RecordingLatencyCompensation::new(
