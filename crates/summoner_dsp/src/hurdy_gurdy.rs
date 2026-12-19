@@ -527,6 +527,18 @@ impl HurdyGurdy {
         self.set_tangent_note(midi_note);
     }
 
+    /// Trigger note on via MIDI with an explicit fundamental frequency in Hz (for microtonal tracks).
+    pub fn note_on_with_freq(&mut self, midi_note: u8, velocity: f32, freq_hz: f32) {
+        self.midi_gated = true;
+        self.gate = true;
+        self.active_note = Some(midi_note);
+        self.note_velocity = velocity.clamp(0.15, 1.0);
+        let g4_hz = 440.0 * 2.0_f32.powf(-2.0 / 12.0);
+        let offset = (12.0 * (freq_hz.max(20.0) / g4_hz).log2()).clamp(-24.0, 36.0);
+        self.chanterelles[0].set_tangent(offset, self.sample_rate);
+        self.chanterelles[1].set_tangent(offset + 0.03, self.sample_rate);
+    }
+
     pub fn note_off(&mut self, midi_note: u8) {
         if self.active_note == Some(midi_note) {
             self.gate = false;
@@ -681,10 +693,16 @@ impl AudioNode for HurdyGurdy {
         "HurdyGurdySynthesizer"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
         match *event {
-            NodeEvent::NoteOn { note, velocity } => self.note_on(note, velocity),
+            NodeEvent::NoteOn { note, velocity } => {
+                if ctx.tuning_edo_divisions == 12 && (ctx.tuning_root_hz - 440.0).abs() < 1e-3 {
+                    self.note_on(note, velocity);
+                } else {
+                    self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
+                }
+            }
             NodeEvent::NoteOff { note } => self.note_off(note),
             NodeEvent::SetParam { id: 0, value } => self.set_crank_speed(value),
             NodeEvent::SetParam { id: 1, value } => self.set_chien_clearance(value),
@@ -792,6 +810,44 @@ mod tests {
         assert!(
             tail_peak < 1e-3,
             "HurdyGurdy must decay on NoteOff, got {tail_peak}"
+        );
+    }
+
+    #[test]
+    fn test_hurdy_gurdy_microtonal_note_on_zero_alloc() {
+        use summoner_core::node::{AudioNode, NodeEvent};
+        let mut hg = HurdyGurdy::new(48000);
+        let mut ctx = ProcessContext::new(48000, 120.0, 0);
+        ctx.tuning_edo_divisions = 19;
+        ctx.tuning_root_hz = 432.0;
+
+        let default_offset = {
+            let mut hg_ref = HurdyGurdy::new(48000);
+            hg_ref.note_on(62, 0.85);
+            hg_ref.chanterelles[0].tangent_semitone_offset
+        };
+
+        let _guard = AllocGuard::new();
+        AudioNode::handle_event(
+            &mut hg,
+            &NodeEvent::NoteOn {
+                note: 62,
+                velocity: 0.85,
+            },
+            &ctx,
+        );
+        drop(_guard);
+
+        let g4_hz = 440.0 * 2.0_f32.powf(-2.0 / 12.0);
+        let expected_offset = (12.0 * (ctx.note_to_hz(62) / g4_hz).log2()).clamp(-24.0, 36.0);
+        assert!(
+            (hg.chanterelles[0].tangent_semitone_offset - expected_offset).abs() < 1e-4,
+            "Expected microtonal tangent offset {expected_offset}, got {}",
+            hg.chanterelles[0].tangent_semitone_offset
+        );
+        assert!(
+            (hg.chanterelles[0].tangent_semitone_offset - default_offset).abs() > 0.1,
+            "19-EDO A432 tangent offset must differ from 12-TET A440"
         );
     }
 }
