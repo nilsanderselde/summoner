@@ -21,6 +21,7 @@ pub struct LimiterNode {
     pub ceiling: f32,
     pub release_time: f32,
     lookahead_buffer: VecDeque<f32>,
+    lookahead_buffer_r: VecDeque<f32>,
     env: f32,
 }
 
@@ -28,10 +29,13 @@ impl LimiterNode {
     pub fn new(lookahead_samples: usize) -> Self {
         let mut buf = VecDeque::new();
         buf.resize(lookahead_samples, 0.0);
+        let mut buf_r = VecDeque::new();
+        buf_r.resize(lookahead_samples, 0.0);
         Self {
             ceiling: 0.99,
             release_time: 0.1,
             lookahead_buffer: buf,
+            lookahead_buffer_r: buf_r,
             env: 0.0,
         }
     }
@@ -41,32 +45,53 @@ impl SignalProcessor for LimiterNode {
     fn name(&self) -> &str {
         "LimiterNode"
     }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.ceiling = value.clamp(0.05, 2.0),
+                1 => self.release_time = value.clamp(0.005, 2.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         input: &[&[Sample]],
         output: &mut [&mut [Sample]],
         ctx: &ProcessContext,
     ) {
-        if input.is_empty() || output.is_empty() {
+        if input.is_empty() || output.is_empty() || ctx.sample_rate == 0 {
             return;
         }
         let num_samples = input[0].len().min(output[0].len());
 
         let dt = 1.0 / ctx.sample_rate as f32;
-        let release_coeff = (-dt / self.release_time).exp();
+        let release_coeff = (-dt / self.release_time.max(0.001)).exp();
 
         for i in 0..num_samples {
-            let x = input[0][i];
+            let x_l = input[0][i];
+            let x_r = if input.len() > 1 && i < input[1].len() {
+                input[1][i]
+            } else {
+                x_l
+            };
 
-            let target_env = x.abs();
+            let target_env = x_l.abs().max(x_r.abs());
             if target_env > self.env {
                 self.env = target_env;
             } else {
                 self.env *= release_coeff;
             }
 
-            let delayed = self.lookahead_buffer.pop_front().unwrap_or(0.0);
-            self.lookahead_buffer.push_back(x);
+            let delayed_l = self.lookahead_buffer.pop_front().unwrap_or(0.0);
+            self.lookahead_buffer.push_back(x_l);
+            let delayed_r = self.lookahead_buffer_r.pop_front().unwrap_or(0.0);
+            self.lookahead_buffer_r.push_back(x_r);
 
             let gain = if self.env > self.ceiling {
                 self.ceiling / self.env
@@ -74,8 +99,14 @@ impl SignalProcessor for LimiterNode {
                 1.0
             };
 
-            for out_ch in output.iter_mut() {
-                out_ch[i] = delayed * gain;
+            output[0][i] = delayed_l * gain;
+            if output.len() > 1 && i < output[1].len() {
+                output[1][i] = delayed_r * gain;
+            }
+            for ch in output.iter_mut().skip(2) {
+                if i < ch.len() {
+                    ch[i] = delayed_l * gain;
+                }
             }
         }
     }
