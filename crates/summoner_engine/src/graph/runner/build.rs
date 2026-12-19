@@ -13,7 +13,7 @@ use super::super::pdc::{
 };
 use super::super::schedule::{
     build_schedule_with_transport, decode_wav_stereo_at_rate, is_mixer_automation_param,
-    parse_node_port, resolve_param_id, CompiledAudioClip, CompiledModulationLink,
+    parse_node_port, resolve_param_id_for_kind, CompiledAudioClip, CompiledModulationLink,
     CompiledSidechainRoute, TrackMeta,
 };
 use super::super::worker_pool::RtWorkerPool;
@@ -463,11 +463,15 @@ impl GraphRunner {
                     .position(|t| t.id == m.source_track_id),
                 project.tracks.iter().position(|t| t.id == m.dest_track_id),
             ) {
+                let dest_kind = m
+                    .dest_node_idx
+                    .and_then(|idx| project.tracks[dest_idx].nodes.get(idx))
+                    .map(|n| n.kind.as_str());
                 modulation_links.push(CompiledModulationLink {
                     source_idx: src_idx,
                     dest_idx,
                     dest_node_idx: m.dest_node_idx,
-                    param_id: resolve_param_id(&m.param_id),
+                    param_id: resolve_param_id_for_kind(dest_kind, &m.param_id),
                     min: m.min,
                     max: m.max,
                     attack_ms: m.attack_ms,
