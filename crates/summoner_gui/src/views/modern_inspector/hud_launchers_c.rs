@@ -817,7 +817,7 @@ pub(super) fn show_hud_launchers_c(
         if ui
             .add(
                 egui::Button::new(
-                    RichText::new("🎚 Open 3-Band Multiband Comp HUD")
+                    RichText::new("🎚 Open 8-Band LR4 Multiband Comp HUD")
                         .font(FontId::proportional(10.5))
                         .strong()
                         .color(Color32::from_rgb(16, 185, 129)),
@@ -826,7 +826,7 @@ pub(super) fn show_hud_launchers_c(
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(16, 185, 129)))
                 .rounding(Rounding::same(4.0)),
             )
-            .on_hover_text("Open 3-Band SVF Crossover Multiband Compressor & Dynamic Envelope HUD")
+            .on_hover_text("Open 8-Band LR4 Multiband Compressor + TruePeakLimiter HUD")
             .clicked()
         {
             state.requested_open_multiband_compressor_hud = true;

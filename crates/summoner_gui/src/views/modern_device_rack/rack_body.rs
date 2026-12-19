@@ -183,12 +183,17 @@ pub(super) fn show_rack_chain_and_body(
                     let cat_nodes = registry.list_by_category(cat);
                     if !cat_nodes.is_empty() {
                         ui.label(
-                            RichText::new(format!("{} {}", cat.icon(), cat.name()))
-                                .font(FontId::proportional(9.0))
-                                .strong()
-                                .color(Color32::from_rgb(148, 163, 184)),
+                            RichText::new(format!(
+                                "{} {} ({})",
+                                cat.icon(),
+                                cat.name(),
+                                cat_nodes.len()
+                            ))
+                            .font(FontId::proportional(9.0))
+                            .strong()
+                            .color(Color32::from_rgb(148, 163, 184)),
                         );
-                        for desc in cat_nodes.iter().take(8) {
+                        for desc in cat_nodes {
                             if ui
                                 .selectable_label(
                                     false,

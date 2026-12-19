@@ -1187,7 +1187,7 @@ pub(super) fn default_actions() -> Vec<CommandAction> {
                 shortcut_hint: None,
             },
             CommandAction {
-                label: "Open 3-Band SVF Crossover Multiband Dynamics Compressor HUD".into(),
+                label: "Open 8-Band LR4 Multiband Dynamics Compressor HUD".into(),
                 category: "Mastering & Dynamics".into(),
                 action_id: "open_multiband_compressor_hud".into(),
                 shortcut_hint: None,

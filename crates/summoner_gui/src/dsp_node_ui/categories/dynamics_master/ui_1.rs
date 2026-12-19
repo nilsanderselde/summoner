@@ -16,7 +16,7 @@ pub(super) fn create_node_ui(target_name: &str) -> Option<Box<dyn DspNodeUi>> {
                 .with_param(DspParamDescriptor::new_linear("knee", "Soft Knee Width", 0.0, 18.0, 3.0, "dB", (180, 195, 215)))
         ),
         "MultibandCompressorNode" => Box::new(
-            GenericDspNodeUi::new("MultibandCompressorNode", "3-Band Linear-Phase Dynamics Processor", DspNodeCategory::DynamicsMaster)
+            GenericDspNodeUi::new("MultibandCompressorNode", "8-Band LR4 Multiband Compressor + TruePeakLimiter", DspNodeCategory::DynamicsMaster)
                 .with_param(DspParamDescriptor::new_linear("low_thresh", "Low Band Threshold", -40.0, 0.0, -18.0, "dB", (0, 229, 255)))
                 .with_param(DspParamDescriptor::new_linear("mid_thresh", "Mid Band Threshold", -40.0, 0.0, -16.0, "dB", (255, 171, 0)))
                 .with_param(DspParamDescriptor::new_linear("high_thresh", "High Band Threshold", -40.0, 0.0, -14.0, "dB", (153, 102, 255)))
