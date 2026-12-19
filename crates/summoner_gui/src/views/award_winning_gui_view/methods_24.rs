@@ -281,7 +281,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_subharmonic_synth_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🔊 Psychoacoustic Subharmonic Synth & Phase Alignment HUD")
+        egui::Window::new("Psychoacoustic Subharmonic Synth & Phase Alignment HUD")
             .id(egui::Id::new("subharmonic_synth_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -428,7 +428,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tape_flutter_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📼 Analog Tape Wow/Flutter & Hysteresis Saturation HUD")
+        egui::Window::new("Analog Tape Wow/Flutter & Hysteresis Saturation HUD")
             .id(egui::Id::new("tape_flutter_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -614,7 +614,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_transient_designer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💥 Tactile Transient Designer & Harmonic Punch HUD")
+        egui::Window::new("Tactile Transient Designer & Harmonic Punch HUD")
             .id(egui::Id::new("transient_designer_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -904,7 +904,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_resonance_suppressor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎯 Multi-Band Dynamic Resonance Suppressor & Notch HUD")
+        egui::Window::new("Multi-Band Dynamic Resonance Suppressor & Notch HUD")
             .id(egui::Id::new("resonance_suppressor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

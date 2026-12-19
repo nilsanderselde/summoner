@@ -273,7 +273,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tape_saturation_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📼 Analog Reel-to-Reel Tape Saturation & Magnetic Hysteresis HUD")
+        egui::Window::new("Analog Reel-to-Reel Tape Saturation & Magnetic Hysteresis HUD")
             .id(egui::Id::new("tape_saturation_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -448,7 +448,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_ladder_filter_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Analog Ladder 24dB/oct Filter & Self-Oscillation HUD")
+        egui::Window::new("Analog Ladder 24dB/oct Filter & Self-Oscillation HUD")
             .id(egui::Id::new("ladder_filter_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -737,7 +737,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_auto_wah_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Dynamic Resonant Auto-Wah Filter HUD")
+        egui::Window::new("Dynamic Resonant Auto-Wah Filter HUD")
             .id(egui::Id::new("auto_wah_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -899,7 +899,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_formant_filter_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🗣 5-Vowel Phonetic Formant Filter Resonator HUD")
+        egui::Window::new("5-Vowel Phonetic Formant Filter Resonator HUD")
             .id(egui::Id::new("formant_filter_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

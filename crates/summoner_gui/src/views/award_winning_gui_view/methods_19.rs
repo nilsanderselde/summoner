@@ -10,7 +10,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_nhk222_immersion_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 NHK 22.2 3-Layer Spherical Immersion HUD")
+        egui::Window::new("NHK 22.2 3-Layer Spherical Immersion HUD")
             .id(egui::Id::new("nhk222_immersion_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])
@@ -172,7 +172,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hoa4_spatializer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 HOA 4th-Order (25-ch) 3D Energy Density HUD")
+        egui::Window::new("HOA 4th-Order (25-ch) 3D Energy Density HUD")
             .id(egui::Id::new("hoa4_spatializer_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])
@@ -321,7 +321,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_mpegh_spatializer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📡 MPEG-H 3D Spatial Audio & HRTF Profile HUD")
+        egui::Window::new("MPEG-H 3D Spatial Audio & HRTF Profile HUD")
             .id(egui::Id::new("mpegh_spatializer_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 580.0])
@@ -470,7 +470,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spatial_trajectory_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🚀 3D Spatial Trajectory Polar Canvas & Granular Cloud Density HUD")
+        egui::Window::new("3D Spatial Trajectory Polar Canvas & Granular Cloud Density HUD")
             .id(egui::Id::new("spatial_trajectory_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -635,7 +635,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_ambisonic_radar_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📡 3D Ambisonic Trajectory Radar & Multi-Channel Surround Panner HUD")
+        egui::Window::new("3D Ambisonic Trajectory Radar & Multi-Channel Surround Panner HUD")
             .id(egui::Id::new("ambisonic_radar_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -794,7 +794,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hoa_spatializer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 Dolby Atmos HOA 7.1.4 3D Spatializer & Head-Tracking HUD")
+        egui::Window::new("Dolby Atmos HOA 7.1.4 3D Spatializer & Head-Tracking HUD")
             .id(egui::Id::new("hoa_spatializer_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -930,7 +930,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_timbre_morph_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧬 Neural Timbre Morphing Diffusion Vocoder & Resynthesizer HUD")
+        egui::Window::new("Neural Timbre Morphing Diffusion Vocoder & Resynthesizer HUD")
             .id(egui::Id::new("neural_timbre_morph_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

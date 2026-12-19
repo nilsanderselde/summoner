@@ -307,7 +307,7 @@ pub fn show_patch_browser(
 
         // Step 710: Fuzzy search across all categories (Name, Kind, Tag, Author, Comment)
         ui.horizontal(|ui| {
-            ui.label("🔍");
+            ui.label("");
             if ui.text_edit_singleline(&mut state.search_query).changed() {
                 state.apply_sorting();
             }

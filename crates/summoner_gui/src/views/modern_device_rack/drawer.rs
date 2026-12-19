@@ -216,7 +216,7 @@ pub(super) fn show_pro_parameter_drawer(
                                             }
                                             if ui
                                                 .button(
-                                                    RichText::new("📈")
+                                                    RichText::new("")
                                                         .font(FontId::proportional(8.5))
                                                         .color(Color32::from_rgb(234, 179, 8)),
                                                 )

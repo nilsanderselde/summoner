@@ -120,7 +120,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_dereverb_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🏛 Neural Acoustic Blind Dereverberation & Deconvolution HUD")
+        egui::Window::new("Neural Acoustic Blind Dereverberation & Deconvolution HUD")
             .id(egui::Id::new("neural_dereverb_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -418,7 +418,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_nam_amp_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎸 Neural Amp Modeler (NAM) WaveNet Guitar & Bass Amplifier HUD")
+        egui::Window::new("Neural Amp Modeler (NAM) WaveNet Guitar & Bass Amplifier HUD")
             .id(egui::Id::new("nam_amp_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -567,7 +567,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_bitcrusher_morph_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Tactile Bitcrusher & Quantization Morphology HUD")
+        egui::Window::new("Tactile Bitcrusher & Quantization Morphology HUD")
             .id(egui::Id::new("bitcrusher_morph_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -716,7 +716,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_bbd_chorus_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📻 Multi-Voice Analog Bucket-Brigade (BBD) Chorus Matrix HUD")
+        egui::Window::new("Multi-Voice Analog Bucket-Brigade (BBD) Chorus Matrix HUD")
             .id(egui::Id::new("bbd_chorus_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -839,7 +839,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_inpaint_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🩹 Neural Diffusion Audio Inpainter & Generative Spectral Repair HUD")
+        egui::Window::new("Neural Diffusion Audio Inpainter & Generative Spectral Repair HUD")
             .id(egui::Id::new("neural_inpaint_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -988,7 +988,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_neural_timbre_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧬 Neural Timbre Transfer Morphing Resynthesizer & Continuous Latent Flow HUD")
+        egui::Window::new("Neural Timbre Transfer Morphing Resynthesizer & Continuous Latent Flow HUD")
             .id(egui::Id::new("neural_timbre_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

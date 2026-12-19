@@ -22,7 +22,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tonehole_matrix_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🕳 Woodwind 6-Tonehole Acoustic Radiation Matrix & Standing Wave HUD")
+        egui::Window::new("Woodwind 6-Tonehole Acoustic Radiation Matrix & Standing Wave HUD")
             .id(egui::Id::new("tonehole_matrix_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])
@@ -145,7 +145,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_plate_dispersion_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🛸 Mechanical Plate Dispersion & APDN Reverb HUD")
+        egui::Window::new("Mechanical Plate Dispersion & APDN Reverb HUD")
             .id(egui::Id::new("plate_dispersion_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])
@@ -268,7 +268,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_membrane_cavity_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🥁 Membrane Cavity Phase & Drum Displacement HUD")
+        egui::Window::new("Membrane Cavity Phase & Drum Displacement HUD")
             .id(egui::Id::new("membrane_cavity_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])
@@ -391,7 +391,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_embouchure_angle_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎋 Shakuhachi Embouchure & Meri/Kari Radiation HUD")
+        egui::Window::new("Shakuhachi Embouchure & Meri/Kari Radiation HUD")
             .id(egui::Id::new("embouchure_angle_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])
@@ -514,7 +514,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_friction_orbit_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎻 Bowed String Stick-Slip Friction & Orbit HUD")
+        egui::Window::new("Bowed String Stick-Slip Friction & Orbit HUD")
             .id(egui::Id::new("friction_orbit_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])
@@ -760,7 +760,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tine_resonator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎹 Electromechanical Tine Resonator & Stereo Tremolo Phase HUD")
+        egui::Window::new("Electromechanical Tine Resonator & Stereo Tremolo Phase HUD")
             .id(egui::Id::new("tine_resonator_hud_modal"))
             .open(&mut is_open)
             .default_size([900.0, 580.0])
@@ -883,7 +883,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spring_reverb_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌀 Physical Modeling Spring Reverb Tank & Dispersion HUD")
+        egui::Window::new("Physical Modeling Spring Reverb Tank & Dispersion HUD")
             .id(egui::Id::new("spring_reverb_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -1006,7 +1006,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_comb_resonator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪮 Spectral Comb Resonator & Harmonic Matrix HUD")
+        egui::Window::new("Spectral Comb Resonator & Harmonic Matrix HUD")
             .id(egui::Id::new("comb_resonator_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])

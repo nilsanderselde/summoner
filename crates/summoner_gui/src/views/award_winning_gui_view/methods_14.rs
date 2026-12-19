@@ -120,7 +120,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_waveguide_mesh_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 2D Physical Waveguide Resonator Mesh HUD")
+        egui::Window::new("2D Physical Waveguide Resonator Mesh HUD")
             .id(egui::Id::new("waveguide_mesh_hud_modal"))
             .open(&mut is_open)
             .default_size([840.0, 580.0])
@@ -269,7 +269,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_plucked_string_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎸 Karplus-Strong Plucked & Struck Waveguide String HUD")
+        egui::Window::new("Karplus-Strong Plucked & Struck Waveguide String HUD")
             .id(egui::Id::new("plucked_string_hud_modal"))
             .open(&mut is_open)
             .default_size([860.0, 580.0])
@@ -444,7 +444,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_bellows_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪗 Pneumatic Bellows Dynamics & Free-Reed Articulation HUD")
+        egui::Window::new("Pneumatic Bellows Dynamics & Free-Reed Articulation HUD")
             .id(egui::Id::new("bellows_hud_modal"))
             .open(&mut is_open)
             .default_size([860.0, 580.0])
@@ -580,7 +580,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_jawari_bridge_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪕 Sitar Curved Jawari Bridge & Tarab Sympathetic Resonator HUD")
+        egui::Window::new("Sitar Curved Jawari Bridge & Tarab Sympathetic Resonator HUD")
             .id(egui::Id::new("jawari_bridge_hud_modal"))
             .open(&mut is_open)
             .default_size([860.0, 580.0])
@@ -703,7 +703,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_soundboard_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪵 Spruce Soundboard & Bridge Wave Scattering HUD")
+        egui::Window::new("Spruce Soundboard & Bridge Wave Scattering HUD")
             .id(egui::Id::new("soundboard_bridge_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])
@@ -949,7 +949,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_woodwind_jet_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌬 Physical Modeling Woodwind Air-Jet Embouchure HUD")
+        egui::Window::new("Physical Modeling Woodwind Air-Jet Embouchure HUD")
             .id(egui::Id::new("woodwind_jet_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 580.0])

@@ -333,7 +333,7 @@ pub(super) fn render_track_clips(
 
         // Clip Name, Gain/Pitch & Step Count Label (Steps 584, 585)
         let clip_label = seq.clip_name.as_deref().unwrap_or("Pattern");
-        let rev_flag = if seq.is_reversed { " 🔄" } else { "" };
+        let rev_flag = if seq.is_reversed { " [R]" } else { "" };
         let gain_str = if (seq.gain - 1.0).abs() > 0.01 {
             format!(" G:{:.1}x", seq.gain)
         } else {
@@ -519,11 +519,11 @@ pub(super) fn render_track_clips(
 
         // Clip Name Header
         if !track_is_collapsed {
-            let rev_tag = if audio_clip.is_reversed { " 🔄" } else { "" };
+            let rev_tag = if audio_clip.is_reversed { " [R]" } else { "" };
             painter.text(
                 egui::pos2(clip_rect.left() + 6.0, clip_rect.top() + 3.0),
                 egui::Align2::LEFT_TOP,
-                format!("🎵 {}{}", audio_clip.name, rev_tag),
+                format!("{}{}", audio_clip.name, rev_tag),
                 egui::FontId::proportional(11.0),
                 egui::Color32::WHITE,
             );

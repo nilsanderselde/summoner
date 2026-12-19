@@ -107,7 +107,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_transient_declicker_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧹 Linear-Phase Dynamic Transient De-Clicker & Vinyl Restoration HUD")
+        egui::Window::new("Linear-Phase Dynamic Transient De-Clicker & Vinyl Restoration HUD")
             .id(egui::Id::new("transient_declicker_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -386,7 +386,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_dialog_gating_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎙 Broadcast Mastering ITU-R BS.1770-4 Dialog Gating HUD")
+        egui::Window::new("Broadcast Mastering ITU-R BS.1770-4 Dialog Gating HUD")
             .id(egui::Id::new("dialog_gating_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -516,7 +516,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_transient_reconstructor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💥 Multiband Linear-Phase Transient Reconstructor & Crest Expander HUD")
+        egui::Window::new("Multiband Linear-Phase Transient Reconstructor & Crest Expander HUD")
             .id(egui::Id::new("transient_reconstructor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -646,7 +646,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_transient_unwrapper_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 Psychoacoustic Stereo Transient Unwrapper & Spatial Depth HUD")
+        egui::Window::new("Psychoacoustic Stereo Transient Unwrapper & Spatial Depth HUD")
             .id(egui::Id::new("transient_unwrapper_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -798,7 +798,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spectral_unmasker_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 Master Bus Multi-Point Spectral Dynamics Unmasker HUD")
+        egui::Window::new("Master Bus Multi-Point Spectral Dynamics Unmasker HUD")
             .id(egui::Id::new("spectral_unmasker_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -947,7 +947,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spectral_debleed_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🧹 Psychoacoustic Multi-Band Spectral Transient De-Bleed HUD")
+        egui::Window::new("Psychoacoustic Multi-Band Spectral Transient De-Bleed HUD")
             .id(egui::Id::new("spectral_debleed_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

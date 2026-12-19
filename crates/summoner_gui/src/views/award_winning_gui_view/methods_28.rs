@@ -116,7 +116,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spectral_reshaper_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Multi-Band Transient Spectral Reshaper & Formant Envelope HUD")
+        egui::Window::new("Multi-Band Transient Spectral Reshaper & Formant Envelope HUD")
             .id(egui::Id::new("spectral_reshaper_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -265,7 +265,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_cassotto_chamber_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪗 Physical Modeling Wooden Cassotto Tone Chamber HUD")
+        egui::Window::new("Physical Modeling Wooden Cassotto Tone Chamber HUD")
             .id(egui::Id::new("cassotto_chamber_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -421,7 +421,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_zero_gravity_fluid_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 Zero-Gravity Navier-Stokes Acoustic Fluid Dynamics HUD")
+        egui::Window::new("Zero-Gravity Navier-Stokes Acoustic Fluid Dynamics HUD")
             .id(egui::Id::new("zero_gravity_fluid_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -581,7 +581,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_horn_reflection_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎺 Acoustic Horn Bell Flare Convolver & Radiation Reflection HUD")
+        egui::Window::new("Acoustic Horn Bell Flare Convolver & Radiation Reflection HUD")
             .id(egui::Id::new("horn_reflection_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -723,7 +723,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_glottal_pulse_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🗣 Rosenberg Glottal Flow Waveguide Pulse Oscillator HUD")
+        egui::Window::new("Rosenberg Glottal Flow Waveguide Pulse Oscillator HUD")
             .id(egui::Id::new("glottal_pulse_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -879,7 +879,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hammer_strike_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎹 Physical Modeling Felt Hammer & Plectrum Contact Dynamics HUD")
+        egui::Window::new("Physical Modeling Felt Hammer & Plectrum Contact Dynamics HUD")
             .id(egui::Id::new("hammer_strike_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -1015,7 +1015,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_console_emulation_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎚 Analog Mixing Console Desk & Transformer Character HUD")
+        egui::Window::new("Analog Mixing Console Desk & Transformer Character HUD")
             .id(egui::Id::new("console_emulation_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

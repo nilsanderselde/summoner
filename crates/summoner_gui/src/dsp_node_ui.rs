@@ -155,12 +155,12 @@ pub trait DspNodeUi: Send + Sync {
                             }
                         }
 
-                        let mod_label = if param.is_modulated { "🟢" } else { "⚪" };
+                        let mod_label = if param.is_modulated { "[M]" } else { "[ ]" };
                         if ui.button(mod_label).on_hover_text("Toggle Modulation Routing").clicked() {
                             param.is_modulated = !param.is_modulated;
                         }
 
-                        let lock_text = if param.is_locked { "🔒" } else { "🔓" };
+                        let lock_text = if param.is_locked { "[L]" } else { "[U]" };
                         if ui.button(lock_text).on_hover_text("Lock Parameter").clicked() {
                             param.is_locked = !param.is_locked;
                         }

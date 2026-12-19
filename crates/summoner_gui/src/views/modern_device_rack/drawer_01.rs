@@ -92,7 +92,7 @@ pub(super) fn show_drawer_01(
         c_painter.text(
             egui::pos2(c_rect.left() + 4.0, c_rect.top() + 4.0),
             egui::Align2::LEFT_TOP,
-            format!("💧 {:.0}%", water_fill * 100.0),
+            format!("{:.0}%", water_fill * 100.0),
             FontId::proportional(8.5),
             Color32::from_rgb(34, 211, 238),
         );

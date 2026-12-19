@@ -116,7 +116,11 @@ impl DpiScalePanelView {
             ui.horizontal(|ui| {
                 ui.heading("HIGH-DPI DISPLAY SCALING & CALIBRATION");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let auto_text = if self.auto_detect_enabled { "Auto-Detect: ON" } else { "Auto-Detect: OFF" };
+                    let auto_text = if self.auto_detect_enabled {
+                        "Auto-Detect: ON"
+                    } else {
+                        "Auto-Detect: OFF"
+                    };
                     let auto_color = if self.auto_detect_enabled {
                         Color32::from_rgb(0, 229, 255)
                     } else {
@@ -124,8 +128,10 @@ impl DpiScalePanelView {
                     };
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(auto_text).size(12.0).color(auto_color))
-                                .min_size(Vec2::new(MIN_HIT_TARGET_PT, 34.0)),
+                            egui::Button::new(
+                                egui::RichText::new(auto_text).size(12.0).color(auto_color),
+                            )
+                            .min_size(Vec2::new(MIN_HIT_TARGET_PT, 34.0)),
                         )
                         .clicked()
                     {
@@ -149,8 +155,10 @@ impl DpiScalePanelView {
                     ui.horizontal(|ui| {
                         ui.label(
                             egui::RichText::new(format!(
-                                "🖥️ Host OS: {:?} | System DPI: {:.0} DPI | Detected Factor: {:.0}%",
-                                self.host_os, self.detected_dpi, self.detected_scale * 100.0
+                                "Host OS: {:?} | System DPI: {:.0} DPI | Detected Factor: {:.0}%",
+                                self.host_os,
+                                self.detected_dpi,
+                                self.detected_scale * 100.0
                             ))
                             .size(13.0)
                             .color(Color32::from_rgb(220, 235, 255)),
@@ -162,7 +170,12 @@ impl DpiScalePanelView {
 
             // Preset Buttons Bar (>= 44x44pt hit targets)
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Presets:").size(13.0).strong().color(Color32::from_rgb(0, 229, 255)));
+                ui.label(
+                    egui::RichText::new("Presets:")
+                        .size(13.0)
+                        .strong()
+                        .color(Color32::from_rgb(0, 229, 255)),
+                );
                 for &preset in &PRESET_SCALES {
                     let is_active = (self.effective_scale() - preset).abs() < 1e-3;
                     let btn_color = if is_active {
@@ -170,7 +183,11 @@ impl DpiScalePanelView {
                     } else {
                         Color32::from_rgb(45, 55, 75)
                     };
-                    let text_color = if is_active { Color32::BLACK } else { Color32::WHITE };
+                    let text_color = if is_active {
+                        Color32::BLACK
+                    } else {
+                        Color32::WHITE
+                    };
 
                     let btn = egui::Button::new(
                         egui::RichText::new(format!("{:.0}%", preset * 100.0))
@@ -191,7 +208,11 @@ impl DpiScalePanelView {
 
             // Custom Slider Control
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Custom Scale:").size(13.0).color(Color32::from_rgb(200, 220, 245)));
+                ui.label(
+                    egui::RichText::new("Custom Scale:")
+                        .size(13.0)
+                        .color(Color32::from_rgb(200, 220, 245)),
+                );
                 let mut temp_scale = self.custom_scale;
                 if ui
                     .add(
@@ -246,7 +267,12 @@ impl DpiScalePanelView {
                     } else {
                         Color32::from_rgb(255, 80, 80)
                     };
-                    ui.label(egui::RichText::new(comp_text).size(12.0).color(comp_color).strong());
+                    ui.label(
+                        egui::RichText::new(comp_text)
+                            .size(12.0)
+                            .color(comp_color)
+                            .strong(),
+                    );
                 });
             });
         })

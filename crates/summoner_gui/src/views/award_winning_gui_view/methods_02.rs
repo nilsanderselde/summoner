@@ -535,7 +535,7 @@ impl AwardWinningGuiView {
                             painter.text(
                                 dev_chip_rect.center(),
                                 egui::Align2::CENTER_CENTER,
-                                format!("🎛 {}", d_short),
+                                d_short.clone(),
                                 FontId::proportional(6.5),
                                 if is_dev_sel {
                                     Color32::from_rgb(0, 229, 255)

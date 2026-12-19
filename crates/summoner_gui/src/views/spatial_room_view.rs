@@ -366,7 +366,7 @@ impl SpatialRoomView {
         painter.text(
             egui::pos2(header_rect.min.x + 16.0, header_rect.min.y + 12.0),
             egui::Align2::LEFT_TOP,
-            "🏛️ 3D SHOEBOX ROOM ACOUSTICS & IMAGE-SOURCE REVERB",
+            "3D SHOEBOX ROOM ACOUSTICS & IMAGE-SOURCE REVERB",
             egui::FontId::proportional(14.0),
             Color32::from_rgb(255, 255, 255),
         );

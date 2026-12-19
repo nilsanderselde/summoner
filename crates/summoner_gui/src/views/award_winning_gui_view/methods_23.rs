@@ -14,7 +14,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_oversampled_limiter_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🛡️ Mastering True-Peak 8x Oversampled Limiter & Noise Shaping HUD")
+        egui::Window::new("Mastering True-Peak 8x Oversampled Limiter & Noise Shaping HUD")
             .id(egui::Id::new("oversampled_limiter_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -172,7 +172,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_vari_mu_master_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📻 Mastering Dual-Mono Variable-Mu Vacuum Tube Optical Compressor HUD")
+        egui::Window::new("Mastering Dual-Mono Variable-Mu Vacuum Tube Optical Compressor HUD")
             .id(egui::Id::new("vari_mu_master_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -328,7 +328,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_through_zero_flanger_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌀 Analog Tape Flanger & Feedback Through-Zero Delay Modulator HUD")
+        egui::Window::new("Analog Tape Flanger & Feedback Through-Zero Delay Modulator HUD")
             .id(egui::Id::new("through_zero_flanger_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -490,7 +490,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_multitap_delay_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛️ Multi-Tap Delay Matrix & Stereo Spatial Tap-Tempo Bounce Editor HUD")
+        egui::Window::new("Multi-Tap Delay Matrix & Stereo Spatial Tap-Tempo Bounce Editor HUD")
             .id(egui::Id::new("multitap_delay_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -637,7 +637,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_frequency_shifter_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎛 Frequency Shifter & SSB Quadrature Modulator HUD")
+        egui::Window::new("Frequency Shifter & SSB Quadrature Modulator HUD")
             .id(egui::Id::new("frequency_shifter_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)
@@ -785,7 +785,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_optical_compressor_modal;
         let mut close_modal = false;
 
-        egui::Window::new("💡 Vintage Optical & VCA Compressor Knee & Gain Transfer Curve HUD")
+        egui::Window::new("Vintage Optical & VCA Compressor Knee & Gain Transfer Curve HUD")
             .id(egui::Id::new("optical_compressor_hud_modal"))
             .open(&mut is_open)
             .collapsible(false)

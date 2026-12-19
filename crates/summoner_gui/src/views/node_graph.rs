@@ -69,19 +69,19 @@ pub fn delete_node(graph: &mut NodeGraph, state: &mut NodeGraphState, node_idx: 
 fn get_node_icon_and_color(name: &str) -> (&'static str, egui::Color32, egui::Color32) {
     if name.starts_with("Osc") || name.contains("Oscillator") {
         (
-            "🌊",
+            "",
             egui::Color32::from_rgb(30, 60, 130),
             egui::Color32::from_rgb(50, 100, 190),
         )
     } else if name.starts_with("Filter") || name.contains("Filter") {
         (
-            "🎛️",
+            "",
             egui::Color32::from_rgb(100, 40, 140),
             egui::Color32::from_rgb(140, 60, 190),
         )
     } else if name.starts_with("Env") || name.contains("ADSR") {
         (
-            "📈",
+            "",
             egui::Color32::from_rgb(30, 120, 60),
             egui::Color32::from_rgb(50, 160, 80),
         )
@@ -93,7 +93,7 @@ fn get_node_icon_and_color(name: &str) -> (&'static str, egui::Color32, egui::Co
         )
     } else {
         (
-            "🎹",
+            "",
             egui::Color32::from_rgb(160, 80, 20),
             egui::Color32::from_rgb(200, 100, 30),
         )

@@ -94,7 +94,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_atmos_916_spatializer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎬 Broadcast Mastering Dolby Atmos 9.1.6 3D Room Raytracer HUD")
+        egui::Window::new("Broadcast Mastering Dolby Atmos 9.1.6 3D Room Raytracer HUD")
             .id(egui::Id::new("atmos_916_spatializer_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -238,7 +238,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_auro3d_spatializer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🏔 Broadcast Mastering Auro-3D 13.1 Tri-Level Spatializer HUD")
+        egui::Window::new("Broadcast Mastering Auro-3D 13.1 Tri-Level Spatializer HUD")
             .id(egui::Id::new("auro3d_spatializer_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -383,7 +383,7 @@ impl AwardWinningGuiView {
         let mut close_modal = false;
 
         egui::Window::new(
-            "🛰 Broadcast Mastering NHK 22.2 Super Hi-Vision Hemispherical Spatializer HUD",
+            "Broadcast Mastering NHK 22.2 Super Hi-Vision Hemispherical Spatializer HUD",
         )
         .id(egui::Id::new("nhk222_spatializer_hud_modal"))
         .open(&mut is_open)
@@ -537,7 +537,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_wfs_array_spatializer_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 Broadcast Mastering Wave Field Synthesis (WFS) Holographic Linear Array HUD")
+        egui::Window::new("Broadcast Mastering Wave Field Synthesis (WFS) Holographic Linear Array HUD")
             .id(egui::Id::new("wfs_array_spatializer_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -666,7 +666,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_binaural_panner_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎧 Spatial Binaural HRTF 3D Orbit Spatializer HUD")
+        egui::Window::new("Spatial Binaural HRTF 3D Orbit Spatializer HUD")
             .id(egui::Id::new("binaural_panner_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -803,7 +803,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_binaural_brir_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🏛 Multi-Source Binaural Room Impulse Response (BRIR) Acoustic Spatializer HUD")
+        egui::Window::new("Multi-Source Binaural Room Impulse Response (BRIR) Acoustic Spatializer HUD")
             .id(egui::Id::new("binaural_brir_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -943,7 +943,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_continuous_doppler_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🚀 Continuous 3D Kinematic Spatializer & Doppler Shift Engine HUD")
+        egui::Window::new("Continuous 3D Kinematic Spatializer & Doppler Shift Engine HUD")
             .id(egui::Id::new("continuous_doppler_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])

@@ -94,7 +94,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_wavefront_reflection_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 Neural Acoustic Wavefront Boundary Reflection Raytracing HUD")
+        egui::Window::new("Neural Acoustic Wavefront Boundary Reflection Raytracing HUD")
             .id(egui::Id::new("wavefront_reflection_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -217,7 +217,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_diffractive_propagation_modal;
         let mut close_modal = false;
 
-        egui::Window::new("📐 Neural Acoustic Diffractive Spherical Wave Propagation HUD")
+        egui::Window::new("Neural Acoustic Diffractive Spherical Wave Propagation HUD")
             .id(egui::Id::new("diffractive_propagation_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -340,7 +340,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_membrane_resonator_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🥁 Physical Modeling Acoustic Membrane Resonator HUD")
+        egui::Window::new("Physical Modeling Acoustic Membrane Resonator HUD")
             .id(egui::Id::new("membrane_resonator_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -466,7 +466,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_membrane_plate_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🍽 Physical Modeling Coupled Membrane & Plate Resonator HUD")
+        egui::Window::new("Physical Modeling Coupled Membrane & Plate Resonator HUD")
             .id(egui::Id::new("membrane_plate_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -589,7 +589,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_idiophone_spectrum_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎵 Physical Modeling Idiophone Resonator Bank & Spectrum HUD")
+        egui::Window::new("Physical Modeling Idiophone Resonator Bank & Spectrum HUD")
             .id(egui::Id::new("idiophone_spectrum_hud_modal"))
             .open(&mut is_open)
             .default_size([880.0, 560.0])
@@ -712,7 +712,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_sonar_hydrophone_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌊 Physical Modeling Underwater Sonar & Hydrophone Cavitation HUD")
+        egui::Window::new("Physical Modeling Underwater Sonar & Hydrophone Cavitation HUD")
             .id(egui::Id::new("sonar_hydrophone_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -835,7 +835,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_hoa5_binaural_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌐 Broadcast Mastering 5th-Order Ambisonics HOA5 Binaural HUD")
+        egui::Window::new("Broadcast Mastering 5th-Order Ambisonics HOA5 Binaural HUD")
             .id(egui::Id::new("hoa5_binaural_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])
@@ -958,7 +958,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_mpegh_3d_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎧 Broadcast Mastering Immersive MPEG-H 3D Spatializer HUD")
+        egui::Window::new("Broadcast Mastering Immersive MPEG-H 3D Spatializer HUD")
             .id(egui::Id::new("mpegh_3d_hud_modal"))
             .open(&mut is_open)
             .default_size([920.0, 600.0])

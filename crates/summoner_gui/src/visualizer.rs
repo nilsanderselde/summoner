@@ -556,7 +556,7 @@ pub fn show_audio_driver_selector_panel(ui: &mut egui::Ui, panel: &mut AudioDriv
                     );
                 });
 
-            if ui.button("🔄 Rescan Devices").clicked() {
+            if ui.button("Rescan Devices").clicked() {
                 panel.refresh_devices();
             }
         });

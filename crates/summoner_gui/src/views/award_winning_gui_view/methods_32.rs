@@ -594,7 +594,7 @@ impl AwardWinningGuiView {
                 Color32::from_rgb(241, 245, 249),
             );
 
-            // Inspector button (🔎)
+            // Inspector button ()
             painter.rect_filled(
                 insp_rect,
                 2.0,
@@ -607,7 +607,7 @@ impl AwardWinningGuiView {
             painter.text(
                 insp_rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "🔎",
+                "",
                 FontId::proportional(8.0),
                 Color32::from_rgb(241, 245, 249),
             );

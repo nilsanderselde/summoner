@@ -10,7 +10,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_tonewheel_organ_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎹 9-Drawbar Harmonic Register & Tonewheel Organ Console HUD")
+        egui::Window::new("9-Drawbar Harmonic Register & Tonewheel Organ Console HUD")
             .id(egui::Id::new("tonewheel_organ_hud_modal"))
             .open(&mut is_open)
             .default_size([820.0, 560.0])
@@ -194,7 +194,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_waveguide_brass_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🎺 Physical Modeling Waveguide Brass Acoustic Lip-Reed & Bell HUD")
+        egui::Window::new("Physical Modeling Waveguide Brass Acoustic Lip-Reed & Bell HUD")
             .id(egui::Id::new("waveguide_brass_hud_modal"))
             .open(&mut is_open)
             .default_size([800.0, 560.0])
@@ -369,7 +369,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_vocal_tract_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🗣 Physical Modeling Vocal Tract 44-Cylinder Area Function HUD")
+        egui::Window::new("Physical Modeling Vocal Tract 44-Cylinder Area Function HUD")
             .id(egui::Id::new("vocal_tract_hud_modal"))
             .open(&mut is_open)
             .default_size([800.0, 560.0])
@@ -538,7 +538,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_rotary_speaker_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌪 Vintage Rotary Speaker Cabinet & Doppler Acceleration HUD")
+        egui::Window::new("Vintage Rotary Speaker Cabinet & Doppler Acceleration HUD")
             .id(egui::Id::new("rotary_speaker_hud_modal"))
             .open(&mut is_open)
             .default_size([820.0, 560.0])
@@ -698,7 +698,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_free_reed_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🪗 Aeroelastic Free-Reed Phase Portrait & Musette Spectrum HUD")
+        egui::Window::new("Aeroelastic Free-Reed Phase Portrait & Musette Spectrum HUD")
             .id(egui::Id::new("free_reed_hud_modal"))
             .open(&mut is_open)
             .default_size([820.0, 560.0])
@@ -1009,7 +1009,7 @@ impl AwardWinningGuiView {
         let mut is_open = self.show_spring_lattice_modal;
         let mut close_modal = false;
 
-        egui::Window::new("🌀 Spring-Mass Lattice Deformation & Dispersion HUD")
+        egui::Window::new("Spring-Mass Lattice Deformation & Dispersion HUD")
             .id(egui::Id::new("spring_lattice_hud_modal"))
             .open(&mut is_open)
             .default_size([820.0, 560.0])
