@@ -222,6 +222,10 @@ impl SignalProcessor for NeuralTransientShaperNode {
         "NeuralTransientShaperNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -233,10 +237,27 @@ impl SignalProcessor for NeuralTransientShaperNode {
         }
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample(inputs[0][i]);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let abs_in = in_l.abs().max(in_r.abs());
+            self.env_fast = self.env_fast * 0.7 + abs_in * 0.3;
+            self.env_slow = self.env_slow * 0.99 + abs_in * 0.01;
+            let transient = (self.env_fast - self.env_slow).max(0.0);
+            let gain = 1.0
+                + transient * (self.attack_gain - 1.0)
+                + self.env_slow * (self.sustain_gain - 1.0);
+            let out_l = (in_l * gain).clamp(-1.0, 1.0);
+            let out_r = (in_r * gain).clamp(-1.0, 1.0);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -324,6 +345,7 @@ impl AiPolyphonicChordExtractor {
 pub struct NeuralBassGeneratorNode {
     pub sub_octave_mix: f32,
     phase: f32,
+    phase_r: f32,
     prev_sample: f32,
 }
 
@@ -338,6 +360,7 @@ impl NeuralBassGeneratorNode {
         Self {
             sub_octave_mix: sub_octave_mix.clamp(0.0, 1.0),
             phase: 0.0,
+            phase_r: 0.0,
             prev_sample: 0.0,
         }
     }
@@ -348,7 +371,7 @@ impl NeuralBassGeneratorNode {
     }
 
     #[inline]
-    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+    fn step_channel(input: f32, sample_rate: f32, sub_octave_mix: f32, phase: &mut f32) -> f32 {
         let sr = if sample_rate.is_finite() && sample_rate > 0.0 {
             sample_rate
         } else {
@@ -357,18 +380,32 @@ impl NeuralBassGeneratorNode {
         let abs_in = input.abs();
         let tracked_freq = (abs_in * 220.0 + 55.0).clamp(30.0, 250.0);
         let phase_inc = (2.0 * std::f32::consts::PI * tracked_freq * 0.5) / sr;
-        self.phase = (self.phase + phase_inc) % (2.0 * std::f32::consts::PI);
+        *phase = (*phase + phase_inc) % (2.0 * std::f32::consts::PI);
 
-        let sub_bass = self.phase.sin() * abs_in;
-        let mixed = input * (1.0 - self.sub_octave_mix * 0.5) + sub_bass * self.sub_octave_mix;
+        let sub_bass = phase.sin() * abs_in;
+        (input * (1.0 - sub_octave_mix * 0.5) + sub_bass * sub_octave_mix).clamp(-1.0, 1.0)
+    }
+
+    #[inline]
+    pub fn process_sample_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+        let mixed = Self::step_channel(input, sample_rate, self.sub_octave_mix, &mut self.phase);
         self.prev_sample = mixed;
-        mixed.clamp(-1.0, 1.0)
+        mixed
+    }
+
+    #[inline]
+    pub fn process_sample_r_with_rate(&mut self, input: f32, sample_rate: f32) -> f32 {
+        Self::step_channel(input, sample_rate, self.sub_octave_mix, &mut self.phase_r)
     }
 }
 
 impl SignalProcessor for NeuralBassGeneratorNode {
     fn name(&self) -> &str {
         "NeuralBassGeneratorNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -383,10 +420,20 @@ impl SignalProcessor for NeuralBassGeneratorNode {
         let sr = ctx.sample_rate as f32;
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
-            let sample = self.process_sample_with_rate(inputs[0][i], sr);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = inputs
+                .get(1)
+                .and_then(|c| c.get(i).copied())
+                .unwrap_or(in_l);
+            let out_l = self.process_sample_with_rate(in_l, sr);
+            let out_r = self.process_sample_r_with_rate(in_r, sr);
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
