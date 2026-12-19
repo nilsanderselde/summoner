@@ -15,7 +15,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process;
-use summoner_project::{create_default_project, parse_project_toml, serialize_project_toml};
+use summoner_project::{create_default_project, parse_project_toml};
 
 #[allow(unused_imports)]
 pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
@@ -210,7 +210,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             };
 
             if !target_dir.as_os_str().is_empty() && !target_dir.exists() {
-                fs::create_dir_all(&target_dir).expect("Failed to create project directory");
+                crate::create_dir_all_or_exit(&target_dir, "project directory");
             }
 
             let proj_title = target_dir
@@ -220,8 +220,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             let project =
                 summoner_project::create_project_from_template(proj_title, &template_name);
-            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
-            fs::write(&file_path, serialized).expect("Failed to write project file");
+            let serialized = crate::serialize_project_or_exit(&project);
+            crate::write_file_or_exit(&file_path, serialized, "project file");
 
             let mut auto_save = summoner_project::ProjectAutoSaveManager::new(&target_dir, 300, 10);
             let _ = auto_save.create_backup_snapshot(&project);
@@ -817,21 +817,37 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     let _ = fs::create_dir_all(parent);
                 }
             }
-            let mut wav_writer = WavWriter::create_with_bit_depth(
+            let mut wav_writer = match WavWriter::create_with_bit_depth(
                 out_wav_path,
                 render_sample_rate,
                 CHANNELS as u16,
                 bit_depth,
-            )
-            .expect("Failed to create WAV writer");
+            ) {
+                Ok(w) => w,
+                Err(e) => {
+                    eprintln!(
+                        "Error: Failed to create WAV writer '{}': {}",
+                        out_wav_path, e
+                    );
+                    process::exit(1);
+                }
+            };
 
-            wav_writer
-                .write_interleaved_samples(&all_interleaved)
-                .expect("Failed to write WAV samples");
+            if let Err(e) = wav_writer.write_interleaved_samples(&all_interleaved) {
+                eprintln!(
+                    "Error: Failed to write WAV samples to '{}': {}",
+                    out_wav_path, e
+                );
+                process::exit(1);
+            }
 
-            wav_writer
-                .finalize()
-                .expect("Failed to finalize WAV header");
+            if let Err(e) = wav_writer.finalize() {
+                eprintln!(
+                    "Error: Failed to finalize WAV header for '{}': {}",
+                    out_wav_path, e
+                );
+                process::exit(1);
+            }
             println!(
                 "Successfully rendered {} frames ({} Hz, {}-bit PCM) to '{}'",
                 frames_processed, render_sample_rate, bit_depth, out_wav_path
@@ -990,7 +1006,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 ));
             }
 
-            fs::write(out_toml, toml_out).expect("Failed to write toml slices");
+            crate::write_file_or_exit(Path::new(out_toml), toml_out, "TOML slices");
             println!("Wrote slices to {}", out_toml);
         }
         "load-preset" => {

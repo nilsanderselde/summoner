@@ -640,7 +640,16 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let file_bytes = fs::read(wav_path).expect("Failed to read audio asset file");
+            let file_bytes = match fs::read(wav_path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    eprintln!(
+                        "Error: Failed to read audio asset file '{}': {}",
+                        wav_path, e
+                    );
+                    process::exit(1);
+                }
+            };
             let hash_hex = blake3::hash(&file_bytes).to_hex().to_string();
 
             let mut project = crate::load_project_or_exit(proj_path);
@@ -658,8 +667,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 slice_threshold: 0.15,
             });
 
-            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
-            fs::write(proj_path, serialized).expect("Failed to write updated project TOML");
+            let serialized = crate::serialize_project_or_exit(&project);
+            crate::write_file_or_exit(Path::new(proj_path), serialized, "updated project TOML");
 
             println!(
                 "Added asset '{}' (BLAKE3: {}) to project '{}'",
@@ -741,8 +750,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             let mut project = crate::load_project_or_exit(proj_path);
 
             project.tuning_file = Some(scl_path.to_string());
-            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
-            fs::write(proj_path, serialized).expect("Failed to update project TOML");
+            let serialized = crate::serialize_project_or_exit(&project);
+            crate::write_file_or_exit(Path::new(proj_path), serialized, "project TOML");
 
             println!(
                 "Updated project '{}' microtonal tuning file to: '{}'",
@@ -801,7 +810,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            fs::create_dir_all(out_dir).expect("Failed to create output preset directory");
+            crate::create_dir_all_or_exit(Path::new(out_dir), "output preset directory");
 
             let entries = match fs::read_dir(sfz_dir) {
                 Ok(e) => e,
@@ -829,8 +838,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     let patch = summoner_project::sfz::SfzPresetPatch::parse_sfz(&stem, &sfz_text);
 
                     let out_path = Path::new(out_dir).join(format!("{}.preset.toml", stem));
-                    fs::write(&out_path, patch.to_toml_preset())
-                        .expect("Failed to write preset TOML");
+                    crate::write_file_or_exit(&out_path, patch.to_toml_preset(), "preset TOML");
 
                     println!(
                         "  [CONVERTED] {} -> {} ({} regions)",
@@ -989,8 +997,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 }
             }
 
-            let serialized = serialize_project_toml(&project).expect("Failed to serialize project");
-            fs::write(proj_path, serialized).expect("Failed to save project TOML");
+            let serialized = crate::serialize_project_or_exit(&project);
+            crate::write_file_or_exit(Path::new(proj_path), serialized, "project TOML");
         }
         "package-wasm" => {
             let src_path_str = args.get(2).map(|s| s.as_str()).unwrap_or("plugin_src");
@@ -1027,9 +1035,14 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             } else {
                 create_default_project("Default Spatial Session")
             };
-            let adm_bytes =
-                summoner_project::export_adm_bwf(&project).expect("Failed to export ADM BWF");
-            fs::write(out_str, adm_bytes).expect("Failed to write ADM BWF output file");
+            let adm_bytes = match summoner_project::export_adm_bwf(&project) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    eprintln!("Error: Failed to export ADM BWF: {}", e);
+                    process::exit(1);
+                }
+            };
+            crate::write_file_or_exit(Path::new(out_str), adm_bytes, "ADM BWF output file");
             println!("Successfully exported Dolby Atmos ADM BWF to '{}'", out_str);
         }
         "summon-build-pi-img" | "build-pi-img" => {

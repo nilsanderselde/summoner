@@ -114,6 +114,42 @@ pub(crate) fn load_project_or_exit(path_str: &str) -> summoner_project::schema::
     }
 }
 
+pub(crate) fn serialize_project_or_exit(
+    project: &summoner_project::schema::ProjectConfig,
+) -> String {
+    match summoner_project::serialize_project_toml(project) {
+        Ok(serialized) => serialized,
+        Err(e) => {
+            eprintln!("Error: Failed to serialize project TOML: {}", e);
+            process::exit(1);
+        }
+    }
+}
+
+pub(crate) fn write_file_or_exit(path: &Path, contents: impl AsRef<[u8]>, label: &str) {
+    if let Err(e) = std::fs::write(path, contents) {
+        eprintln!(
+            "Error: Failed to write {} '{}': {}",
+            label,
+            path.display(),
+            e
+        );
+        process::exit(1);
+    }
+}
+
+pub(crate) fn create_dir_all_or_exit(path: &Path, label: &str) {
+    if let Err(e) = std::fs::create_dir_all(path) {
+        eprintln!(
+            "Error: Failed to create {} '{}': {}",
+            label,
+            path.display(),
+            e
+        );
+        process::exit(1);
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {

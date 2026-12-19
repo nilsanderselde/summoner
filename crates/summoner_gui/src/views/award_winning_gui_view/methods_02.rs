@@ -475,8 +475,9 @@ impl AwardWinningGuiView {
                         FontId::proportional(10.0),
                         Color32::from_rgb(100, 116, 139),
                     );
-                    let name_str = if is_pro && track.name.len() > 6 {
-                        format!("{}..", &track.name[..5])
+                    let name_str = if is_pro && track.name.chars().count() > 6 {
+                        let prefix: String = track.name.chars().take(5).collect();
+                        format!("{}..", prefix)
                     } else {
                         track.name.clone()
                     };
@@ -654,11 +655,22 @@ impl AwardWinningGuiView {
                             Vec2::new(10.0, 14.0),
                         );
 
+                        let inactive_btn_bg = if dark_mode {
+                            Color32::from_rgb(24, 34, 52)
+                        } else {
+                            Color32::from_rgb(203, 213, 225)
+                        };
+                        let inactive_btn_fg = if dark_mode {
+                            Color32::WHITE
+                        } else {
+                            Color32::from_rgb(30, 41, 59)
+                        };
+
                         // Mute button
                         let m_bg = if track.is_muted {
                             Color32::from_rgb(239, 68, 68)
                         } else {
-                            Color32::from_rgb(24, 34, 52)
+                            inactive_btn_bg
                         };
                         painter.rect_filled(m_rect, 2.0, m_bg);
                         painter.text(
@@ -666,14 +678,18 @@ impl AwardWinningGuiView {
                             egui::Align2::CENTER_CENTER,
                             "M",
                             FontId::proportional(8.5),
-                            Color32::WHITE,
+                            if track.is_muted {
+                                Color32::WHITE
+                            } else {
+                                inactive_btn_fg
+                            },
                         );
 
                         // Solo button
                         let s_bg = if track.is_soloed {
                             Color32::from_rgb(234, 179, 8)
                         } else {
-                            Color32::from_rgb(24, 34, 52)
+                            inactive_btn_bg
                         };
                         painter.rect_filled(s_rect, 2.0, s_bg);
                         painter.text(
@@ -681,72 +697,99 @@ impl AwardWinningGuiView {
                             egui::Align2::CENTER_CENTER,
                             "S",
                             FontId::proportional(8.5),
-                            Color32::WHITE,
+                            if track.is_soloed {
+                                Color32::from_rgb(15, 23, 42)
+                            } else {
+                                inactive_btn_fg
+                            },
                         );
 
                         // Arm button
                         let a_bg = if track.is_armed {
                             Color32::from_rgb(220, 38, 38)
                         } else {
-                            Color32::from_rgb(24, 34, 52)
+                            inactive_btn_bg
                         };
                         painter.rect_filled(a_rect, 2.0, a_bg);
                         painter.text(
                             a_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "●",
+                            "R",
                             FontId::proportional(8.5),
                             if track.is_armed {
                                 Color32::WHITE
                             } else {
-                                Color32::from_rgb(148, 163, 184)
+                                inactive_btn_fg
                             },
                         );
 
-                        // 1-Click Pro View Launchers [🎹] [∿] [🎚] [🎭] [📈]
-                        painter.rect_filled(p_rect, 2.0, Color32::from_rgb(18, 26, 42));
+                        // 1-Click Pro View Launchers [P] [~] [X] [S] [A]
+                        let launch_bg = if dark_mode {
+                            Color32::from_rgb(18, 26, 42)
+                        } else {
+                            Color32::from_rgb(226, 232, 240)
+                        };
+                        let (p_fg, mod_fg, mix_fg, stg_fg, auto_fg) = if dark_mode {
+                            (
+                                Color32::from_rgb(168, 85, 247),
+                                Color32::from_rgb(56, 189, 248),
+                                Color32::from_rgb(34, 197, 94),
+                                Color32::from_rgb(234, 179, 8),
+                                Color32::from_rgb(245, 158, 11),
+                            )
+                        } else {
+                            (
+                                Color32::from_rgb(126, 34, 206),
+                                Color32::from_rgb(2, 132, 199),
+                                Color32::from_rgb(21, 128, 61),
+                                Color32::from_rgb(161, 98, 7),
+                                Color32::from_rgb(180, 83, 9),
+                            )
+                        };
+
+                        painter.rect_filled(p_rect, 2.0, launch_bg);
                         painter.text(
                             p_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎹",
+                            "P",
                             FontId::proportional(7.5),
-                            Color32::from_rgb(168, 85, 247),
+                            p_fg,
                         );
 
-                        painter.rect_filled(mod_rect, 2.0, Color32::from_rgb(18, 26, 42));
+                        painter.rect_filled(mod_rect, 2.0, launch_bg);
                         painter.text(
                             mod_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "∿",
-                            FontId::proportional(8.0),
-                            Color32::from_rgb(56, 189, 248),
+                            "~",
+                            FontId::proportional(8.5),
+                            mod_fg,
                         );
 
-                        painter.rect_filled(mix_rect, 2.0, Color32::from_rgb(18, 26, 42));
+                        painter.rect_filled(mix_rect, 2.0, launch_bg);
                         painter.text(
                             mix_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎚",
+                            "X",
                             FontId::proportional(7.5),
-                            Color32::from_rgb(34, 197, 94),
+                            mix_fg,
                         );
 
-                        painter.rect_filled(stg_rect, 2.0, Color32::from_rgb(18, 26, 42));
+                        painter.rect_filled(stg_rect, 2.0, launch_bg);
                         painter.text(
                             stg_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "🎭",
-                            FontId::proportional(7.0),
-                            Color32::from_rgb(234, 179, 8),
+                            "S",
+                            FontId::proportional(7.5),
+                            stg_fg,
                         );
 
-                        painter.rect_filled(auto_rect, 2.0, Color32::from_rgb(18, 26, 42));
+                        painter.rect_filled(auto_rect, 2.0, launch_bg);
                         painter.text(
                             auto_rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "📈",
-                            FontId::proportional(7.0),
-                            Color32::from_rgb(245, 158, 11),
+                            "A",
+                            FontId::proportional(7.5),
+                            auto_fg,
                         );
                     }
 
@@ -977,10 +1020,10 @@ impl AwardWinningGuiView {
                             for step in 0..num_steps {
                                 let st = step as f32 / num_steps as f32;
                                 let nx = clip_rect.left() + st * (clip_rect.width() - 14.0) + 4.0;
-                                let note_y = clip_rect.top() + 6.0 + (step % 4) as f32 * 4.0;
+                                let note_y = clip_rect.top() + 15.0 + (step % 4) as f32 * 3.0;
                                 let note_rect = Rect::from_min_size(
                                     egui::pos2(nx, note_y),
-                                    Vec2::new(10.0, 3.0),
+                                    Vec2::new(10.0, 2.5),
                                 );
                                 painter.rect_filled(note_rect, 1.0, col);
                             }
