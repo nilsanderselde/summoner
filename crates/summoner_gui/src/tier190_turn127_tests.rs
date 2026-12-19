@@ -292,7 +292,7 @@ pub mod pure_tests {
 
         // Deterministic ASCII snapshot
         let snap = view.render_ascii_snapshot();
-        assert!(snap.contains("3-BAND SVF MULTIBAND COMPRESSOR HUD SNAPSHOT"));
+        assert!(snap.contains("8-BAND LR4 MULTIBAND COMPRESSOR HUD SNAPSHOT"));
         assert!(snap.contains("[PASS: >=44pt Hit Target]"));
     }
 }

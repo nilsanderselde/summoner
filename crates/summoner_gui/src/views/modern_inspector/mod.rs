@@ -1132,8 +1132,8 @@ pub fn show_modern_inspector_with_context(
                         ] {
                             let cat_nodes = registry.list_by_category(cat);
                             if !cat_nodes.is_empty() {
-                                ui.label(RichText::new(format!("{} {}", cat.icon(), cat.name())).font(FontId::proportional(9.0)).strong().color(Color32::from_rgb(148, 163, 184)));
-                                for desc in cat_nodes.iter().take(8) {
+                                ui.label(RichText::new(format!("{} {} ({})", cat.icon(), cat.name(), cat_nodes.len())).font(FontId::proportional(9.0)).strong().color(Color32::from_rgb(148, 163, 184)));
+                                for desc in cat_nodes {
                                     if ui.selectable_label(false, format!("  {} {}", desc.category.icon(), desc.display_name)).clicked() {
                                         module_to_add = Some(desc.kind_id.clone());
                                     }

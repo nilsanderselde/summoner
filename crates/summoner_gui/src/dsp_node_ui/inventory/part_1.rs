@@ -126,7 +126,7 @@ pub(super) fn entries() -> Vec<(&'static str, DspNodeCategory, &'static str)> {
         ("MembraneResonatorNode", DspNodeCategory::AcousticPhysicalModel, "2D Elastic Drumhead Modal Resonator"),
         ("SympatheticCouplingModel", DspNodeCategory::AcousticPhysicalModel, "Sympathetic String Matrix Energy Coupling"),
         ("CompressorNode", DspNodeCategory::DynamicsMaster, "VCA Studio Compressor with RMS Detection"),
-        ("MultibandCompressorNode", DspNodeCategory::DynamicsMaster, "3-Band Linear-Phase Dynamics Processor"),
+        ("MultibandCompressorNode", DspNodeCategory::DynamicsMaster, "8-Band LR4 Multiband Compressor + TruePeakLimiter"),
         ("MultibandDynamicsProcessor", DspNodeCategory::DynamicsMaster, "Tri-Band Expander/Compressor Dynamics Matrix"),
         ("OpticalCompressorNode", DspNodeCategory::DynamicsMaster, "Vintage LA-2A Optical Photocell Dynamics"),
         ("NoiseGateNode", DspNodeCategory::DynamicsMaster, "Fast Transient Expander & Noise Gate"),

@@ -1,7 +1,7 @@
 // Summoner - Deterministic, Headless-First DAW
 // Copyright (C) 2026 nilsanderselde - AGPLv3 License
 
-//! 3-Band SVF Crossover Multiband Compressor & Dynamic Envelope HUD (Milestones 33 & 34).
+//! 8-Band LR4 Multiband Compressor (+ TruePeakLimiter) Macro Zone HUD.
 //!
 //! Directly reflects `crates/summoner_dsp/src/multiband_compressor.rs` (`MultibandCompressorNode`)
 //! and `crates/summoner_dsp/src/compressor.rs` (`CompressorNode`, `FilterSVF` crossovers).
@@ -322,7 +322,7 @@ impl MultibandCompressorView {
         let (gr_l, gr_m, gr_h) = self.evaluate_three_band_gain_reduction_db();
         let mut out = String::new();
         out.push_str("======================================================================\n");
-        out.push_str(" SUMMONER DAW -- 3-BAND SVF MULTIBAND COMPRESSOR HUD SNAPSHOT\n");
+        out.push_str(" SUMMONER DAW -- 8-BAND LR4 MULTIBAND COMPRESSOR HUD SNAPSHOT\n");
         out.push_str("======================================================================\n");
         out.push_str(&format!(" Preset:           {}\n", self.preset.name()));
         out.push_str(&format!(
@@ -358,7 +358,7 @@ impl MultibandCompressorView {
             // Header
             ui.horizontal(|ui| {
                 ui.heading(
-                    RichText::new("3-BAND SVF CROSSOVER MULTIBAND COMPRESSOR HUD")
+                    RichText::new("8-BAND LR4 MULTIBAND COMPRESSOR + TRUE-PEAK LIMITER HUD")
                         .color(Color32::from_rgb(16, 185, 129))
                         .strong(),
                 );

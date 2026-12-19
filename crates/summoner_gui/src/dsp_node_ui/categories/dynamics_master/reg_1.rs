@@ -13,7 +13,7 @@ pub(super) fn register_descriptors(descriptors: &mut HashMap<String, DspNodeDesc
         .with_param(DspParamSchema::knob("makeup", "Makeup Gain", 0.0, 24.0, 3.0, "dB", MacroRole::Tone, "Makeup Gain parameter"))
         .with_param(DspParamSchema::knob("knee", "Soft Knee Width", 0.0, 18.0, 3.0, "dB", MacroRole::Tone, "Soft Knee Width parameter"))
     );
-    descriptors.insert("MultibandCompressorNode".to_string(), DspNodeDescriptor::new("MultibandCompressorNode", "3-Band Linear-Phase Dynamics Processor", DspNodeCategory::DynamicsMaster, "3-Band Linear-Phase Dynamics Processor")
+    descriptors.insert("MultibandCompressorNode".to_string(), DspNodeDescriptor::new("MultibandCompressorNode", "8-Band LR4 Multiband Compressor + TruePeakLimiter", DspNodeCategory::DynamicsMaster, "8-Band LR4 Linkwitz-Riley multiband compressor with integrated TruePeakLimiter maximizer")
         .with_param(DspParamSchema::knob("low_thresh", "Low Band Threshold", -40.0, 0.0, -18.0, "dB", MacroRole::Tone, "Low Band Threshold parameter"))
         .with_param(DspParamSchema::knob("mid_thresh", "Mid Band Threshold", -40.0, 0.0, -16.0, "dB", MacroRole::Tone, "Mid Band Threshold parameter"))
         .with_param(DspParamSchema::knob("high_thresh", "High Band Threshold", -40.0, 0.0, -14.0, "dB", MacroRole::Tone, "High Band Threshold parameter"))

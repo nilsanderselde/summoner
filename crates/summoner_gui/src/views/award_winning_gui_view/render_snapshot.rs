@@ -368,7 +368,7 @@ impl AwardWinningGuiView {
             (">  Drums", true, [0xF5, 0x9E, 0x0B]),
             (">  Synths", true, [0xF5, 0x9E, 0x0B]),
             (">  Bass", true, [0xF5, 0x9E, 0x0B]),
-            ("    Drums/Synths...", false, [0xC8, 0xD7, 0xEB]),
+            ("    TR-808 Kit...", false, [0xC8, 0xD7, 0xEB]),
             ("    Audit.midi", false, [0xC8, 0xD7, 0xEB]),
             ("    Sample..midi", false, [0xC8, 0xD7, 0xEB]),
             ("    Banan-feorturo...", false, [0x64, 0x74, 0x8B]),
