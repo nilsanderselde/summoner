@@ -17,7 +17,7 @@ impl AwardWinningGuiView {
         // 0. Stage Pro Top Toolbar (Two-Tier UX: Novice vs Pro)
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("🎭 Stage")
+                RichText::new("Stage")
                     .font(FontId::proportional(12.0))
                     .strong()
                     .color(Color32::from_rgb(56, 189, 248)),
@@ -52,7 +52,7 @@ impl AwardWinningGuiView {
             // 1-Click Pro View Switchers
             if ui
                 .button(
-                    RichText::new("📋 Arranger")
+                    RichText::new("Arranger")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -63,7 +63,7 @@ impl AwardWinningGuiView {
             }
             if ui
                 .button(
-                    RichText::new("🎹 Piano Roll")
+                    RichText::new("Piano Roll")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -85,7 +85,7 @@ impl AwardWinningGuiView {
             }
             if ui
                 .button(
-                    RichText::new("🎚 Mixer")
+                    RichText::new("Mixer")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(200, 215, 235)),
                 )
@@ -100,7 +100,7 @@ impl AwardWinningGuiView {
             let mut stg_auto_param_req: Option<String> = None;
             egui::ComboBox::from_id_source("stage_auto_selector")
                 .selected_text(
-                    RichText::new("📈 Auto ▾")
+                    RichText::new("Auto ▾")
                         .font(FontId::proportional(10.0))
                         .color(Color32::from_rgb(234, 179, 8)),
                 )
@@ -199,7 +199,7 @@ impl AwardWinningGuiView {
                     // Master Bus Automation Options
                     ui.separator();
                     ui.label(
-                        RichText::new("👑 Master Bus")
+                        RichText::new("Master Bus")
                             .font(FontId::proportional(9.0))
                             .color(Color32::from_rgb(245, 158, 11)),
                     );
@@ -313,7 +313,7 @@ impl AwardWinningGuiView {
                     Color32::from_rgb(140, 24, 24)
                 };
                 let panic_btn = egui::Button::new(
-                    RichText::new("🚨 PANIC (ESC)")
+                    RichText::new("PANIC (ESC)")
                         .font(FontId::proportional(10.0))
                         .color(Color32::WHITE),
                 )

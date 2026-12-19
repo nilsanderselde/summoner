@@ -236,7 +236,7 @@ impl AwardWinningGuiView {
                     // Master Bus Automation Options
                     ui.separator();
                     ui.label(
-                        RichText::new("👑 Master Bus")
+                        RichText::new("Master Bus")
                             .font(FontId::proportional(9.0))
                             .color(Color32::from_rgb(245, 158, 11)),
                     );

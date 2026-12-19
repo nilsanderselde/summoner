@@ -1329,7 +1329,7 @@ impl StemsExportView {
                         .font(FontId::proportional(14.0))
                         .strong()
                 } else {
-                    RichText::new("🚀 Start Stems Export")
+                    RichText::new("Start Stems Export")
                         .font(FontId::proportional(14.0))
                         .strong()
                         .color(Color32::from_rgb(255, 255, 255))
