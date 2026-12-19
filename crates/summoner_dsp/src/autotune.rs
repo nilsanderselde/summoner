@@ -128,6 +128,19 @@ impl AudioNode for AutoTuneNode {
         "AutoTuneNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.correction_speed = value.clamp(0.0, 1.0),
+                1 => self.formant_preservation = value >= 0.5,
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         if output.is_empty() || input.is_empty() {
             return;
