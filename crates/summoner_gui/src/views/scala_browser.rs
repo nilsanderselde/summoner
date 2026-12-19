@@ -332,7 +332,16 @@ pub fn show_custom_keyboard_visual(ui: &mut egui::Ui, builder: &mut CustomScaleB
     let (response, painter) = ui.allocate_painter(egui::vec2(500.0, 50.0), egui::Sense::click());
     let rect = response.rect;
 
-    painter.rect_filled(rect, 4.0, egui::Color32::from_gray(25));
+    let dark = ui.visuals().dark_mode;
+    painter.rect_filled(
+        rect,
+        4.0,
+        if dark {
+            egui::Color32::from_gray(25)
+        } else {
+            egui::Color32::from_rgb(226, 232, 240)
+        },
+    );
 
     let len = builder.cents.len();
     for i in 0..len.saturating_sub(1) {
