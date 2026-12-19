@@ -45,6 +45,14 @@ impl SignalProcessor for MidSideNode {
         "MidSideNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
+            if value.is_finite() {
+                self.width = value.clamp(0.0, 4.0);
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],

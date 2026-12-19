@@ -178,6 +178,22 @@ impl SignalProcessor for DistortionNode {
         "DistortionNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.drive = value.clamp(1.0, 32.0),
+                1 => self.mix = value.clamp(0.0, 1.0),
+                2 => self.tone = value.clamp(0.1, 1.0),
+                3 => self.bit_depth = value.round().clamp(1.0, 16.0) as u8,
+                4 => self.sample_reduction = value.round().clamp(1.0, 32.0) as u32,
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
