@@ -701,8 +701,11 @@ pub fn show_modern_inspector_with_context(
         egui::Layout::top_down(egui::Align::Min),
         |ui| {
             egui::Frame::none()
-                .fill(Color32::from_rgb(14, 20, 32))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 60)))
+                .fill(ui.visuals().panel_fill)
+                .stroke(Stroke::new(
+                    1.0_f32,
+                    ui.visuals().widgets.noninteractive.bg_stroke.color,
+                ))
                 .rounding(Rounding::same(6.0))
                 .inner_margin(egui::Margin::symmetric(10.0, 10.0))
                 .show(ui, |ui| {

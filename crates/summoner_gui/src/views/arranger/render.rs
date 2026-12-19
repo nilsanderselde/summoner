@@ -67,6 +67,18 @@ pub fn show_arranger(
         ui.separator();
         ui.label(format!("Session: {}", project.name));
         ui.separator();
+        let has_any_clips = project
+            .tracks
+            .iter()
+            .any(|t| !t.clips.is_empty() || t.sequence.is_some());
+        if !has_any_clips {
+            ui.label(
+                egui::RichText::new("Empty timeline — click + Clip or double-click a lane")
+                    .small()
+                    .color(crate::theme::COLOR_TEXT_MUTED),
+            );
+            ui.separator();
+        }
 
         if ui.button("+ Add Track").clicked() {
             let next_id = project.tracks.len() as u64 + 1;
