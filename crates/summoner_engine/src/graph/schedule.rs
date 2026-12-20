@@ -285,6 +285,57 @@ pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &s
                 .strip_prefix("band_")
                 .and_then(|rest| rest.strip_suffix("_gain"))
                 .and_then(|n| n.parse::<u32>().ok().filter(|&i| i < 128)),
+            "NamAmpNode" => match lower.as_str() {
+                "drive" => Some(0),
+                "output_gain" | "gain" => Some(1),
+                "gate_threshold" | "gate" => Some(2),
+                _ => None,
+            },
+            "RnnoiseNode" => match lower.as_str() {
+                "suppression_db" | "suppression" => Some(0),
+                _ => None,
+            },
+            "AiAutoGainNode" => match lower.as_str() {
+                "target_lufs" | "target" => Some(0),
+                _ => None,
+            },
+            "DdspTimbreTransferNode" => match lower.as_str() {
+                "noise_level" | "noise" => Some(0),
+                _ => None,
+            },
+            "SpectralNeuralResynthesizerNode" => match lower.as_str() {
+                "morph_amount" | "morph" => Some(0),
+                _ => None,
+            },
+            "VocalPitchFormantCorrectorNode" => match lower.as_str() {
+                "correction_speed" | "speed" => Some(0),
+                "formant_shift" | "formant" => Some(1),
+                _ => None,
+            },
+            "NeuralAudioRepairNode" => match lower.as_str() {
+                "click_threshold" | "threshold" => Some(0),
+                _ => None,
+            },
+            "NeuralHarmonicExciterNode" => match lower.as_str() {
+                "drive" => Some(0),
+                "mix" | "dry_wet" => Some(1),
+                _ => None,
+            },
+            "AutomatedDynamicEqNode" => match lower.as_str() {
+                "notch_frequency_hz" | "freq" | "frequency" => Some(0),
+                "max_cut_db" | "cut" => Some(1),
+                "sidechain_threshold" | "threshold" => Some(2),
+                _ => None,
+            },
+            "NeuralTransientShaperNode" => match lower.as_str() {
+                "attack_gain" | "attack" => Some(0),
+                "sustain_gain" | "sustain" => Some(1),
+                _ => None,
+            },
+            "NeuralBassGeneratorNode" => match lower.as_str() {
+                "sub_octave_mix" | "mix" => Some(0),
+                _ => None,
+            },
             _ => None,
         };
         if let Some(id) = mapped {
@@ -1063,5 +1114,53 @@ mod tests {
         // Numeric IDs pass straight through and unknown kinds fall back globally
         assert_eq!(resolve_param_id_for_kind(Some("EffectReverb"), "2"), 2);
         assert_eq!(resolve_param_id_for_kind(None, "cutoff"), 0);
+
+        // V30.2: neural_dsp and ai_mixing canonicals
+        assert_eq!(resolve_param_id_for_kind(Some("NamAmpNode"), "drive"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("NamAmp"), "output_gain"), 1);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NamAmpNode"), "gate_threshold"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("RnnoiseNode"), "suppression_db"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AiAutoGainNode"), "target_lufs"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("DdspTimbreTransferNode"), "noise_level"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpectralNeuralResynthesizerNode"), "morph_amount"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("VocalPitchFormantCorrectorNode"), "formant_shift"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NeuralAudioRepairNode"), "click_threshold"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NeuralHarmonicExciterNode"), "mix"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AutomatedDynamicEqNode"), "sidechain_threshold"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NeuralTransientShaperNode"), "sustain_gain"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NeuralBassGeneratorNode"), "sub_octave_mix"),
+            0
+        );
     }
 }
