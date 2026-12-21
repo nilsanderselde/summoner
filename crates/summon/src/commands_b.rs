@@ -896,9 +896,18 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             println!("Launching Summoner GUI with project '{}'...", path_str);
 
-            let _ = (project, param_bus_arc, screenshot_tour_dir);
-            eprintln!("The GUI is being rebuilt (crates/summoner_ui); see local/PLAN_GUI_REWRITE_20261221.md.");
-            process::exit(2);
+            let _ = (param_bus_arc, screenshot_tour_dir);
+            #[cfg(feature = "gui")]
+            if let Err(err) = summoner_ui::launch(project) {
+                eprintln!("GUI failed: {}", err);
+                process::exit(1);
+            }
+            #[cfg(not(feature = "gui"))]
+            {
+                let _ = project;
+                eprintln!("Error: built without the 'gui' feature. Use `make gui`.");
+                process::exit(2);
+            }
         }
         "generate-pattern" => {
             let proj_path = args

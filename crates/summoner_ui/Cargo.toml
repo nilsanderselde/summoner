@@ -1,0 +1,19 @@
+[package]
+name = "summoner_ui"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+summoner_core = { path = "../summoner_core" }
+summoner_project = { path = "../summoner_project" }
+summoner_engine = { path = "../summoner_engine" }
+egui = { version = "0.28", optional = true }
+eframe = { version = "0.28", optional = true }
+rfd = { version = "0.14", optional = true }
+
+[features]
+default = []
+gui = ["egui", "eframe", "rfd"]
