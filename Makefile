@@ -1,6 +1,6 @@
 # Summoner DAW Makefile
 
-.PHONY: help vibe vibe-py run build release test check clippy verify fmt fmt-fix generate presets clean clean-temp clean-temp-dry
+.PHONY: help gui run build release build-gui build-gui-release build-gui-windows build-gui-linux build-gui-macos test check clippy verify fmt fmt-fix presets clean clean-temp clean-temp-dry
 
 # Default target
 .DEFAULT_GOAL := help
@@ -9,39 +9,38 @@
 help:
 	@echo "Summoner DAW - Available Make Targets:"
 	@echo ""
-	@echo "  Vibe Coding Autonomous Runners:"
-	@echo "    make vibe                  - Run vibe-coding autonomous loop (Python stream: scripts/vibe_runner.py)"
-	@echo "    make vibe-finisher         - Run vibe-finisher autonomous loop (Python stream: scripts/vibe_finisher.py)"
-	@echo "    make vibe-designer         - Run vibe-designer autonomous loop (Python stream: scripts/vibe_designer.py)"
+	@echo "  Run:"
+	@echo "    make gui                  - Run Summoner with GUI (optional: PROJECT=path/to.toml)"
+	@echo "    make run                  - Run Summoner CLI (cargo run -p summon)"
 	@echo ""
-	@echo "  Cargo & Rust Operations:"
-	@echo "    make run         - Run main Summoner application (cargo run -p summon)"
-	@echo "    make build       - Build debug workspace (cargo build --workspace)"
-	@echo "    make release     - Build release workspace (cargo build --workspace --release)"
-	@echo "    make test        - Run all unit & integration tests (cargo test --workspace)"
-	@echo "    make check       - Quickly check workspace syntax & types (cargo check --workspace)"
-	@echo "    make clippy      - Run clippy linter (cargo clippy --workspace --all-targets)"
-	@echo "    make fmt         - Check code formatting (cargo fmt --all -- --check)"
-	@echo "    make fmt-fix     - Automatically format code (cargo fmt --all)"
-	@echo "    make clean       - Clean cargo target build directory (cargo clean)"
+	@echo "  Build:"
+	@echo "    make build                - Build debug workspace"
+	@echo "    make release              - Build release workspace"
+	@echo "    make build-gui            - Build debug workspace with GUI enabled"
+	@echo "    make build-gui-release    - Build release workspace with GUI enabled"
+	@echo "    make build-gui-windows    - Build GUI release for Windows (x86_64-pc-windows-msvc)"
+	@echo "    make build-gui-linux      - Build GUI release for Linux (x86_64-unknown-linux-gnu)"
+	@echo "    make build-gui-macos      - Build GUI release for macOS (x86_64-apple-darwin)"
 	@echo ""
-	@echo "  Asset & Script Generators:"
-	@echo "    make generate    - Run main audio/preset generator (python generate.py)"
-	@echo "    make presets     - Generate drum presets (python generate_drum_presets.py)"
+	@echo "  Quality & Verification:"
+	@echo "    make verify               - Definition of done (fmt, clippy, tests, capabilities)"
+	@echo "    make test                 - Run all workspace tests with GUI enabled"
+	@echo "    make check                - Check workspace compilation without producing binaries"
+	@echo "    make clippy               - Run clippy with GUI enabled (-D warnings)"
+	@echo "    make fmt                  - Check code formatting"
+	@echo "    make fmt-fix              - Auto-format code with rustfmt"
 	@echo ""
-	@echo "  Deprecated/Alias Targets (Will be removed):"
-	@echo "    make vibe-py               - Run vibe-coding (Alias for make vibe)"
-	@echo "    make vibe-finisher-py      - Run vibe-finisher (Alias for make vibe-finisher)"
-	@echo "    make vibe-designer-py      - Run vibe-designer (Alias for make vibe-designer)"
+	@echo "  Assets & Cleanup:"
+	@echo "    make presets              - Generate drum presets (python generate_drum_presets.py)"
+	@echo "    make clean                - Clean cargo build target directory"
+	@echo "    make clean-temp-dry       - Preview reclaimable temp/staging/debug disk usage"
+	@echo "    make clean-temp           - Safely prune packs_staging, stale temp, and oversized debug artifacts"
 
-## vibe: Run the streaming Python vibe coding script directly
-vibe: vibe-py
+## gui: Run Summoner with GUI (optionally pass PROJECT=path/to/session.toml)
+gui:
+	cargo run -p summon --features gui -- gui $(PROJECT)
 
-vibe-py:
-	python ./scripts/vibe_runner.py
-
-
-## run: Run the main Summoner DAW binary
+## run: Run the main Summoner DAW CLI binary
 run:
 	cargo run -p summon
 
@@ -55,27 +54,27 @@ release:
 
 ## build-gui: Build workspace with GUI feature enabled
 build-gui:
-	cargo build --workspace --features gui
+	cargo build --workspace --features summon/gui
 
 ## build-gui-release: Build release workspace with GUI feature enabled
 build-gui-release:
-	cargo build --workspace --features gui --release
+	cargo build --workspace --features summon/gui --release
 
 ## build-gui-windows: Cross-compile/Build GUI release binary for Windows
 build-gui-windows:
-	cargo build --workspace --features gui --release --target x86_64-pc-windows-msvc
+	cargo build --workspace --features summon/gui --release --target x86_64-pc-windows-msvc
 
 ## build-gui-linux: Cross-compile/Build GUI release binary for Linux (Debian/Arch)
 build-gui-linux:
-	cargo build --workspace --features gui --release --target x86_64-unknown-linux-gnu
+	cargo build --workspace --features summon/gui --release --target x86_64-unknown-linux-gnu
 
 ## build-gui-macos: Cross-compile/Build GUI release binary for macOS
 build-gui-macos:
-	cargo build --workspace --features gui --release --target x86_64-apple-darwin
+	cargo build --workspace --features summon/gui --release --target x86_64-apple-darwin
 
-## test: Run all tests in the workspace
+## test: Run all tests in the workspace with GUI enabled
 test:
-	cargo test --workspace --features gui
+	cargo test --workspace --features summon/gui
 
 ## check: Check compilation without producing binaries
 check:
@@ -97,10 +96,6 @@ fmt:
 ## fmt-fix: Auto-format code with rustfmt
 fmt-fix:
 	cargo fmt --all
-
-## generate: Execute generate.py preset/audio script
-generate:
-	python generate.py
 
 ## presets: Execute generate_drum_presets.py script
 presets:
