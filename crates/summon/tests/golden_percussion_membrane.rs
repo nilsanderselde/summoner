@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::idiophone_resonator::{IdiophoneInstrumentProfile, StruckIdiophoneResonator};
 use summoner_dsp::percussion_membrane::{MembraneInstrumentProfile, PercussionMembrane};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::idiophone_spectrum_view::IdiophoneSpectrumView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::membrane_cavity_view::MembraneCavityView;
 use summoner_sequencer::mallet_gesture::{
     MalletGestureEngine, MalletGesturePattern, MalletInterpolationCurve, MalletWaypoint,
 };
@@ -330,25 +326,4 @@ fn test_golden_mallet_gesture_and_mallet_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_mallet_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_membrane_idiophone_views_ascii_renders() {
-    let membrane_view = MembraneCavityView::new();
-    let idiophone_view = IdiophoneSpectrumView::new();
-
-    let membrane_ascii = membrane_view.render_ascii(64, 16);
-    let idiophone_ascii = idiophone_view.render_ascii(64, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &membrane_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &idiophone_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_membrane_idiophone_views.hash", &digest);
 }

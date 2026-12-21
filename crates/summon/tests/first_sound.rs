@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 
 fn summon() -> Command {
     Command::new(env!("CARGO_BIN_EXE_summon"))
@@ -138,34 +137,5 @@ fn rendering_is_bit_deterministic() {
     let ha = blake3::hash(&std::fs::read(&a).unwrap());
     let hb = blake3::hash(&std::fs::read(&b).unwrap());
     assert_eq!(ha, hb, "two renders of one project differ");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn gui_and_live_engine_first_sound_smoke() {
-    let dir = scratch_dir("gui_smoke");
-    let wav_path = dir.join("gui_first_sound.wav");
-    let project = summoner_project::create_default_project("GUI First Sound");
-    let param_bus = Arc::new(summoner_core::param_bus::ParamBus::new());
-    let mut app = summoner_gui::app::SummonerApp::new(project, param_bus);
-
-    app.start_live_audio();
-    let frames = app
-        .export_wav_to_path(&wav_path)
-        .expect("GUI export_wav_to_path must succeed");
-    assert!(frames > 0);
-
-    let (spec, samples) = read_wav(&wav_path);
-    assert!(spec.channels >= 1);
-    assert!(!samples.is_empty());
-    assert!(
-        samples.iter().all(|s| s.is_finite()),
-        "NaN/Inf in GUI WAV output"
-    );
-    let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-    let rms = (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt();
-    assert!(peak > 0.01, "GUI output is silent (peak {peak})");
-    assert!(rms > 0.001, "GUI output is near-silent (rms {rms})");
-
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -10,8 +10,6 @@ use summoner_core::node::ProcessContext;
 use summoner_core::transport::Transport;
 use summoner_dsp::multiband_dynamics::{LinkwitzRiley4BandCrossover, MultibandDynamicsProcessor};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::multiband_visualizer::MultibandVisualizerView;
 use summoner_sequencer::clip_matrix::{
     ClipMatrix, FollowAction, FollowActionType, LaunchQuantize, SlotState,
 };
@@ -206,31 +204,4 @@ fn test_golden_clip_launcher_scene_matrix_quantized_firing() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_clip_matrix.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_multiband_visualizer_telemetry_snapshot() {
-    let mut view = MultibandVisualizerView::new();
-    view.state.selected_band_idx = 1; // Low-Mid selected
-    view.state.crossover_fc1 = 150.0;
-    view.state.crossover_fc2 = 1500.0;
-    view.state.crossover_fc3 = 6500.0;
-
-    let ascii = view.render_ascii(80, 24);
-    assert!(ascii.contains("4-BAND MULTI-BAND DYNAMICS VISUALIZER"));
-    assert!(ascii.contains("FC1: 150 Hz"));
-
-    let render_path = "scratch/renders/multiband_dynamics.png";
-    let res = view.render_snapshot_png(render_path, 800, 520);
-    assert!(res.is_ok(), "Snapshot render must succeed");
-
-    let mut hasher = Hasher::new();
-    hasher.update(ascii.as_bytes());
-    hasher.update(&view.state.crossover_fc1.to_le_bytes());
-    hasher.update(&view.state.crossover_fc2.to_le_bytes());
-    hasher.update(&view.state.crossover_fc3.to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_multiband_visualizer.hash", &digest);
 }

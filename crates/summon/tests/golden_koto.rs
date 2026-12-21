@@ -13,10 +13,6 @@ use summoner_dsp::ji_bridge::{
 };
 use summoner_dsp::koto::{Koto, KotoProfile};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::ji_bridge_view::JiBridgeView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::koto_view::KotoView;
 use summoner_sequencer::koto_gesture::{KotoGestureEngine, KotoGesturePattern};
 
 const BLOCK_SIZE: usize = 64;
@@ -278,36 +274,5 @@ fn test_koto_gesture_dispatch_and_param_bus_roundtrip() {
             assert!(bus_vel.is_some());
             assert!((bus_vel.unwrap() - snap.tsume_velocity).abs() < 1e-4);
         }
-    }
-}
-
-#[test]
-#[cfg(feature = "gui")]
-fn test_koto_gui_views_headless_snapshots() {
-    let mut koto_view = KotoView::new();
-    koto_view.set_preset(summoner_gui::views::koto_view::KotoHudPreset::HirajoshiTraditionalSilk);
-
-    let koto_png_paths = [
-        "scratch/renders/koto_view.png",
-        "crates/summoner_gui/scratch/renders/koto_view.png",
-        "crates/summon/scratch/renders/koto_view.png",
-    ];
-    for path in koto_png_paths {
-        let res = koto_view.render_snapshot_png(path, 800, 520);
-        assert!(res.is_ok(), "Failed to render KotoView PNG to {}", path);
-    }
-
-    let mut ji_view = JiBridgeView::new();
-    ji_view
-        .set_profile(summoner_gui::views::ji_bridge_view::JiBridgeViewProfile::PaulowniaHardwood);
-
-    let ji_png_paths = [
-        "scratch/renders/ji_bridge_view.png",
-        "crates/summoner_gui/scratch/renders/ji_bridge_view.png",
-        "crates/summon/scratch/renders/ji_bridge_view.png",
-    ];
-    for path in ji_png_paths {
-        let res = ji_view.render_snapshot_png(path, 800, 520);
-        assert!(res.is_ok(), "Failed to render JiBridgeView PNG to {}", path);
     }
 }

@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::plate_tank::{PlateReverbProfile, PlateTank};
 use summoner_dsp::spring_lattice::{SpringLattice, SpringLatticeProfile};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::plate_dispersion_view::PlateDispersionView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::spring_lattice_view::SpringLatticeView;
 use summoner_sequencer::spring_gesture::{
     SpringGestureEngine, SpringGesturePattern, SpringInterpolationCurve, SpringWaypoint,
 };
@@ -373,50 +369,4 @@ fn test_golden_spring_gesture_and_spring_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_spring_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_spring_plate_views_ascii_and_snapshots() {
-    let spring_view = SpringLatticeView::new();
-    let plate_view = PlateDispersionView::new();
-
-    let spring_ascii = spring_view.render_ascii(64, 16);
-    let plate_ascii = plate_view.render_ascii(64, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &spring_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &plate_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_spring_plate_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = spring_view.render_snapshot_png("scratch/renders/spring_lattice_view.png", 800, 520);
-    let _ = spring_view.render_snapshot_png(
-        "crates/summon/scratch/renders/spring_lattice_view.png",
-        800,
-        520,
-    );
-    let _ = spring_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/spring_lattice_view.png",
-        800,
-        520,
-    );
-
-    let _ = plate_view.render_snapshot_png("scratch/renders/plate_dispersion_view.png", 800, 520);
-    let _ = plate_view.render_snapshot_png(
-        "crates/summon/scratch/renders/plate_dispersion_view.png",
-        800,
-        520,
-    );
-    let _ = plate_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/plate_dispersion_view.png",
-        800,
-        520,
-    );
 }

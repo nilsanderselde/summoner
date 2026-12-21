@@ -15,8 +15,6 @@ use summoner_dsp::sampler::SampleBuffer;
 use summoner_dsp::spatial_audio::Position3D;
 use summoner_dsp::spatial_room::{SpatialRoomNode, WallMaterial};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::spatial_trajectory_view::SpatialTrajectoryView;
 use summoner_sequencer::spatial_trajectory::{
     SpatialAutomationEngine, SpatialInterpolationCurve, SpatialTrajectoryTrack, SpatialWaypoint,
     TrajectoryPathType,
@@ -344,49 +342,4 @@ fn test_golden_spatial_trajectory_spline_and_automation_dispatch() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_spatial_trajectory.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_spatial_trajectory_view_snapshot_and_hud_telemetry() {
-    let mut view = SpatialTrajectoryView::new();
-    view.source_azimuth_rad = PI / 3.0;
-    view.source_elevation_rad = PI / 6.0;
-    view.source_distance_m = 4.5;
-    view.grain_density = 48.0;
-    view.grain_duration_ms = 75.0;
-    view.grain_spray = 0.25;
-    view.refresh_particles();
-
-    let ascii = view.render_ascii(80, 24);
-    assert!(!ascii.is_empty());
-    assert!(ascii[0].contains("SPATIAL TRAJECTORY"));
-    assert!(ascii[0].contains("Az:"));
-
-    let render_path = "scratch/renders/spatial_trajectory_view.png";
-    let res = view.render_snapshot_png(render_path, 800, 520);
-    let _ = view.render_snapshot_png(
-        "../../scratch/renders/spatial_trajectory_view.png",
-        800,
-        520,
-    );
-    assert!(
-        res.is_ok(),
-        "Spatial trajectory snapshot render must succeed: {:?}",
-        res
-    );
-
-    let mut hasher = Hasher::new();
-    for line in &ascii {
-        hasher.update(line.as_bytes());
-    }
-    hasher.update(&view.source_azimuth_rad.to_le_bytes());
-    hasher.update(&view.source_elevation_rad.to_le_bytes());
-    hasher.update(&view.source_distance_m.to_le_bytes());
-    hasher.update(&view.grain_density.to_le_bytes());
-    hasher.update(&view.grain_duration_ms.to_le_bytes());
-    hasher.update(&view.grain_spray.to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_spatial_trajectory_view.hash", &digest);
 }

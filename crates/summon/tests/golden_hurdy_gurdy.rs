@@ -16,10 +16,6 @@ use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::trompette_bridge::{
     ChienMaterialProfile, HurdyGurdySoundboxBody, TrompetteChienJunction,
 };
-#[cfg(feature = "gui")]
-use summoner_gui::views::hurdy_gurdy_view::HurdyGurdyView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::trompette_bridge_view::TrompetteBridgeView;
 use summoner_sequencer::hurdy_gurdy_gesture::{HurdyGurdyGestureEngine, HurdyGurdyGesturePattern};
 
 const BLOCK_SIZE: usize = 64;
@@ -272,46 +268,5 @@ fn test_hurdy_gurdy_gesture_dispatch_and_param_bus_roundtrip() {
             assert!(bus_speed.is_some());
             assert!((bus_speed.unwrap() - snap.crank_speed_rad_s).abs() < 1e-4);
         }
-    }
-}
-
-#[test]
-#[cfg(feature = "gui")]
-fn test_hurdy_gurdy_gui_views_headless_snapshots() {
-    let mut hg_view = HurdyGurdyView::new();
-    hg_view.set_preset(
-        summoner_gui::views::hurdy_gurdy_view::HurdyGurdyHudPreset::BourbonnaisTraditional,
-    );
-
-    let hg_png_paths = [
-        "scratch/renders/hurdy_gurdy_view.png",
-        "crates/summoner_gui/scratch/renders/hurdy_gurdy_view.png",
-        "crates/summon/scratch/renders/hurdy_gurdy_view.png",
-    ];
-    for path in hg_png_paths {
-        let res = hg_view.render_snapshot_png(path, 800, 520);
-        assert!(
-            res.is_ok(),
-            "Failed to render HurdyGurdyView PNG to {}",
-            path
-        );
-    }
-
-    let mut chien_view = TrompetteBridgeView::new();
-    chien_view
-        .set_profile(summoner_gui::views::trompette_bridge_view::ChienViewProfile::MapleOnBone);
-
-    let chien_png_paths = [
-        "scratch/renders/trompette_bridge_view.png",
-        "crates/summoner_gui/scratch/renders/trompette_bridge_view.png",
-        "crates/summon/scratch/renders/trompette_bridge_view.png",
-    ];
-    for path in chien_png_paths {
-        let res = chien_view.render_snapshot_png(path, 800, 520);
-        assert!(
-            res.is_ok(),
-            "Failed to render TrompetteBridgeView PNG to {}",
-            path
-        );
     }
 }

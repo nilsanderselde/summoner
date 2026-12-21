@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::electric_piano::{ElectricPiano, ElectricPianoProfile};
 use summoner_dsp::tine_resonator::{ElectricPianoModel, TineResonator};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::electric_piano_view::ElectricPianoView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::tine_resonator_view::TineResonatorView;
 use summoner_sequencer::ep_gesture::{
     EpGestureEngine, EpGesturePattern, EpInterpolationCurve, EpWaypoint,
 };
@@ -326,55 +322,6 @@ fn test_golden_ep_gesture_and_ep_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save("golden_ep_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_electric_piano_views_ascii_and_snapshots() {
-    let ep_view = ElectricPianoView::new();
-    let tine_view = TineResonatorView::new();
-
-    let ep_ascii = ep_view.render_ascii(80, 16);
-    let tine_ascii = tine_view.render_ascii(80, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &ep_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &tine_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save("golden_electric_piano_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = ep_view.render_snapshot_png("scratch/renders/electric_piano_view.png", 800, 520);
-    let _ = ep_view.render_snapshot_png("../../scratch/renders/electric_piano_view.png", 800, 520);
-    let _ = ep_view.render_snapshot_png(
-        "crates/summon/scratch/renders/electric_piano_view.png",
-        800,
-        520,
-    );
-    let _ = ep_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/electric_piano_view.png",
-        800,
-        520,
-    );
-
-    let _ = tine_view.render_snapshot_png("scratch/renders/tine_resonator_view.png", 800, 520);
-    let _ =
-        tine_view.render_snapshot_png("../../scratch/renders/tine_resonator_view.png", 800, 520);
-    let _ = tine_view.render_snapshot_png(
-        "crates/summon/scratch/renders/tine_resonator_view.png",
-        800,
-        520,
-    );
-    let _ = tine_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/tine_resonator_view.png",
-        800,
-        520,
-    );
 }
 
 fn check_or_save(filename: &str, digest: &str) {

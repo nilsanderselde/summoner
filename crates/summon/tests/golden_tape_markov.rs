@@ -10,8 +10,6 @@ use summoner_core::param_bus::{ParamBus, ParamId};
 use summoner_core::transport::Transport;
 use summoner_dsp::tape_saturation::{TapeSaturationNode, TapeSpeed};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::tape_saturation_view::TapeSaturationView;
 use summoner_sequencer::markov_mutator::{
     MarkovOrder, MarkovSequenceMutator, MarkovStepEvent, PolyrhythmicDivision,
 };
@@ -172,38 +170,4 @@ fn test_golden_generative_markov_sequence_mutator_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_markov_mutator.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_tape_saturation_view_snapshot_and_telemetry() {
-    let mut view = TapeSaturationView::new();
-    view.drive = 2.4;
-    view.saturation = 0.7;
-    view.bias = 0.1;
-    view.hysteresis = 0.6;
-    view.speed = summoner_gui::views::tape_saturation_view::TapeViewSpeed::Ips15;
-
-    let ascii = view.render_ascii(80, 24);
-    assert!(ascii.contains("ANALOG TAPE SATURATION & HYSTERESIS HUD"));
-    assert!(ascii.contains("SPEED: 15 IPS"));
-
-    let render_path = "scratch/renders/tape_saturation.png";
-    let res = view.render_snapshot_png(render_path, 800, 520);
-    let _ = view.render_snapshot_png("../../scratch/renders/tape_saturation.png", 800, 520);
-    assert!(
-        res.is_ok(),
-        "Tape saturation snapshot render must succeed: {:?}",
-        res
-    );
-
-    let mut hasher = Hasher::new();
-    hasher.update(ascii.as_bytes());
-    hasher.update(&view.drive.to_le_bytes());
-    hasher.update(&view.saturation.to_le_bytes());
-    hasher.update(&view.bias.to_le_bytes());
-    hasher.update(&view.hysteresis.to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_tape_saturation_view.hash", &digest);
 }

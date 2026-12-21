@@ -8,11 +8,9 @@ use summoner_core::allocator::AllocGuard;
 use summoner_core::audio::Sample;
 use summoner_core::node::{AudioNode, ProcessContext, SineOscillatorNode};
 use summoner_core::transport::Transport;
-use summoner_dsp::meter::EbuR128LoudnessMeter;
 use summoner_dsp::oscillators::OscSaw;
 use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::true_peak_limiter::{TruePeakDetector, TruePeakLimiter};
-use summoner_gui::views::mastering_meter::{MasteringMeterView, MasteringStandard};
 use summoner_sequencer::session_looper::{
     LooperCommand, LooperQuantize, LooperState, MultitrackSessionLooper,
 };
@@ -167,36 +165,4 @@ fn test_golden_session_looper_multitrack_overdub() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_session_looper.hash", &digest);
-}
-
-#[test]
-fn test_golden_mastering_radar_and_true_peak_meter() {
-    let mut meter = EbuR128LoudnessMeter::new(-23.0);
-    let mut view = MasteringMeterView::new();
-    view.standard = MasteringStandard::EbuR128Broadcast;
-
-    let mut samples = [0.0f32; 1024];
-    for (i, s) in samples.iter_mut().enumerate() {
-        let phase = (i as f32 / 1024.0) * 8.0 * PI;
-        *s = phase.sin() * 0.5;
-    }
-
-    meter.process_block(&samples);
-    assert!(meter.momentary_lufs < 0.0);
-
-    view.state.momentary_lufs = meter.momentary_lufs;
-    view.state.short_term_lufs = meter.short_term_lufs;
-    view.state.integrated_lufs = meter.integrated_lufs;
-
-    let ascii = view.render_ascii(80, 24);
-    assert!(ascii.contains("EBU R128 (-23 LUFS)"));
-
-    let mut hasher = Hasher::new();
-    hasher.update(&view.state.momentary_lufs.to_le_bytes());
-    hasher.update(&view.state.short_term_lufs.to_le_bytes());
-    hasher.update(&view.state.integrated_lufs.to_le_bytes());
-    hasher.update(&view.standard.target_integrated_lufs().to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_mastering_meter.hash", &digest);
 }

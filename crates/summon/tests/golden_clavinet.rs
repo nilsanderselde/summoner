@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::auto_wah::{AutoWah, AutoWahDirection, AutoWahFilterMode};
 use summoner_dsp::clavinet::{Clavinet, ClavinetProfile};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::auto_wah_view::AutoWahView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::clavinet_view::ClavinetView;
 use summoner_sequencer::clavinet_gesture::{
     ClavinetGestureEngine, ClavinetGesturePattern, ClavinetInterpolationCurve, ClavinetWaypoint,
 };
@@ -321,48 +317,6 @@ fn test_golden_clavinet_gesture_and_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save("golden_clavinet_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_clavinet_views_ascii_and_snapshots() {
-    let clav_view = ClavinetView::new();
-    let wah_view = AutoWahView::new();
-
-    let clav_ascii = clav_view.render_ascii(80, 16);
-    let wah_ascii = wah_view.render_ascii(80, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &clav_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &wah_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save("golden_clavinet_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = clav_view.render_snapshot_png("scratch/renders/clavinet_view.png", 800, 520);
-    let _ = clav_view.render_snapshot_png("../../scratch/renders/clavinet_view.png", 800, 520);
-    let _ =
-        clav_view.render_snapshot_png("crates/summon/scratch/renders/clavinet_view.png", 800, 520);
-    let _ = clav_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/clavinet_view.png",
-        800,
-        520,
-    );
-
-    let _ = wah_view.render_snapshot_png("scratch/renders/auto_wah_view.png", 800, 520);
-    let _ = wah_view.render_snapshot_png("../../scratch/renders/auto_wah_view.png", 800, 520);
-    let _ =
-        wah_view.render_snapshot_png("crates/summon/scratch/renders/auto_wah_view.png", 800, 520);
-    let _ = wah_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/auto_wah_view.png",
-        800,
-        520,
-    );
 }
 
 fn check_or_save(filename: &str, digest: &str) {

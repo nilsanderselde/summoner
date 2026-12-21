@@ -89,11 +89,6 @@ impl WorkspaceDependencyAuditor {
                 "AGPL-3.0-or-later",
             ),
             (
-                "summoner_gui",
-                "crates/summoner_gui/Cargo.toml",
-                "AGPL-3.0-or-later",
-            ),
-            (
                 "summoner_sequencer",
                 "crates/summoner_sequencer/Cargo.toml",
                 "AGPL-3.0-or-later",

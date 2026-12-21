@@ -17,7 +17,6 @@ summoner_dsp = { path = "../summoner_dsp" }
 summoner_engine = { path = "../summoner_engine" }
 summoner_harmony = { path = "../summoner_harmony" }
 summoner_sequencer = { path = "../summoner_sequencer" }
-summoner_gui = { path = "../summoner_gui", optional = true }
 blake3.workspace = true
 cpal = "0.15"
 crossbeam-channel = "0.5"
@@ -30,9 +29,7 @@ ureq.workspace = true
 
 [features]
 default = []
-gui = ["summoner_gui", "summoner_gui/gui"]
+gui = []
 
-[dev-dependencies]
-summoner_gui = { path = "../summoner_gui", features = ["gui"] }
 
 
