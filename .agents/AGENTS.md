@@ -30,7 +30,7 @@ Summoner is an instrument for experts and novices alike, geniuses and commonfolk
 
 ## Git Workflow (commit & push after every verified step)
 - Commit with a clear, detailed message right after each verified step/widget/sub-feature. Never leave uncommitted or unpushed work at the end of a turn.
-- Work on the `dev` branch and push it (`git push origin dev`); CI runs on `dev`. Promote to `master` with `gh pr create --base master --head dev` then `gh pr merge --auto --rebase` so the 7 required checks gate `master` (linear history required). Also push `local/`.
+- Work on short-lived feature branches (there is no long-lived `dev` branch); push and open a PR with `gh pr create --base master` then `gh pr merge --auto --rebase` so the 7 required checks gate `master` (linear history required). Also push `local/`.
 - Never force-push `master`. Never disable branch protection to get a push through.
 
 ## Quota Discipline
@@ -40,8 +40,8 @@ Summoner is an instrument for experts and novices alike, geniuses and commonfolk
 - Persist requirements to `local/` before starting big implementation work so nothing is lost if quota runs out.
 
 ## Environment & Makefile
-- Use `python` for Python scripts. `python`, `python3`, `py`, `make` are authorized in workspace scripts (e.g. `scripts/vibe_runner.py`, `scripts/smart-vibe.sh`, `generate.py`).
-- `make verify` (gate), `make test`, `make check`, `make build`, `make run`, `make clippy`, `make fmt`, `make fmt-fix`; `make vibe` runs the streaming vibe runner (`scripts/vibe_runner.py`).
+- Use `python` for Python scripts. `python`, `python3`, `py`, `make` are authorized in workspace scripts (e.g. `scripts/cleanup_temp.py`).
+- `make verify` (gate), `make test`, `make check`, `make build`, `make run`, `make clippy`, `make fmt`, `make fmt-fix`; `make gui` runs the app with the GUI.
 
 ## Tool Usage Directives
 - NEVER pass `ArtifactMetadata` when writing/editing workspace files (`crates/...`, `src/...`, `scripts/...`, `local/...`, `.agents/...`); it is only for artifacts in the brain directory and causes fatal schema errors on repo files.
