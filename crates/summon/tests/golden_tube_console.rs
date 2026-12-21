@@ -11,8 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::console_emulation::{ConsoleEmulationNode, ConsoleMode};
 use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::tube_saturation::{TubeSaturationNode, TubeTopology};
-#[cfg(feature = "gui")]
-use summoner_gui::views::tube_bias_view::TubeBiasView;
 use summoner_harmony::bus::{HarmonicBusBridge, HarmonicContext};
 use summoner_harmony::cadence::{CadenceEngine, CadenceType, Chord};
 
@@ -266,48 +264,4 @@ fn test_golden_harmonic_tension_cadence_and_parambus_dispatch() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_harmonic_tension.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_tube_bias_view_snapshot_and_telemetry() {
-    let mut view = TubeBiasView::new();
-    view.topology = TubeTopology::Triode12AX7;
-    view.bias_voltage_v = -1.85;
-    view.plate_voltage_v = 250.0;
-    view.drive_warmth_db = 8.5;
-    view.sag_compression_pct = 35.0;
-    view.asymmetry_balance_pct = 65.0;
-
-    let ascii = view.render_ascii(80, 24);
-    assert!(!ascii.is_empty());
-    assert!(ascii[0].contains("TUBE BIAS"));
-    assert!(ascii[0].contains("12AX7"));
-
-    let render_path = "scratch/renders/tube_bias_view.png";
-    let res = view.render_snapshot_png(render_path, 800, 520);
-    let _ = view.render_snapshot_png("../../scratch/renders/tube_bias_view.png", 800, 520);
-    assert!(
-        res.is_ok(),
-        "Tube bias view snapshot render must succeed: {:?}",
-        res
-    );
-
-    let mut hasher = Hasher::new();
-    for line in &ascii {
-        hasher.update(line.as_bytes());
-    }
-    hasher.update(&view.bias_voltage_v.to_le_bytes());
-    hasher.update(&view.plate_voltage_v.to_le_bytes());
-    hasher.update(&view.drive_warmth_db.to_le_bytes());
-    hasher.update(&view.sag_compression_pct.to_le_bytes());
-    hasher.update(&view.asymmetry_balance_pct.to_le_bytes());
-
-    let spectrum = view.calculate_harmonic_spectrum();
-    for &h in &spectrum {
-        hasher.update(&h.to_le_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_tube_bias_view.hash", &digest);
 }

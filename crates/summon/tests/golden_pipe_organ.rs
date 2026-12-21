@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::pipe_organ::{PipeOrgan, PipeOrganProfile};
 use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::windchest::{air_velocity_from_pressure, Windchest};
-#[cfg(feature = "gui")]
-use summoner_gui::views::pipe_organ_view::PipeOrganView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::rank_voicing_view::RankVoicingView;
 use summoner_sequencer::pipe_organ_gesture::{
     PipeOrganGestureEngine, PipeOrganGesturePattern, PipeOrganInterpolationCurve, PipeOrganWaypoint,
 };
@@ -321,55 +317,6 @@ fn test_golden_pipe_organ_gesture_and_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save("golden_pipe_organ_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_pipe_organ_views_ascii_and_snapshots() {
-    let organ_view = PipeOrganView::new();
-    let voicing_view = RankVoicingView::new();
-
-    let organ_ascii = organ_view.render_ascii(80, 16);
-    let voicing_ascii = voicing_view.render_ascii(80, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &organ_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &voicing_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save("golden_pipe_organ_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = organ_view.render_snapshot_png("scratch/renders/pipe_organ_view.png", 800, 520);
-    let _ = organ_view.render_snapshot_png("../../scratch/renders/pipe_organ_view.png", 800, 520);
-    let _ = organ_view.render_snapshot_png(
-        "crates/summon/scratch/renders/pipe_organ_view.png",
-        800,
-        520,
-    );
-    let _ = organ_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/pipe_organ_view.png",
-        800,
-        520,
-    );
-
-    let _ = voicing_view.render_snapshot_png("scratch/renders/rank_voicing_view.png", 800, 520);
-    let _ =
-        voicing_view.render_snapshot_png("../../scratch/renders/rank_voicing_view.png", 800, 520);
-    let _ = voicing_view.render_snapshot_png(
-        "crates/summon/scratch/renders/rank_voicing_view.png",
-        800,
-        520,
-    );
-    let _ = voicing_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/rank_voicing_view.png",
-        800,
-        520,
-    );
 }
 
 fn check_or_save(filename: &str, digest: &str) {

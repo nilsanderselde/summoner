@@ -14,10 +14,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::crystal_resonator::{CrystalMaterialProfile, CrystalResonator};
 use summoner_dsp::glass_armonica::{ArmonicaProfile, GlassArmonica};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::crystal_resonator_view::CrystalResonatorView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::glass_armonica_view::GlassArmonicaView;
 use summoner_sequencer::glass_gesture::{GlassGestureEngine, GlassGesturePattern};
 
 const BLOCK_SIZE: usize = 64;
@@ -317,43 +313,5 @@ fn test_glass_armonica_gesture_dispatch_and_param_bus_roundtrip() {
             assert!(bus_speed.is_some());
             assert!((bus_speed.unwrap() - snap.spindle_speed_rad_s).abs() < 1e-4);
         }
-    }
-}
-
-#[test]
-#[cfg(feature = "gui")]
-fn test_glass_armonica_gui_views_headless_snapshots() {
-    let armonica_view = GlassArmonicaView::new();
-
-    let armonica_png_paths = [
-        "scratch/renders/glass_armonica_view.png",
-        "crates/summoner_gui/scratch/renders/glass_armonica_view.png",
-        "crates/summon/scratch/renders/glass_armonica_view.png",
-        "../../scratch/renders/glass_armonica_view.png",
-    ];
-    for path in armonica_png_paths {
-        let res = armonica_view.render_snapshot_png(path, 800, 520);
-        assert!(
-            res.is_ok(),
-            "Failed to render GlassArmonicaView PNG to {}",
-            path
-        );
-    }
-
-    let crystal_view = CrystalResonatorView::new();
-
-    let crystal_png_paths = [
-        "scratch/renders/crystal_resonator_view.png",
-        "crates/summoner_gui/scratch/renders/crystal_resonator_view.png",
-        "crates/summon/scratch/renders/crystal_resonator_view.png",
-        "../../scratch/renders/crystal_resonator_view.png",
-    ];
-    for path in crystal_png_paths {
-        let res = crystal_view.render_snapshot_png(path, 800, 520);
-        assert!(
-            res.is_ok(),
-            "Failed to render CrystalResonatorView PNG to {}",
-            path
-        );
     }
 }

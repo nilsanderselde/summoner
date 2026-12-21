@@ -5,18 +5,12 @@ mod golden_common;
 use blake3::Hasher;
 use summoner_core::allocator::AllocGuard;
 use summoner_core::formant_bus::FormantBus;
-#[cfg(feature = "gui")]
-use summoner_core::formant_bus::IpaVowel;
 use summoner_core::node::ProcessContext;
 use summoner_core::param_bus::{ParamBus, ParamId};
 use summoner_core::transport::Transport;
 use summoner_dsp::glottal_pulse::{GlottalPulse, GlottalVoicingMode};
 use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::vocal_tract::{VocalTract, VowelPreset};
-#[cfg(feature = "gui")]
-use summoner_gui::views::vocal_tract_view::VocalTractView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::vowel_space_view::VowelSpaceView;
 use summoner_harmony::vowel_graph::VowelGraph;
 
 const BLOCK_SIZE: usize = 64;
@@ -207,68 +201,4 @@ fn test_golden_vowel_graph_catmull_rom_and_formant_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_vowel_formant.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_vocal_tract_and_vowel_space_views_snapshot() {
-    let mut tract_view = VocalTractView::new();
-    tract_view.set_vowel_preset(VowelPreset::A);
-    tract_view.velum_opening = 0.45;
-    tract_view.update_areas();
-
-    let ascii_tract = tract_view.render_ascii(80, 16);
-    assert!(!ascii_tract.is_empty());
-
-    let res_tract =
-        tract_view.render_snapshot_png("scratch/renders/vocal_tract_view.png", 800, 520);
-    let _ = tract_view.render_snapshot_png("../../scratch/renders/vocal_tract_view.png", 800, 520);
-    let _ = tract_view.render_snapshot_png(
-        "C:/Users/Nils/Code/Summoner/scratch/renders/vocal_tract_view.png",
-        800,
-        520,
-    );
-    assert!(
-        res_tract.is_ok(),
-        "Vocal tract snapshot render failed: {:?}",
-        res_tract
-    );
-
-    let mut vowel_view = VowelSpaceView::new();
-    vowel_view.set_vowel(IpaVowel::OpenFrontA);
-    vowel_view.step_morph(0.5);
-
-    let ascii_vowel = vowel_view.render_ascii(80, 16);
-    assert!(!ascii_vowel.is_empty());
-
-    let res_vowel =
-        vowel_view.render_snapshot_png("scratch/renders/vowel_space_view.png", 800, 520);
-    let _ = vowel_view.render_snapshot_png("../../scratch/renders/vowel_space_view.png", 800, 520);
-    let _ = vowel_view.render_snapshot_png(
-        "C:/Users/Nils/Code/Summoner/scratch/renders/vowel_space_view.png",
-        800,
-        520,
-    );
-    assert!(
-        res_vowel.is_ok(),
-        "Vowel space snapshot render failed: {:?}",
-        res_vowel
-    );
-
-    let mut hasher = Hasher::new();
-    for line in &ascii_tract {
-        hasher.update(line.as_bytes());
-    }
-    for line in &ascii_vowel {
-        hasher.update(line.as_bytes());
-    }
-    hasher.update(&tract_view.tongue_position.to_le_bytes());
-    hasher.update(&tract_view.tongue_height.to_le_bytes());
-    hasher.update(&tract_view.lip_opening.to_le_bytes());
-    hasher.update(&vowel_view.f1_hz.to_le_bytes());
-    hasher.update(&vowel_view.f2_hz.to_le_bytes());
-    hasher.update(&vowel_view.morph_progress.to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_vocal_views.hash", &digest);
 }

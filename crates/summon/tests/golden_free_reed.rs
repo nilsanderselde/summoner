@@ -14,10 +14,6 @@ use summoner_dsp::free_reed::{
     REGISTER_CLARINET, REGISTER_MASTER, REGISTER_MUSETTE,
 };
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::bellows_view::BellowsView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::free_reed_view::FreeReedView;
 use summoner_sequencer::bellows_gesture::{BellowsGestureEngine, BellowsGesturePattern};
 
 const BLOCK_SIZE: usize = 64;
@@ -234,53 +230,4 @@ fn test_golden_free_reed_gesture_and_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_free_reed_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_free_reed_views_ascii_and_snapshots() {
-    let bellows_view = BellowsView::new();
-    let free_reed_view = FreeReedView::new();
-
-    let bellows_ascii = bellows_view.render_ascii(80, 16);
-    let free_reed_ascii = free_reed_view.render_ascii(80, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &bellows_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &free_reed_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_free_reed_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = bellows_view.render_snapshot_png("scratch/renders/bellows_view.png", 800, 520);
-    let _ = bellows_view.render_snapshot_png("../../scratch/renders/bellows_view.png", 800, 520);
-    let _ = bellows_view.render_snapshot_png(
-        "crates/summon/scratch/renders/bellows_view.png",
-        800,
-        520,
-    );
-    let _ = bellows_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/bellows_view.png",
-        800,
-        520,
-    );
-
-    let _ = free_reed_view.render_snapshot_png("scratch/renders/free_reed_view.png", 800, 520);
-    let _ =
-        free_reed_view.render_snapshot_png("../../scratch/renders/free_reed_view.png", 800, 520);
-    let _ = free_reed_view.render_snapshot_png(
-        "crates/summon/scratch/renders/free_reed_view.png",
-        800,
-        520,
-    );
-    let _ = free_reed_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/free_reed_view.png",
-        800,
-        520,
-    );
 }

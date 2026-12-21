@@ -15,10 +15,6 @@ use summoner_dsp::soundboard_bridge::{
     BridgeWaveCoupler, GrandPianoFeltHammer, SoundboardProfile, SpruceSoundboard,
 };
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::grand_piano_view::GrandPianoView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::soundboard_bridge_view::SoundboardBridgeView;
 use summoner_sequencer::grand_piano_gesture::{GrandPianoGestureEngine, GrandPianoGesturePattern};
 
 const BLOCK_SIZE: usize = 64;
@@ -253,57 +249,4 @@ fn test_golden_grand_piano_gesture_and_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_grand_piano_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_grand_piano_views_ascii_and_snapshots() {
-    let piano_view = GrandPianoView::new();
-    let soundboard_view = SoundboardBridgeView::new();
-
-    let piano_ascii = piano_view.render_ascii(80, 16);
-    let soundboard_ascii = soundboard_view.render_ascii(80, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &piano_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &soundboard_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_grand_piano_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = piano_view.render_snapshot_png("scratch/renders/grand_piano_view.png", 800, 520);
-    let _ = piano_view.render_snapshot_png("../../scratch/renders/grand_piano_view.png", 800, 520);
-    let _ = piano_view.render_snapshot_png(
-        "crates/summon/scratch/renders/grand_piano_view.png",
-        800,
-        520,
-    );
-    let _ = piano_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/grand_piano_view.png",
-        800,
-        520,
-    );
-
-    let _ =
-        soundboard_view.render_snapshot_png("scratch/renders/soundboard_bridge_view.png", 800, 520);
-    let _ = soundboard_view.render_snapshot_png(
-        "../../scratch/renders/soundboard_bridge_view.png",
-        800,
-        520,
-    );
-    let _ = soundboard_view.render_snapshot_png(
-        "crates/summon/scratch/renders/soundboard_bridge_view.png",
-        800,
-        520,
-    );
-    let _ = soundboard_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/soundboard_bridge_view.png",
-        800,
-        520,
-    );
 }

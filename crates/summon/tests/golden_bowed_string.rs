@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::bowed_string::{BowedInstrument, BowedString};
 use summoner_dsp::friction_model::{FrictionModel, RosinType};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::bowed_string_view::BowedStringView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::friction_orbit_view::FrictionOrbitView;
 use summoner_sequencer::bowing_gesture::{
     BowingGestureEngine, BowingGesturePattern, BowingWaypoint, GestureInterpolationCurve,
 };
@@ -282,71 +278,4 @@ fn test_golden_bowing_gesture_timeline_and_articulation_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_bowing_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_bowed_string_and_friction_orbit_views_snapshot() {
-    let mut bowed_view = BowedStringView::new();
-    bowed_view.bow_speed_mps = 0.55;
-    bowed_view.bow_force_n = 1.65;
-    bowed_view.bridge_proximity_beta = 0.10;
-    bowed_view.update_physics_simulation();
-
-    let ascii_bowed = bowed_view.render_ascii(80, 16);
-    assert!(!ascii_bowed.is_empty());
-
-    let res_bowed =
-        bowed_view.render_snapshot_png("scratch/renders/bowed_string_view.png", 800, 520);
-    let _ = bowed_view.render_snapshot_png("../../scratch/renders/bowed_string_view.png", 800, 520);
-    let _ = bowed_view.render_snapshot_png(
-        "C:/Users/Nils/Code/Summoner/scratch/renders/bowed_string_view.png",
-        800,
-        520,
-    );
-    assert!(
-        res_bowed.is_ok(),
-        "Bowed string snapshot render failed: {:?}",
-        res_bowed
-    );
-
-    let mut orbit_view = FrictionOrbitView::new();
-    orbit_view.bow_velocity_mps = 0.50;
-    orbit_view.bow_force_n = 1.40;
-    orbit_view.bridge_proximity_beta = 0.08;
-
-    let ascii_orbit = orbit_view.render_ascii(80, 16);
-    assert!(!ascii_orbit.is_empty());
-
-    let res_orbit =
-        orbit_view.render_snapshot_png("scratch/renders/friction_orbit_view.png", 800, 520);
-    let _ =
-        orbit_view.render_snapshot_png("../../scratch/renders/friction_orbit_view.png", 800, 520);
-    let _ = orbit_view.render_snapshot_png(
-        "C:/Users/Nils/Code/Summoner/scratch/renders/friction_orbit_view.png",
-        800,
-        520,
-    );
-    assert!(
-        res_orbit.is_ok(),
-        "Friction orbit snapshot render failed: {:?}",
-        res_orbit
-    );
-
-    let mut hasher = Hasher::new();
-    for line in &ascii_bowed {
-        hasher.update(line.as_bytes());
-    }
-    for line in &ascii_orbit {
-        hasher.update(line.as_bytes());
-    }
-    hasher.update(&bowed_view.bow_speed_mps.to_le_bytes());
-    hasher.update(&bowed_view.bow_force_n.to_le_bytes());
-    hasher.update(&bowed_view.bridge_proximity_beta.to_le_bytes());
-    hasher.update(&orbit_view.bow_velocity_mps.to_le_bytes());
-    hasher.update(&orbit_view.bow_force_n.to_le_bytes());
-    hasher.update(&orbit_view.bridge_proximity_beta.to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_bowed_views.hash", &digest);
 }

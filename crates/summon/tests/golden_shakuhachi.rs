@@ -15,10 +15,6 @@ use summoner_dsp::shakuhachi::{
     Shakuhachi, ShakuhachiProfile, HOLE_1_TSU, HOLE_2_RE, HOLE_3_CHI, HOLE_4_RI,
 };
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::embouchure_angle_view::EmbouchureAngleView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::shakuhachi_view::ShakuhachiView;
 use summoner_sequencer::shakuhachi_gesture::{
     ShakuhachiGestureEngine, ShakuhachiInterpolationCurve, ShakuhachiWaypoint,
 };
@@ -273,58 +269,4 @@ fn test_golden_shakuhachi_gesture_and_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_shakuhachi_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_shakuhachi_views_ascii_and_snapshots() {
-    let shakuhachi_view = ShakuhachiView::new();
-    let embouchure_view = EmbouchureAngleView::new();
-
-    let shakuhachi_ascii = shakuhachi_view.render_ascii(80, 16);
-    let embouchure_ascii = embouchure_view.render_ascii(80, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &shakuhachi_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &embouchure_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_shakuhachi_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = shakuhachi_view.render_snapshot_png("scratch/renders/shakuhachi_view.png", 800, 520);
-    let _ =
-        shakuhachi_view.render_snapshot_png("../../scratch/renders/shakuhachi_view.png", 800, 520);
-    let _ = shakuhachi_view.render_snapshot_png(
-        "crates/summon/scratch/renders/shakuhachi_view.png",
-        800,
-        520,
-    );
-    let _ = shakuhachi_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/shakuhachi_view.png",
-        800,
-        520,
-    );
-
-    let _ =
-        embouchure_view.render_snapshot_png("scratch/renders/embouchure_angle_view.png", 800, 520);
-    let _ = embouchure_view.render_snapshot_png(
-        "../../scratch/renders/embouchure_angle_view.png",
-        800,
-        520,
-    );
-    let _ = embouchure_view.render_snapshot_png(
-        "crates/summon/scratch/renders/embouchure_angle_view.png",
-        800,
-        520,
-    );
-    let _ = embouchure_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/embouchure_angle_view.png",
-        800,
-        520,
-    );
 }

@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::horn_reflection::{HornFlarePreset, HornMuteType, HornReflectionFilter};
 use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::waveguide_brass::{BrassInstrumentType, WaveguideBrass};
-#[cfg(feature = "gui")]
-use summoner_gui::views::cadence_flow_view::CadenceFlowView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::waveguide_brass_view::WaveguideBrassView;
 use summoner_harmony::cadence_graph::{CadencePathResolver, VoiceLeadingOptimizer};
 
 const BLOCK_SIZE: usize = 64;
@@ -282,62 +278,4 @@ fn test_golden_cadence_path_resolver_and_voice_leading_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_cadence_path_resolver.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_brass_cadence_views_snapshot() {
-    let mut brass_view = WaveguideBrassView::new();
-    brass_view.valve_state = [true, false, true];
-    brass_view.update_physics_simulation();
-
-    let ascii_brass = brass_view.render_ascii(80, 16);
-    assert!(!ascii_brass.is_empty());
-
-    let res_brass =
-        brass_view.render_snapshot_png("scratch/renders/waveguide_brass_view.png", 800, 520);
-    let _ =
-        brass_view.render_snapshot_png("../../scratch/renders/waveguide_brass_view.png", 800, 520);
-    assert!(
-        res_brass.is_ok(),
-        "Brass snapshot render failed: {:?}",
-        res_brass
-    );
-
-    let mut cadence_view = CadenceFlowView::new();
-    cadence_view.set_start_chord(2, ChordQuality::Minor);
-    cadence_view.set_target_chord(0, ChordQuality::Major);
-    cadence_view.step_forward();
-
-    let ascii_cadence = cadence_view.render_ascii(80, 16);
-    assert!(!ascii_cadence.is_empty());
-    assert!(ascii_cadence[1].contains("HARMONIC CADENCE FLOW"));
-
-    let res_cadence =
-        cadence_view.render_snapshot_png("scratch/renders/cadence_flow_view.png", 800, 520);
-    let _ =
-        cadence_view.render_snapshot_png("../../scratch/renders/cadence_flow_view.png", 800, 520);
-    assert!(
-        res_cadence.is_ok(),
-        "Cadence snapshot render failed: {:?}",
-        res_cadence
-    );
-
-    let mut hasher = Hasher::new();
-    for line in &ascii_brass {
-        hasher.update(line.as_bytes());
-    }
-    for line in &ascii_cadence {
-        hasher.update(line.as_bytes());
-    }
-    hasher.update(&brass_view.lip_tension_hz.to_le_bytes());
-    hasher.update(&brass_view.blowing_pressure_kpa.to_le_bytes());
-    hasher.update(&brass_view.bore_length_m.to_le_bytes());
-    hasher.update(&cadence_view.start_root.to_le_bytes());
-    hasher.update(&(cadence_view.start_quality as u32).to_le_bytes());
-    hasher.update(&cadence_view.target_root.to_le_bytes());
-    hasher.update(&(cadence_view.target_quality as u32).to_le_bytes());
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_brass_cadence_views.hash", &digest);
 }

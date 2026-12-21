@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::rotary_speaker::{RotaryCabinetModel, RotarySpeaker, RotarySpeed};
 use summoner_dsp::tonewheel_organ::{TonewheelOrgan, TonewheelOrganProfile};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::rotary_speaker_view::RotarySpeakerView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::tonewheel_organ_view::TonewheelOrganView;
 use summoner_sequencer::rotary_gesture::{
     RotaryGestureEngine, RotaryGesturePattern, RotaryInterpolationCurve, RotaryWaypoint,
 };
@@ -363,52 +359,6 @@ fn test_golden_rotary_gesture_and_rotary_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save("golden_rotary_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_rotary_tonewheel_views_ascii_and_snapshots() {
-    let organ_view = TonewheelOrganView::new();
-    let speaker_view = RotarySpeakerView::new();
-
-    let organ_ascii = organ_view.render_ascii(64, 16);
-    let speaker_ascii = speaker_view.render_ascii(64, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &organ_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &speaker_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save("golden_rotary_tonewheel_views.hash", &digest);
-
-    // Save PNG snapshots across the project render directories
-    let _ = organ_view.render_snapshot_png("scratch/renders/tonewheel_organ_view.png", 800, 520);
-    let _ = organ_view.render_snapshot_png(
-        "crates/summon/scratch/renders/tonewheel_organ_view.png",
-        800,
-        520,
-    );
-    let _ = organ_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/tonewheel_organ_view.png",
-        800,
-        520,
-    );
-
-    let _ = speaker_view.render_snapshot_png("scratch/renders/rotary_speaker_view.png", 800, 520);
-    let _ = speaker_view.render_snapshot_png(
-        "crates/summon/scratch/renders/rotary_speaker_view.png",
-        800,
-        520,
-    );
-    let _ = speaker_view.render_snapshot_png(
-        "crates/summoner_gui/scratch/renders/rotary_speaker_view.png",
-        800,
-        520,
-    );
 }
 
 fn check_or_save(filename: &str, digest: &str) {

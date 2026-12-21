@@ -11,10 +11,6 @@ use summoner_core::transport::Transport;
 use summoner_dsp::tonehole_grid::ToneholeLattice;
 use summoner_dsp::traits::SignalProcessor;
 use summoner_dsp::woodwind_jet::{WoodwindInstrumentProfile, WoodwindJet};
-#[cfg(feature = "gui")]
-use summoner_gui::views::tonehole_matrix_view::ToneholeMatrixView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::woodwind_jet_view::WoodwindJetView;
 use summoner_sequencer::woodwind_fingering::{
     WoodwindFingeringEngine, WoodwindGesturePattern, WoodwindInterpolationCurve, WoodwindWaypoint,
 };
@@ -262,25 +258,4 @@ fn test_golden_woodwind_fingering_and_breath_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_woodwind_fingering.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_woodwind_views_ascii_renders() {
-    let jet_view = WoodwindJetView::new();
-    let tonehole_view = ToneholeMatrixView::new();
-
-    let jet_ascii = jet_view.render_ascii(64, 16);
-    let tonehole_ascii = tonehole_view.render_ascii(64, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &jet_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &tonehole_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_woodwind_views.hash", &digest);
 }

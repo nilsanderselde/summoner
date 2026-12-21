@@ -896,23 +896,9 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             println!("Launching Summoner GUI with project '{}'...", path_str);
 
-            #[cfg(feature = "gui")]
-            if let Some(tour_dir) = screenshot_tour_dir {
-                if let Err(err) =
-                    summoner_gui::launch_screenshot_tour(project, param_bus_arc, tour_dir)
-                {
-                    eprintln!("Screenshot tour failed: {}", err);
-                    process::exit(1);
-                }
-            } else {
-                summoner_gui::launch(project, param_bus_arc);
-            }
-
-            #[cfg(not(feature = "gui"))]
-            {
-                let _ = screenshot_tour_dir;
-                eprintln!("Error: Summoner was not compiled with the 'gui' feature. Recompile with `cargo build --features gui`.");
-            }
+            let _ = (project, param_bus_arc, screenshot_tour_dir);
+            eprintln!("The GUI is being rebuilt (crates/summoner_ui); see local/PLAN_GUI_REWRITE_20261221.md.");
+            process::exit(2);
         }
         "generate-pattern" => {
             let proj_path = args

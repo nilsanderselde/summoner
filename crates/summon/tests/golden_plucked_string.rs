@@ -13,10 +13,6 @@ use summoner_dsp::hammer_strike::{
 };
 use summoner_dsp::plucked_string::{CommutedPluckedString, PluckedInstrumentProfile};
 use summoner_dsp::traits::SignalProcessor;
-#[cfg(feature = "gui")]
-use summoner_gui::views::plucked_string_view::PluckedStringView;
-#[cfg(feature = "gui")]
-use summoner_gui::views::sympathetic_coupling_view::SympatheticCouplingView;
 use summoner_sequencer::pluck_gesture::{
     PluckGestureEngine, PluckGesturePattern, PluckInterpolationCurve, PluckWaypoint,
 };
@@ -288,25 +284,4 @@ fn test_golden_pluck_gesture_and_plectrum_bus_deterministic() {
 
     let digest = hasher.finalize().to_hex().to_string();
     check_or_save_golden("golden_pluck_gesture.hash", &digest);
-}
-
-#[cfg(feature = "gui")]
-#[test]
-fn test_golden_plucked_string_views_ascii_renders() {
-    let pluck_view = PluckedStringView::new();
-    let sympathetic_view = SympatheticCouplingView::new();
-
-    let pluck_ascii = pluck_view.render_ascii(64, 16);
-    let sympathetic_ascii = sympathetic_view.render_ascii(64, 16);
-
-    let mut hasher = Hasher::new();
-    for line in &pluck_ascii {
-        hasher.update(line.as_bytes());
-    }
-    for line in &sympathetic_ascii {
-        hasher.update(line.as_bytes());
-    }
-
-    let digest = hasher.finalize().to_hex().to_string();
-    check_or_save_golden("golden_plucked_views.hash", &digest);
 }
