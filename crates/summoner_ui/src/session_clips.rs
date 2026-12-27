@@ -578,3 +578,26 @@ pub fn duplicate_clip_to_next_bar(
     track.clips.insert(insert_idx, dup);
     true
 }
+
+pub fn set_clip_time_stretch(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    time_stretch: f64,
+) -> bool {
+    if !time_stretch.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let next = time_stretch.clamp(0.25, 4.0);
+    if (clip.time_stretch - next).abs() < 1e-4 {
+        return false;
+    }
+    clip.time_stretch = next;
+    true
+}

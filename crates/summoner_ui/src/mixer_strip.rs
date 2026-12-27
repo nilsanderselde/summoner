@@ -83,6 +83,9 @@ pub fn draw_channel_strip(
                 if let Some(mg) = track.mute_group {
                     strip_label.push_str(&format!(" [G{mg}]"));
                 }
+                if track.input_monitoring {
+                    strip_label.push_str(" [IN]");
+                }
                 let name_btn = ui.add(
                     egui::Label::new(RichText::new(strip_label).strong().color(name_color))
                         .truncate()
@@ -317,6 +320,7 @@ pub fn draw_channel_strip(
                     || track.mute_group.is_some()
                     || (!track.is_vca && track.vca_group.is_some())
                     || track.parent_folder_id.is_some()
+                    || track.input_monitoring
                     || track.solo_mode != summoner_project::schema::SoloMode::SoloInPlace;
                 let trim_label = if trim_modified {
                     RichText::new("Trim* ▾").small().color(pal.accent)
@@ -457,6 +461,22 @@ pub fn draw_channel_strip(
                             }
                         }
                     });
+                    if !track.is_vca
+                        && !track.is_bus_track
+                        && !track.is_return_track
+                        && !track.is_folder_track
+                    {
+                        ui.separator();
+                        let mut in_mon = track.input_monitoring;
+                        if ui
+                            .toggle_value(&mut in_mon, "Input Monitoring")
+                            .on_hover_text("Route live hardware input into this track's DSP chain")
+                            .changed()
+                        {
+                            session
+                                .apply(Command::ToggleTrackInputMonitoring { track_id: track.id });
+                        }
+                    }
                     if !track.is_vca && !folders.is_empty() {
                         ui.separator();
                         ui.label(RichText::new("Folder").small().color(pal.text_muted));

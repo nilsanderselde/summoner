@@ -149,6 +149,9 @@ pub enum Command {
     ToggleTrackSoloSafe {
         track_id: u64,
     },
+    ToggleTrackInputMonitoring {
+        track_id: u64,
+    },
     SetTrackSidechain {
         dest_track_id: u64,
         source_track_id: Option<u64>,
@@ -483,6 +486,11 @@ pub enum Command {
         clip_idx: usize,
         swing: f32,
     },
+    SetClipTimeStretch {
+        track_id: u64,
+        clip_idx: usize,
+        time_stretch: f64,
+    },
 
     // Automation
     UpsertAutomationPoint {
@@ -654,6 +662,9 @@ impl Command {
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),
+            Command::SetClipTimeStretch {
+                track_id, clip_idx, ..
+            } => Some(format!("clip.{track_id}.{clip_idx}.stretch")),
             Command::SetStepNote {
                 track_id,
                 clip_idx,

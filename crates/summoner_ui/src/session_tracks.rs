@@ -249,3 +249,14 @@ pub fn set_track_voice_mode(project: &mut ProjectConfig, track_id: u64, mode: Vo
     track.voice_mode = mode;
     true
 }
+
+pub fn toggle_track_input_monitoring(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.is_vca || track.is_bus_track || track.is_return_track || track.is_folder_track {
+        return false;
+    }
+    track.input_monitoring = !track.input_monitoring;
+    true
+}

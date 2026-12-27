@@ -214,3 +214,45 @@ fn audio_clip_reverse_mute_pan_and_fades() {
     let ctx = ProcessContext::new(44_100, 120.0, 0);
     runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
 }
+
+#[test]
+fn input_monitoring_and_clip_time_stretch() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ToggleTrackInputMonitoring { track_id: tid }));
+    assert!(s.project.tracks[0].input_monitoring);
+    assert!(s.undo());
+    assert!(!s.project.tracks[0].input_monitoring);
+    assert!(s.redo());
+    assert!(s.project.tracks[0].input_monitoring);
+
+    // Rejected on non-audio structural tracks
+    assert!(s.apply(Command::AddBusTrack {
+        name: "Bus".to_string(),
+    }));
+    let bus_id = s.project.tracks.last().unwrap().id;
+    assert!(!s.apply(Command::ToggleTrackInputMonitoring { track_id: bus_id }));
+
+    // Clip time stretch clamping, coalescing & undo/redo
+    assert!(s.apply(Command::SetClipTimeStretch {
+        track_id: tid,
+        clip_idx: 0,
+        time_stretch: 9.0, // clamped to 4.0
+    }));
+    assert!((s.project.tracks[0].clips[0].time_stretch - 4.0).abs() < 1e-4);
+    assert!(s.apply(Command::SetClipTimeStretch {
+        track_id: tid,
+        clip_idx: 0,
+        time_stretch: 0.5,
+    }));
+    assert!((s.project.tracks[0].clips[0].time_stretch - 0.5).abs() < 1e-4);
+    assert!(s.undo());
+    assert!((s.project.tracks[0].clips[0].time_stretch - 1.0).abs() < 1e-4);
+    assert!(s.redo());
+    assert!((s.project.tracks[0].clips[0].time_stretch - 0.5).abs() < 1e-4);
+
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+}

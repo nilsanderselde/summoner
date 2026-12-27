@@ -310,6 +310,9 @@ impl Session {
             Command::ToggleTrackSoloSafe { track_id } => {
                 crate::session_auto::toggle_track_solo_safe(&mut self.project, track_id)
             }
+            Command::ToggleTrackInputMonitoring { track_id } => {
+                crate::session_tracks::toggle_track_input_monitoring(&mut self.project, track_id)
+            }
             Command::SetTrackSidechain {
                 dest_track_id,
                 source_track_id,
@@ -981,6 +984,16 @@ impl Session {
                 clip_idx,
                 swing,
             } => crate::session_auto::set_clip_swing(&mut self.project, track_id, clip_idx, swing),
+            Command::SetClipTimeStretch {
+                track_id,
+                clip_idx,
+                time_stretch,
+            } => crate::session_clips::set_clip_time_stretch(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                time_stretch,
+            ),
             Command::ApplyDeviceChain { target, kinds } => {
                 crate::session_devices::apply_device_chain(&mut self.project, target, kinds)
             }

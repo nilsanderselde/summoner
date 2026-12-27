@@ -208,6 +208,11 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         let mut fade_in = clip.fade_in;
         let mut fade_out = clip.fade_out;
         let mut is_reversed = clip.is_reversed;
+        let mut time_stretch = if clip.time_stretch > 0.0 {
+            clip.time_stretch
+        } else {
+            1.0
+        };
         let mut swing_pct = clip.steps.get(1).map(|s| s.swing * 100.0).unwrap_or(0.0);
 
         ui.separator();
@@ -328,6 +333,29 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 fade_in,
                 fade_out,
                 is_reversed,
+            });
+        }
+        let str_resp = ui
+            .add(
+                egui::DragValue::new(&mut time_stretch)
+                    .range(0.25..=4.0)
+                    .speed(0.05)
+                    .fixed_decimals(2)
+                    .prefix("Str ")
+                    .suffix("×"),
+            )
+            .on_hover_text("Non-destructive clip time stretch (0.5× = double-time, 2.0× = half-time, double-click resets)");
+        if str_resp.double_clicked() {
+            session.apply(Command::SetClipTimeStretch {
+                track_id,
+                clip_idx,
+                time_stretch: 1.0,
+            });
+        } else if str_resp.changed() {
+            session.apply(Command::SetClipTimeStretch {
+                track_id,
+                clip_idx,
+                time_stretch,
             });
         }
     });
