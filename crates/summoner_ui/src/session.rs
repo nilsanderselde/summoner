@@ -448,6 +448,19 @@ impl Session {
             Command::ToggleTrackPhaseFlip { track_id } => {
                 crate::session_auto::toggle_track_phase_flip(&mut self.project, track_id)
             }
+            Command::SetTrackFilters {
+                track_id,
+                low_cut_hz,
+                high_cut_hz,
+            } => crate::session_auto::set_track_filters(
+                &mut self.project,
+                track_id,
+                low_cut_hz,
+                high_cut_hz,
+            ),
+            Command::CycleTrackColor { track_id } => {
+                crate::session_auto::cycle_track_color(&mut self.project, track_id)
+            }
             Command::AddChordEvent {
                 beat,
                 duration_beats,
@@ -993,6 +1006,20 @@ impl Session {
                 clip.name = trimmed.to_string();
                 true
             }
+            Command::SetClipFx {
+                track_id,
+                clip_idx,
+                fade_in,
+                fade_out,
+                is_reversed,
+            } => crate::session_auto::set_clip_fx(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                fade_in,
+                fade_out,
+                is_reversed,
+            ),
             Command::ApplyDeviceChain { target, kinds } => {
                 let Some(nodes) = self.devices_mut(target) else {
                     return false;

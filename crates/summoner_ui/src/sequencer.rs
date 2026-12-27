@@ -203,6 +203,9 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         let mut start_beat = clip.start_beat;
         let step_div = clip.step_division;
         let mut num_steps = clip.steps.len();
+        let mut fade_in = clip.fade_in;
+        let mut fade_out = clip.fade_out;
+        let mut is_reversed = clip.is_reversed;
 
         ui.separator();
         ui.label(RichText::new("Start").small().color(theme::TEXT_MUTED));
@@ -257,6 +260,41 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 track_id,
                 clip_idx,
                 num_steps,
+            });
+        }
+
+        ui.separator();
+        if ui
+            .add(
+                egui::DragValue::new(&mut fade_in)
+                    .range(0.0..=8.0)
+                    .speed(0.05)
+                    .prefix("FI ")
+                    .fixed_decimals(2),
+            )
+            .on_hover_text("Clip fade-in length (beats)")
+            .changed()
+            || ui
+                .add(
+                    egui::DragValue::new(&mut fade_out)
+                        .range(0.0..=8.0)
+                        .speed(0.05)
+                        .prefix("FO ")
+                        .fixed_decimals(2),
+                )
+                .on_hover_text("Clip fade-out length (beats)")
+                .changed()
+            || ui
+                .toggle_value(&mut is_reversed, "Rev")
+                .on_hover_text("Reverse clip playback order")
+                .changed()
+        {
+            session.apply(Command::SetClipFx {
+                track_id,
+                clip_idx,
+                fade_in,
+                fade_out,
+                is_reversed,
             });
         }
     });

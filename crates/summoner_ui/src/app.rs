@@ -401,9 +401,16 @@ impl App {
                         .inner_margin(egui::Margin::symmetric(6.0, 5.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                let (sw, _) =
-                                    ui.allocate_exact_size(egui::vec2(6.0, 20.0), Sense::hover());
+                                let (sw, sw_resp) =
+                                    ui.allocate_exact_size(egui::vec2(8.0, 20.0), Sense::click());
                                 ui.painter().rect_filled(sw, Rounding::same(2.0), t_col);
+                                if sw_resp
+                                    .on_hover_text("Click to cycle track color")
+                                    .clicked()
+                                {
+                                    self.session
+                                        .apply(Command::CycleTrackColor { track_id: track.id });
+                                }
 
                                 if self.renaming_track_id == Some(track.id) {
                                     let resp = ui.add(

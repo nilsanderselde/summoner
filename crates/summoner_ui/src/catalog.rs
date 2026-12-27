@@ -362,6 +362,37 @@ pub fn param_spec(name: &str) -> ParamSpec {
     }
 }
 
+/// Suggested parameter names for a device kind shown in the Devices `+ Param ▾` menu.
+pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "EffectDelay" => &["delay_time", "feedback", "damp", "mix"],
+        "EffectReverb" => &["room_size", "damp", "mix"],
+        "EffectChorus" => &["rate", "depth", "mix"],
+        "EffectFlanger" => &["rate", "depth", "feedback", "mix"],
+        "EffectPhaser" => &["rate", "depth", "feedback", "stages", "mix"],
+        "FilterSVF" | "FilterLadder" | "FilterComb" | "BiquadFilter" => &["cutoff", "resonance"],
+        "CompressorNode" => &["threshold", "ratio", "attack", "release"],
+        "LimiterNode" => &["threshold", "release"],
+        "NoiseGateNode" => &["threshold", "ratio", "attack", "release"],
+        "DeesserNode" => &["freq", "threshold", "ratio"],
+        "TapeSaturationNode" | "TubeSaturationNode" => &["drive", "warmth", "mix"],
+        "DistortionNode" | "WavefolderNode" => &["drive", "mix"],
+        "BitcrusherNode" => &["bits", "downsample", "mix"],
+        "HarmonicExciterNode" => &["freq", "drive", "mix"],
+        "NamAmpNode" => &["drive", "output_gain", "gate_threshold"],
+        "GainNode" => &["gain"],
+        "OscSaw" | "OscSine" | "OscTriangle" | "OscLFO" => &["freq"],
+        "OscPulse" => &["freq", "pw"],
+        "OscWavetable" => &["freq", "morph"],
+        "AetherSynth"
+        | "PluckSynth"
+        | "FmOperatorPair"
+        | "AtmosphericPadSynth"
+        | "CyberpunkSubSynth" => &["freq", "cutoff", "resonance"],
+        _ => &["freq", "cutoff", "resonance", "drive", "mix", "gain"],
+    }
+}
+
 /// Chromatic pitch-class names.
 pub const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",

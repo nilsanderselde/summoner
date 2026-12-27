@@ -447,3 +447,38 @@ fn duplicate_track_follow_chords_transpose_and_markers() {
     assert!(s.apply(Command::RemoveMarker { index: 0 }));
     assert_eq!(s.project.markers[0].name, "Drop");
 }
+
+#[test]
+fn track_filters_color_cycle_and_clip_fx() {
+    let mut s = Session::new(starter_project(), None);
+    let initial_col = s.project.tracks[0].color;
+    assert!(s.apply(Command::CycleTrackColor { track_id: 1 }));
+    assert_ne!(s.project.tracks[0].color, initial_col);
+
+    assert!(s.apply(Command::SetTrackFilters {
+        track_id: 1,
+        low_cut_hz: Some(120.0),
+        high_cut_hz: Some(8500.0),
+    }));
+    assert_eq!(s.project.tracks[0].low_cut_hz, Some(120.0));
+    assert_eq!(s.project.tracks[0].high_cut_hz, Some(8500.0));
+    assert!(s.apply(Command::SetTrackFilters {
+        track_id: 1,
+        low_cut_hz: None,
+        high_cut_hz: None,
+    }));
+    assert!(s.project.tracks[0].low_cut_hz.is_none());
+
+    assert!(s.apply(Command::SetClipFx {
+        track_id: 1,
+        clip_idx: 0,
+        fade_in: 0.5,
+        fade_out: 1.0,
+        is_reversed: true,
+    }));
+    let clip = &s.project.tracks[0].clips[0];
+    assert!((clip.fade_in - 0.5).abs() < 1e-5);
+    assert!((clip.fade_out - 1.0).abs() < 1e-5);
+    assert!(clip.is_reversed);
+    assert!(!catalog::known_params_for_kind("EffectReverb").is_empty());
+}

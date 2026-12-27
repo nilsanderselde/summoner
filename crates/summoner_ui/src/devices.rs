@@ -455,9 +455,11 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                 ui.add(
                                     egui::TextEdit::singleline(buf)
                                         .hint_text("param name")
-                                        .desired_width(148.0),
+                                        .desired_width(116.0),
                                 );
-                                if ui.button("+ Param").clicked() && !buf.trim().is_empty() {
+                                if ui.button("+").on_hover_text("Add typed param").clicked()
+                                    && !buf.trim().is_empty()
+                                {
                                     let p_name = buf.trim().to_string();
                                     let spec = catalog::param_spec(&p_name);
                                     let init = if spec.min >= 0.0 {
@@ -473,6 +475,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                     });
                                     buf.clear();
                                 }
+                                ui.menu_button("▾", |ui| {
+                                    for &pname in catalog::known_params_for_kind(&node.kind) {
+                                        if node.params.contains_key(pname) {
+                                            continue;
+                                        }
+                                        if ui.button(pname).clicked() {
+                                            let spec = catalog::param_spec(pname);
+                                            let init = if spec.min >= 0.0 {
+                                                (spec.min + spec.max) * 0.25
+                                            } else {
+                                                0.0
+                                            };
+                                            session.apply(Command::SetDeviceParam {
+                                                target,
+                                                node_idx: i,
+                                                param: pname.to_string(),
+                                                value: init,
+                                            });
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
                             });
                         });
                 }

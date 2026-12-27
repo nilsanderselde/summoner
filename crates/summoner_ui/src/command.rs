@@ -74,6 +74,14 @@ pub enum Command {
     ToggleTrackPhaseFlip {
         track_id: u64,
     },
+    SetTrackFilters {
+        track_id: u64,
+        low_cut_hz: Option<f32>,
+        high_cut_hz: Option<f32>,
+    },
+    CycleTrackColor {
+        track_id: u64,
+    },
 
     // Harmony & tuning
     AddChordEvent {
@@ -207,6 +215,13 @@ pub enum Command {
         clip_idx: usize,
         name: String,
     },
+    SetClipFx {
+        track_id: u64,
+        clip_idx: usize,
+        fade_in: f64,
+        fade_out: f64,
+        is_reversed: bool,
+    },
 
     // Automation
     UpsertAutomationPoint {
@@ -289,6 +304,7 @@ impl Command {
             Command::SetTrackStereoWidth { track_id, .. } => {
                 Some(format!("track.{track_id}.width"))
             }
+            Command::SetTrackFilters { track_id, .. } => Some(format!("track.{track_id}.filters")),
             Command::SetStepNote {
                 track_id,
                 clip_idx,

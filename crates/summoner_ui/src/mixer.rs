@@ -269,10 +269,75 @@ fn draw_channel_strip(
                     }
                 });
 
-                ui.add_space(6.0);
+                // Low-cut (HPF) & High-cut (LPF) filter row
+                ui.horizontal(|ui| {
+                    let mut lc = track.low_cut_hz.unwrap_or(0.0);
+                    let lc_resp = ui
+                        .add(
+                            egui::DragValue::new(&mut lc)
+                                .range(0.0..=2000.0)
+                                .speed(5.0)
+                                .fixed_decimals(0)
+                                .custom_formatter(|v, _| {
+                                    if v < 15.0 {
+                                        "LC-".to_string()
+                                    } else {
+                                        format!("L{:.0}", v)
+                                    }
+                                }),
+                        )
+                        .on_hover_text("Low-cut HPF Hz (0 = off, double-click resets)");
+                    if lc_resp.double_clicked() {
+                        session.apply(Command::SetTrackFilters {
+                            track_id: track.id,
+                            low_cut_hz: None,
+                            high_cut_hz: track.high_cut_hz,
+                        });
+                    } else if lc_resp.changed() {
+                        session.apply(Command::SetTrackFilters {
+                            track_id: track.id,
+                            low_cut_hz: if lc < 15.0 { None } else { Some(lc) },
+                            high_cut_hz: track.high_cut_hz,
+                        });
+                    }
+
+                    let mut hc = track.high_cut_hz.unwrap_or(20_000.0);
+                    let hc_resp = ui
+                        .add(
+                            egui::DragValue::new(&mut hc)
+                                .range(500.0..=20_000.0)
+                                .speed(50.0)
+                                .fixed_decimals(0)
+                                .custom_formatter(|v, _| {
+                                    if v >= 19_950.0 {
+                                        "HC-".to_string()
+                                    } else if v >= 1000.0 {
+                                        format!("H{:.1}k", v / 1000.0)
+                                    } else {
+                                        format!("H{:.0}", v)
+                                    }
+                                }),
+                        )
+                        .on_hover_text("High-cut LPF Hz (20k = off, double-click resets)");
+                    if hc_resp.double_clicked() {
+                        session.apply(Command::SetTrackFilters {
+                            track_id: track.id,
+                            low_cut_hz: track.low_cut_hz,
+                            high_cut_hz: None,
+                        });
+                    } else if hc_resp.changed() {
+                        session.apply(Command::SetTrackFilters {
+                            track_id: track.id,
+                            low_cut_hz: track.low_cut_hz,
+                            high_cut_hz: if hc >= 19_950.0 { None } else { Some(hc) },
+                        });
+                    }
+                });
+
+                ui.add_space(4.0);
 
                 // Stereo mini-meter + vertical Gain fader
-                let fader_h = (height - 242.0).clamp(100.0, 250.0);
+                let fader_h = (height - 266.0).clamp(90.0, 240.0);
                 let shown_peaks = if silenced { (0.0, 0.0) } else { peaks };
                 ui.horizontal(|ui| {
                     ui.add_space(16.0);

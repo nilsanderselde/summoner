@@ -294,3 +294,80 @@ pub fn remove_marker(project: &mut ProjectConfig, index: usize) -> bool {
     project.markers.remove(index);
     true
 }
+
+pub fn set_track_filters(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    low_cut_hz: Option<f32>,
+    high_cut_hz: Option<f32>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let lc = low_cut_hz
+        .filter(|v| v.is_finite() && *v > 10.0)
+        .map(|v| v.clamp(20.0, 2000.0));
+    let hc = high_cut_hz
+        .filter(|v| v.is_finite() && *v < 20_000.0)
+        .map(|v| v.clamp(500.0, 20_000.0));
+    if track.low_cut_hz == lc && track.high_cut_hz == hc {
+        return false;
+    }
+    track.low_cut_hz = lc;
+    track.high_cut_hz = hc;
+    true
+}
+
+pub fn cycle_track_color(project: &mut ProjectConfig, track_id: u64) -> bool {
+    const PALETTE: [[u8; 3]; 8] = [
+        [0x4f, 0xb3, 0xff],
+        [0x34, 0xd3, 0x99],
+        [0xa7, 0x8b, 0xfa],
+        [0xfb, 0x92, 0x3c],
+        [0xf4, 0x72, 0xb6],
+        [0x38, 0xbd, 0xf8],
+        [0xfa, 0xcc, 0x15],
+        [0xf8, 0x71, 0x71],
+    ];
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next_idx = track
+        .color
+        .and_then(|c| PALETTE.iter().position(|&p| p == c))
+        .map(|i| (i + 1) % PALETTE.len())
+        .unwrap_or(0);
+    track.color = Some(PALETTE[next_idx]);
+    true
+}
+
+pub fn set_clip_fx(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    fade_in: f64,
+    fade_out: f64,
+    is_reversed: bool,
+) -> bool {
+    if !fade_in.is_finite() || !fade_out.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let fi = fade_in.clamp(0.0, 16.0);
+    let fo = fade_out.clamp(0.0, 16.0);
+    if (clip.fade_in - fi).abs() < 1e-5
+        && (clip.fade_out - fo).abs() < 1e-5
+        && clip.is_reversed == is_reversed
+    {
+        return false;
+    }
+    clip.fade_in = fi;
+    clip.fade_out = fo;
+    clip.is_reversed = is_reversed;
+    true
+}
