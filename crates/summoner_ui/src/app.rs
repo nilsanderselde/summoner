@@ -18,7 +18,7 @@ use crate::sidebar::{self, SidebarAction, SidebarState};
 use crate::theme;
 use crate::transport::{self, MainView, TransportAction, TransportState};
 use egui::{Key, RichText};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -82,6 +82,7 @@ pub struct App {
     mixer_snapshots: [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
     mixer_morph_t: f32,
     recent_files: Vec<PathBuf>,
+    collapsed_folders: HashSet<u64>,
     last_window_title: String,
     pending_note_off: Option<(usize, u8, Instant)>,
 }
@@ -146,6 +147,7 @@ impl App {
             mixer_snapshots: [None, None, None, None],
             mixer_morph_t: 0.0,
             recent_files,
+            collapsed_folders: HashSet::new(),
             last_window_title: String::new(),
             pending_note_off: None,
         }
@@ -651,6 +653,7 @@ impl App {
                 rename_buf: &mut self.rename_buf,
                 track_filter: &mut self.track_filter,
                 track_peaks: &self.track_peaks,
+                collapsed_folders: &self.collapsed_folders,
             },
         ) {
             match action {
@@ -660,6 +663,14 @@ impl App {
                 SidebarAction::AddReturnTrack { name, effect_kind } => {
                     self.session
                         .apply(Command::AddReturnTrack { name, effect_kind });
+                }
+                SidebarAction::AddFolderTrack(name) => {
+                    self.session.apply(Command::AddFolderTrack { name });
+                }
+                SidebarAction::ToggleFolderCollapse(fid) => {
+                    if !self.collapsed_folders.remove(&fid) {
+                        self.collapsed_folders.insert(fid);
+                    }
                 }
                 SidebarAction::OpenMasterDevices => {
                     self.device_target_master = true;
@@ -789,6 +800,7 @@ impl eframe::App for App {
                         scope: &self.scope,
                         snapshots: &mut self.mixer_snapshots,
                         morph_t: &mut self.mixer_morph_t,
+                        collapsed_folders: &self.collapsed_folders,
                     },
                 ) {
                     match action {
@@ -825,6 +837,14 @@ impl eframe::App for App {
                         }
                         MixerAction::AddBusTrack(name) => {
                             self.session.apply(Command::AddBusTrack { name });
+                        }
+                        MixerAction::AddFolderTrack(name) => {
+                            self.session.apply(Command::AddFolderTrack { name });
+                        }
+                        MixerAction::ToggleFolderCollapse(fid) => {
+                            if !self.collapsed_folders.remove(&fid) {
+                                self.collapsed_folders.insert(fid);
+                            }
                         }
                         MixerAction::AddVcaTrack { name, group } => {
                             self.session.apply(Command::AddVcaTrack { name, group });

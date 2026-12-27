@@ -1006,3 +1006,59 @@ fn tracker_fx_plocks_and_project_metadata() {
     assert!(s.undo());
     assert!(s.project.meta.is_some());
 }
+
+#[test]
+fn folder_tracks_cycle_rejection_and_remove_cleanup() {
+    let mut s = Session::new(starter_project(), None);
+    let child_id = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddFolderTrack {
+        name: "Drums".to_string(),
+    }));
+    let f1_id = s.project.tracks.last().unwrap().id;
+    assert!(s.project.tracks.last().unwrap().is_folder_track);
+
+    assert!(s.apply(Command::AddFolderTrack {
+        name: "Inner".to_string(),
+    }));
+    let f2_id = s.project.tracks.last().unwrap().id;
+
+    // Self-parenting & non-folder parenting are rejected
+    assert!(!s.apply(Command::SetTrackParentFolder {
+        track_id: f1_id,
+        parent_folder_id: Some(f1_id),
+    }));
+    assert!(!s.apply(Command::SetTrackParentFolder {
+        track_id: f1_id,
+        parent_folder_id: Some(child_id),
+    }));
+
+    // Valid nesting: f2 inside f1, child inside f2
+    assert!(s.apply(Command::SetTrackParentFolder {
+        track_id: f2_id,
+        parent_folder_id: Some(f1_id),
+    }));
+    assert!(s.apply(Command::SetTrackParentFolder {
+        track_id: child_id,
+        parent_folder_id: Some(f2_id),
+    }));
+
+    // Cycle rejected: f1 cannot be placed inside f2
+    assert!(!s.apply(Command::SetTrackParentFolder {
+        track_id: f1_id,
+        parent_folder_id: Some(f2_id),
+    }));
+
+    // GraphRunner accepts nested folders and processes blocks cleanly
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    // Removing folder clears child's parent_folder_id
+    assert!(s.apply(Command::RemoveTrack { track_id: f2_id }));
+    let child = s.project.tracks.iter().find(|t| t.id == child_id).unwrap();
+    assert_eq!(child.parent_folder_id, None);
+    assert!(s.undo());
+    let child_restored = s.project.tracks.iter().find(|t| t.id == child_id).unwrap();
+    assert_eq!(child_restored.parent_folder_id, Some(f2_id));
+}

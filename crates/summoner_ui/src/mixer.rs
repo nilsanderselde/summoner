@@ -22,6 +22,8 @@ pub enum MixerAction {
     AddTrackTemplate { name: String, instrument: String },
     AddReturnTrack { name: String, effect_kind: String },
     AddBusTrack(String),
+    AddFolderTrack(String),
+    ToggleFolderCollapse(u64),
     AddVcaTrack { name: String, group: u32 },
 }
 
@@ -33,6 +35,7 @@ pub struct MixerMeters<'a> {
     pub scope: &'a ScopeBuffer,
     pub snapshots: &'a mut [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
     pub morph_t: &'a mut f32,
+    pub collapsed_folders: &'a std::collections::HashSet<u64>,
 }
 
 /// Render the Mixer console inside the central panel.
@@ -149,24 +152,53 @@ pub fn show(
                                 .filter(|t| t.is_bus_track)
                                 .map(|t| t.name.clone())
                                 .collect();
+                            let folders: Vec<(u64, String)> = session
+                                .project
+                                .tracks
+                                .iter()
+                                .filter(|t| t.is_folder_track)
+                                .map(|t| (t.id, t.name.clone()))
+                                .collect();
                             let tracks_snapshot = session.project.tracks.clone();
                             for (idx, track) in tracks_snapshot.iter().enumerate() {
+                                if track
+                                    .parent_folder_id
+                                    .is_some_and(|fid| meters.collapsed_folders.contains(&fid))
+                                {
+                                    continue;
+                                }
                                 let t_col = theme::track_color(track, idx);
                                 let selected = *selected_track_id == Some(track.id);
                                 let peaks =
                                     meters.track_peaks.get(idx).copied().unwrap_or((0.0, 0.0));
                                 let silenced = track.muted || (any_solo && !track.soloed);
+                                let folder_collapsed = track
+                                    .is_folder_track
+                                    .then(|| meters.collapsed_folders.contains(&track.id));
+                                let child_count = if track.is_folder_track {
+                                    tracks_snapshot
+                                        .iter()
+                                        .filter(|c| c.parent_folder_id == Some(track.id))
+                                        .count()
+                                } else {
+                                    0
+                                };
                                 if let Some(a) = mixer_strip::draw_channel_strip(
                                     ui,
                                     session,
                                     track,
-                                    &return_tracks,
-                                    &bus_names,
-                                    t_col,
-                                    selected,
-                                    silenced,
-                                    peaks,
-                                    strip_h,
+                                    mixer_strip::ChannelStripCtx {
+                                        return_tracks: &return_tracks,
+                                        bus_names: &bus_names,
+                                        folders: &folders,
+                                        folder_collapsed,
+                                        child_count,
+                                        color: t_col,
+                                        selected,
+                                        silenced,
+                                        peaks,
+                                        height: strip_h,
+                                    },
                                 ) {
                                     action = Some(a);
                                 }
@@ -230,6 +262,12 @@ pub fn show(
                                                         ));
                                                         ui.close_menu();
                                                     }
+                                                }
+                                                if ui.button("Folder Track").clicked() {
+                                                    action = Some(MixerAction::AddFolderTrack(
+                                                        "Folder".to_string(),
+                                                    ));
+                                                    ui.close_menu();
                                                 }
                                                 ui.separator();
                                                 ui.label(

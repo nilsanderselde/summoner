@@ -168,6 +168,17 @@ impl Session {
             Command::AddVcaTrack { name, group } => {
                 crate::session_routing::add_vca_track(&mut self.project, name, group)
             }
+            Command::AddFolderTrack { name } => {
+                crate::session_routing::add_folder_track(&mut self.project, name)
+            }
+            Command::SetTrackParentFolder {
+                track_id,
+                parent_folder_id,
+            } => crate::session_routing::set_track_parent_folder(
+                &mut self.project,
+                track_id,
+                parent_folder_id,
+            ),
             Command::SetTrackVcaGroup { track_id, group } => {
                 crate::session_routing::set_track_vca_group(&mut self.project, track_id, group)
             }

@@ -11,19 +11,37 @@ use crate::session::Session;
 use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
 
-#[allow(clippy::too_many_arguments)]
+pub struct ChannelStripCtx<'a> {
+    pub return_tracks: &'a [(u64, String)],
+    pub bus_names: &'a [String],
+    pub folders: &'a [(u64, String)],
+    pub folder_collapsed: Option<bool>,
+    pub child_count: usize,
+    pub color: Color32,
+    pub selected: bool,
+    pub silenced: bool,
+    pub peaks: (f32, f32),
+    pub height: f32,
+}
+
 pub fn draw_channel_strip(
     ui: &mut Ui,
     session: &mut Session,
     track: &summoner_project::schema::TrackConfig,
-    return_tracks: &[(u64, String)],
-    bus_names: &[String],
-    color: Color32,
-    selected: bool,
-    silenced: bool,
-    peaks: (f32, f32),
-    height: f32,
+    ctx: ChannelStripCtx<'_>,
 ) -> Option<MixerAction> {
+    let ChannelStripCtx {
+        return_tracks,
+        bus_names,
+        folders,
+        folder_collapsed,
+        child_count,
+        color,
+        selected,
+        silenced,
+        peaks,
+        height,
+    } = ctx;
     let pal = theme::palette(ui.ctx());
     let mut action = None;
     egui::Frame::none()
@@ -46,6 +64,8 @@ pub fn draw_channel_strip(
                 let name_color = if silenced { pal.text_muted } else { pal.text };
                 let mut strip_label = if track.is_frozen {
                     format!("❄ {}", track.name)
+                } else if track.is_folder_track {
+                    format!("{} [FLD]", track.name)
                 } else if track.is_vca {
                     format!("{} [VCA{}]", track.name, track.vca_group.unwrap_or(1))
                 } else if track.is_bus_track {
@@ -72,6 +92,20 @@ pub fn draw_channel_strip(
                     action = Some(MixerAction::OpenTrackDevices(track.id));
                 } else if name_btn.clicked() {
                     action = Some(MixerAction::SelectTrack(track.id));
+                }
+                if let Some(is_collapsed) = folder_collapsed {
+                    let toggle_lbl = if is_collapsed {
+                        format!("▸ {child_count} trk")
+                    } else {
+                        format!("▾ {child_count} trk")
+                    };
+                    if ui
+                        .small_button(toggle_lbl)
+                        .on_hover_text("Collapse or expand folder children")
+                        .clicked()
+                    {
+                        action = Some(MixerAction::ToggleFolderCollapse(track.id));
+                    }
                 }
 
                 let fx_label = if track.nodes.is_empty() {
@@ -282,6 +316,7 @@ pub fn draw_channel_strip(
                     || track.pan_law != summoner_core::panner::PanLaw::default()
                     || track.mute_group.is_some()
                     || (!track.is_vca && track.vca_group.is_some())
+                    || track.parent_folder_id.is_some()
                     || track.solo_mode != summoner_project::schema::SoloMode::SoloInPlace;
                 let trim_label = if trim_modified {
                     RichText::new("Trim* ▾").small().color(pal.accent)
@@ -422,6 +457,35 @@ pub fn draw_channel_strip(
                             }
                         }
                     });
+                    if !track.is_vca && !folders.is_empty() {
+                        ui.separator();
+                        ui.label(RichText::new("Folder").small().color(pal.text_muted));
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .selectable_label(track.parent_folder_id.is_none(), "None")
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackParentFolder {
+                                    track_id: track.id,
+                                    parent_folder_id: None,
+                                });
+                            }
+                            for (fid, fname) in folders {
+                                if *fid == track.id {
+                                    continue;
+                                }
+                                if ui
+                                    .selectable_label(track.parent_folder_id == Some(*fid), fname)
+                                    .clicked()
+                                {
+                                    session.apply(Command::SetTrackParentFolder {
+                                        track_id: track.id,
+                                        parent_folder_id: Some(*fid),
+                                    });
+                                }
+                            }
+                        });
+                    }
                 });
 
                 // Output bus routing selector (when sub-bus tracks exist)

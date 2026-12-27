@@ -457,6 +457,66 @@ pub fn add_vca_track(project: &mut ProjectConfig, name: String, group: u32) -> b
     true
 }
 
+pub fn add_folder_track(project: &mut ProjectConfig, name: String) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let id = project.next_track_id();
+    let color = TRACK_PALETTE[project.tracks.len() % TRACK_PALETTE.len()];
+    project.tracks.push(TrackConfig {
+        id,
+        name: trimmed.to_string(),
+        gain: 1.0,
+        color: Some(color),
+        is_folder_track: true,
+        send_to_master: false,
+        solo_safe: true,
+        ..Default::default()
+    });
+    true
+}
+
+pub fn set_track_parent_folder(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    parent_folder_id: Option<u64>,
+) -> bool {
+    if let Some(pid) = parent_folder_id {
+        if pid == track_id {
+            return false;
+        }
+        let Some(parent) = project.tracks.iter().find(|t| t.id == pid) else {
+            return false;
+        };
+        if !parent.is_folder_track {
+            return false;
+        }
+        // Reject cycles by walking ancestors up from `pid`.
+        let mut cursor = parent.parent_folder_id;
+        let mut hops = 0usize;
+        while let Some(anc) = cursor {
+            if anc == track_id || hops > project.tracks.len() {
+                return false;
+            }
+            cursor = project
+                .tracks
+                .iter()
+                .find(|t| t.id == anc)
+                .and_then(|t| t.parent_folder_id);
+            hops += 1;
+        }
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.is_vca || track.parent_folder_id == parent_folder_id {
+        return false;
+    }
+    track.parent_folder_id = parent_folder_id;
+    true
+}
+
 pub fn set_track_vca_group(project: &mut ProjectConfig, track_id: u64, group: Option<u32>) -> bool {
     let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
         return false;

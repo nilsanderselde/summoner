@@ -58,6 +58,13 @@ pub enum Command {
     AddBusTrack {
         name: String,
     },
+    AddFolderTrack {
+        name: String,
+    },
+    SetTrackParentFolder {
+        track_id: u64,
+        parent_folder_id: Option<u64>,
+    },
     AddVcaTrack {
         name: String,
         group: u32,

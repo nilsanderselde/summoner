@@ -117,6 +117,9 @@ pub fn remove_track(project: &mut ProjectConfig, track_id: u64) -> bool {
     }
     for t in &mut project.tracks {
         t.sends.retain(|s| s.target_track_id != track_id);
+        if t.parent_folder_id == Some(track_id) {
+            t.parent_folder_id = None;
+        }
         if let Some(ref bus_name) = removed_bus_name {
             if t.bus_target.as_deref() == Some(bus_name.as_str()) {
                 t.bus_target = None;

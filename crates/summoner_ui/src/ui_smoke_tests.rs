@@ -208,6 +208,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         None,
     ];
     let mut mixer_morph_t = 0.5_f32;
+    let collapsed_folders = std::collections::HashSet::new();
     scope.push_slice(&[0.0, 0.3, -0.4, 0.5, -0.2, 0.1]);
 
     let mut renaming_project = false;
@@ -287,6 +288,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     scope: &scope,
                     snapshots: &mut mixer_snapshots,
                     morph_t: &mut mixer_morph_t,
+                    collapsed_folders: &collapsed_folders,
                 },
             );
         });
@@ -341,6 +343,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     rename_buf: &mut rename_buf,
                     track_filter: &mut track_filter,
                     track_peaks: &[(0.4, 0.3), (0.6, 0.5)],
+                    collapsed_folders: &collapsed_folders,
                 },
             );
         });
@@ -356,6 +359,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     scope: &scope,
                     snapshots: &mut mixer_snapshots,
                     morph_t: &mut mixer_morph_t,
+                    collapsed_folders: &collapsed_folders,
                 },
             );
         });
@@ -382,6 +386,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         scope: &scope,
                         snapshots: &mut mixer_snapshots,
                         morph_t: &mut mixer_morph_t,
+                        collapsed_folders: &collapsed_folders,
                     },
                 );
             });
