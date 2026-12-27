@@ -234,6 +234,7 @@ pub enum Command {
     RemoveMarker {
         index: usize,
     },
+    ClearMarkers,
     SetTrackTuning {
         track_id: u64,
         edo: Option<u32>,

@@ -212,6 +212,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
 
     let mut renaming_project = false;
     let mut project_name_buf = String::new();
+    let recent_files = vec![std::path::PathBuf::from("demo_session.toml")];
     for mode in [
         SeqEditMode::StepGrid,
         SeqEditMode::PianoRoll,
@@ -239,6 +240,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         keys_mode: true,
                         renaming_project: &mut renaming_project,
                         project_name_buf: &mut project_name_buf,
+                        recent_files: &recent_files,
                     },
                 );
             });
@@ -413,6 +415,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     keys_mode: false,
                     renaming_project: &mut renaming_project,
                     project_name_buf: &mut project_name_buf,
+                    recent_files: &recent_files,
                 },
             );
         });

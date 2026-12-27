@@ -497,6 +497,14 @@ pub fn remove_marker(project: &mut ProjectConfig, index: usize) -> bool {
     true
 }
 
+pub fn clear_markers(project: &mut ProjectConfig) -> bool {
+    if project.markers.is_empty() {
+        return false;
+    }
+    project.markers.clear();
+    true
+}
+
 pub fn set_track_filters(
     project: &mut ProjectConfig,
     track_id: u64,

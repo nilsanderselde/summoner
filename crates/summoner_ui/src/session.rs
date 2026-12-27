@@ -400,6 +400,7 @@ impl Session {
             Command::RemoveMarker { index } => {
                 crate::session_auto::remove_marker(&mut self.project, index)
             }
+            Command::ClearMarkers => crate::session_auto::clear_markers(&mut self.project),
             Command::SetTrackTuning {
                 track_id,
                 edo,

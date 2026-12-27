@@ -900,3 +900,23 @@ fn mixer_snapshots_recall_and_morph() {
     assert!(s.project.tracks[0].pan.abs() < 1e-4);
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn clear_markers_and_reload_roundtrip() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::AddMarker {
+        name: "Intro".to_string(),
+        beat: 0.0,
+    }));
+    assert!(s.apply(Command::AddMarker {
+        name: "Drop".to_string(),
+        beat: 8.0,
+    }));
+    assert_eq!(s.project.markers.len(), 2);
+    assert!(s.apply(Command::ClearMarkers));
+    assert!(s.project.markers.is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project.markers.len(), 2);
+    assert!(s.redo());
+    assert!(s.project.markers.is_empty());
+}

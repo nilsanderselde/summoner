@@ -33,6 +33,8 @@ pub enum TransportAction {
     AudioSettings,
     Shortcuts,
     Open,
+    OpenRecent(usize),
+    ReloadFromDisk,
     Save,
     SaveAs,
     ExportWav,
@@ -63,6 +65,7 @@ pub struct TransportState<'a> {
     pub keys_mode: bool,
     pub renaming_project: &'a mut bool,
     pub project_name_buf: &'a mut String,
+    pub recent_files: &'a [std::path::PathBuf],
 }
 
 /// Render the top transport bar. Returns any triggered action.
@@ -100,6 +103,34 @@ pub fn show(
             });
             if ui.button("Open...  (Ctrl+O)").clicked() {
                 action = Some(TransportAction::Open);
+                ui.close_menu();
+            }
+            if !state.recent_files.is_empty() {
+                ui.menu_button("Recent ▸", |ui| {
+                    for (ri, path) in state.recent_files.iter().enumerate() {
+                        let label = path
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("session.toml");
+                        if ui
+                            .button(label)
+                            .on_hover_text(path.display().to_string())
+                            .clicked()
+                        {
+                            action = Some(TransportAction::OpenRecent(ri));
+                            ui.close_menu();
+                        }
+                    }
+                });
+            }
+            if ui
+                .add_enabled(
+                    session.path.is_some(),
+                    egui::Button::new("Reload From Disk"),
+                )
+                .clicked()
+            {
+                action = Some(TransportAction::ReloadFromDisk);
                 ui.close_menu();
             }
             ui.separator();

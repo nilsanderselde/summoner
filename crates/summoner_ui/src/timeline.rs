@@ -119,7 +119,25 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     ui.close_menu();
                 }
             }
+            if !session.project.markers.is_empty() {
+                ui.separator();
+                if ui.button("Clear All Markers").clicked() {
+                    session.apply(Command::ClearMarkers);
+                    ui.close_menu();
+                }
+            }
         });
+        if !session.project.markers.is_empty() {
+            for m in session.project.markers.iter().take(6) {
+                if ui
+                    .small_button(RichText::new(&m.name).small().color(pal.mute_amber))
+                    .on_hover_text(format!("Jump to {} (beat {:.1})", m.name, m.beat))
+                    .clicked()
+                {
+                    *params.seek_beat = Some(m.beat);
+                }
+            }
+        }
         ui.separator();
         ui.label(RichText::new("Zoom").small().color(pal.text_muted));
         ui.add(egui::Slider::new(params.px_per_beat, 24.0..=120.0).show_value(false));

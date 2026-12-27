@@ -19,7 +19,7 @@ use crate::theme;
 use crate::transport::{self, MainView, TransportAction, TransportState};
 use egui::{Key, RichText};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -81,12 +81,14 @@ pub struct App {
     chain_clipboard: Option<Vec<summoner_project::schema::NodeConfig>>,
     mixer_snapshots: [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
     mixer_morph_t: f32,
+    recent_files: Vec<PathBuf>,
     last_window_title: String,
     pending_note_off: Option<(usize, u8, Instant)>,
 }
 
 impl App {
     pub fn new(project: ProjectConfig, path: Option<PathBuf>) -> Self {
+        let recent_files: Vec<PathBuf> = path.iter().cloned().collect();
         let session = Session::new(project, path);
         let selected_track_id = session.project.tracks.first().map(|t| t.id);
         let track_count = session.project.tracks.len();
@@ -143,6 +145,7 @@ impl App {
             chain_clipboard: None,
             mixer_snapshots: [None, None, None, None],
             mixer_morph_t: 0.0,
+            recent_files,
             last_window_title: String::new(),
             pending_note_off: None,
         }
@@ -150,6 +153,33 @@ impl App {
 
     pub(super) fn set_status(&mut self, msg: impl Into<String>) {
         self.status_message = Some((msg.into(), Instant::now()));
+    }
+
+    fn record_recent(&mut self, path: &Path) {
+        self.recent_files.retain(|p| p != path);
+        self.recent_files.insert(0, path.to_path_buf());
+        self.recent_files.truncate(6);
+    }
+
+    fn load_project_file(&mut self, path: &Path, verb: &str) {
+        match Session::open(path) {
+            Ok(opened) => {
+                self.engine.set_playing(false);
+                self.engine.seek_frame(0);
+                self.session.apply(Command::LoadProject {
+                    project: Box::new(opened.project),
+                    path: Some(path.to_path_buf()),
+                });
+                self.mixer_snapshots = [None, None, None, None];
+                self.mixer_morph_t = 0.0;
+                self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
+                self.selected_clip_idx = 0;
+                self.device_target_master = false;
+                self.record_recent(path);
+                self.set_status(format!("{verb} {}", path.display()));
+            }
+            Err(e) => self.set_status(format!("{verb} failed: {e}")),
+        }
     }
 
     fn current_beat(&self) -> f64 {
@@ -318,30 +348,28 @@ impl App {
             }
             TransportAction::Open => {
                 if let Some(path) = file_dialog::open_toml() {
-                    match Session::open(&path) {
-                        Ok(opened) => {
-                            self.engine.set_playing(false);
-                            self.engine.seek_frame(0);
-                            self.session.apply(Command::LoadProject {
-                                project: Box::new(opened.project),
-                                path: Some(path.clone()),
-                            });
-                            self.mixer_snapshots = [None, None, None, None];
-                            self.mixer_morph_t = 0.0;
-                            self.selected_track_id =
-                                self.session.project.tracks.first().map(|t| t.id);
-                            self.selected_clip_idx = 0;
-                            self.device_target_master = false;
-                            self.set_status(format!("Opened {}", path.display()));
-                        }
-                        Err(e) => self.set_status(format!("Open failed: {e}")),
-                    }
+                    self.load_project_file(&path, "Opened");
+                }
+            }
+            TransportAction::OpenRecent(idx) => {
+                if let Some(path) = self.recent_files.get(idx).cloned() {
+                    self.load_project_file(&path, "Opened");
+                }
+            }
+            TransportAction::ReloadFromDisk => {
+                if let Some(path) = self.session.path.clone() {
+                    self.load_project_file(&path, "Reloaded");
+                } else {
+                    self.set_status("No file saved on disk to reload");
                 }
             }
             TransportAction::Save => {
                 if self.session.path.is_some() {
                     match self.session.save(None) {
-                        Ok(p) => self.set_status(format!("Saved {}", p.display())),
+                        Ok(p) => {
+                            self.record_recent(&p);
+                            self.set_status(format!("Saved {}", p.display()));
+                        }
                         Err(e) => self.set_status(format!("Save failed: {e}")),
                     }
                 } else {
@@ -355,7 +383,10 @@ impl App {
                 );
                 if let Some(path) = file_dialog::save_toml(&default_name) {
                     match self.session.save(Some(path)) {
-                        Ok(p) => self.set_status(format!("Saved {}", p.display())),
+                        Ok(p) => {
+                            self.record_recent(&p);
+                            self.set_status(format!("Saved {}", p.display()));
+                        }
                         Err(e) => self.set_status(format!("Save failed: {e}")),
                     }
                 }
@@ -682,6 +713,7 @@ impl eframe::App for App {
                         keys_mode: self.keys_mode,
                         renaming_project: &mut self.renaming_project,
                         project_name_buf: &mut self.project_name_buf,
+                        recent_files: &self.recent_files,
                     },
                 )
             })
