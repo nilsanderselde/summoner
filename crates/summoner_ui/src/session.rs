@@ -291,6 +291,18 @@ impl Session {
                 fade_in_curve,
                 fade_out_curve,
             ),
+            Command::SetAudioClipStretchAndOffset {
+                track_id,
+                clip_idx,
+                time_stretch_ratio,
+                offset_beats,
+            } => crate::session_routing::set_audio_clip_stretch_and_offset(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                time_stretch_ratio,
+                offset_beats,
+            ),
             Command::SetTrackSend {
                 source_track_id,
                 target_return_id,

@@ -504,6 +504,45 @@ fn midi_cc_mappings_apply_and_pruning() {
 }
 
 #[test]
+fn audio_clip_stretch_and_offset() {
+    let mut s = Session::new(starter_project(), None);
+    s.project.transport.sample_rate = 44_100;
+    s.project.transport.bpm = 120.0;
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        name: "Pad".to_string(),
+        file_path: "pad.wav".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    }));
+    // 1 beat @ 120 BPM, 44.1 kHz = 22,050 frames
+    assert!(s.apply(Command::SetAudioClipStretchAndOffset {
+        track_id: tid,
+        clip_idx: 0,
+        time_stretch_ratio: 9.0, // clamped to 4.0
+        offset_beats: 1.0,
+    }));
+    let ac = &s.project.tracks[0].audio_clips[0];
+    assert!((ac.time_stretch_ratio - 4.0).abs() < 1e-4);
+    assert_eq!(ac.offset_frames, 22_050);
+
+    // Coalesces consecutive edits on the same clip
+    assert!(s.apply(Command::SetAudioClipStretchAndOffset {
+        track_id: tid,
+        clip_idx: 0,
+        time_stretch_ratio: 0.5,
+        offset_beats: 2.0,
+    }));
+    assert!(s.undo());
+    assert!((s.project.tracks[0].audio_clips[0].time_stretch_ratio - 1.0).abs() < 1e-4);
+    assert_eq!(s.project.tracks[0].audio_clips[0].offset_frames, 0);
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[0].audio_clips[0].offset_frames, 44_100);
+    let _runner = GraphRunner::new(&s.project);
+}
+
+#[test]
 fn automation_bypass_and_clip_trim_window() {
     use summoner_project::schema::AutomationMode;
     let mut s = Session::new(starter_project(), None);

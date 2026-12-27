@@ -320,6 +320,36 @@ pub fn set_audio_clip_loop_and_curves(
     true
 }
 
+pub fn set_audio_clip_stretch_and_offset(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    time_stretch_ratio: f64,
+    offset_beats: f64,
+) -> bool {
+    if !time_stretch_ratio.is_finite() || !offset_beats.is_finite() {
+        return false;
+    }
+    let sr = project.transport.sample_rate.max(1) as f64;
+    let bpm = project.transport.bpm.max(1.0);
+    let next_stretch = time_stretch_ratio.clamp(0.25, 4.0);
+    let next_offset_frames = (offset_beats.max(0.0) * 60.0 / bpm * sr).round() as u64;
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track.audio_clips.get_mut(clip_idx) else {
+        return false;
+    };
+    if (clip.time_stretch_ratio - next_stretch).abs() < 1e-4
+        && clip.offset_frames == next_offset_frames
+    {
+        return false;
+    }
+    clip.time_stretch_ratio = next_stretch;
+    clip.offset_frames = next_offset_frames;
+    true
+}
+
 pub fn set_track_trim_db(
     project: &mut ProjectConfig,
     track_id: u64,

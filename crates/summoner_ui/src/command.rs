@@ -134,6 +134,12 @@ pub enum Command {
         fade_in_curve: summoner_project::audio_clip::FadeCurve,
         fade_out_curve: summoner_project::audio_clip::FadeCurve,
     },
+    SetAudioClipStretchAndOffset {
+        track_id: u64,
+        clip_idx: usize,
+        time_stretch_ratio: f64,
+        offset_beats: f64,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -711,6 +717,9 @@ impl Command {
             Command::SetAudioClipLoopAndCurves {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}.loop")),
+            Command::SetAudioClipStretchAndOffset {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.str")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

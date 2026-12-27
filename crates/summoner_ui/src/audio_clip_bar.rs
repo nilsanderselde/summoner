@@ -417,6 +417,61 @@ pub fn show(
                             });
                         }
 
+                        // Non-destructive stretch ratio & start offset (beats)
+                        let sr = session.project.transport.sample_rate.max(1) as f64;
+                        let bpm = session.project.transport.bpm.max(1.0);
+                        let mut stretch = if ac.time_stretch_ratio > 0.0 {
+                            ac.time_stretch_ratio
+                        } else {
+                            1.0
+                        };
+                        let mut offset_beats = (ac.offset_frames as f64 * bpm) / (sr * 60.0);
+                        let str_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut stretch)
+                                    .range(0.25..=4.0)
+                                    .speed(0.05)
+                                    .fixed_decimals(2)
+                                    .prefix("Str ")
+                                    .suffix("×"),
+                            )
+                            .on_hover_text(
+                                "Audio time-stretch ratio (double-click resets to 1.0×)",
+                            );
+                        let off_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut offset_beats)
+                                    .range(0.0..=256.0)
+                                    .speed(0.25)
+                                    .fixed_decimals(2)
+                                    .prefix("Off "),
+                            )
+                            .on_hover_text(
+                                "Source start offset in beats (double-click resets to 0)",
+                            );
+                        if str_resp.double_clicked() {
+                            session.apply(Command::SetAudioClipStretchAndOffset {
+                                track_id,
+                                clip_idx: aci,
+                                time_stretch_ratio: 1.0,
+                                offset_beats,
+                            });
+                        } else if off_resp.double_clicked() {
+                            session.apply(Command::SetAudioClipStretchAndOffset {
+                                track_id,
+                                clip_idx: aci,
+                                time_stretch_ratio: stretch,
+                                offset_beats: 0.0,
+                            });
+                        } else if str_resp.changed() || off_resp.changed() {
+                            session.apply(Command::SetAudioClipStretchAndOffset {
+                                track_id,
+                                clip_idx: aci,
+                                time_stretch_ratio: stretch,
+                                offset_beats,
+                            });
+                        }
+
                         if ui
                             .small_button("×")
                             .on_hover_text("Remove audio clip")
