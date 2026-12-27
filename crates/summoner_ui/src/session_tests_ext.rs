@@ -920,3 +920,89 @@ fn clear_markers_and_reload_roundtrip() {
     assert!(s.redo());
     assert!(s.project.markers.is_empty());
 }
+
+#[test]
+fn tracker_fx_plocks_and_project_metadata() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::SetStepParamLock {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.glide".to_string(),
+        value: Some(80.0),
+    }));
+    assert!(s.apply(Command::SetStepParamLock {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.arp".to_string(),
+        value: Some(55.0),
+    }));
+    assert!(s.apply(Command::SetStepParamLock {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.offset".to_string(),
+        value: Some(0.25),
+    }));
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    assert!(s.apply(Command::ClearClipParamLocks {
+        track_id: tid,
+        clip_idx: 0,
+        param: Some("fx.arp".to_string()),
+    }));
+    let locks = &s.project.tracks[0].clips[0].steps[0].param_locks;
+    assert!(!locks.contains_key("fx.arp"));
+    assert!(locks.contains_key("fx.glide"));
+    assert!(s.apply(Command::ClearClipParamLocks {
+        track_id: tid,
+        clip_idx: 0,
+        param: None,
+    }));
+    assert!(s.project.tracks[0].clips[0].steps[0].param_locks.is_empty());
+    assert!(s.undo());
+    assert!(s.project.tracks[0].clips[0].steps[0]
+        .param_locks
+        .contains_key("fx.glide"));
+
+    // Project metadata roundtrip & clearing
+    assert!(s.apply(Command::SetProjectMetadata {
+        genre: Some("IDM".to_string()),
+        key: Some("C Minor".to_string()),
+        tags: vec![
+            "breakbeat".to_string(),
+            "acid".to_string(),
+            "IDM".to_string()
+        ],
+        notes: Some("Late night sketch".to_string()),
+    }));
+    let tmp = std::env::temp_dir().join("summoner_ui_m34_meta_test.toml");
+    let _ = s.save(Some(tmp.clone())).expect("save project with meta");
+    let reopened = Session::open(&tmp).expect("open project with meta");
+    let _ = std::fs::remove_file(&tmp);
+    let parsed = reopened.project;
+    assert_eq!(
+        parsed.meta.as_ref().and_then(|m| m.genre.as_deref()),
+        Some("IDM")
+    );
+    assert_eq!(
+        parsed.meta.as_ref().and_then(|m| m.key.as_deref()),
+        Some("C Minor")
+    );
+    assert_eq!(parsed.meta.as_ref().map(|m| m.tags.len()), Some(3));
+    s.end_gesture();
+    assert!(s.apply(Command::SetProjectMetadata {
+        genre: Some("  ".to_string()),
+        key: None,
+        tags: Vec::new(),
+        notes: None,
+    }));
+    assert!(s.project.meta.is_none());
+    assert!(s.undo());
+    assert!(s.project.meta.is_some());
+}

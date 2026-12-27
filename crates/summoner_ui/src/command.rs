@@ -28,6 +28,12 @@ impl DeviceTarget {
 pub enum Command {
     // Transport
     RenameProject(String),
+    SetProjectMetadata {
+        genre: Option<String>,
+        key: Option<String>,
+        tags: Vec<String>,
+        notes: Option<String>,
+    },
     SetBpm(f64),
     SetTimeSignature(String),
     SetLoopEnabled(bool),
@@ -403,6 +409,11 @@ pub enum Command {
         param: String,
         value: Option<f32>,
     },
+    ClearClipParamLocks {
+        track_id: u64,
+        clip_idx: usize,
+        param: Option<String>,
+    },
     PasteClipSteps {
         track_id: u64,
         clip_idx: usize,
@@ -563,6 +574,7 @@ impl Command {
     pub fn coalesce_key(&self) -> Option<String> {
         match self {
             Command::SetBpm(_) => Some("transport.bpm".to_string()),
+            Command::SetProjectMetadata { .. } => Some("project.meta".to_string()),
             Command::SetMasterTrimDb(_) => Some("transport.trim".to_string()),
             Command::SetMasterTuneCents(_) => Some("transport.tune".to_string()),
             Command::SetTrackGain { track_id, .. } => Some(format!("track.{track_id}.gain")),

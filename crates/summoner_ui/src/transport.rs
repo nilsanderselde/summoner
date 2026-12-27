@@ -267,6 +267,92 @@ pub fn show(
                 "Rate: {} Hz  |  Meter: {}",
                 session.project.transport.sample_rate, session.project.transport.time_signature
             ));
+            ui.separator();
+            ui.label(
+                RichText::new("Metadata")
+                    .small()
+                    .strong()
+                    .color(pal.text_muted),
+            );
+            let meta = session.project.meta.clone().unwrap_or_default();
+            let mut genre = meta.genre.clone().unwrap_or_default();
+            let mut key = meta.key.clone().unwrap_or_default();
+            let mut notes = meta.notes.clone().unwrap_or_default();
+            let mut tags = meta.tags.clone();
+            let mut meta_dirty = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Genre").small().color(pal.text_muted));
+                if ui
+                    .add(egui::TextEdit::singleline(&mut genre).desired_width(130.0))
+                    .changed()
+                {
+                    meta_dirty = true;
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Key  ").small().color(pal.text_muted));
+                if ui
+                    .add(egui::TextEdit::singleline(&mut key).desired_width(130.0))
+                    .changed()
+                {
+                    meta_dirty = true;
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Notes").small().color(pal.text_muted));
+                if ui
+                    .add(egui::TextEdit::singleline(&mut notes).desired_width(130.0))
+                    .changed()
+                {
+                    meta_dirty = true;
+                }
+            });
+            if !tags.is_empty() {
+                let mut remove_idx: Option<usize> = None;
+                ui.horizontal_wrapped(|ui| {
+                    for (idx, tag) in tags.iter().enumerate() {
+                        if ui
+                            .small_button(format!("{tag} ×"))
+                            .on_hover_text("Remove tag")
+                            .clicked()
+                        {
+                            remove_idx = Some(idx);
+                        }
+                    }
+                });
+                if let Some(idx) = remove_idx {
+                    tags.remove(idx);
+                    meta_dirty = true;
+                }
+            }
+            let tag_buf_id = egui::Id::new("project_meta_new_tag");
+            let mut tag_buf: String = ui
+                .data_mut(|d| d.get_temp::<String>(tag_buf_id))
+                .unwrap_or_default();
+            ui.horizontal(|ui| {
+                let te = ui.add(
+                    egui::TextEdit::singleline(&mut tag_buf)
+                        .desired_width(105.0)
+                        .hint_text("+ Tag"),
+                );
+                let enter_pressed =
+                    te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let add_clicked = ui.small_button("+").on_hover_text("Add tag").clicked();
+                if (enter_pressed || add_clicked) && !tag_buf.trim().is_empty() {
+                    tags.push(tag_buf.trim().to_string());
+                    tag_buf.clear();
+                    meta_dirty = true;
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(tag_buf_id, tag_buf));
+            if meta_dirty {
+                session.apply(Command::SetProjectMetadata {
+                    genre: Some(genre),
+                    key: Some(key),
+                    tags,
+                    notes: Some(notes),
+                });
+            }
         })
         .response
         .on_hover_text("Project info & stats");

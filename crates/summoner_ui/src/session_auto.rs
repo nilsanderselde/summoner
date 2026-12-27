@@ -910,3 +910,49 @@ pub fn move_track(project: &mut ProjectConfig, from_idx: usize, to_idx: usize) -
     project.tracks.insert(to_idx, track);
     true
 }
+
+pub fn set_project_metadata(
+    project: &mut ProjectConfig,
+    genre: Option<String>,
+    key: Option<String>,
+    tags: Vec<String>,
+    notes: Option<String>,
+) -> bool {
+    let norm = |s: Option<String>| s.filter(|v| !v.trim().is_empty());
+    let genre = norm(genre);
+    let key = norm(key);
+    let notes = norm(notes);
+    let mut clean_tags = Vec::new();
+    for t in tags {
+        let trimmed = t.trim();
+        if !trimmed.is_empty()
+            && !clean_tags
+                .iter()
+                .any(|e: &String| e.eq_ignore_ascii_case(trimmed))
+        {
+            clean_tags.push(trimmed.to_string());
+        }
+    }
+    let bpm = project.meta.as_ref().and_then(|m| m.bpm);
+    let next = if genre.is_none()
+        && key.is_none()
+        && notes.is_none()
+        && bpm.is_none()
+        && clean_tags.is_empty()
+    {
+        None
+    } else {
+        Some(summoner_project::schema::ProjectMetadata {
+            tags: clean_tags,
+            genre,
+            bpm,
+            key,
+            notes,
+        })
+    };
+    if project.meta == next {
+        return false;
+    }
+    project.meta = next;
+    true
+}

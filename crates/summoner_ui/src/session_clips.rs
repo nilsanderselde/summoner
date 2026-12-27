@@ -483,3 +483,34 @@ pub fn split_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -
     track.clips.insert(insert_idx, right_clip);
     true
 }
+
+pub fn clear_clip_param_locks(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    param: Option<&str>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let mut changed = false;
+    for step in &mut clip.steps {
+        match param {
+            Some(key) => {
+                if step.param_locks.remove(key).is_some() {
+                    changed = true;
+                }
+            }
+            None => {
+                if !step.param_locks.is_empty() {
+                    step.param_locks.clear();
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}

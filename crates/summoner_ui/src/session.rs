@@ -401,6 +401,18 @@ impl Session {
                 crate::session_auto::remove_marker(&mut self.project, index)
             }
             Command::ClearMarkers => crate::session_auto::clear_markers(&mut self.project),
+            Command::SetProjectMetadata {
+                genre,
+                key,
+                tags,
+                notes,
+            } => crate::session_auto::set_project_metadata(
+                &mut self.project,
+                genre,
+                key,
+                tags,
+                notes,
+            ),
             Command::SetTrackTuning {
                 track_id,
                 edo,
@@ -845,6 +857,16 @@ impl Session {
                 step_idx,
                 param,
                 value,
+            ),
+            Command::ClearClipParamLocks {
+                track_id,
+                clip_idx,
+                param,
+            } => crate::session_clips::clear_clip_param_locks(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                param.as_deref(),
             ),
             Command::PasteClipSteps {
                 track_id,

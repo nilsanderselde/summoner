@@ -24,6 +24,16 @@ pub struct StepGridCtx<'a> {
     pub audition_note: &'a mut Option<u8>,
 }
 
+fn plock_display_label(param: &str) -> &str {
+    match param {
+        "fx.vol" => "fx.vol — Step Volume",
+        "fx.glide" => "fx.glide — Portamento (ms)",
+        "fx.arp" => "fx.arp — Chip Arp (EDO)",
+        "fx.offset" => "fx.offset — Sample Start",
+        other => other,
+    }
+}
+
 /// Render the horizontal step pad grid with drag-painting, pitch, velocity, and gate.
 pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
     let pal = theme::palette(ui.ctx());
@@ -40,22 +50,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
     } = ctx;
     let pointer_down = ui.input(|i| i.pointer.primary_down());
 
-    // Collect lockable parameter names from the track's device chain + native `fx.vol`
-    let mut plock_options: Vec<String> = vec!["fx.vol".to_string()];
+    // Collect native live tracker FX first, then lockable device chain parameters.
+    const NATIVE_FX: &[&str] = &["fx.vol", "fx.glide", "fx.arp", "fx.offset"];
+    let mut plock_options: Vec<String> = NATIVE_FX.iter().map(|s| (*s).to_string()).collect();
     let mut plock_defaults: std::collections::HashMap<String, f32> =
         std::collections::HashMap::new();
     plock_defaults.insert("fx.vol".to_string(), 1.0);
+    plock_defaults.insert("fx.glide".to_string(), 80.0);
+    plock_defaults.insert("fx.arp".to_string(), 55.0);
+    plock_defaults.insert("fx.offset".to_string(), 0.25);
+    let mut device_params: Vec<String> = Vec::new();
     if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
         for node in &track.nodes {
             for (k, &v) in &node.params {
                 if !plock_defaults.contains_key(k) {
-                    plock_options.push(k.clone());
+                    device_params.push(k.clone());
                     plock_defaults.insert(k.clone(), v);
                 }
             }
         }
     }
-    plock_options.sort();
+    device_params.sort();
+    plock_options.extend(device_params);
     if plock_param.is_empty() || !plock_options.iter().any(|p| p == plock_param) {
         *plock_param = plock_options
             .first()
@@ -63,28 +79,78 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
             .unwrap_or_else(|| "fx.vol".to_string());
     }
     let active_plock = plock_param.clone();
-    let (plock_min, plock_max, plock_default) = if active_plock == "fx.vol" {
-        (0.0_f32, 2.0_f32, 1.0_f32)
-    } else {
-        let spec = catalog::param_spec(&active_plock);
-        let d = plock_defaults
-            .get(&active_plock)
-            .copied()
-            .unwrap_or((spec.min + spec.max) * 0.5);
-        (spec.min, spec.max, d)
+    let (plock_min, plock_max, plock_default) = match active_plock.as_str() {
+        "fx.vol" => (0.0_f32, 2.0_f32, 1.0_f32),
+        "fx.glide" => (0.0_f32, 1000.0_f32, 80.0_f32),
+        "fx.arp" => (0.0_f32, 255.0_f32, 55.0_f32),
+        "fx.offset" => (0.0_f32, 0.99_f32, 0.25_f32),
+        _ => {
+            let spec = catalog::param_spec(&active_plock);
+            let d = plock_defaults
+                .get(&active_plock)
+                .copied()
+                .unwrap_or((spec.min + spec.max) * 0.5);
+            (spec.min, spec.max, d)
+        }
     };
+    let has_active_plock = clip_snapshot
+        .steps
+        .iter()
+        .any(|s| s.param_locks.contains_key(&active_plock));
 
     if show_expr {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("P-Lock:").small().color(pal.text_muted));
             egui::ComboBox::from_id_source("step_plock_param")
-                .selected_text(&active_plock)
-                .width(120.0)
+                .selected_text(plock_display_label(&active_plock))
+                .width(175.0)
                 .show_ui(ui, |ui| {
                     for opt in &plock_options {
-                        ui.selectable_value(plock_param, opt.clone(), opt);
+                        ui.selectable_value(plock_param, opt.clone(), plock_display_label(opt));
                     }
                 });
+            if active_plock == "fx.arp" {
+                for (label, code) in [
+                    ("Maj", 71.0_f32),
+                    ("Min", 55.0),
+                    ("5th", 124.0),
+                    ("Oct", 192.0),
+                ] {
+                    if ui
+                        .small_button(label)
+                        .on_hover_text(format!(
+                            "Apply {label} chip arp (EDO steps) to all active steps"
+                        ))
+                        .clicked()
+                    {
+                        for (si, step) in clip_snapshot.steps.iter().enumerate() {
+                            if step.active {
+                                session.apply(Command::SetStepParamLock {
+                                    track_id,
+                                    clip_idx,
+                                    step_idx: si,
+                                    param: "fx.arp".to_string(),
+                                    value: Some(code),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if has_active_plock
+                && ui
+                    .small_button("Clear")
+                    .on_hover_text(format!(
+                        "Clear {active_plock} P-locks from all steps in this clip"
+                    ))
+                    .clicked()
+            {
+                session.apply(Command::ClearClipParamLocks {
+                    track_id,
+                    clip_idx,
+                    param: Some(active_plock.clone()),
+                });
+            }
             ui.label(
                 RichText::new("(+ adds lock, double-click clears)")
                     .small()
@@ -178,9 +244,29 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         pal.mute_amber,
                                     );
                                 }
+                                if !step.param_locks.is_empty() {
+                                    p.circle_filled(
+                                        Pos2::new(pad_rect.right() - 5.0, pad_rect.top() + 5.0),
+                                        2.5,
+                                        pal.mute_amber,
+                                    );
+                                }
 
-                                let pad_resp =
-                                    pad_resp.on_hover_text("Click/drag: toggle • Right-click: mute/unmute step");
+                                let pad_tip = if step.param_locks.is_empty() {
+                                    "Click/drag: toggle • Right-click: mute/unmute step".to_string()
+                                } else {
+                                    let keys: Vec<&str> = step
+                                        .param_locks
+                                        .keys()
+                                        .map(|k| k.as_str())
+                                        .collect();
+                                    format!(
+                                        "Click/drag: toggle • Right-click: mute/unmute\nP-Locks ({}): {}",
+                                        keys.len(),
+                                        keys.join(", ")
+                                    )
+                                };
+                                let pad_resp = pad_resp.on_hover_text(pad_tip);
                                 if pad_resp.secondary_clicked() {
                                     session.apply(Command::ToggleStepMute {
                                         track_id,
@@ -381,15 +467,45 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         let mut lv = locked_val;
                                         let lo = plock_min.min(lv);
                                         let hi = plock_max.max(lv);
-                                        let pl_resp = ui
-                                            .add(
-                                                egui::DragValue::new(&mut lv)
-                                                    .range(lo..=hi)
-                                                    .speed(((hi - lo) / 100.0).max(0.01)),
-                                            )
-                                            .on_hover_text(format!(
+                                        let drag = match active_plock.as_str() {
+                                            "fx.glide" => egui::DragValue::new(&mut lv)
+                                                .range(lo..=hi)
+                                                .speed(2.0)
+                                                .fixed_decimals(0)
+                                                .suffix("ms"),
+                                            "fx.arp" => egui::DragValue::new(&mut lv)
+                                                .range(0.0..=255.0)
+                                                .speed(1.0)
+                                                .custom_formatter(|v, _| {
+                                                    let c = v.round().clamp(0.0, 255.0) as u32;
+                                                    format!("{},{}", (c >> 4) & 0xF, c & 0xF)
+                                                }),
+                                            "fx.offset" => egui::DragValue::new(&mut lv)
+                                                .range(0.0..=0.99)
+                                                .speed(0.01)
+                                                .fixed_decimals(2),
+                                            _ => egui::DragValue::new(&mut lv)
+                                                .range(lo..=hi)
+                                                .speed(((hi - lo) / 100.0).max(0.01)),
+                                        };
+                                        let pl_tip = match active_plock.as_str() {
+                                            "fx.glide" => {
+                                                "Portamento glide duration in ms (double-click removes)"
+                                                    .to_string()
+                                            }
+                                            "fx.arp" => {
+                                                "Chip arpeggio [0, x, y] in active EDO steps (double-click removes)"
+                                                    .to_string()
+                                            }
+                                            "fx.offset" => {
+                                                "Sampler start offset 0.00–0.99 (double-click removes)"
+                                                    .to_string()
+                                            }
+                                            _ => format!(
                                                 "P-Lock {active_plock} (double-click removes)"
-                                            ));
+                                            ),
+                                        };
+                                        let pl_resp = ui.add(drag).on_hover_text(pl_tip);
                                         if pl_resp.double_clicked() {
                                             session.apply(Command::SetStepParamLock {
                                                 track_id,
