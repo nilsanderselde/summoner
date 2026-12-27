@@ -543,6 +543,39 @@ fn audio_clip_stretch_and_offset() {
 }
 
 #[test]
+fn piano_roll_gate_and_step_mute_parity() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let initial_gate = s.project.tracks[0].clips[0].steps[0].gate;
+    assert!(s.apply(Command::SetStepGate {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        gate: 3.0, // clamped to 1.0
+    }));
+    assert!((s.project.tracks[0].clips[0].steps[0].gate - 1.0).abs() < 1e-4);
+    assert!(s.apply(Command::SetStepGate {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        gate: 0.25,
+    }));
+    assert!(s.undo());
+    assert!((s.project.tracks[0].clips[0].steps[0].gate - initial_gate).abs() < 1e-4);
+    assert!(s.redo());
+    assert!((s.project.tracks[0].clips[0].steps[0].gate - 0.25).abs() < 1e-4);
+
+    assert!(s.apply(Command::ToggleStepMute {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+    }));
+    assert!(s.project.tracks[0].clips[0].steps[0].muted);
+    assert!(s.undo());
+    assert!(!s.project.tracks[0].clips[0].steps[0].muted);
+}
+
+#[test]
 fn automation_bypass_and_clip_trim_window() {
     use summoner_project::schema::AutomationMode;
     let mut s = Session::new(starter_project(), None);

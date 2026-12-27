@@ -67,6 +67,23 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         {
             *ctx.base_octave = (*ctx.base_octave + 1).clamp(0, 7);
         }
+        if ui
+            .small_button("Fit Oct")
+            .on_hover_text("Center octave view on active notes in this clip")
+            .clicked()
+        {
+            let active_notes: Vec<f64> = ctx
+                .clip
+                .steps
+                .iter()
+                .filter(|s| s.active)
+                .map(|s| s.note)
+                .collect();
+            if !active_notes.is_empty() {
+                let avg = active_notes.iter().sum::<f64>() / active_notes.len() as f64;
+                *ctx.base_octave = (((avg / 12.0).floor() as i32) - 1).clamp(0, 7);
+            }
+        }
         ui.separator();
         ui.toggle_value(ctx.scale_fold, "Fold")
             .on_hover_text("Hide out-of-scale rows for fast melody writing");
@@ -258,6 +275,37 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             pal.on_accent,
                         );
                     }
+                } else if step.muted {
+                    let midi = step.note.round() as i32;
+                    if let Some(row) = visible_notes.iter().position(|&m| m == midi) {
+                        let y = full_rect.top() + row as f32 * ROW_H;
+                        let nrect = Rect::from_min_size(
+                            Pos2::new(x + 2.0, y + 1.5),
+                            egui::vec2(COL_W - 4.0, ROW_H - 3.0),
+                        );
+                        p.rect_filled(
+                            nrect,
+                            Rounding::same(3.0),
+                            Color32::from_rgba_unmultiplied(
+                                pal.mute_amber.r(),
+                                pal.mute_amber.g(),
+                                pal.mute_amber.b(),
+                                0x55,
+                            ),
+                        );
+                        p.rect_stroke(
+                            nrect,
+                            Rounding::same(3.0),
+                            Stroke::new(1.0_f32, pal.mute_amber),
+                        );
+                        p.text(
+                            nrect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "M",
+                            egui::FontId::monospace(8.5),
+                            pal.mute_amber,
+                        );
+                    }
                 }
             }
 
@@ -326,8 +374,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 }
             }
 
-            // Velocity lane directly beneath the note grid
+            // Right-click a step column to toggle mute on that step
+            if resp.secondary_clicked() {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    if pos.x >= full_rect.left() + KEY_W && pos.y >= full_rect.top() {
+                        let si = ((pos.x - (full_rect.left() + KEY_W)) / COL_W).floor() as isize;
+                        if si >= 0 && (si as usize) < ctx.clip.steps.len() {
+                            session.apply(Command::ToggleStepMute {
+                                track_id: ctx.track_id,
+                                clip_idx: ctx.clip_idx,
+                                step_idx: si as usize,
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Velocity / Gate lane directly beneath the note grid
             ui.add_space(4.0);
+            let lane_id = egui::Id::new("piano_roll_lane_gate");
+            let mut gate_mode = ui
+                .data_mut(|d| d.get_temp::<bool>(lane_id))
+                .unwrap_or(false);
             let vel_h = 36.0;
             let (vel_rect, vel_resp) =
                 ui.allocate_exact_size(egui::vec2(grid_w, vel_h), Sense::click_and_drag());
@@ -341,19 +409,34 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             vp.text(
                 Pos2::new(vel_rect.left() + 6.0, vel_rect.center().y),
                 egui::Align2::LEFT_CENTER,
-                "VEL",
+                if gate_mode { "GATE" } else { "VEL" },
                 egui::FontId::monospace(9.5),
-                pal.text_muted,
+                if gate_mode {
+                    pal.accent
+                } else {
+                    pal.text_muted
+                },
             );
             for (si, step) in ctx.clip.steps.iter().enumerate() {
                 let x = vel_rect.left() + KEY_W + si as f32 * COL_W;
-                let bar_h = (vel_rect.height() - 6.0) * step.velocity.clamp(0.0, 1.0);
+                let norm = if gate_mode {
+                    step.gate.clamp(0.0, 1.0)
+                } else {
+                    step.velocity.clamp(0.0, 1.0)
+                };
+                let bar_h = (vel_rect.height() - 6.0) * norm;
                 let brect = Rect::from_min_max(
                     Pos2::new(x + 6.0, vel_rect.bottom() - 3.0 - bar_h),
                     Pos2::new(x + COL_W - 6.0, vel_rect.bottom() - 3.0),
                 );
-                let fill = if step.active {
-                    ctx.track_color
+                let fill = if step.muted {
+                    pal.mute_amber
+                } else if step.active {
+                    if gate_mode {
+                        pal.accent
+                    } else {
+                        ctx.track_color
+                    }
                 } else {
                     pal.surface
                 };
@@ -361,21 +444,34 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             }
             if vel_resp.clicked() || vel_resp.dragged() {
                 if let Some(pos) = vel_resp.interact_pointer_pos() {
-                    if pos.x >= vel_rect.left() + KEY_W {
+                    if pos.x < vel_rect.left() + KEY_W && vel_resp.clicked() {
+                        gate_mode = !gate_mode;
+                        ui.data_mut(|d| d.insert_temp(lane_id, gate_mode));
+                    } else if pos.x >= vel_rect.left() + KEY_W {
                         let si = ((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize;
                         if si >= 0 && (si as usize) < ctx.clip.steps.len() {
-                            let vel = ((vel_rect.bottom() - 3.0 - pos.y)
+                            let val = ((vel_rect.bottom() - 3.0 - pos.y)
                                 / (vel_rect.height() - 6.0).max(1.0))
                             .clamp(0.05, 1.0);
-                            session.apply(Command::SetStepVelocity {
-                                track_id: ctx.track_id,
-                                clip_idx: ctx.clip_idx,
-                                step_idx: si as usize,
-                                velocity: vel,
-                            });
+                            if gate_mode {
+                                session.apply(Command::SetStepGate {
+                                    track_id: ctx.track_id,
+                                    clip_idx: ctx.clip_idx,
+                                    step_idx: si as usize,
+                                    gate: val,
+                                });
+                            } else {
+                                session.apply(Command::SetStepVelocity {
+                                    track_id: ctx.track_id,
+                                    clip_idx: ctx.clip_idx,
+                                    step_idx: si as usize,
+                                    velocity: val,
+                                });
+                            }
                         }
                     }
                 }
             }
+            vel_resp.on_hover_text("Click VEL/GATE label to switch lane • Drag bars to edit");
         });
 }
