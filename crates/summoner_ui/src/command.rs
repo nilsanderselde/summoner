@@ -297,6 +297,32 @@ pub enum Command {
         clip_idx: usize,
         seed: u64,
     },
+    DoubleClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    ReverseClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    HumanizeClip {
+        track_id: u64,
+        clip_idx: usize,
+        seed: u64,
+    },
+    SetStepMicroShift {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        micro_shift: i32,
+    },
+    SetStepParamLock {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        param: String,
+        value: Option<f32>,
+    },
     PasteClipSteps {
         track_id: u64,
         clip_idx: usize,
@@ -448,6 +474,21 @@ impl Command {
                 step_idx,
                 ..
             } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.prob")),
+            Command::SetStepMicroShift {
+                track_id,
+                clip_idx,
+                step_idx,
+                ..
+            } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.micro")),
+            Command::SetStepParamLock {
+                track_id,
+                clip_idx,
+                step_idx,
+                param,
+                ..
+            } => Some(format!(
+                "step.{track_id}.{clip_idx}.{step_idx}.plock.{param}"
+            )),
             Command::SetStepActive {
                 track_id, clip_idx, ..
             } => Some(format!("paint.{track_id}.{clip_idx}")),

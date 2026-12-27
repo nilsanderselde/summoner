@@ -35,6 +35,7 @@ pub struct SequencerParams<'a> {
     pub piano_roll_octave: &'a mut i32,
     pub paint_state: &'a mut Option<bool>,
     pub show_step_expr: &'a mut bool,
+    pub plock_param: &'a mut String,
     pub auto_target_key: &'a mut String,
     pub auto_curve: &'a mut AutomationCurve,
     pub rng_seed: &'a mut u64,
@@ -607,6 +608,35 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 semitones: 12,
             });
         }
+        let cur_steps = session::track_clip(&session.project.tracks[t_idx], clip_idx)
+            .map(|c| c.steps.len())
+            .unwrap_or(0);
+        if ui
+            .add_enabled(cur_steps < 64, egui::Button::new("×2").small())
+            .on_hover_text("Double clip length (duplicate bar for variation)")
+            .clicked()
+        {
+            session.apply(Command::DoubleClip { track_id, clip_idx });
+        }
+        if ui
+            .small_button("⇄")
+            .on_hover_text("Reverse step order")
+            .clicked()
+        {
+            session.apply(Command::ReverseClip { track_id, clip_idx });
+        }
+        if ui
+            .small_button("Hum")
+            .on_hover_text("Humanize velocity & micro-timing on active steps")
+            .clicked()
+        {
+            *params.rng_seed = params.rng_seed.wrapping_add(1);
+            session.apply(Command::HumanizeClip {
+                track_id,
+                clip_idx,
+                seed: *params.rng_seed,
+            });
+        }
         if ui
             .small_button("Clear")
             .on_hover_text("Clear all active steps")
@@ -616,7 +646,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         }
         if *params.edit_mode == SeqEditMode::StepGrid {
             ui.toggle_value(params.show_step_expr, "Expr")
-                .on_hover_text("Show probability & ratchet rows");
+                .on_hover_text("Show probability, ratchet, micro-shift & P-lock rows");
         }
     });
 
@@ -648,6 +678,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 playhead_step,
                 paint_state: params.paint_state,
                 show_expr: *params.show_step_expr,
+                plock_param: params.plock_param,
                 audition_note: params.audition_note,
             },
         ),

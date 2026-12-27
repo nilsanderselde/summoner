@@ -941,6 +941,43 @@ impl Session {
                 clip_idx,
                 seed,
             } => crate::session_auto::randomize_clip(&mut self.project, track_id, clip_idx, seed),
+            Command::DoubleClip { track_id, clip_idx } => {
+                crate::session_auto::double_clip(&mut self.project, track_id, clip_idx)
+            }
+            Command::ReverseClip { track_id, clip_idx } => {
+                crate::session_auto::reverse_clip(&mut self.project, track_id, clip_idx)
+            }
+            Command::HumanizeClip {
+                track_id,
+                clip_idx,
+                seed,
+            } => crate::session_auto::humanize_clip(&mut self.project, track_id, clip_idx, seed),
+            Command::SetStepMicroShift {
+                track_id,
+                clip_idx,
+                step_idx,
+                micro_shift,
+            } => crate::session_auto::set_step_micro_shift(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                micro_shift,
+            ),
+            Command::SetStepParamLock {
+                track_id,
+                clip_idx,
+                step_idx,
+                param,
+                value,
+            } => crate::session_auto::set_step_param_lock(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                param,
+                value,
+            ),
             Command::PasteClipSteps {
                 track_id,
                 clip_idx,

@@ -179,3 +179,23 @@ pub fn randomize_steps(
         step.gate = 0.35 + ((next_u64() % 55) as f32) * 0.01;
     }
 }
+
+/// Deterministically apply subtle groove humanization (velocity & micro-timing) to active steps.
+pub fn humanize_steps(steps: &mut [TrackerStepConfig], seed: u64) {
+    let mut state = seed.max(0x517c_c1b7_2722_0a95);
+    let mut next_u64 = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for step in steps.iter_mut() {
+        if !step.active {
+            continue;
+        }
+        let vel_delta = ((next_u64() % 17) as f32 - 8.0) * 0.01;
+        step.velocity = (step.velocity + vel_delta).clamp(0.2, 1.0);
+        let micro_delta = (next_u64() % 17) as i32 - 8;
+        step.micro_shift = micro_delta.clamp(-8, 8);
+    }
+}

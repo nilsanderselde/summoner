@@ -61,6 +61,122 @@ pub fn set_step_ratchet(
     true
 }
 
+pub fn set_step_micro_shift(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    micro_shift: i32,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    let next = micro_shift.clamp(-50, 50);
+    if step.micro_shift == next {
+        return false;
+    }
+    step.micro_shift = next;
+    true
+}
+
+pub fn set_step_param_lock(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    param: String,
+    value: Option<f32>,
+) -> bool {
+    let trimmed = param.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if let Some(v) = value {
+        if !v.is_finite() {
+            return false;
+        }
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    match value {
+        Some(v) => {
+            if step
+                .param_locks
+                .get(trimmed)
+                .is_some_and(|&prev| (prev - v).abs() < 1e-5)
+            {
+                return false;
+            }
+            step.param_locks.insert(trimmed.to_string(), v);
+            true
+        }
+        None => step.param_locks.remove(trimmed).is_some(),
+    }
+}
+
+pub fn double_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() || clip.steps.len() >= 64 {
+        return false;
+    }
+    let mut copy = clip.steps.clone();
+    let max_add = 64 - clip.steps.len();
+    copy.truncate(max_add);
+    clip.steps.extend(copy);
+    true
+}
+
+pub fn reverse_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.len() <= 1 {
+        return false;
+    }
+    clip.steps.reverse();
+    true
+}
+
+pub fn humanize_clip(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    seed: u64,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if !clip.steps.iter().any(|s| s.active) {
+        return false;
+    }
+    crate::patterns::humanize_steps(&mut clip.steps, seed);
+    true
+}
+
 pub fn upsert_point(
     project: &mut ProjectConfig,
     track_id: u64,

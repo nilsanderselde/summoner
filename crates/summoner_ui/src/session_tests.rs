@@ -799,3 +799,90 @@ fn track_trim_pan_law_and_notes() {
     assert!(s.undo());
     assert!(s.project.tracks[0].comments.is_empty());
 }
+
+#[test]
+fn clip_transforms_micro_shift_and_param_locks() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    let orig_len = s.project.tracks[0].clips[0].steps.len();
+    assert_eq!(orig_len, 16);
+
+    // DoubleClip: 16 -> 32 -> 64 -> capped
+    assert!(s.apply(Command::DoubleClip {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), 32);
+    assert!(s.apply(Command::DoubleClip {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), 64);
+    assert!(!s.apply(Command::DoubleClip {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), 32);
+
+    // ReverseClip
+    let first_note = s.project.tracks[0].clips[0].steps[0].note;
+    let last_note = s.project.tracks[0].clips[0].steps[31].note;
+    assert!(s.apply(Command::ReverseClip {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].note, last_note);
+    assert_eq!(s.project.tracks[0].clips[0].steps[31].note, first_note);
+
+    // HumanizeClip bounds
+    assert!(s.apply(Command::HumanizeClip {
+        track_id: t0_id,
+        clip_idx: 0,
+        seed: 7,
+    }));
+    for st in &s.project.tracks[0].clips[0].steps {
+        if st.active {
+            assert!((-8..=8).contains(&st.micro_shift));
+            assert!((0.2..=1.0).contains(&st.velocity));
+        }
+    }
+
+    // SetStepMicroShift clamping
+    assert!(s.apply(Command::SetStepMicroShift {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        micro_shift: 99,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].micro_shift, 50);
+
+    // SetStepParamLock insert, update, clear
+    assert!(s.apply(Command::SetStepParamLock {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.vol".to_string(),
+        value: Some(0.5),
+    }));
+    assert_eq!(
+        s.project.tracks[0].clips[0].steps[0]
+            .param_locks
+            .get("fx.vol")
+            .copied(),
+        Some(0.5)
+    );
+    let runner = GraphRunner::new(&s.project);
+    let _ = runner;
+
+    assert!(s.apply(Command::SetStepParamLock {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.vol".to_string(),
+        value: None,
+    }));
+    assert!(!s.project.tracks[0].clips[0].steps[0]
+        .param_locks
+        .contains_key("fx.vol"));
+}

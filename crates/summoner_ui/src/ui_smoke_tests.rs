@@ -67,6 +67,19 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         track_id: t0_id,
         comments: "Main lead line".to_string(),
     });
+    session.apply(crate::command::Command::SetStepMicroShift {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        micro_shift: -6,
+    });
+    session.apply(crate::command::Command::SetStepParamLock {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.vol".to_string(),
+        value: Some(0.7),
+    });
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {
@@ -107,6 +120,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut piano_roll_octave = 3i32;
     let mut paint_state = None;
     let mut show_step_expr = true;
+    let mut plock_param = "fx.vol".to_string();
     let mut auto_target_key = "master.gain".to_string();
     let mut auto_curve = AutomationCurve::Smooth;
     let mut rng_seed = 42u64;
@@ -166,6 +180,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         piano_roll_octave: &mut piano_roll_octave,
                         paint_state: &mut paint_state,
                         show_step_expr: &mut show_step_expr,
+                        plock_param: &mut plock_param,
                         auto_target_key: &mut auto_target_key,
                         auto_curve: &mut auto_curve,
                         rng_seed: &mut rng_seed,
@@ -312,6 +327,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     piano_roll_octave: &mut piano_roll_octave,
                     paint_state: &mut paint_state,
                     show_step_expr: &mut show_step_expr,
+                    plock_param: &mut plock_param,
                     auto_target_key: &mut auto_target_key,
                     auto_curve: &mut auto_curve,
                     rng_seed: &mut rng_seed,

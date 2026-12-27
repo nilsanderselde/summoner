@@ -20,6 +20,7 @@ pub struct StepGridCtx<'a> {
     pub playhead_step: Option<usize>,
     pub paint_state: &'a mut Option<bool>,
     pub show_expr: bool,
+    pub plock_param: &'a mut String,
     pub audition_note: &'a mut Option<u8>,
 }
 
@@ -34,9 +35,63 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
         playhead_step,
         paint_state,
         show_expr,
+        plock_param,
         audition_note,
     } = ctx;
     let pointer_down = ui.input(|i| i.pointer.primary_down());
+
+    // Collect lockable parameter names from the track's device chain + native `fx.vol`
+    let mut plock_options: Vec<String> = vec!["fx.vol".to_string()];
+    let mut plock_defaults: std::collections::HashMap<String, f32> =
+        std::collections::HashMap::new();
+    plock_defaults.insert("fx.vol".to_string(), 1.0);
+    if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
+        for node in &track.nodes {
+            for (k, &v) in &node.params {
+                if !plock_defaults.contains_key(k) {
+                    plock_options.push(k.clone());
+                    plock_defaults.insert(k.clone(), v);
+                }
+            }
+        }
+    }
+    plock_options.sort();
+    if plock_param.is_empty() || !plock_options.iter().any(|p| p == plock_param) {
+        *plock_param = plock_options
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "fx.vol".to_string());
+    }
+    let active_plock = plock_param.clone();
+    let (plock_min, plock_max, plock_default) = if active_plock == "fx.vol" {
+        (0.0_f32, 2.0_f32, 1.0_f32)
+    } else {
+        let spec = catalog::param_spec(&active_plock);
+        let d = plock_defaults
+            .get(&active_plock)
+            .copied()
+            .unwrap_or((spec.min + spec.max) * 0.5);
+        (spec.min, spec.max, d)
+    };
+
+    if show_expr {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("P-Lock:").small().color(pal.text_muted));
+            egui::ComboBox::from_id_source("step_plock_param")
+                .selected_text(&active_plock)
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for opt in &plock_options {
+                        ui.selectable_value(plock_param, opt.clone(), opt);
+                    }
+                });
+            ui.label(
+                RichText::new("(+ adds lock, double-click clears)")
+                    .small()
+                    .color(pal.text_muted),
+            );
+        });
+    }
 
     egui::ScrollArea::horizontal()
         .id_source("steps_scroll")
@@ -235,6 +290,77 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                             clip_idx,
                                             step_idx: si,
                                             ratchet,
+                                        });
+                                    }
+
+                                    let mut shift = step.micro_shift;
+                                    let sh_resp = ui
+                                        .add(
+                                            egui::DragValue::new(&mut shift)
+                                                .range(-50..=50)
+                                                .speed(0.5)
+                                                .suffix("%"),
+                                        )
+                                        .on_hover_text(
+                                            "Micro-timing offset (% of step, double-click resets)",
+                                        );
+                                    if sh_resp.double_clicked() {
+                                        session.apply(Command::SetStepMicroShift {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            micro_shift: 0,
+                                        });
+                                    } else if sh_resp.changed() {
+                                        session.apply(Command::SetStepMicroShift {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            micro_shift: shift,
+                                        });
+                                    }
+
+                                    if let Some(&locked_val) = step.param_locks.get(&active_plock) {
+                                        let mut lv = locked_val;
+                                        let lo = plock_min.min(lv);
+                                        let hi = plock_max.max(lv);
+                                        let pl_resp = ui
+                                            .add(
+                                                egui::DragValue::new(&mut lv)
+                                                    .range(lo..=hi)
+                                                    .speed(((hi - lo) / 100.0).max(0.01)),
+                                            )
+                                            .on_hover_text(format!(
+                                                "P-Lock {active_plock} (double-click removes)"
+                                            ));
+                                        if pl_resp.double_clicked() {
+                                            session.apply(Command::SetStepParamLock {
+                                                track_id,
+                                                clip_idx,
+                                                step_idx: si,
+                                                param: active_plock.clone(),
+                                                value: None,
+                                            });
+                                        } else if pl_resp.changed() {
+                                            session.apply(Command::SetStepParamLock {
+                                                track_id,
+                                                clip_idx,
+                                                step_idx: si,
+                                                param: active_plock.clone(),
+                                                value: Some(lv),
+                                            });
+                                        }
+                                    } else if ui
+                                        .small_button("+")
+                                        .on_hover_text(format!("Lock {active_plock} on this step"))
+                                        .clicked()
+                                    {
+                                        session.apply(Command::SetStepParamLock {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            param: active_plock.clone(),
+                                            value: Some(plock_default),
                                         });
                                     }
                                 }
