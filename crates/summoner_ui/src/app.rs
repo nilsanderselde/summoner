@@ -71,6 +71,7 @@ pub struct App {
     last_reload_at: Instant,
     renaming_track_id: Option<u64>,
     rename_buf: String,
+    track_filter: String,
     renaming_project: bool,
     project_name_buf: String,
     tap_times: Vec<Instant>,
@@ -127,6 +128,7 @@ impl App {
             last_reload_at: Instant::now(),
             renaming_track_id: None,
             rename_buf: String::new(),
+            track_filter: String::new(),
             renaming_project: false,
             project_name_buf: String::new(),
             tap_times: Vec::new(),
@@ -678,6 +680,7 @@ impl App {
                 device_target_master: &mut self.device_target_master,
                 renaming_track_id: &mut self.renaming_track_id,
                 rename_buf: &mut self.rename_buf,
+                track_filter: &mut self.track_filter,
                 track_peaks: &self.track_peaks,
             },
         ) {
@@ -688,6 +691,10 @@ impl App {
                 SidebarAction::AddReturnTrack { name, effect_kind } => {
                     self.session
                         .apply(Command::AddReturnTrack { name, effect_kind });
+                }
+                SidebarAction::OpenMasterDevices => {
+                    self.device_target_master = true;
+                    self.view = MainView::Devices;
                 }
                 SidebarAction::EnsureSelection => {
                     self.ensure_valid_selection();

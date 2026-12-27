@@ -91,6 +91,14 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         source_track_id: t0_id,
         target_return_id: ret_id,
     });
+    session.apply(crate::command::Command::ToggleTrackSendMute {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+    });
+    session.apply(crate::command::Command::SetTrackMuteGroup {
+        track_id: t0_id,
+        group: Some(1),
+    });
     session.apply(crate::command::Command::SetTrackSidechain {
         dest_track_id: t1_id,
         source_track_id: Some(t0_id),
@@ -233,7 +241,11 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         assert!(!out_dev.shapes.is_empty());
     }
 
-    // Verify minimum supported viewport size (960x620) renders Mixer cleanly
+    // Verify minimum supported viewport size (960x620) renders Mixer + Sidebar cleanly
+    let mut track_filter = String::new();
+    let mut target_master_sb = false;
+    let mut renaming_track_id = None;
+    let mut rename_buf = String::new();
     let min_input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -242,6 +254,21 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         ..Default::default()
     };
     let out_min = ctx.run(min_input, |ctx| {
+        egui::SidePanel::left("sb_smoke").show(ctx, |ui| {
+            let _ = crate::sidebar::show(
+                ui,
+                &mut session,
+                crate::sidebar::SidebarState {
+                    selected_track_id: &mut selected_track_id,
+                    selected_clip_idx: &mut selected_clip_idx,
+                    device_target_master: &mut target_master_sb,
+                    renaming_track_id: &mut renaming_track_id,
+                    rename_buf: &mut rename_buf,
+                    track_filter: &mut track_filter,
+                    track_peaks: &[(0.4, 0.3), (0.6, 0.5)],
+                },
+            );
+        });
         egui::CentralPanel::default().show(ctx, |ui| {
             let _ = mixer::show(
                 ui,

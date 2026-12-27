@@ -27,6 +27,8 @@ mod file_dialog;
 #[cfg(feature = "gui")]
 mod mixer;
 #[cfg(feature = "gui")]
+mod mixer_strip;
+#[cfg(feature = "gui")]
 mod piano_roll;
 #[cfg(feature = "gui")]
 mod scope;

@@ -886,3 +886,50 @@ fn clip_transforms_micro_shift_and_param_locks() {
         .param_locks
         .contains_key("fx.vol"));
 }
+
+#[test]
+fn send_mute_and_mute_groups() {
+    let mut s = Session::new(starter_project(), None);
+    let src_id = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddReturnTrack {
+        name: "Delay".to_string(),
+        effect_kind: "DelayNode".to_string(),
+    }));
+    let ret_id = s.project.tracks.last().unwrap().id;
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+        amount: 0.5,
+    }));
+    assert!(s.apply(Command::ToggleTrackSendPreFader {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+    }));
+    assert!(s.apply(Command::ToggleTrackSendMute {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+    }));
+    assert!(s.project.tracks[0].sends[0].muted);
+    assert!(s.project.tracks[0].sends[0].is_pre_fader);
+
+    // Adjusting send level preserves both pre-fader and muted flags
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+        amount: 0.8,
+    }));
+    assert!(s.project.tracks[0].sends[0].muted);
+    assert!(s.project.tracks[0].sends[0].is_pre_fader);
+
+    // Mute group assignment & undo/redo + GraphRunner build check
+    assert!(s.apply(Command::SetTrackMuteGroup {
+        track_id: src_id,
+        group: Some(1),
+    }));
+    assert_eq!(s.project.tracks[0].mute_group, Some(1));
+    let _runner = GraphRunner::new(&s.project);
+    assert!(s.undo());
+    assert!(s.project.tracks[0].mute_group.is_none());
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[0].mute_group, Some(1));
+}

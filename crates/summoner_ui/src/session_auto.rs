@@ -597,7 +597,7 @@ pub fn set_track_send(
             .retain(|s| s.target_track_id != target_return_id);
         return track.sends.len() != before;
     }
-    let existing_pre = project
+    let (existing_pre, existing_muted) = project
         .tracks
         .iter()
         .find(|t| t.id == source_track_id)
@@ -606,8 +606,59 @@ pub fn set_track_send(
                 .iter()
                 .find(|s| s.target_track_id == target_return_id)
         })
-        .is_some_and(|s| s.is_pre_fader);
-    project.add_track_send(source_track_id, target_return_id, clamped, existing_pre)
+        .map(|s| (s.is_pre_fader, s.muted))
+        .unwrap_or((false, false));
+    let ok = project.add_track_send(source_track_id, target_return_id, clamped, existing_pre);
+    if ok && existing_muted {
+        if let Some(send) = project
+            .tracks
+            .iter_mut()
+            .find(|t| t.id == source_track_id)
+            .and_then(|t| {
+                t.sends
+                    .iter_mut()
+                    .find(|s| s.target_track_id == target_return_id)
+            })
+        {
+            send.muted = true;
+        }
+    }
+    ok
+}
+
+pub fn toggle_track_send_mute(
+    project: &mut ProjectConfig,
+    source_track_id: u64,
+    target_return_id: u64,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == source_track_id) else {
+        return false;
+    };
+    let Some(send) = track
+        .sends
+        .iter_mut()
+        .find(|s| s.target_track_id == target_return_id)
+    else {
+        return false;
+    };
+    send.muted = !send.muted;
+    true
+}
+
+pub fn set_track_mute_group(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    group: Option<u32>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next = group.map(|g| g.clamp(1, 4));
+    if track.mute_group == next {
+        return false;
+    }
+    track.mute_group = next;
+    true
 }
 
 pub fn toggle_track_send_pre_fader(

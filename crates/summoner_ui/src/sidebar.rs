@@ -14,6 +14,7 @@ use egui::{Color32, RichText, Rounding, Sense, Stroke, Ui};
 pub enum SidebarAction {
     AddTrackTemplate { name: String, instrument: String },
     AddReturnTrack { name: String, effect_kind: String },
+    OpenMasterDevices,
     EnsureSelection,
 }
 
@@ -24,6 +25,7 @@ pub struct SidebarState<'a> {
     pub device_target_master: &'a mut bool,
     pub renaming_track_id: &'a mut Option<u64>,
     pub rename_buf: &'a mut String,
+    pub track_filter: &'a mut String,
     pub track_peaks: &'a [(f32, f32)],
 }
 
@@ -31,14 +33,48 @@ pub struct SidebarState<'a> {
 pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Option<SidebarAction> {
     let pal = theme::palette(ui.ctx());
     let mut action = None;
-    ui.label(
-        RichText::new("TRACKS")
-            .small()
-            .strong()
-            .color(pal.text_muted),
-    );
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("TRACKS")
+                .small()
+                .strong()
+                .color(pal.text_muted),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let m_btn = egui::Button::new(RichText::new("Master").small().color(
+                if *state.device_target_master {
+                    pal.on_accent
+                } else {
+                    pal.text_muted
+                },
+            ))
+            .fill(if *state.device_target_master {
+                pal.accent
+            } else {
+                pal.surface
+            });
+            if ui
+                .add(m_btn)
+                .on_hover_text("Open Master Chain in Devices")
+                .clicked()
+            {
+                action = Some(SidebarAction::OpenMasterDevices);
+            }
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(state.track_filter)
+                .hint_text("Filter tracks...")
+                .desired_width(ui.available_width() - 22.0),
+        );
+        if !state.track_filter.is_empty() && ui.small_button("×").clicked() {
+            state.track_filter.clear();
+        }
+    });
     ui.add_space(4.0);
 
+    let filter_q = state.track_filter.trim().to_ascii_lowercase();
     let tracks = session.project.tracks.clone();
     let total = tracks.len();
     egui::ScrollArea::vertical()
@@ -46,6 +82,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (idx, track) in tracks.iter().enumerate() {
+                if !filter_q.is_empty() && !track.name.to_ascii_lowercase().contains(&filter_q) {
+                    continue;
+                }
                 let selected =
                     !*state.device_target_master && *state.selected_track_id == Some(track.id);
                 let t_col = theme::track_color(track, idx);

@@ -286,6 +286,17 @@ impl Session {
                 source_track_id,
                 target_return_id,
             ),
+            Command::ToggleTrackSendMute {
+                source_track_id,
+                target_return_id,
+            } => crate::session_auto::toggle_track_send_mute(
+                &mut self.project,
+                source_track_id,
+                target_return_id,
+            ),
+            Command::SetTrackMuteGroup { track_id, group } => {
+                crate::session_auto::set_track_mute_group(&mut self.project, track_id, group)
+            }
             Command::ToggleTrackDcBlock { track_id } => {
                 crate::session_auto::toggle_track_dc_block(&mut self.project, track_id)
             }

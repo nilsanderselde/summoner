@@ -84,6 +84,14 @@ pub enum Command {
         source_track_id: u64,
         target_return_id: u64,
     },
+    ToggleTrackSendMute {
+        source_track_id: u64,
+        target_return_id: u64,
+    },
+    SetTrackMuteGroup {
+        track_id: u64,
+        group: Option<u32>,
+    },
     ToggleTrackDcBlock {
         track_id: u64,
     },
