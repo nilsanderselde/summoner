@@ -70,6 +70,24 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         ui.separator();
         ui.toggle_value(ctx.scale_fold, "Fold")
             .on_hover_text("Hide out-of-scale rows for fast melody writing");
+        ui.menu_button("Vel ▾", |ui| {
+            use crate::patterns::VelocityShape;
+            for (shape, label) in [
+                (VelocityShape::RampUp, "Ramp Up ↗"),
+                (VelocityShape::RampDown, "Ramp Down ↘"),
+                (VelocityShape::AccentDownbeats, "Accent Beats"),
+                (VelocityShape::Flat80, "Flat 80%"),
+            ] {
+                if ui.button(label).clicked() {
+                    session.apply(Command::ApplyVelocityShape {
+                        track_id: ctx.track_id,
+                        clip_idx: ctx.clip_idx,
+                        shape,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
         ui.separator();
         ui.label(
             RichText::new(if *ctx.scale_fold {
@@ -237,7 +255,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             egui::Align2::CENTER_CENTER,
                             catalog::midi_note_name(midi as f64),
                             egui::FontId::monospace(8.5),
-                            pal.bg,
+                            pal.on_accent,
                         );
                     }
                 }

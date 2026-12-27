@@ -90,6 +90,8 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         track_id: t0_id,
         channel: Some(2),
     });
+    session.apply(crate::command::Command::SetReferenceTrack(Some(t1_id)));
+    session.apply(crate::command::Command::ToggleReferenceAb);
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {

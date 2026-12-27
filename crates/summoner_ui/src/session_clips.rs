@@ -5,7 +5,7 @@
 //! Clip and step mutation helpers separated from `session.rs`.
 
 use crate::catalog;
-use crate::patterns::PatternPreset;
+use crate::patterns::{PatternPreset, VelocityShape};
 use crate::session::{track_clip, track_clip_count, track_clip_mut};
 use crate::session_starter::empty_clip;
 use summoner_project::schema::{ProjectConfig, TrackerStepConfig};
@@ -319,6 +319,25 @@ pub fn generate_pattern(
         return false;
     }
     crate::patterns::apply_pattern_preset(&mut clip.steps, preset, root, &scale);
+    true
+}
+
+pub fn apply_velocity_shape(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    shape: VelocityShape,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if !clip.steps.iter().any(|s| s.active) {
+        return false;
+    }
+    crate::patterns::apply_velocity_shape(&mut clip.steps, shape);
     true
 }
 

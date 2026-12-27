@@ -1065,3 +1065,58 @@ fn audio_clip_timing_and_loop_bounds() {
     assert!((s.project.loop_start_beat - 4.0).abs() < 1e-6);
     assert!((s.project.loop_end_beat - 12.0).abs() < 1e-6);
 }
+
+#[test]
+fn velocity_shapes_and_reference_ab() {
+    use crate::patterns::VelocityShape;
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    let t1_id = s.project.tracks[1].id;
+    // Ensure multiple active steps exist
+    for si in 0..4 {
+        let _ = s.apply(Command::SetStepActive {
+            track_id: t0_id,
+            clip_idx: 0,
+            step_idx: si,
+            active: true,
+        });
+    }
+    assert!(s.apply(Command::ApplyVelocityShape {
+        track_id: t0_id,
+        clip_idx: 0,
+        shape: VelocityShape::RampUp,
+    }));
+    let v0 = s.project.tracks[0].clips[0].steps[0].velocity;
+    let v3 = s.project.tracks[0].clips[0].steps[3].velocity;
+    assert!(v3 > v0);
+    assert!(s.apply(Command::ApplyVelocityShape {
+        track_id: t0_id,
+        clip_idx: 0,
+        shape: VelocityShape::RampDown,
+    }));
+    assert!(
+        s.project.tracks[0].clips[0].steps[0].velocity
+            > s.project.tracks[0].clips[0].steps[3].velocity
+    );
+    assert!(s.apply(Command::ApplyVelocityShape {
+        track_id: t0_id,
+        clip_idx: 0,
+        shape: VelocityShape::AccentDownbeats,
+    }));
+    assert!((s.project.tracks[0].clips[0].steps[0].velocity - 0.95).abs() < 1e-4);
+    assert!(s.apply(Command::ApplyVelocityShape {
+        track_id: t0_id,
+        clip_idx: 0,
+        shape: VelocityShape::Flat80,
+    }));
+    assert!((s.project.tracks[0].clips[0].steps[0].velocity - 0.80).abs() < 1e-4);
+
+    // Reference Track A/B + GraphRunner check + RemoveTrack cleanup
+    assert!(s.apply(Command::SetReferenceTrack(Some(t1_id))));
+    assert!(s.apply(Command::ToggleReferenceAb));
+    let runner = GraphRunner::new(&s.project);
+    assert!(runner.reference_ab_active);
+    assert!(s.apply(Command::RemoveTrack { track_id: t1_id }));
+    assert!(s.project.reference_track_id.is_none());
+    assert!(!s.project.reference_ab_active);
+}

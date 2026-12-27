@@ -199,3 +199,43 @@ pub fn humanize_steps(steps: &mut [TrackerStepConfig], seed: u64) {
         step.micro_shift = micro_delta.clamp(-8, 8);
     }
 }
+
+/// Velocity curve presets applied to active steps inside the Piano Roll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VelocityShape {
+    RampUp,
+    RampDown,
+    AccentDownbeats,
+    Flat80,
+}
+
+/// Apply a deterministic velocity curve to all active steps in `steps`.
+pub fn apply_velocity_shape(steps: &mut [TrackerStepConfig], shape: VelocityShape) {
+    let active_count = steps.iter().filter(|s| s.active).count();
+    if active_count == 0 {
+        return;
+    }
+    let denom = (active_count.saturating_sub(1)).max(1) as f32;
+    let mut seen = 0usize;
+    for (i, step) in steps.iter_mut().enumerate() {
+        if !step.active {
+            continue;
+        }
+        let t = seen as f32 / denom;
+        step.velocity = match shape {
+            VelocityShape::RampUp => 0.30 + 0.65 * t,
+            VelocityShape::RampDown => 0.95 - 0.65 * t,
+            VelocityShape::AccentDownbeats => {
+                if i % 4 == 0 {
+                    0.95
+                } else if i % 2 == 0 {
+                    0.72
+                } else {
+                    0.55
+                }
+            }
+            VelocityShape::Flat80 => 0.80,
+        };
+        seen += 1;
+    }
+}

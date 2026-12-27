@@ -194,6 +194,12 @@ impl Session {
                 self.project.transport.master_tune_cents = next;
                 true
             }
+            Command::SetReferenceTrack(track_id) => {
+                crate::session_routing::set_reference_track(&mut self.project, track_id)
+            }
+            Command::ToggleReferenceAb => {
+                crate::session_routing::toggle_reference_ab(&mut self.project)
+            }
             Command::AddTrack { name, instrument } => {
                 let id = self.project.next_track_id();
                 let color = TRACK_PALETTE[self.project.tracks.len() % TRACK_PALETTE.len()];
@@ -346,6 +352,10 @@ impl Session {
                 self.project.tracks.retain(|t| t.id != track_id);
                 if self.project.tracks.len() == before {
                     return false;
+                }
+                if self.project.reference_track_id == Some(track_id) {
+                    self.project.reference_track_id = None;
+                    self.project.reference_ab_active = false;
                 }
                 self.project
                     .sidechain_routes
@@ -807,6 +817,16 @@ impl Session {
                 track_id,
                 clip_idx,
                 preset,
+            ),
+            Command::ApplyVelocityShape {
+                track_id,
+                clip_idx,
+                shape,
+            } => crate::session_clips::apply_velocity_shape(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                shape,
             ),
             Command::RandomizeClip {
                 track_id,

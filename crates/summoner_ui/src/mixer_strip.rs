@@ -706,6 +706,64 @@ pub fn draw_master_strip(
                 } else if tune_resp.changed() {
                     session.apply(Command::SetMasterTuneCents(tune));
                 }
+
+                ui.add_space(6.0);
+                ui.separator();
+                let ref_id = session.project.reference_track_id;
+                let ref_name = ref_id
+                    .and_then(|id| {
+                        session
+                            .project
+                            .tracks
+                            .iter()
+                            .find(|t| t.id == id)
+                            .map(|t| t.name.clone())
+                    })
+                    .unwrap_or_else(|| "Off".to_string());
+                let tracks_list: Vec<(u64, String)> = session
+                    .project
+                    .tracks
+                    .iter()
+                    .map(|t| (t.id, t.name.clone()))
+                    .collect();
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_source("master_ref_track")
+                        .selected_text(format!("Ref: {ref_name}"))
+                        .width(74.0)
+                        .show_ui(ui, |ui| {
+                            if ui.selectable_label(ref_id.is_none(), "Off").clicked() {
+                                session.apply(Command::SetReferenceTrack(None));
+                            }
+                            for (tid, tname) in &tracks_list {
+                                if ui.selectable_label(ref_id == Some(*tid), tname).clicked() {
+                                    session.apply(Command::SetReferenceTrack(Some(*tid)));
+                                }
+                            }
+                        });
+                    if ref_id.is_some() {
+                        let ref_on = session.project.reference_ab_active;
+                        let ab_btn = egui::Button::new(
+                            RichText::new(if ref_on { "REF" } else { "MIX" })
+                                .small()
+                                .strong()
+                                .color(if ref_on { pal.on_accent } else { pal.text }),
+                        )
+                        .fill(if ref_on {
+                            pal.mute_amber
+                        } else {
+                            pal.surface
+                        });
+                        if ui
+                            .add(ab_btn)
+                            .on_hover_text(
+                                "Switch live output between Main Mix and Reference Track",
+                            )
+                            .clicked()
+                        {
+                            session.apply(Command::ToggleReferenceAb);
+                        }
+                    }
+                });
             });
         });
     action

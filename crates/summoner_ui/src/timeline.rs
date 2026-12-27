@@ -252,7 +252,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     egui::Align2::LEFT_CENTER,
                     &marker.name,
                     egui::FontId::proportional(9.5),
-                    pal.bg,
+                    pal.on_accent,
                 );
                 let m_resp = ui
                     .interact(tag_rect, egui::Id::new(("tl_marker", mi)), Sense::click())

@@ -37,6 +37,8 @@ pub enum Command {
     },
     SetMasterTrimDb(f32),
     SetMasterTuneCents(f32),
+    SetReferenceTrack(Option<u64>),
+    ToggleReferenceAb,
 
     // Tracks
     AddTrack {
@@ -315,6 +317,11 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
         preset: crate::patterns::PatternPreset,
+    },
+    ApplyVelocityShape {
+        track_id: u64,
+        clip_idx: usize,
+        shape: crate::patterns::VelocityShape,
     },
     RandomizeClip {
         track_id: u64,

@@ -267,3 +267,30 @@ pub fn set_track_midi_channel(
     track.midi_channel_filter = next;
     true
 }
+
+pub fn set_reference_track(project: &mut ProjectConfig, track_id: Option<u64>) -> bool {
+    if let Some(id) = track_id {
+        if !project.tracks.iter().any(|t| t.id == id) {
+            return false;
+        }
+    }
+    let next_ab = if track_id.is_none() {
+        false
+    } else {
+        project.reference_ab_active
+    };
+    if project.reference_track_id == track_id && project.reference_ab_active == next_ab {
+        return false;
+    }
+    project.reference_track_id = track_id;
+    project.reference_ab_active = next_ab;
+    true
+}
+
+pub fn toggle_reference_ab(project: &mut ProjectConfig) -> bool {
+    if project.reference_track_id.is_none() {
+        return false;
+    }
+    project.reference_ab_active = !project.reference_ab_active;
+    true
+}
