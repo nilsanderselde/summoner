@@ -659,3 +659,32 @@ pub fn set_clip_gain_and_pitch(
     clip.pitch_offset = next_pitch;
     true
 }
+
+pub fn set_clip_trim(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    trim_start: f64,
+    trim_end: f64,
+) -> bool {
+    if !trim_start.is_finite() || !trim_end.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let next_start = trim_start.max(0.0);
+    let mut next_end = trim_end.max(0.0);
+    if next_end > 0.0 && next_end < next_start {
+        next_end = next_start;
+    }
+    if (clip.trim_start - next_start).abs() < 1e-6 && (clip.trim_end - next_end).abs() < 1e-6 {
+        return false;
+    }
+    clip.trim_start = next_start;
+    clip.trim_end = next_end;
+    true
+}

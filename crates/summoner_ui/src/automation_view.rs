@@ -199,6 +199,36 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
     };
 
     ui.horizontal_wrapped(|ui| {
+        if active.target_track_id != 0 {
+            let auto_off = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == active.target_track_id)
+                .is_some_and(|t| {
+                    t.automation_mode == summoner_project::schema::AutomationMode::Off
+                });
+            let lbl = if auto_off { "Auto: Off" } else { "Auto: Read" };
+            let btn = egui::Button::new(RichText::new(lbl).small().color(if auto_off {
+                pal.on_accent
+            } else {
+                pal.text
+            }))
+            .fill(if auto_off {
+                pal.mute_amber
+            } else {
+                pal.surface
+            });
+            if ui
+                .add(btn)
+                .on_hover_text("Toggle track automation playback (Read / Off)")
+                .clicked()
+            {
+                session.apply(Command::ToggleTrackAutomationEnabled {
+                    track_id: active.target_track_id,
+                });
+            }
+        }
         ui.label(RichText::new("Target").small().color(pal.text_muted));
         egui::ComboBox::from_id_source("auto_target_combo")
             .selected_text(&active.label)

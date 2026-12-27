@@ -260,3 +260,19 @@ pub fn toggle_track_input_monitoring(project: &mut ProjectConfig, track_id: u64)
     track.input_monitoring = !track.input_monitoring;
     true
 }
+
+pub fn toggle_track_automation_enabled(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.is_vca {
+        return false;
+    }
+    track.automation_mode =
+        if track.automation_mode == summoner_project::schema::AutomationMode::Off {
+            summoner_project::schema::AutomationMode::Read
+        } else {
+            summoner_project::schema::AutomationMode::Off
+        };
+    true
+}

@@ -418,3 +418,50 @@ fn meter_points_and_clip_gain_pitch() {
     assert!(s.undo());
     assert_eq!(s.project.transport.meter_points.len(), 1);
 }
+
+#[test]
+fn automation_bypass_and_clip_trim_window() {
+    use summoner_project::schema::AutomationMode;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert_eq!(s.project.tracks[0].automation_mode, AutomationMode::Read);
+    assert!(s.apply(Command::ToggleTrackAutomationEnabled { track_id: tid }));
+    assert_eq!(s.project.tracks[0].automation_mode, AutomationMode::Off);
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].automation_mode, AutomationMode::Read);
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[0].automation_mode, AutomationMode::Off);
+
+    // Rejected on VCA tracks
+    assert!(s.apply(Command::AddVcaTrack {
+        name: "VCA".to_string(),
+        group: 1,
+    }));
+    let vca_id = s.project.tracks.last().unwrap().id;
+    assert!(!s.apply(Command::ToggleTrackAutomationEnabled { track_id: vca_id }));
+
+    // Clip trim clamping & coalescing
+    assert!(s.apply(Command::SetClipTrim {
+        track_id: tid,
+        clip_idx: 0,
+        trim_start: 2.0,
+        trim_end: 1.0, // clamped up to trim_start (2.0)
+    }));
+    assert!((s.project.tracks[0].clips[0].trim_start - 2.0).abs() < 1e-6);
+    assert!((s.project.tracks[0].clips[0].trim_end - 2.0).abs() < 1e-6);
+    assert!(s.apply(Command::SetClipTrim {
+        track_id: tid,
+        clip_idx: 0,
+        trim_start: 0.5,
+        trim_end: 3.0,
+    }));
+    assert!(s.undo());
+    assert!(s.project.tracks[0].clips[0].trim_start.abs() < 1e-6);
+    assert!(s.redo());
+    assert!((s.project.tracks[0].clips[0].trim_end - 3.0).abs() < 1e-6);
+
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+}

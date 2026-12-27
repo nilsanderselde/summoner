@@ -321,6 +321,7 @@ pub fn draw_channel_strip(
                     || (!track.is_vca && track.vca_group.is_some())
                     || track.parent_folder_id.is_some()
                     || track.input_monitoring
+                    || track.automation_mode == summoner_project::schema::AutomationMode::Off
                     || track.solo_mode != summoner_project::schema::SoloMode::SoloInPlace;
                 let trim_label = if trim_modified {
                     RichText::new("Trim* ▾").small().color(pal.accent)
@@ -475,6 +476,19 @@ pub fn draw_channel_strip(
                         {
                             session
                                 .apply(Command::ToggleTrackInputMonitoring { track_id: track.id });
+                        }
+                    }
+                    if !track.is_vca {
+                        let mut auto_read =
+                            track.automation_mode != summoner_project::schema::AutomationMode::Off;
+                        if ui
+                            .toggle_value(&mut auto_read, "Auto Read")
+                            .on_hover_text("Enable or bypass automation playback for this track")
+                            .changed()
+                        {
+                            session.apply(Command::ToggleTrackAutomationEnabled {
+                                track_id: track.id,
+                            });
                         }
                     }
                     if !track.is_vca && !folders.is_empty() {

@@ -160,6 +160,9 @@ pub enum Command {
     ToggleTrackInputMonitoring {
         track_id: u64,
     },
+    ToggleTrackAutomationEnabled {
+        track_id: u64,
+    },
     SetTrackSidechain {
         dest_track_id: u64,
         source_track_id: Option<u64>,
@@ -520,6 +523,12 @@ pub enum Command {
         gain: f64,
         pitch_offset: f64,
     },
+    SetClipTrim {
+        track_id: u64,
+        clip_idx: usize,
+        trim_start: f64,
+        trim_end: f64,
+    },
 
     // Automation
     UpsertAutomationPoint {
@@ -700,6 +709,9 @@ impl Command {
             Command::SetClipGainAndPitch {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.gp")),
+            Command::SetClipTrim {
+                track_id, clip_idx, ..
+            } => Some(format!("clip.{track_id}.{clip_idx}.trim")),
             Command::SetStepNote {
                 track_id,
                 clip_idx,

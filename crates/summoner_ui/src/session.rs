@@ -329,6 +329,9 @@ impl Session {
             Command::ToggleTrackInputMonitoring { track_id } => {
                 crate::session_tracks::toggle_track_input_monitoring(&mut self.project, track_id)
             }
+            Command::ToggleTrackAutomationEnabled { track_id } => {
+                crate::session_tracks::toggle_track_automation_enabled(&mut self.project, track_id)
+            }
             Command::SetTrackSidechain {
                 dest_track_id,
                 source_track_id,
@@ -1053,6 +1056,18 @@ impl Session {
                 clip_idx,
                 gain,
                 pitch_offset,
+            ),
+            Command::SetClipTrim {
+                track_id,
+                clip_idx,
+                trim_start,
+                trim_end,
+            } => crate::session_clips::set_clip_trim(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                trim_start,
+                trim_end,
             ),
             Command::ApplyDeviceChain { target, kinds } => {
                 crate::session_devices::apply_device_chain(&mut self.project, target, kinds)

@@ -215,6 +215,8 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         };
         let mut clip_gain = clip.gain;
         let mut clip_pitch = clip.pitch_offset;
+        let mut trim_start = clip.trim_start;
+        let mut trim_end = clip.trim_end;
         let mut swing_pct = clip.steps.get(1).map(|s| s.swing * 100.0).unwrap_or(0.0);
 
         ui.separator();
@@ -399,6 +401,46 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 clip_idx,
                 gain: clip_gain,
                 pitch_offset: clip_pitch,
+            });
+        }
+        let ts_resp = ui
+            .add(
+                egui::DragValue::new(&mut trim_start)
+                    .range(0.0..=64.0)
+                    .speed(0.25)
+                    .fixed_decimals(2)
+                    .prefix("TS "),
+            )
+            .on_hover_text("Non-destructive clip trim start (beats, double-click resets)");
+        let te_resp = ui
+            .add(
+                egui::DragValue::new(&mut trim_end)
+                    .range(0.0..=64.0)
+                    .speed(0.25)
+                    .fixed_decimals(2)
+                    .prefix("TE "),
+            )
+            .on_hover_text("Non-destructive clip trim end (beats, 0 = full length, double-click resets)");
+        if ts_resp.double_clicked() {
+            session.apply(Command::SetClipTrim {
+                track_id,
+                clip_idx,
+                trim_start: 0.0,
+                trim_end,
+            });
+        } else if te_resp.double_clicked() {
+            session.apply(Command::SetClipTrim {
+                track_id,
+                clip_idx,
+                trim_start,
+                trim_end: 0.0,
+            });
+        } else if ts_resp.changed() || te_resp.changed() {
+            session.apply(Command::SetClipTrim {
+                track_id,
+                clip_idx,
+                trim_start,
+                trim_end,
             });
         }
     });
