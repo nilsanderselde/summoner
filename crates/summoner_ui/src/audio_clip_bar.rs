@@ -1,0 +1,352 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Audio clip inspector strip extracted from `sequencer.rs`.
+
+use crate::command::Command;
+use crate::session::Session;
+use crate::theme;
+use egui::{Color32, RichText, Ui};
+use summoner_project::audio_clip::{AudioClipConfig, ClipWarpMode};
+
+fn warp_mode_label(mode: ClipWarpMode) -> &'static str {
+    match mode {
+        ClipWarpMode::Beats => "Beats",
+        ClipWarpMode::Tones => "Tones",
+        ClipWarpMode::Texture => "Texture",
+        ClipWarpMode::Complex => "Complex",
+        ClipWarpMode::RePitch => "RePitch",
+        ClipWarpMode::SpectralIdm => "Spectral IDM",
+    }
+}
+
+/// Render the horizontal audio clips bar for the selected track.
+pub fn show(
+    ui: &mut Ui,
+    session: &mut Session,
+    track_id: u64,
+    audio_clips: &[AudioClipConfig],
+    track_color: Color32,
+) {
+    if audio_clips.is_empty() {
+        return;
+    }
+    let pal = theme::palette(ui.ctx());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("Audio:")
+                .small()
+                .strong()
+                .color(pal.text_muted),
+        );
+        for (aci, ac) in audio_clips.iter().enumerate() {
+            egui::Frame::none()
+                .fill(pal.surface)
+                .stroke(egui::Stroke::new(1.0_f32, pal.border))
+                .rounding(egui::Rounding::same(4.0))
+                .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        let name_color = if ac.muted {
+                            pal.text_muted
+                        } else {
+                            track_color
+                        };
+                        ui.label(RichText::new(&ac.name).small().strong().color(name_color));
+
+                        let mut at_beat = ac.start_beat;
+                        let mut dur_beats = ac.duration_beats;
+                        let at_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut at_beat)
+                                    .range(0.0..=512.0)
+                                    .speed(0.25)
+                                    .fixed_decimals(2)
+                                    .prefix("At "),
+                            )
+                            .on_hover_text("Audio clip start beat");
+                        let len_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut dur_beats)
+                                    .range(0.25..=256.0)
+                                    .speed(0.25)
+                                    .fixed_decimals(2)
+                                    .prefix("Len "),
+                            )
+                            .on_hover_text("Audio clip duration (beats)");
+                        if at_resp.changed() || len_resp.changed() {
+                            session.apply(Command::SetAudioClipTiming {
+                                track_id,
+                                clip_idx: aci,
+                                start_beat: at_beat,
+                                duration_beats: dur_beats,
+                            });
+                        }
+
+                        let mut gain = ac.gain;
+                        let mut pitch = ac.pitch_shift_semitones;
+                        let mut harm = ac.harmonize_to_project_scale;
+                        let g_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut gain)
+                                    .range(0.0..=2.0)
+                                    .speed(0.02)
+                                    .fixed_decimals(2)
+                                    .prefix("G "),
+                            )
+                            .on_hover_text("Audio clip gain");
+                        let p_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut pitch)
+                                    .range(-12.0..=12.0)
+                                    .speed(0.1)
+                                    .fixed_decimals(1)
+                                    .prefix("Pt ")
+                                    .suffix("st"),
+                            )
+                            .on_hover_text("Pitch shift (semitones)");
+                        let h_btn =
+                            egui::Button::new(RichText::new("Harm").small().color(if harm {
+                                pal.on_accent
+                            } else {
+                                pal.text_muted
+                            }))
+                            .fill(if harm {
+                                pal.accent
+                            } else {
+                                pal.card
+                            });
+                        let h_clicked = ui
+                            .add(h_btn)
+                            .on_hover_text("Elastic pitch-match clip to project scale")
+                            .clicked();
+                        if h_clicked {
+                            harm = !harm;
+                        }
+                        if g_resp.changed() || p_resp.changed() || h_clicked {
+                            session.apply(Command::SetAudioClipProps {
+                                track_id,
+                                clip_idx: aci,
+                                gain,
+                                pitch_shift_semitones: pitch,
+                                harmonize_to_project_scale: harm,
+                            });
+                        }
+
+                        // Playback controls: mute, reverse, pan, fade-in/out
+                        let mut pan = ac.pan;
+                        let mut fade_in = ac.fade_in_beats;
+                        let mut fade_out = ac.fade_out_beats;
+                        let mut is_reversed = ac.is_reversed;
+                        let mut muted = ac.muted;
+                        let max_fade = ac.duration_beats.max(0.0);
+
+                        let m_btn = egui::Button::new(RichText::new("M").small().color(if muted {
+                            pal.on_accent
+                        } else {
+                            pal.text_muted
+                        }))
+                        .fill(if muted {
+                            pal.mute_amber
+                        } else {
+                            pal.card
+                        });
+                        let m_clicked = ui.add(m_btn).on_hover_text("Mute audio clip").clicked();
+                        if m_clicked {
+                            muted = !muted;
+                        }
+
+                        let rev_btn =
+                            egui::Button::new(RichText::new("⇄").small().color(if is_reversed {
+                                pal.on_accent
+                            } else {
+                                pal.text_muted
+                            }))
+                            .fill(if is_reversed {
+                                pal.accent
+                            } else {
+                                pal.card
+                            });
+                        let rev_clicked = ui
+                            .add(rev_btn)
+                            .on_hover_text("Reverse audio clip")
+                            .clicked();
+                        if rev_clicked {
+                            is_reversed = !is_reversed;
+                        }
+
+                        let mut pan_pct = pan * 100.0;
+                        let pan_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut pan_pct)
+                                    .range(-100.0..=100.0)
+                                    .speed(1.0)
+                                    .fixed_decimals(0)
+                                    .prefix("P "),
+                            )
+                            .on_hover_text("Clip pan (-100 L .. +100 R, double-click centers)");
+                        let pan_changed = if pan_resp.double_clicked() {
+                            pan = 0.0;
+                            true
+                        } else if pan_resp.changed() {
+                            pan = pan_pct / 100.0;
+                            true
+                        } else {
+                            false
+                        };
+
+                        let fi_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut fade_in)
+                                    .range(0.0..=max_fade)
+                                    .speed(0.05)
+                                    .fixed_decimals(2)
+                                    .prefix("FI "),
+                            )
+                            .on_hover_text("Fade-in length (beats)");
+                        let fo_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut fade_out)
+                                    .range(0.0..=max_fade)
+                                    .speed(0.05)
+                                    .fixed_decimals(2)
+                                    .prefix("FO "),
+                            )
+                            .on_hover_text("Fade-out length (beats)");
+                        if m_clicked
+                            || rev_clicked
+                            || pan_changed
+                            || fi_resp.changed()
+                            || fo_resp.changed()
+                        {
+                            session.apply(Command::SetAudioClipPlayback {
+                                track_id,
+                                clip_idx: aci,
+                                pan,
+                                fade_in_beats: fade_in,
+                                fade_out_beats: fade_out,
+                                is_reversed,
+                                muted,
+                            });
+                        }
+
+                        // ElasticWarpEngine controls
+                        let mut warp_enabled = ac.warp_enabled;
+                        let mut warp_mode = ac.warp_mode;
+                        let mut formant = ac.formant_shift_semitones;
+                        let mut grain_ms = ac.warp_grain_ms;
+                        let mut flux = ac.warp_flux;
+                        let w_btn = egui::Button::new(RichText::new("Warp").small().color(
+                            if warp_enabled {
+                                pal.on_accent
+                            } else {
+                                pal.text_muted
+                            },
+                        ))
+                        .fill(if warp_enabled {
+                            pal.accent
+                        } else {
+                            pal.card
+                        });
+                        let w_clicked = ui
+                            .add(w_btn)
+                            .on_hover_text("Enable ElasticWarpEngine time/pitch warping")
+                            .clicked();
+                        if w_clicked {
+                            warp_enabled = !warp_enabled;
+                        }
+                        let mut mode_changed = false;
+                        egui::ComboBox::from_id_source(("audio_warp_mode", track_id, aci))
+                            .selected_text(warp_mode_label(warp_mode))
+                            .width(92.0)
+                            .show_ui(ui, |ui| {
+                                for m in [
+                                    ClipWarpMode::Beats,
+                                    ClipWarpMode::Tones,
+                                    ClipWarpMode::Texture,
+                                    ClipWarpMode::Complex,
+                                    ClipWarpMode::RePitch,
+                                    ClipWarpMode::SpectralIdm,
+                                ] {
+                                    if ui
+                                        .selectable_value(&mut warp_mode, m, warp_mode_label(m))
+                                        .changed()
+                                    {
+                                        mode_changed = true;
+                                    }
+                                }
+                            });
+                        let f_resp = ui
+                            .add(
+                                egui::DragValue::new(&mut formant)
+                                    .range(-12.0..=12.0)
+                                    .speed(0.1)
+                                    .fixed_decimals(1)
+                                    .prefix("Fmt ")
+                                    .suffix("st"),
+                            )
+                            .on_hover_text("Formant shift (semitones)");
+                        let mut grain_changed = false;
+                        let mut flux_changed = false;
+                        if matches!(warp_mode, ClipWarpMode::Texture | ClipWarpMode::SpectralIdm) {
+                            grain_changed = ui
+                                .add(
+                                    egui::DragValue::new(&mut grain_ms)
+                                        .range(5.0..=200.0)
+                                        .speed(1.0)
+                                        .fixed_decimals(0)
+                                        .prefix("Grn ")
+                                        .suffix("ms"),
+                                )
+                                .on_hover_text("Warp grain size (ms)")
+                                .changed();
+                            let mut flux_pct = flux * 100.0;
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut flux_pct)
+                                        .range(0.0..=100.0)
+                                        .speed(1.0)
+                                        .fixed_decimals(0)
+                                        .prefix("Flx ")
+                                        .suffix("%"),
+                                )
+                                .on_hover_text("Spectral / texture flux")
+                                .changed()
+                            {
+                                flux = flux_pct / 100.0;
+                                flux_changed = true;
+                            }
+                        }
+                        if w_clicked
+                            || mode_changed
+                            || f_resp.changed()
+                            || grain_changed
+                            || flux_changed
+                        {
+                            session.apply(Command::SetAudioClipWarp {
+                                track_id,
+                                clip_idx: aci,
+                                warp_enabled,
+                                warp_mode,
+                                formant_shift_semitones: formant,
+                                warp_grain_ms: grain_ms,
+                                warp_flux: flux,
+                            });
+                        }
+
+                        if ui
+                            .small_button("×")
+                            .on_hover_text("Remove audio clip")
+                            .clicked()
+                        {
+                            session.apply(Command::RemoveAudioClip {
+                                track_id,
+                                clip_idx: aci,
+                            });
+                        }
+                    });
+                });
+        }
+    });
+}

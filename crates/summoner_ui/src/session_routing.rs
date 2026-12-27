@@ -247,6 +247,46 @@ pub fn set_audio_clip_warp(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn set_audio_clip_playback(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    pan: f32,
+    fade_in_beats: f64,
+    fade_out_beats: f64,
+    is_reversed: bool,
+    muted: bool,
+) -> bool {
+    if !pan.is_finite() || !fade_in_beats.is_finite() || !fade_out_beats.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track.audio_clips.get_mut(clip_idx) else {
+        return false;
+    };
+    let max_fade = clip.duration_beats.max(0.0);
+    let next_pan = pan.clamp(-1.0, 1.0);
+    let next_fi = fade_in_beats.clamp(0.0, max_fade);
+    let next_fo = fade_out_beats.clamp(0.0, max_fade);
+    if (clip.pan - next_pan).abs() < 1e-4
+        && (clip.fade_in_beats - next_fi).abs() < 1e-6
+        && (clip.fade_out_beats - next_fo).abs() < 1e-6
+        && clip.is_reversed == is_reversed
+        && clip.muted == muted
+    {
+        return false;
+    }
+    clip.pan = next_pan;
+    clip.fade_in_beats = next_fi;
+    clip.fade_out_beats = next_fo;
+    clip.is_reversed = is_reversed;
+    clip.muted = muted;
+    true
+}
+
 pub fn set_track_trim_db(
     project: &mut ProjectConfig,
     track_id: u64,

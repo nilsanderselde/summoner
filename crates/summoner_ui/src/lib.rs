@@ -21,6 +21,8 @@ mod app;
 #[cfg(feature = "gui")]
 mod app_input;
 #[cfg(feature = "gui")]
+mod audio_clip_bar;
+#[cfg(feature = "gui")]
 mod audio_settings;
 #[cfg(feature = "gui")]
 mod automation_view;

@@ -117,6 +117,15 @@ pub enum Command {
         warp_grain_ms: f32,
         warp_flux: f32,
     },
+    SetAudioClipPlayback {
+        track_id: u64,
+        clip_idx: usize,
+        pan: f32,
+        fade_in_beats: f64,
+        fade_out_beats: f64,
+        is_reversed: bool,
+        muted: bool,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -639,6 +648,9 @@ impl Command {
             Command::SetAudioClipWarp {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}.warp")),
+            Command::SetAudioClipPlayback {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.play")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

@@ -166,3 +166,51 @@ fn timeline_key_changes_and_tempo_map() {
     assert!(s.undo());
     assert_eq!(s.project.transport.tempo_points.len(), 1);
 }
+
+#[test]
+fn audio_clip_reverse_mute_pan_and_fades() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        name: "Vox".to_string(),
+        file_path: "vox.wav".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    }));
+    assert!(s.apply(Command::SetAudioClipPlayback {
+        track_id: tid,
+        clip_idx: 0,
+        pan: 2.5,            // clamped to 1.0
+        fade_in_beats: 9.0,  // clamped to 4.0
+        fade_out_beats: -1., // clamped to 0.0
+        is_reversed: true,
+        muted: false,
+    }));
+    let ac = &s.project.tracks[0].audio_clips[0];
+    assert!((ac.pan - 1.0).abs() < 1e-4);
+    assert!((ac.fade_in_beats - 4.0).abs() < 1e-6);
+    assert!(ac.fade_out_beats.abs() < 1e-6);
+    assert!(ac.is_reversed);
+    assert!(!ac.muted);
+
+    // Coalesces consecutive edits on same clip
+    assert!(s.apply(Command::SetAudioClipPlayback {
+        track_id: tid,
+        clip_idx: 0,
+        pan: -0.5,
+        fade_in_beats: 0.5,
+        fade_out_beats: 0.25,
+        is_reversed: true,
+        muted: true,
+    }));
+    assert!(s.undo());
+    assert!(!s.project.tracks[0].audio_clips[0].is_reversed);
+    assert!(s.redo());
+    assert!(s.project.tracks[0].audio_clips[0].muted);
+
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+}
