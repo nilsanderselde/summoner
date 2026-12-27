@@ -48,6 +48,40 @@ pub fn open_audio_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// Prompt the user to choose a Standard MIDI File (`.mid`/`.midi`).
+pub fn open_midi_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Import MIDI File")
+        .add_filter("MIDI Files", &["mid", "midi"])
+        .pick_file()
+}
+
+/// Prompt the user for a destination `.mid` path to export MIDI.
+pub fn save_midi_file(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export MIDI File")
+        .set_file_name(default_name)
+        .add_filter("MIDI Files", &["mid"])
+        .save_file()
+}
+
+/// Prompt the user to choose a Summoner device preset `.toml` file.
+pub fn open_preset_toml() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Load Device Preset")
+        .add_filter("Device Preset", &["toml"])
+        .pick_file()
+}
+
+/// Prompt the user for a destination `.toml` path to save a device preset.
+pub fn save_preset_toml(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Save Device Preset")
+        .set_file_name(default_name)
+        .add_filter("Device Preset", &["toml"])
+        .save_file()
+}
+
 /// Estimate an audio file's duration in beats (reads WAV RIFF headers; falls back to 4.0 beats).
 pub fn estimate_audio_duration_beats(path: &Path, bpm: f64) -> f64 {
     let safe_bpm = bpm.clamp(20.0, 300.0);

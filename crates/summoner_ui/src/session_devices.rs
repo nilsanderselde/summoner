@@ -77,6 +77,21 @@ pub fn add_device(project: &mut ProjectConfig, target: DeviceTarget, kind: Strin
     true
 }
 
+pub fn insert_device_node(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node: NodeConfig,
+) -> bool {
+    if node.kind.trim().is_empty() {
+        return false;
+    }
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    nodes.push(node);
+    true
+}
+
 pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx: usize) -> bool {
     let Some(nodes) = devices_mut(project, target) else {
         return false;

@@ -411,6 +411,30 @@ pub fn rename_macro(project: &mut ProjectConfig, macro_idx: usize, name: String)
     true
 }
 
+/// Parse Standard MIDI File bytes into a playable `ProjectConfig` (adds default `AetherSynth` on bare tracks).
+pub fn import_smf_bytes(bytes: &[u8], name: &str) -> Result<ProjectConfig, String> {
+    let smf = summoner_project::smf::SmfData::parse(bytes)?;
+    let mut proj = smf.to_project(name);
+    for (idx, track) in proj.tracks.iter_mut().enumerate() {
+        if track.color.is_none() {
+            track.color = Some(TRACK_PALETTE[idx % TRACK_PALETTE.len()]);
+        }
+        if track.nodes.is_empty() {
+            track.nodes.push(NodeConfig {
+                kind: "AetherSynth".to_string(),
+                params: catalog::default_params_for_kind("AetherSynth"),
+                plugin_state: None,
+            });
+        }
+    }
+    Ok(proj)
+}
+
+/// Export a `ProjectConfig` to Standard MIDI File (Format 1) bytes.
+pub fn export_smf_bytes(project: &ProjectConfig) -> Vec<u8> {
+    summoner_project::smf::SmfData::from_project(project).to_bytes()
+}
+
 pub fn remove_macro(project: &mut ProjectConfig, macro_idx: usize) -> bool {
     if macro_idx >= project.macro_bindings.len() {
         return false;

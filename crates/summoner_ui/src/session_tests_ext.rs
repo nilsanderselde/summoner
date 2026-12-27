@@ -766,3 +766,43 @@ fn unmute_all_steps_and_invert_automation_lane() {
     assert!(s.undo());
     assert!((s.project.automation_lanes[0].events[0].value - 0.2).abs() < 1e-4);
 }
+
+#[test]
+fn smf_midi_roundtrip_and_device_preset_roundtrip() {
+    let base = starter_project();
+    let mid_bytes = crate::session_routing::export_smf_bytes(&base);
+    assert!(!mid_bytes.is_empty());
+    let imported = crate::session_routing::import_smf_bytes(&mid_bytes, "SMF Test").unwrap();
+    assert!(!imported.tracks.is_empty());
+    assert!(imported.tracks.iter().all(|t| !t.nodes.is_empty()));
+    let _runner = GraphRunner::new(&imported);
+
+    // Device preset save/load + InsertDeviceNode roundtrip
+    let tmp = std::env::temp_dir().join("summoner_ui_device_preset_test.toml");
+    let mut preset = summoner_project::preset::DevicePreset::new("Warm Gain", "GainNode");
+    preset.params.insert("gain".to_string(), 0.37);
+    preset.save_preset(&tmp).unwrap();
+    let loaded = summoner_project::preset::DevicePreset::load_preset(&tmp).unwrap();
+    let _ = std::fs::remove_file(&tmp);
+
+    let mut s = Session::new(base, None);
+    let before = s.project.tracks[0].nodes.len();
+    assert!(s.apply(Command::InsertDeviceNode {
+        target: DeviceTarget::Track(1),
+        node: summoner_project::schema::NodeConfig {
+            kind: loaded.device_kind,
+            params: loaded.params,
+            plugin_state: None,
+        },
+    }));
+    assert_eq!(s.project.tracks[0].nodes.len(), before + 1);
+    assert_eq!(
+        s.project.tracks[0].nodes[before]
+            .params
+            .get("gain")
+            .copied(),
+        Some(0.37)
+    );
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].nodes.len(), before);
+}

@@ -168,6 +168,24 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 });
             }
             if ui
+                .small_button("Load Preset")
+                .on_hover_text("Append a saved device preset (.toml)")
+                .clicked()
+            {
+                if let Some(path) = crate::file_dialog::open_preset_toml() {
+                    if let Ok(preset) = summoner_project::preset::DevicePreset::load_preset(&path) {
+                        session.apply(Command::InsertDeviceNode {
+                            target,
+                            node: summoner_project::schema::NodeConfig {
+                                kind: preset.device_kind,
+                                params: preset.params,
+                                plugin_state: None,
+                            },
+                        });
+                    }
+                }
+            }
+            if ui
                 .add_enabled(
                     state.chain_clipboard.is_some(),
                     egui::Button::new("Paste").small(),
@@ -683,6 +701,23 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                                 target,
                                                 node_idx: i,
                                             });
+                                        }
+                                        if ui
+                                            .small_button("💾")
+                                            .on_hover_text("Save device preset (.toml)")
+                                            .clicked()
+                                        {
+                                            let def_name = format!("{}.preset.toml", node.kind);
+                                            if let Some(path) =
+                                                crate::file_dialog::save_preset_toml(&def_name)
+                                            {
+                                                let mut preset =
+                                                    summoner_project::preset::DevicePreset::new(
+                                                        &node.kind, &node.kind,
+                                                    );
+                                                preset.params = node.params.clone();
+                                                let _ = preset.save_preset(&path);
+                                            }
                                         }
                                         if ui
                                             .add_enabled(

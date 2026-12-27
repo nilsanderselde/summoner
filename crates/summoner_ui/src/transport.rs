@@ -37,7 +37,9 @@ pub enum TransportAction {
     SaveAs,
     ExportWav,
     ExportStems,
+    ExportMidi,
     ImportAudioClip,
+    ImportMidi,
     NewSession,
     NewTemplate(SessionTemplate),
     LoadDemo(FactoryDemo),
@@ -118,9 +120,17 @@ pub fn show(
                 action = Some(TransportAction::ExportStems);
                 ui.close_menu();
             }
+            if ui.button("Export MIDI (.mid)...").clicked() {
+                action = Some(TransportAction::ExportMidi);
+                ui.close_menu();
+            }
             ui.separator();
             if ui.button("Import Audio Clip...").clicked() {
                 action = Some(TransportAction::ImportAudioClip);
+                ui.close_menu();
+            }
+            if ui.button("Import MIDI (.mid)...").clicked() {
+                action = Some(TransportAction::ImportMidi);
                 ui.close_menu();
             }
         });

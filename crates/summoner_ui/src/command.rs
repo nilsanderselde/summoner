@@ -453,6 +453,10 @@ pub enum Command {
         target: DeviceTarget,
         kind: String,
     },
+    InsertDeviceNode {
+        target: DeviceTarget,
+        node: summoner_project::schema::NodeConfig,
+    },
     RemoveDevice {
         target: DeviceTarget,
         node_idx: usize,

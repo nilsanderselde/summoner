@@ -590,6 +590,9 @@ impl Session {
             Command::AddDevice { target, kind } => {
                 crate::session_devices::add_device(&mut self.project, target, kind)
             }
+            Command::InsertDeviceNode { target, node } => {
+                crate::session_devices::insert_device_node(&mut self.project, target, node)
+            }
             Command::RemoveDevice { target, node_idx } => {
                 crate::session_devices::remove_device(&mut self.project, target, node_idx)
             }

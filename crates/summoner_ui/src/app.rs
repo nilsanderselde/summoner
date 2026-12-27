@@ -386,6 +386,47 @@ impl App {
                     }
                 }
             }
+            TransportAction::ExportMidi => {
+                let default_name = format!(
+                    "{}.mid",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_midi_file(&default_name) {
+                    let bytes = crate::session_routing::export_smf_bytes(&self.session.project);
+                    match std::fs::write(&path, bytes) {
+                        Ok(()) => self.set_status(format!("Exported MIDI to {}", path.display())),
+                        Err(e) => self.set_status(format!("MIDI export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ImportMidi => {
+                if let Some(path) = file_dialog::open_midi_file() {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Imported MIDI")
+                        .to_string();
+                    match std::fs::read(&path)
+                        .map_err(|e| e.to_string())
+                        .and_then(|b| crate::session_routing::import_smf_bytes(&b, &name))
+                    {
+                        Ok(proj) => {
+                            self.engine.set_playing(false);
+                            self.engine.seek_frame(0);
+                            self.session.apply(Command::LoadProject {
+                                project: Box::new(proj),
+                                path: None,
+                            });
+                            self.selected_track_id =
+                                self.session.project.tracks.first().map(|t| t.id);
+                            self.selected_clip_idx = 0;
+                            self.device_target_master = false;
+                            self.set_status(format!("Imported MIDI: {name}"));
+                        }
+                        Err(e) => self.set_status(format!("MIDI import failed: {e}")),
+                    }
+                }
+            }
             TransportAction::ImportAudioClip => {
                 let Some(tid) = self.selected_track_id else {
                     self.set_status("Select a track before importing an audio clip.");
