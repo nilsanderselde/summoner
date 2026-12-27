@@ -653,6 +653,17 @@ pub enum Command {
         node_idx: usize,
         param_id: String,
     },
+    UpsertMidiMapping {
+        channel: u8,
+        cc: u8,
+        track_id: Option<u64>,
+        param_id: String,
+        min_val: f32,
+        max_val: f32,
+    },
+    RemoveMidiMapping {
+        index: usize,
+    },
 
     // Session
     LoadProject {

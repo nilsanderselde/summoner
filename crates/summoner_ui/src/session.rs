@@ -838,6 +838,25 @@ impl Session {
                 node_idx,
                 param_id,
             ),
+            Command::UpsertMidiMapping {
+                channel,
+                cc,
+                track_id,
+                param_id,
+                min_val,
+                max_val,
+            } => crate::session_routing::upsert_midi_mapping(
+                &mut self.project,
+                channel,
+                cc,
+                track_id,
+                param_id,
+                min_val,
+                max_val,
+            ),
+            Command::RemoveMidiMapping { index } => {
+                crate::session_routing::remove_midi_mapping(&mut self.project, index)
+            }
             Command::SetStepActive {
                 track_id,
                 clip_idx,

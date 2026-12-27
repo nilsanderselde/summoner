@@ -21,6 +21,7 @@ pub struct DevicesState<'a> {
     pub filter: &'a mut catalog::DeviceBrowserFilter,
     pub new_param_names: &'a mut HashMap<usize, String>,
     pub chain_clipboard: &'a mut Option<Vec<summoner_project::schema::NodeConfig>>,
+    pub midi_learn_target: &'a mut Option<crate::device_mod::MidiLearnTarget>,
 }
 
 /// Cross-view actions emitted by the Devices view.
@@ -785,7 +786,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                             }
                                             if let DeviceTarget::Track(tid) = target {
                                                 crate::device_mod::show_param_mod_menu(
-                                                    ui, session, pal, tid, i, &k, min, max,
+                                                    ui,
+                                                    session,
+                                                    pal,
+                                                    tid,
+                                                    i,
+                                                    &k,
+                                                    min,
+                                                    max,
+                                                    state.midi_learn_target,
                                                 );
                                                 if ui
                                                     .small_button("⚡")

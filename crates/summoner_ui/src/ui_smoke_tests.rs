@@ -192,6 +192,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut filter = crate::catalog::DeviceBrowserFilter::Space;
     let mut new_param_names = HashMap::new();
     let mut chain_clipboard = Some(session.project.tracks[0].nodes.clone());
+    let mut midi_learn_target = None;
     let mut scope = ScopeBuffer::new();
     let mut mixer_snapshots = [
         Some(summoner_project::mixer_snapshots::MixerSnapshot::capture(
@@ -311,6 +312,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         filter: &mut filter,
                         new_param_names: &mut new_param_names,
                         chain_clipboard: &mut chain_clipboard,
+                        midi_learn_target: &mut midi_learn_target,
                     },
                 );
             });
@@ -459,6 +461,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     filter: &mut filter,
                     new_param_names: &mut new_param_names,
                     chain_clipboard: &mut chain_clipboard,
+                    midi_learn_target: &mut midi_learn_target,
                 },
             );
         });

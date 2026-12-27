@@ -782,3 +782,120 @@ pub fn unbind_macro_target(
     });
     m.targets.len() != before
 }
+
+pub fn upsert_midi_mapping(
+    project: &mut ProjectConfig,
+    channel: u8,
+    cc: u8,
+    track_id: Option<u64>,
+    param_id: String,
+    min_val: f32,
+    max_val: f32,
+) -> bool {
+    let trimmed = param_id.trim();
+    if trimmed.is_empty() || !min_val.is_finite() || !max_val.is_finite() {
+        return false;
+    }
+    let ch = channel.min(16);
+    let cc_num = cc.min(127);
+    let next = summoner_project::schema::MidiMappingConfig {
+        channel: ch,
+        cc: cc_num,
+        param_id: trimmed.to_string(),
+        track_id,
+        mode: summoner_project::schema::ControllerMappingMode::default(),
+        min_val,
+        max_val,
+        soft_takeover: false,
+        device_name: None,
+    };
+    if let Some(existing) = project
+        .midi_mappings
+        .iter_mut()
+        .find(|m| m.track_id == track_id && m.param_id == trimmed)
+    {
+        if *existing == next {
+            return false;
+        }
+        *existing = next;
+    } else {
+        project.midi_mappings.push(next);
+    }
+    true
+}
+
+pub fn remove_midi_mapping(project: &mut ProjectConfig, index: usize) -> bool {
+    if index >= project.midi_mappings.len() {
+        return false;
+    }
+    project.midi_mappings.remove(index);
+    true
+}
+
+/// Apply an incoming hardware MIDI CC event (`channel_0based` 0..=15, `cc` 0..=127, `value_7bit` 0..=127)
+/// to any matching `project.midi_mappings` entries.
+pub fn apply_midi_cc(
+    session: &mut crate::session::Session,
+    channel_0based: u8,
+    cc: u8,
+    value_7bit: u8,
+) -> bool {
+    let matches: Vec<summoner_project::schema::MidiMappingConfig> = session
+        .project
+        .midi_mappings
+        .iter()
+        .filter(|m| (m.channel == 0 || m.channel == channel_0based + 1) && m.cc == cc)
+        .cloned()
+        .collect();
+    if matches.is_empty() {
+        return false;
+    }
+    let norm = (value_7bit.min(127) as f32) / 127.0;
+    let mut any = false;
+    for m in matches {
+        let val = m.min_val + norm * (m.max_val - m.min_val);
+        if let Some(macro_name) = m.param_id.strip_prefix("macro.") {
+            if let Some(macro_idx) = session
+                .project
+                .macro_bindings
+                .iter()
+                .position(|mb| mb.name == macro_name)
+            {
+                any |= session.apply(crate::command::Command::SetMacroValue {
+                    macro_idx,
+                    value: val,
+                });
+            }
+        } else if m.param_id == "track.gain" {
+            if let Some(tid) = m.track_id {
+                any |= session.apply(crate::command::Command::SetTrackGain {
+                    track_id: tid,
+                    gain: val,
+                });
+            }
+        } else if m.param_id == "track.pan" {
+            if let Some(tid) = m.track_id {
+                any |= session.apply(crate::command::Command::SetTrackPan {
+                    track_id: tid,
+                    pan: val,
+                });
+            }
+        } else if let Some(rest) = m.param_id.strip_prefix('n') {
+            if let Some((idx_str, param_name)) = rest.split_once('.') {
+                if let Ok(node_idx) = idx_str.parse::<usize>() {
+                    let target = match m.track_id {
+                        Some(tid) => crate::command::DeviceTarget::Track(tid),
+                        None => crate::command::DeviceTarget::Master,
+                    };
+                    any |= session.apply(crate::command::Command::SetDeviceParam {
+                        target,
+                        node_idx,
+                        param: param_name.to_string(),
+                        value: val,
+                    });
+                }
+            }
+        }
+    }
+    any
+}

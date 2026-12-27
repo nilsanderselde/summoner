@@ -83,6 +83,7 @@ pub struct App {
     mixer_morph_t: f32,
     recent_files: Vec<PathBuf>,
     collapsed_folders: HashSet<u64>,
+    midi_learn_target: Option<crate::device_mod::MidiLearnTarget>,
     last_window_title: String,
     pending_note_off: Option<(usize, u8, Instant)>,
 }
@@ -148,6 +149,7 @@ impl App {
             mixer_morph_t: 0.0,
             recent_files,
             collapsed_folders: HashSet::new(),
+            midi_learn_target: None,
             last_window_title: String::new(),
             pending_note_off: None,
         }
@@ -608,26 +610,59 @@ impl App {
             }
         }
 
-        // Route live hardware MIDI input to selected track (respecting midi_channel_filter)
-        if let Some(tid) = self.selected_track_id {
-            if let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) {
-                let ch_filter = self.session.project.tracks[t_idx].midi_channel_filter;
-                while let Some(ev) = self.engine.try_recv_midi() {
-                    match ev.event {
-                        summoner_core::midi::MidiEvent::NoteOn(ch, note, vel)
-                            if ch_filter.is_none_or(|f| ch + 1 == f) =>
-                        {
+        // Route live hardware MIDI input (notes to selected track; CC to learn or midi_mappings)
+        let active_midi_track = self.selected_track_id.and_then(|tid| {
+            self.session
+                .project
+                .tracks
+                .iter()
+                .position(|t| t.id == tid)
+                .map(|t_idx| {
+                    (
+                        t_idx,
+                        self.session.project.tracks[t_idx].midi_channel_filter,
+                    )
+                })
+        });
+        while let Some(ev) = self.engine.try_recv_midi() {
+            match ev.event {
+                summoner_core::midi::MidiEvent::NoteOn(ch, note, vel) => {
+                    if let Some((t_idx, ch_filter)) = active_midi_track {
+                        if ch_filter.is_none_or(|f| ch + 1 == f) {
                             self.engine
                                 .audition_note(t_idx, note, vel as f32 / 127.0, true);
                         }
-                        summoner_core::midi::MidiEvent::NoteOff(ch, note, _)
-                            if ch_filter.is_none_or(|f| ch + 1 == f) =>
-                        {
-                            self.engine.audition_note(t_idx, note, 0.0, false);
-                        }
-                        _ => {}
                     }
                 }
+                summoner_core::midi::MidiEvent::NoteOff(ch, note, _) => {
+                    if let Some((t_idx, ch_filter)) = active_midi_track {
+                        if ch_filter.is_none_or(|f| ch + 1 == f) {
+                            self.engine.audition_note(t_idx, note, 0.0, false);
+                        }
+                    }
+                }
+                summoner_core::midi::MidiEvent::ControlChange(ch, cc, val) => {
+                    if let Some((track_id, param_id, min_val, max_val)) =
+                        self.midi_learn_target.take()
+                    {
+                        self.session.apply(Command::UpsertMidiMapping {
+                            channel: ch + 1,
+                            cc,
+                            track_id,
+                            param_id: param_id.clone(),
+                            min_val,
+                            max_val,
+                        });
+                        self.set_status(format!(
+                            "Learned MIDI Ch {} CC {} -> {param_id}",
+                            ch + 1,
+                            cc
+                        ));
+                    } else {
+                        crate::session_routing::apply_midi_cc(&mut self.session, ch, cc, val);
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -864,6 +899,7 @@ impl eframe::App for App {
                         filter: &mut self.device_filter,
                         new_param_names: &mut self.new_param_names,
                         chain_clipboard: &mut self.chain_clipboard,
+                        midi_learn_target: &mut self.midi_learn_target,
                     },
                 ) {
                     match dev_action {

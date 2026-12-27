@@ -130,6 +130,32 @@ pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx
             });
         }
     }
+    let mapping_tid = match target {
+        DeviceTarget::Track(tid) => Some(tid),
+        DeviceTarget::Master => None,
+    };
+    project.midi_mappings.retain_mut(|m| {
+        if m.track_id != mapping_tid {
+            return true;
+        }
+        let Some(rest) = m.param_id.strip_prefix('n') else {
+            return true;
+        };
+        let Some((idx_str, param_name)) = rest.split_once('.') else {
+            return true;
+        };
+        let Ok(idx) = idx_str.parse::<usize>() else {
+            return true;
+        };
+        if idx == node_idx {
+            false
+        } else if idx > node_idx {
+            m.param_id = format!("n{}.{param_name}", idx - 1);
+            true
+        } else {
+            true
+        }
+    });
     true
 }
 

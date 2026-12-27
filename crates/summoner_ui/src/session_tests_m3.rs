@@ -420,6 +420,90 @@ fn meter_points_and_clip_gain_pitch() {
 }
 
 #[test]
+fn midi_cc_mappings_apply_and_pruning() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddMacro {
+        name: "Wobble".to_string(),
+    }));
+    // Add a second device so we can test index shifting on remove
+    assert!(s.apply(Command::AddDevice {
+        target: DeviceTarget::Track(tid),
+        kind: "FilterNode".to_string(),
+    }));
+    let target_node_idx = s.project.tracks[0].nodes.len() - 1;
+
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 1,
+        cc: 74,
+        track_id: Some(tid),
+        param_id: format!("n{target_node_idx}.cutoff"),
+        min_val: 100.0,
+        max_val: 2100.0,
+    }));
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 0, // Omni
+        cc: 7,
+        track_id: Some(tid),
+        param_id: "track.gain".to_string(),
+        min_val: 0.0,
+        max_val: 1.0,
+    }));
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 1,
+        cc: 1,
+        track_id: None,
+        param_id: "macro.Wobble".to_string(),
+        min_val: 0.0,
+        max_val: 1.0,
+    }));
+
+    // Wrong channel does not trigger channel-specific mapping
+    assert!(!crate::session_routing::apply_midi_cc(&mut s, 1, 74, 127));
+    // Matching channel 0 (1-based ch 1) sets param to midpoint (~1100.0)
+    assert!(crate::session_routing::apply_midi_cc(&mut s, 0, 74, 64));
+    let cutoff = s.project.tracks[0].nodes[target_node_idx]
+        .params
+        .get("cutoff")
+        .copied()
+        .unwrap_or(0.0);
+    assert!((cutoff - 1107.874).abs() < 2.0);
+    // Omni CC 7 drives track.gain
+    assert!(crate::session_routing::apply_midi_cc(&mut s, 5, 7, 127));
+    assert!((s.project.tracks[0].gain - 1.0).abs() < 1e-4);
+    // Macro CC 1 drives Wobble macro
+    assert!(crate::session_routing::apply_midi_cc(&mut s, 0, 1, 127));
+    assert!((s.project.macro_bindings[0].value - 1.0).abs() < 1e-4);
+
+    // Removing device 0 shifts n<idx>.cutoff index down by 1
+    if target_node_idx > 0 {
+        assert!(s.apply(Command::RemoveDevice {
+            target: DeviceTarget::Track(tid),
+            node_idx: 0,
+        }));
+        let expected_param = format!("n{}.cutoff", target_node_idx - 1);
+        assert!(s
+            .project
+            .midi_mappings
+            .iter()
+            .any(|m| m.param_id == expected_param));
+    }
+
+    // Removing track prunes its track-scoped MIDI mappings while keeping master/macro ones
+    assert!(s.apply(Command::RemoveTrack { track_id: tid }));
+    assert!(s
+        .project
+        .midi_mappings
+        .iter()
+        .all(|m| m.track_id != Some(tid)));
+    assert!(s
+        .project
+        .midi_mappings
+        .iter()
+        .any(|m| m.param_id == "macro.Wobble"));
+}
+
+#[test]
 fn automation_bypass_and_clip_trim_window() {
     use summoner_project::schema::AutomationMode;
     let mut s = Session::new(starter_project(), None);

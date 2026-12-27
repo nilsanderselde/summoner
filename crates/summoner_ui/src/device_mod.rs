@@ -123,6 +123,9 @@ pub fn show_macros_bar(ui: &mut Ui, session: &mut Session, pal: Palette) -> Opti
 }
 
 /// Render the `Mod` / `Mod*` popover combining cross-track envelope/LFO modulation and macro bindings.
+/// Ephemeral MIDI Learn target: `(track_id, param_id, min_val, max_val)`.
+pub type MidiLearnTarget = (Option<u64>, String, f32, f32);
+
 #[allow(clippy::too_many_arguments)]
 pub fn show_param_mod_menu(
     ui: &mut Ui,
@@ -133,6 +136,7 @@ pub fn show_param_mod_menu(
     param_id: &str,
     min: f32,
     max: f32,
+    midi_learn_target: &mut Option<MidiLearnTarget>,
 ) {
     let existing_mod = session
         .project
@@ -320,6 +324,92 @@ pub fn show_param_mod_menu(
                     }
                 }
             }
+        }
+        ui.separator();
+        ui.label(
+            RichText::new("MIDI CC")
+                .small()
+                .strong()
+                .color(pal.text_muted),
+        );
+        let map_key = format!("n{node_idx}.{param_id}");
+        let existing_cc = session
+            .project
+            .midi_mappings
+            .iter()
+            .enumerate()
+            .find(|(_, m)| m.track_id == Some(tid) && m.param_id == map_key)
+            .map(|(idx, m)| (idx, m.channel, m.cc));
+        if let Some((map_idx, ch, cc)) = existing_cc {
+            ui.horizontal(|ui| {
+                let ch_lbl = if ch == 0 {
+                    "Omni".to_string()
+                } else {
+                    format!("Ch {ch}")
+                };
+                ui.label(
+                    RichText::new(format!("{ch_lbl} CC {cc}"))
+                        .small()
+                        .color(pal.accent),
+                );
+                if ui
+                    .small_button("×")
+                    .on_hover_text("Remove MIDI CC mapping")
+                    .clicked()
+                {
+                    session.apply(Command::RemoveMidiMapping { index: map_idx });
+                }
+            });
+        } else {
+            let is_learning = midi_learn_target
+                .as_ref()
+                .is_some_and(|(lt, lp, _, _)| *lt == Some(tid) && lp == &map_key);
+            ui.horizontal_wrapped(|ui| {
+                let lbl = if is_learning {
+                    "Listening..."
+                } else {
+                    "Learn CC"
+                };
+                let btn = egui::Button::new(RichText::new(lbl).small().color(if is_learning {
+                    pal.on_accent
+                } else {
+                    pal.text
+                }))
+                .fill(if is_learning {
+                    pal.mute_amber
+                } else {
+                    pal.surface
+                });
+                if ui
+                    .add(btn)
+                    .on_hover_text(
+                        "Move any hardware MIDI knob/slider to bind it to this parameter",
+                    )
+                    .clicked()
+                {
+                    if is_learning {
+                        *midi_learn_target = None;
+                    } else {
+                        *midi_learn_target = Some((Some(tid), map_key.clone(), min, max));
+                    }
+                }
+                for quick_cc in [1u8, 74u8] {
+                    if ui
+                        .small_button(format!("CC{quick_cc}"))
+                        .on_hover_text(format!("Quick-bind Omni CC {quick_cc}"))
+                        .clicked()
+                    {
+                        session.apply(Command::UpsertMidiMapping {
+                            channel: 0,
+                            cc: quick_cc,
+                            track_id: Some(tid),
+                            param_id: map_key.clone(),
+                            min_val: min,
+                            max_val: max,
+                        });
+                    }
+                }
+            });
         }
     });
 }

@@ -112,6 +112,9 @@ pub fn remove_track(project: &mut ProjectConfig, track_id: u64) -> bool {
     project
         .modulation_links
         .retain(|m| m.source_track_id != track_id && m.dest_track_id != track_id);
+    project
+        .midi_mappings
+        .retain(|m| m.track_id != Some(track_id));
     for mb in &mut project.macro_bindings {
         mb.targets.retain(|t| t.track_id != track_id);
     }
