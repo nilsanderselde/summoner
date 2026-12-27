@@ -166,6 +166,60 @@ pub fn show(
                 *state.project_name_buf = session.project.name.clone();
             }
         }
+        ui.menu_button(RichText::new("ℹ").small().color(pal.text_muted), |ui| {
+            let bpm = session.project.transport.bpm.max(1.0);
+            let total_secs = (session.total_beats() * 60.0 / bpm).round() as u64;
+            let mins = total_secs / 60;
+            let secs = total_secs % 60;
+            let total_tracks = session.project.tracks.len();
+            let buses = session
+                .project
+                .tracks
+                .iter()
+                .filter(|t| t.is_bus_track)
+                .count();
+            let returns = session
+                .project
+                .tracks
+                .iter()
+                .filter(|t| t.is_return_track)
+                .count();
+            let clips: usize = session
+                .project
+                .tracks
+                .iter()
+                .map(|t| t.all_sequences().len() + t.audio_clips.len())
+                .sum();
+            let devices: usize = session
+                .project
+                .tracks
+                .iter()
+                .map(|t| t.nodes.len())
+                .sum::<usize>()
+                + session.project.master_nodes.len();
+            ui.set_min_width(180.0);
+            ui.label(RichText::new(&session.project.name).strong());
+            ui.separator();
+            ui.label(format!(
+                "Duration: {mins:02}:{secs:02}  ({:.0} b)",
+                session.total_beats()
+            ));
+            ui.label(format!(
+                "Tracks: {total_tracks} ({buses} bus, {returns} ret)"
+            ));
+            ui.label(format!("Clips: {clips}  |  Devices: {devices}"));
+            ui.label(format!(
+                "Auto Lanes: {}  |  Macros: {}",
+                session.project.automation_lanes.len(),
+                session.project.macro_bindings.len()
+            ));
+            ui.label(format!(
+                "Rate: {} Hz  |  Meter: {}",
+                session.project.transport.sample_rate, session.project.transport.time_signature
+            ));
+        })
+        .response
+        .on_hover_text("Project info & stats");
 
         ui.separator();
 

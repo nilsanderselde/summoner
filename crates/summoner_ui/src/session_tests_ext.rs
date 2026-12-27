@@ -628,3 +628,50 @@ fn macro_knobs_binding_automation_and_pruning() {
     assert!(s.apply(Command::RemoveMacro { macro_idx: 0 }));
     assert!(s.project.macro_bindings.is_empty());
 }
+
+#[test]
+fn step_mute_and_custom_euclidean() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    let orig_note = s.project.tracks[0].clips[0].steps[0].note;
+    assert!(s.apply(Command::ToggleStepMute {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+    }));
+    assert!(s.project.tracks[0].clips[0].steps[0].muted);
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].note, orig_note);
+
+    // 5-in-16 Euclidean rhythm produces exactly 5 active steps
+    assert!(s.apply(Command::GenerateEuclidean {
+        track_id: t0_id,
+        clip_idx: 0,
+        pulses: 5,
+        rotation: 0,
+    }));
+    let active_0: Vec<usize> = s.project.tracks[0].clips[0]
+        .steps
+        .iter()
+        .enumerate()
+        .filter(|(_, st)| st.active)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(active_0.len(), 5);
+
+    assert!(s.apply(Command::GenerateEuclidean {
+        track_id: t0_id,
+        clip_idx: 0,
+        pulses: 5,
+        rotation: 2,
+    }));
+    let active_r: Vec<usize> = s.project.tracks[0].clips[0]
+        .steps
+        .iter()
+        .enumerate()
+        .filter(|(_, st)| st.active)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(active_r.len(), 5);
+    assert_ne!(active_0, active_r);
+    assert!(s.undo());
+}

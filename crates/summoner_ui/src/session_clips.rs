@@ -131,6 +131,25 @@ pub fn toggle_step(
     true
 }
 
+pub fn toggle_step_mute(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    step.muted = !step.muted;
+    true
+}
+
 pub fn set_step_active(
     project: &mut ProjectConfig,
     track_id: u64,
@@ -338,6 +357,28 @@ pub fn apply_velocity_shape(
         return false;
     }
     crate::patterns::apply_velocity_shape(&mut clip.steps, shape);
+    true
+}
+
+pub fn generate_euclidean(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    pulses: usize,
+    rotation: isize,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() {
+        return false;
+    }
+    crate::patterns::apply_euclidean_steps(&mut clip.steps, pulses, rotation, root, &scale);
     true
 }
 

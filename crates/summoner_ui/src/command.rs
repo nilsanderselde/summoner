@@ -263,6 +263,11 @@ pub enum Command {
         clip_idx: usize,
         step_idx: usize,
     },
+    ToggleStepMute {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+    },
     SetStepNote {
         track_id: u64,
         clip_idx: usize,
@@ -317,6 +322,12 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
         preset: crate::patterns::PatternPreset,
+    },
+    GenerateEuclidean {
+        track_id: u64,
+        clip_idx: usize,
+        pulses: usize,
+        rotation: isize,
     },
     ApplyVelocityShape {
         track_id: u64,

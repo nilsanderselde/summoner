@@ -557,6 +557,29 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 }
             }
         });
+        ui.menu_button("Euclid ▾", |ui| {
+            let cur_len = session::track_clip(&session.project.tracks[t_idx], clip_idx)
+                .map(|c| c.steps.len())
+                .unwrap_or(16);
+            for &pulses in &[3usize, 4, 5, 7, 9, 11, 13] {
+                if pulses > cur_len {
+                    continue;
+                }
+                ui.menu_button(format!("{pulses} / {cur_len}"), |ui| {
+                    for rot in 0isize..=3 {
+                        if ui.button(format!("Rotate +{rot}")).clicked() {
+                            session.apply(Command::GenerateEuclidean {
+                                track_id,
+                                clip_idx,
+                                pulses,
+                                rotation: rot,
+                            });
+                            ui.close_menu();
+                        }
+                    }
+                });
+            }
+        });
         if ui
             .small_button("Dice")
             .on_hover_text("Generate deterministic in-scale variation")

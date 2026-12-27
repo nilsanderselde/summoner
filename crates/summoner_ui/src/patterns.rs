@@ -239,3 +239,30 @@ pub fn apply_velocity_shape(steps: &mut [TrackerStepConfig], shape: VelocityShap
         seen += 1;
     }
 }
+
+/// Distribute `pulses` evenly across `steps.len()` using Bresenham/Euclidean spacing and `rotation`.
+pub fn apply_euclidean_steps(
+    steps: &mut [TrackerStepConfig],
+    pulses: usize,
+    rotation: isize,
+    root_note: u8,
+    scale_type: &str,
+) {
+    let n = steps.len();
+    if n == 0 {
+        return;
+    }
+    let k = pulses.min(n);
+    let scale_pcs = catalog::scale_pitch_classes(root_note, scale_type);
+    for (i, step) in steps.iter_mut().enumerate() {
+        let idx = ((i as isize - rotation).rem_euclid(n as isize)) as usize;
+        // Bresenham Euclidean pulse test: pulse whenever floor((idx+1)*k/n) > floor(idx*k/n)
+        let active = k > 0 && ((idx + 1) * k) / n > (idx * k) / n;
+        step.active = active;
+        step.muted = false;
+        if active {
+            let pc = scale_pcs[idx % scale_pcs.len()] as f64;
+            step.note = (60.0 + pc).clamp(0.0, 127.0);
+        }
+    }
+}

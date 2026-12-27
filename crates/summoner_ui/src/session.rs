@@ -627,6 +627,16 @@ impl Session {
                 clip_idx,
                 step_idx,
             } => crate::session_clips::toggle_step(&mut self.project, track_id, clip_idx, step_idx),
+            Command::ToggleStepMute {
+                track_id,
+                clip_idx,
+                step_idx,
+            } => crate::session_clips::toggle_step_mute(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+            ),
             Command::SetStepNote {
                 track_id,
                 clip_idx,
@@ -894,6 +904,18 @@ impl Session {
                 track_id,
                 clip_idx,
                 shape,
+            ),
+            Command::GenerateEuclidean {
+                track_id,
+                clip_idx,
+                pulses,
+                rotation,
+            } => crate::session_clips::generate_euclidean(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                pulses,
+                rotation,
             ),
             Command::RandomizeClip {
                 track_id,

@@ -79,6 +79,11 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         step_idx: 0,
         pitch_offset: 0.5,
     });
+    session.apply(crate::command::Command::ToggleStepMute {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 1,
+    });
     session.apply(crate::command::Command::SetStepParamLock {
         track_id: t0_id,
         clip_idx: 0,

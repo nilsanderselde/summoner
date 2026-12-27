@@ -130,10 +130,22 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         }),
                                 );
 
-                                let pad_fill = if step.active { track_color } else { pal.bg };
+                                let pad_fill = if step.active && step.muted {
+                                    pal.surface
+                                } else if step.active {
+                                    track_color
+                                } else {
+                                    pal.bg
+                                };
                                 let pad_stroke = Stroke::new(
-                                    1.0_f32,
-                                    if step.active { track_color } else { pal.border },
+                                    if step.muted { 1.5_f32 } else { 1.0_f32 },
+                                    if step.muted {
+                                        pal.mute_amber
+                                    } else if step.active {
+                                        track_color
+                                    } else {
+                                        pal.border
+                                    },
                                 );
                                 let (pad_rect, pad_resp) = ui.allocate_exact_size(
                                     egui::vec2(34.0, 42.0),
@@ -142,7 +154,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                 let p = ui.painter();
                                 p.rect_filled(pad_rect, Rounding::same(4.0), pad_fill);
                                 p.rect_stroke(pad_rect, Rounding::same(4.0), pad_stroke);
-                                if step.active {
+                                if step.active && !step.muted {
                                     let vh =
                                         (pad_rect.height() - 4.0) * step.velocity.clamp(0.0, 1.0);
                                     let vrect = Rect::from_min_max(
@@ -157,10 +169,27 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         Rounding::same(2.0),
                                         Color32::from_rgba_unmultiplied(255, 255, 255, 55),
                                     );
+                                } else if step.muted {
+                                    p.text(
+                                        pad_rect.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "M",
+                                        egui::FontId::monospace(11.0),
+                                        pal.mute_amber,
+                                    );
                                 }
 
-                                // Click-and-drag step painting
-                                if pad_resp.is_pointer_button_down_on() && paint_state.is_none() {
+                                let pad_resp =
+                                    pad_resp.on_hover_text("Click/drag: toggle • Right-click: mute/unmute step");
+                                if pad_resp.secondary_clicked() {
+                                    session.apply(Command::ToggleStepMute {
+                                        track_id,
+                                        clip_idx,
+                                        step_idx: si,
+                                    });
+                                } else if pad_resp.is_pointer_button_down_on()
+                                    && paint_state.is_none()
+                                {
                                     let target = !step.active;
                                     *paint_state = Some(target);
                                     session.apply(Command::SetStepActive {
