@@ -25,12 +25,14 @@ pub enum MixerAction {
     AddVcaTrack { name: String, group: u32 },
 }
 
-/// Live telemetry passed into the Mixer console each frame.
+/// Live telemetry & scene snapshots passed into the Mixer console each frame.
 pub struct MixerMeters<'a> {
     pub track_peaks: &'a [(f32, f32)],
     pub master_peaks: (f32, f32),
     pub master_lufs: f32,
     pub scope: &'a ScopeBuffer,
+    pub snapshots: &'a mut [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
+    pub morph_t: &'a mut f32,
 }
 
 /// Render the Mixer console inside the central panel.
@@ -47,32 +49,77 @@ pub fn show(
     let any_solo = solo_count > 0;
     let any_mute = mute_count > 0;
 
-    if any_mute || any_solo {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("MIXER")
-                    .small()
-                    .strong()
-                    .color(pal.text_muted),
-            );
-            if any_mute
-                && ui
-                    .small_button(format!("Unmute All ({mute_count})"))
-                    .on_hover_text("Clear mute on all tracks")
-                    .clicked()
-            {
-                session.apply(Command::ClearAllMutes);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("MIXER")
+                .small()
+                .strong()
+                .color(pal.text_muted),
+        );
+        ui.separator();
+        ui.label(RichText::new("Scenes:").small().color(pal.text_muted));
+        for (i, label) in ["A", "B", "C", "D"].iter().enumerate() {
+            let filled = meters.snapshots[i].is_some();
+            let btn = egui::Button::new(RichText::new(*label).small().strong().color(if filled {
+                pal.on_accent
+            } else {
+                pal.text_muted
+            }))
+            .fill(if filled { pal.accent } else { pal.surface })
+            .min_size(egui::vec2(24.0, 20.0));
+            let tip = if filled {
+                format!("Click: recall Scene {label} • Right-click: overwrite")
+            } else {
+                format!("Click to capture Scene {label}")
+            };
+            let resp = ui.add(btn).on_hover_text(tip);
+            if resp.secondary_clicked() || (resp.clicked() && !filled) {
+                meters.snapshots[i] =
+                    Some(summoner_project::mixer_snapshots::MixerSnapshot::capture(
+                        i as u32 + 1,
+                        label,
+                        &session.project,
+                    ));
+            } else if resp.clicked() {
+                if let Some(ref snap) = meters.snapshots[i] {
+                    session.apply(Command::ApplyMixerSnapshot(Box::new(snap.clone())));
+                }
             }
-            if any_solo
-                && ui
-                    .small_button(format!("Clear Solos ({solo_count})"))
-                    .on_hover_text("Clear solo on all tracks")
-                    .clicked()
-            {
-                session.apply(Command::ClearAllSolos);
+        }
+        if let (Some(sa), Some(sb)) = (meters.snapshots[0].clone(), meters.snapshots[1].clone()) {
+            ui.label(RichText::new("A↔B").small().color(pal.text_muted));
+            let morph_resp = ui
+                .add(
+                    egui::Slider::new(meters.morph_t, 0.0..=1.0)
+                        .show_value(false)
+                        .smart_aim(false),
+                )
+                .on_hover_text("Morph live mix & device params between Scene A and Scene B");
+            if morph_resp.changed() {
+                session.apply(Command::MorphMixerSnapshots {
+                    a: Box::new(sa),
+                    b: Box::new(sb),
+                    t: *meters.morph_t,
+                });
             }
-        });
-    }
+        }
+        if any_mute
+            && ui
+                .small_button(format!("Unmute All ({mute_count})"))
+                .on_hover_text("Clear mute on all tracks")
+                .clicked()
+        {
+            session.apply(Command::ClearAllMutes);
+        }
+        if any_solo
+            && ui
+                .small_button(format!("Clear Solos ({solo_count})"))
+                .on_hover_text("Clear solo on all tracks")
+                .clicked()
+        {
+            session.apply(Command::ClearAllSolos);
+        }
+    });
 
     let strip_h = (ui.available_height() - 16.0).max(320.0);
 

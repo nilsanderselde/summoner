@@ -305,6 +305,12 @@ impl Session {
             }
             Command::ClearAllMutes => crate::session_auto::clear_all_mutes(&mut self.project),
             Command::ClearAllSolos => crate::session_auto::clear_all_solos(&mut self.project),
+            Command::ApplyMixerSnapshot(snapshot) => {
+                crate::session_routing::apply_mixer_snapshot(&mut self.project, &snapshot)
+            }
+            Command::MorphMixerSnapshots { a, b, t } => {
+                crate::session_routing::morph_mixer_snapshots(&mut self.project, &a, &b, t)
+            }
             Command::SetTrackStereoWidth { track_id, width } => {
                 crate::session_auto::set_track_stereo_width(&mut self.project, track_id, width)
             }

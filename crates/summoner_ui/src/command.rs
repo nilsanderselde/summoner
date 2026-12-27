@@ -158,6 +158,12 @@ pub enum Command {
     },
     ClearAllMutes,
     ClearAllSolos,
+    ApplyMixerSnapshot(Box<summoner_project::mixer_snapshots::MixerSnapshot>),
+    MorphMixerSnapshots {
+        a: Box<summoner_project::mixer_snapshots::MixerSnapshot>,
+        b: Box<summoner_project::mixer_snapshots::MixerSnapshot>,
+        t: f32,
+    },
     SetTrackStereoWidth {
         track_id: u64,
         width: f32,
@@ -571,6 +577,7 @@ impl Command {
                 target_return_id,
                 ..
             } => Some(format!("send.{source_track_id}.{target_return_id}")),
+            Command::MorphMixerSnapshots { .. } => Some("mixer.morph".to_string()),
             Command::SetTrackSidechain { dest_track_id, .. } => Some(format!("sc.{dest_track_id}")),
             Command::SetAudioClipProps {
                 track_id, clip_idx, ..

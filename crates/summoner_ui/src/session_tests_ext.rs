@@ -859,3 +859,44 @@ fn vca_groups_solo_mode_and_diatonic_transpose() {
     }));
     assert_eq!(s.project.tracks[0].clips[0].steps[0].note, 60.0);
 }
+
+#[test]
+fn mixer_snapshots_recall_and_morph() {
+    use summoner_project::mixer_snapshots::MixerSnapshot;
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    assert!(s.apply(Command::SetTrackGain {
+        track_id: t0_id,
+        gain: 0.4,
+    }));
+    assert!(s.apply(Command::SetTrackPan {
+        track_id: t0_id,
+        pan: -0.5,
+    }));
+    let snap_a = MixerSnapshot::capture(1, "A", &s.project);
+
+    assert!(s.apply(Command::SetTrackGain {
+        track_id: t0_id,
+        gain: 1.0,
+    }));
+    assert!(s.apply(Command::SetTrackPan {
+        track_id: t0_id,
+        pan: 0.5,
+    }));
+    let snap_b = MixerSnapshot::capture(2, "B", &s.project);
+
+    assert!(s.apply(Command::ApplyMixerSnapshot(Box::new(snap_a.clone()))));
+    assert!((s.project.tracks[0].gain - 0.4).abs() < 1e-4);
+    assert!((s.project.tracks[0].pan - (-0.5)).abs() < 1e-4);
+    assert!(s.undo());
+    assert!((s.project.tracks[0].gain - 1.0).abs() < 1e-4);
+
+    assert!(s.apply(Command::MorphMixerSnapshots {
+        a: Box::new(snap_a),
+        b: Box::new(snap_b),
+        t: 0.5,
+    }));
+    assert!((s.project.tracks[0].gain - 0.7).abs() < 1e-4);
+    assert!(s.project.tracks[0].pan.abs() < 1e-4);
+    let _runner = GraphRunner::new(&s.project);
+}

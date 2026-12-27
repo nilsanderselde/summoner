@@ -79,6 +79,8 @@ pub struct App {
     rng_seed: u64,
     clip_clipboard: Option<Vec<summoner_project::schema::TrackerStepConfig>>,
     chain_clipboard: Option<Vec<summoner_project::schema::NodeConfig>>,
+    mixer_snapshots: [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
+    mixer_morph_t: f32,
     last_window_title: String,
     pending_note_off: Option<(usize, u8, Instant)>,
 }
@@ -139,6 +141,8 @@ impl App {
             rng_seed: 0x517c_c1b7_2722_0a95,
             clip_clipboard: None,
             chain_clipboard: None,
+            mixer_snapshots: [None, None, None, None],
+            mixer_morph_t: 0.0,
             last_window_title: String::new(),
             pending_note_off: None,
         }
@@ -275,6 +279,8 @@ impl App {
                     project: Box::new(proj),
                     path: None,
                 });
+                self.mixer_snapshots = [None, None, None, None];
+                self.mixer_morph_t = 0.0;
                 self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
                 self.selected_clip_idx = 0;
                 self.device_target_master = false;
@@ -288,6 +294,8 @@ impl App {
                     project: Box::new(proj),
                     path: None,
                 });
+                self.mixer_snapshots = [None, None, None, None];
+                self.mixer_morph_t = 0.0;
                 self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
                 self.selected_clip_idx = 0;
                 self.device_target_master = false;
@@ -301,6 +309,8 @@ impl App {
                     project: Box::new(proj),
                     path: None,
                 });
+                self.mixer_snapshots = [None, None, None, None];
+                self.mixer_morph_t = 0.0;
                 self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
                 self.selected_clip_idx = 0;
                 self.device_target_master = false;
@@ -316,6 +326,8 @@ impl App {
                                 project: Box::new(opened.project),
                                 path: Some(path.clone()),
                             });
+                            self.mixer_snapshots = [None, None, None, None];
+                            self.mixer_morph_t = 0.0;
                             self.selected_track_id =
                                 self.session.project.tracks.first().map(|t| t.id);
                             self.selected_clip_idx = 0;
@@ -417,6 +429,8 @@ impl App {
                                 project: Box::new(proj),
                                 path: None,
                             });
+                            self.mixer_snapshots = [None, None, None, None];
+                            self.mixer_morph_t = 0.0;
                             self.selected_track_id =
                                 self.session.project.tracks.first().map(|t| t.id);
                             self.selected_clip_idx = 0;
@@ -741,6 +755,8 @@ impl eframe::App for App {
                         master_peaks: self.master_peaks,
                         master_lufs: self.master_lufs,
                         scope: &self.scope,
+                        snapshots: &mut self.mixer_snapshots,
+                        morph_t: &mut self.mixer_morph_t,
                     },
                 ) {
                     match action {

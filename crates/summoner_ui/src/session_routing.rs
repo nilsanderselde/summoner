@@ -483,6 +483,52 @@ pub fn set_track_solo_mode(project: &mut ProjectConfig, track_id: u64, mode: Sol
     true
 }
 
+pub fn apply_mixer_snapshot(
+    project: &mut ProjectConfig,
+    snapshot: &summoner_project::mixer_snapshots::MixerSnapshot,
+) -> bool {
+    let before = project.tracks.clone();
+    snapshot.apply(project);
+    project.tracks != before
+}
+
+pub fn morph_mixer_snapshots(
+    project: &mut ProjectConfig,
+    a: &summoner_project::mixer_snapshots::MixerSnapshot,
+    b: &summoner_project::mixer_snapshots::MixerSnapshot,
+    t: f32,
+) -> bool {
+    if !t.is_finite() {
+        return false;
+    }
+    let alpha = t.clamp(0.0, 1.0);
+    let before = project.tracks.clone();
+    for track in &mut project.tracks {
+        let (Some(sa), Some(sb)) = (a.track_states.get(&track.id), b.track_states.get(&track.id))
+        else {
+            continue;
+        };
+        track.gain = sa.gain + (sb.gain - sa.gain) * alpha;
+        track.pan = sa.pan + (sb.pan - sa.pan) * alpha;
+        track.send_level = sa.send_level + (sb.send_level - sa.send_level) * alpha;
+        track.muted = if alpha < 0.5 { sa.muted } else { sb.muted };
+        track.soloed = if alpha < 0.5 { sa.soloed } else { sb.soloed };
+        for (node_idx, node) in track.nodes.iter_mut().enumerate() {
+            let (Some(pa), Some(pb)) =
+                (sa.node_params.get(&node_idx), sb.node_params.get(&node_idx))
+            else {
+                continue;
+            };
+            for (k, &va) in pa {
+                if let Some(&vb) = pb.get(k) {
+                    node.params.insert(k.clone(), va + (vb - va) * alpha);
+                }
+            }
+        }
+    }
+    project.tracks != before
+}
+
 pub fn remove_macro(project: &mut ProjectConfig, macro_idx: usize) -> bool {
     if macro_idx >= project.macro_bindings.len() {
         return false;

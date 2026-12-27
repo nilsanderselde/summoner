@@ -193,6 +193,21 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut new_param_names = HashMap::new();
     let mut chain_clipboard = Some(session.project.tracks[0].nodes.clone());
     let mut scope = ScopeBuffer::new();
+    let mut mixer_snapshots = [
+        Some(summoner_project::mixer_snapshots::MixerSnapshot::capture(
+            1,
+            "A",
+            &session.project,
+        )),
+        Some(summoner_project::mixer_snapshots::MixerSnapshot::capture(
+            2,
+            "B",
+            &session.project,
+        )),
+        None,
+        None,
+    ];
+    let mut mixer_morph_t = 0.5_f32;
     scope.push_slice(&[0.0, 0.3, -0.4, 0.5, -0.2, 0.1]);
 
     let mut renaming_project = false;
@@ -268,6 +283,8 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     master_peaks: (0.7, 0.65),
                     master_lufs: -12.4,
                     scope: &scope,
+                    snapshots: &mut mixer_snapshots,
+                    morph_t: &mut mixer_morph_t,
                 },
             );
         });
@@ -335,6 +352,8 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     master_peaks: (0.7, 0.65),
                     master_lufs: -12.4,
                     scope: &scope,
+                    snapshots: &mut mixer_snapshots,
+                    morph_t: &mut mixer_morph_t,
                 },
             );
         });
@@ -359,6 +378,8 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         master_peaks: (0.6, 0.6),
                         master_lufs: -13.0,
                         scope: &scope,
+                        snapshots: &mut mixer_snapshots,
+                        morph_t: &mut mixer_morph_t,
                     },
                 );
             });
