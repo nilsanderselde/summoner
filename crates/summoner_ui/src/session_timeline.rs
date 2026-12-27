@@ -5,7 +5,8 @@
 //! Timeline markers, chord track, key changes, tempo map, and meter mutations.
 
 use summoner_project::schema::{
-    ChordEventConfig, KeyPointConfig, MarkerConfig, ProjectConfig, TempoPointConfig,
+    ChordEventConfig, KeyPointConfig, MarkerConfig, MeterPointConfig, ProjectConfig,
+    TempoPointConfig,
 };
 
 pub fn apply_chord_progression(
@@ -228,5 +229,61 @@ pub fn clear_tempo_points(project: &mut ProjectConfig) -> bool {
         return false;
     }
     project.transport.tempo_points.clear();
+    true
+}
+
+pub fn upsert_meter_point(
+    project: &mut ProjectConfig,
+    beat: f64,
+    numerator: u8,
+    denominator: u8,
+) -> bool {
+    if !beat.is_finite() {
+        return false;
+    }
+    let b = beat.max(0.0);
+    let num = numerator.clamp(1, 16);
+    let den = match denominator {
+        2 | 4 | 8 | 16 => denominator,
+        _ => 4,
+    };
+    let mp = MeterPointConfig {
+        beat: b,
+        numerator: num,
+        denominator: den,
+    };
+    if let Some(existing) = project
+        .transport
+        .meter_points
+        .iter_mut()
+        .find(|p| (p.beat - b).abs() < 1e-4)
+    {
+        if *existing == mp {
+            return false;
+        }
+        *existing = mp;
+    } else {
+        project.transport.meter_points.push(mp);
+    }
+    project
+        .transport
+        .meter_points
+        .sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    true
+}
+
+pub fn remove_meter_point(project: &mut ProjectConfig, index: usize) -> bool {
+    if index >= project.transport.meter_points.len() {
+        return false;
+    }
+    project.transport.meter_points.remove(index);
+    true
+}
+
+pub fn clear_meter_points(project: &mut ProjectConfig) -> bool {
+    if project.transport.meter_points.is_empty() {
+        return false;
+    }
+    project.transport.meter_points.clear();
     true
 }

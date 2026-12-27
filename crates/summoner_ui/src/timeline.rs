@@ -236,6 +236,66 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 ui.close_menu();
             }
         });
+        ui.menu_button("+ Meter ▾", |ui| {
+            let beat = (params.current_beat * 4.0).round() / 4.0;
+            let mps = session.project.transport.meter_points.clone();
+            if !mps.is_empty() {
+                for (mi, mp) in mps.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(format!(
+                            "{:.1}b: {}/{}",
+                            mp.beat, mp.numerator, mp.denominator
+                        ));
+                        if ui.small_button("×").clicked() {
+                            session.apply(Command::RemoveMeterPoint { index: mi });
+                        }
+                    });
+                }
+                if ui.button("Clear Meter Map").clicked() {
+                    session.apply(Command::ClearMeterPoints);
+                    ui.close_menu();
+                }
+                ui.separator();
+            }
+            for (num, den) in [(3, 4), (4, 4), (5, 4), (6, 8), (7, 8), (9, 8), (11, 8)] {
+                if ui.button(format!("{num}/{den}")).clicked() {
+                    session.apply(Command::UpsertMeterPoint {
+                        beat,
+                        numerator: num,
+                        denominator: den,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
+        let mut rm_meter: Option<usize> = None;
+        for (mi, mp) in session
+            .project
+            .transport
+            .meter_points
+            .iter()
+            .take(4)
+            .enumerate()
+        {
+            let resp = ui
+                .small_button(
+                    RichText::new(format!("{}/{}", mp.numerator, mp.denominator))
+                        .small()
+                        .color(pal.text),
+                )
+                .on_hover_text(format!(
+                    "Meter at beat {:.1} — click: jump • right-click: remove",
+                    mp.beat
+                ));
+            if resp.secondary_clicked() {
+                rm_meter = Some(mi);
+            } else if resp.clicked() {
+                *params.seek_beat = Some(mp.beat);
+            }
+        }
+        if let Some(mi) = rm_meter {
+            session.apply(Command::RemoveMeterPoint { index: mi });
+        }
         if !session.project.markers.is_empty() {
             for m in session.project.markers.iter().take(6) {
                 if ui

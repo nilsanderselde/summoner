@@ -295,6 +295,15 @@ pub enum Command {
         index: usize,
     },
     ClearTempoPoints,
+    UpsertMeterPoint {
+        beat: f64,
+        numerator: u8,
+        denominator: u8,
+    },
+    RemoveMeterPoint {
+        index: usize,
+    },
+    ClearMeterPoints,
     SetTrackTuning {
         track_id: u64,
         edo: Option<u32>,
@@ -505,6 +514,12 @@ pub enum Command {
         clip_idx: usize,
         time_stretch: f64,
     },
+    SetClipGainAndPitch {
+        track_id: u64,
+        clip_idx: usize,
+        gain: f64,
+        pitch_offset: f64,
+    },
 
     // Automation
     UpsertAutomationPoint {
@@ -682,6 +697,9 @@ impl Command {
             Command::SetClipTimeStretch {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.stretch")),
+            Command::SetClipGainAndPitch {
+                track_id, clip_idx, ..
+            } => Some(format!("clip.{track_id}.{clip_idx}.gp")),
             Command::SetStepNote {
                 track_id,
                 clip_idx,

@@ -499,6 +499,22 @@ impl Session {
             Command::ClearTempoPoints => {
                 crate::session_timeline::clear_tempo_points(&mut self.project)
             }
+            Command::UpsertMeterPoint {
+                beat,
+                numerator,
+                denominator,
+            } => crate::session_timeline::upsert_meter_point(
+                &mut self.project,
+                beat,
+                numerator,
+                denominator,
+            ),
+            Command::RemoveMeterPoint { index } => {
+                crate::session_timeline::remove_meter_point(&mut self.project, index)
+            }
+            Command::ClearMeterPoints => {
+                crate::session_timeline::clear_meter_points(&mut self.project)
+            }
             Command::SetProjectMetadata {
                 genre,
                 key,
@@ -1025,6 +1041,18 @@ impl Session {
                 track_id,
                 clip_idx,
                 time_stretch,
+            ),
+            Command::SetClipGainAndPitch {
+                track_id,
+                clip_idx,
+                gain,
+                pitch_offset,
+            } => crate::session_clips::set_clip_gain_and_pitch(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                gain,
+                pitch_offset,
             ),
             Command::ApplyDeviceChain { target, kinds } => {
                 crate::session_devices::apply_device_chain(&mut self.project, target, kinds)

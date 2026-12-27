@@ -213,6 +213,8 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         } else {
             1.0
         };
+        let mut clip_gain = clip.gain;
+        let mut clip_pitch = clip.pitch_offset;
         let mut swing_pct = clip.steps.get(1).map(|s| s.swing * 100.0).unwrap_or(0.0);
 
         ui.separator();
@@ -356,6 +358,47 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 track_id,
                 clip_idx,
                 time_stretch,
+            });
+        }
+        let cg_resp = ui
+            .add(
+                egui::DragValue::new(&mut clip_gain)
+                    .range(0.0..=2.0)
+                    .speed(0.02)
+                    .fixed_decimals(2)
+                    .prefix("G "),
+            )
+            .on_hover_text("Non-destructive clip velocity multiplier (double-click resets to 1.0)");
+        let cp_resp = ui
+            .add(
+                egui::DragValue::new(&mut clip_pitch)
+                    .range(-24.0..=24.0)
+                    .speed(0.25)
+                    .fixed_decimals(1)
+                    .prefix("Pt ")
+                    .suffix("st"),
+            )
+            .on_hover_text("Non-destructive clip pitch offset in semitones (double-click resets to 0)");
+        if cg_resp.double_clicked() {
+            session.apply(Command::SetClipGainAndPitch {
+                track_id,
+                clip_idx,
+                gain: 1.0,
+                pitch_offset: clip_pitch,
+            });
+        } else if cp_resp.double_clicked() {
+            session.apply(Command::SetClipGainAndPitch {
+                track_id,
+                clip_idx,
+                gain: clip_gain,
+                pitch_offset: 0.0,
+            });
+        } else if cg_resp.changed() || cp_resp.changed() {
+            session.apply(Command::SetClipGainAndPitch {
+                track_id,
+                clip_idx,
+                gain: clip_gain,
+                pitch_offset: clip_pitch,
             });
         }
     });

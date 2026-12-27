@@ -360,3 +360,61 @@ fn audio_clip_loop_and_fade_curves() {
     );
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn meter_points_and_clip_gain_pitch() {
+    let mut s = Session::new(starter_project(), None);
+    // Out-of-order insert + invalid denominator fallback + overwrite
+    assert!(s.apply(Command::UpsertMeterPoint {
+        beat: 8.0,
+        numerator: 7,
+        denominator: 8,
+    }));
+    assert!(s.apply(Command::UpsertMeterPoint {
+        beat: 0.0,
+        numerator: 20,  // clamped to 16
+        denominator: 5, // normalized to 4
+    }));
+    let mps = &s.project.transport.meter_points;
+    assert_eq!(mps.len(), 2);
+    assert_eq!(mps[0].beat, 0.0);
+    assert_eq!(mps[0].numerator, 16);
+    assert_eq!(mps[0].denominator, 4);
+    assert_eq!(mps[1].beat, 8.0);
+    assert_eq!(mps[1].numerator, 7);
+    assert_eq!(mps[1].denominator, 8);
+
+    // Non-destructive clip gain & pitch offset clamping + coalescing
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::SetClipGainAndPitch {
+        track_id: tid,
+        clip_idx: 0,
+        gain: 5.0,          // clamped to 2.0
+        pitch_offset: -40., // clamped to -24.0
+    }));
+    let clip = &s.project.tracks[0].clips[0];
+    assert!((clip.gain - 2.0).abs() < 1e-4);
+    assert!((clip.pitch_offset + 24.0).abs() < 1e-4);
+    assert!(s.apply(Command::SetClipGainAndPitch {
+        track_id: tid,
+        clip_idx: 0,
+        gain: 0.65,
+        pitch_offset: 7.0,
+    }));
+    assert!(s.undo());
+    assert!((s.project.tracks[0].clips[0].gain - 1.0).abs() < 1e-4);
+    assert!(s.redo());
+    assert!((s.project.tracks[0].clips[0].pitch_offset - 7.0).abs() < 1e-4);
+
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    assert!(s.apply(Command::RemoveMeterPoint { index: 0 }));
+    assert_eq!(s.project.transport.meter_points.len(), 1);
+    assert!(s.apply(Command::ClearMeterPoints));
+    assert!(s.project.transport.meter_points.is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project.transport.meter_points.len(), 1);
+}

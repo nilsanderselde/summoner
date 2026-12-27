@@ -633,3 +633,29 @@ pub fn set_step_mpe_curve(
     step.mpe_pitch_curve = clean;
     true
 }
+
+pub fn set_clip_gain_and_pitch(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    gain: f64,
+    pitch_offset: f64,
+) -> bool {
+    if !gain.is_finite() || !pitch_offset.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let next_gain = gain.clamp(0.0, 2.0);
+    let next_pitch = pitch_offset.clamp(-24.0, 24.0);
+    if (clip.gain - next_gain).abs() < 1e-4 && (clip.pitch_offset - next_pitch).abs() < 1e-4 {
+        return false;
+    }
+    clip.gain = next_gain;
+    clip.pitch_offset = next_pitch;
+    true
+}
