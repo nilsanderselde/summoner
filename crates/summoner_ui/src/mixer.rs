@@ -38,8 +38,37 @@ pub fn show(
     meters: MixerMeters<'_>,
 ) -> Option<MixerAction> {
     let mut action = None;
-    let strip_h = (ui.available_height() - 16.0).max(320.0);
     let any_solo = session.project.tracks.iter().any(|t| t.soloed);
+    let any_mute = session.project.tracks.iter().any(|t| t.muted);
+
+    if any_mute || any_solo {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("MIXER")
+                    .small()
+                    .strong()
+                    .color(theme::TEXT_MUTED),
+            );
+            if any_mute
+                && ui
+                    .small_button("Unmute All")
+                    .on_hover_text("Clear mute on all tracks")
+                    .clicked()
+            {
+                session.apply(Command::ClearAllMutes);
+            }
+            if any_solo
+                && ui
+                    .small_button("Clear Solos")
+                    .on_hover_text("Clear solo on all tracks")
+                    .clicked()
+            {
+                session.apply(Command::ClearAllSolos);
+            }
+        });
+    }
+
+    let strip_h = (ui.available_height() - 16.0).max(320.0);
 
     ui.horizontal_top(|ui| {
         let master_w = 160.0;

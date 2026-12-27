@@ -143,3 +143,39 @@ pub fn transpose_steps(
         };
     }
 }
+
+/// Deterministically generate an in-scale rhythmic/melodic variation from `seed`.
+pub fn randomize_steps(
+    steps: &mut [TrackerStepConfig],
+    seed: u64,
+    root_note: u8,
+    scale_type: &str,
+) {
+    if steps.is_empty() {
+        return;
+    }
+    let scale_pcs = catalog::scale_pitch_classes(root_note, scale_type);
+    let mut state = seed.max(0x9e37_79b9_7f4a_7c15);
+    let mut next_u64 = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for (i, step) in steps.iter_mut().enumerate() {
+        let r = next_u64();
+        // Slightly favor downbeats for groovier results
+        let threshold = if i % 4 == 0 { 68 } else { 44 };
+        let active = (r % 100) < threshold;
+        step.active = active;
+        let pc = scale_pcs[(next_u64() as usize) % scale_pcs.len()] as f64;
+        let oct = match next_u64() % 4 {
+            0 => 48.0,
+            1 | 2 => 60.0,
+            _ => 72.0,
+        };
+        step.note = (oct + pc).clamp(0.0, 127.0);
+        step.velocity = 0.55 + ((next_u64() % 40) as f32) * 0.01;
+        step.gate = 0.35 + ((next_u64() % 55) as f32) * 0.01;
+    }
+}

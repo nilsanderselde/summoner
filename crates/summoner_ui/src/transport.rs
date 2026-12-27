@@ -25,6 +25,7 @@ pub enum TransportAction {
     PlayToggle,
     StopAndRewind,
     MetronomeToggle,
+    TapTempo,
     AudioSettings,
     Shortcuts,
     Open,
@@ -242,6 +243,13 @@ pub fn show(
             );
             if resp.changed() {
                 session.apply(Command::SetBpm(bpm));
+            }
+            if ui
+                .small_button("Tap")
+                .on_hover_text("Tap tempo (click repeatedly)")
+                .clicked()
+            {
+                action = Some(TransportAction::TapTempo);
             }
 
             let loop_on = session.project.loop_enabled;

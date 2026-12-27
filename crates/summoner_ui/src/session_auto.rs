@@ -483,3 +483,46 @@ pub fn set_track_send(
     }
     project.add_track_send(source_track_id, target_return_id, clamped, false)
 }
+
+pub fn clear_all_mutes(project: &mut ProjectConfig) -> bool {
+    let mut changed = false;
+    for t in &mut project.tracks {
+        if t.muted {
+            t.muted = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub fn clear_all_solos(project: &mut ProjectConfig) -> bool {
+    let mut changed = false;
+    for t in &mut project.tracks {
+        if t.soloed {
+            t.soloed = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub fn randomize_clip(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    seed: u64,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() {
+        return false;
+    }
+    crate::patterns::randomize_steps(&mut clip.steps, seed, root, &scale);
+    true
+}

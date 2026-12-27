@@ -548,3 +548,35 @@ fn tuning_presets_time_sig_templates_and_return_sends() {
     }));
     assert!(s.project.tracks[0].sends.is_empty());
 }
+
+#[test]
+fn randomize_clear_mutes_solos_and_duplicate_device() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::ToggleTrackMute { track_id: 1 }));
+    assert!(s.apply(Command::ToggleTrackSolo { track_id: 2 }));
+    assert!(s.apply(Command::ClearAllMutes));
+    assert!(s.apply(Command::ClearAllSolos));
+    assert!(!s.project.tracks[0].muted);
+    assert!(!s.project.tracks[1].soloed);
+
+    assert!(s.apply(Command::RandomizeClip {
+        track_id: 1,
+        clip_idx: 0,
+        seed: 42,
+    }));
+    // Every randomized note should be inside Track 1's Minor scale (root 0)
+    for st in &s.project.tracks[0].clips[0].steps {
+        assert!(catalog::is_note_in_scale(st.note as i32, 0, "Minor"));
+    }
+
+    let before_devs = s.project.tracks[0].nodes.len();
+    assert!(s.apply(Command::DuplicateDevice {
+        target: DeviceTarget::Track(1),
+        node_idx: 0,
+    }));
+    assert_eq!(s.project.tracks[0].nodes.len(), before_devs + 1);
+    assert_eq!(
+        s.project.tracks[0].nodes[0].kind,
+        s.project.tracks[0].nodes[1].kind
+    );
+}

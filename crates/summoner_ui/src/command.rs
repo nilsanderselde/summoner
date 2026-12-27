@@ -78,6 +78,8 @@ pub enum Command {
     ToggleTrackSolo {
         track_id: u64,
     },
+    ClearAllMutes,
+    ClearAllSolos,
     SetTrackStereoWidth {
         track_id: u64,
         width: f32,
@@ -227,6 +229,11 @@ pub enum Command {
         clip_idx: usize,
         preset: crate::patterns::PatternPreset,
     },
+    RandomizeClip {
+        track_id: u64,
+        clip_idx: usize,
+        seed: u64,
+    },
     RenameClip {
         track_id: u64,
         clip_idx: usize,
@@ -293,6 +300,10 @@ pub enum Command {
         target: DeviceTarget,
         from_idx: usize,
         to_idx: usize,
+    },
+    DuplicateDevice {
+        target: DeviceTarget,
+        node_idx: usize,
     },
     SetDeviceParam {
         target: DeviceTarget,

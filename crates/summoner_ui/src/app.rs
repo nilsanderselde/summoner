@@ -64,6 +64,8 @@ pub struct App {
     rename_buf: String,
     renaming_project: bool,
     project_name_buf: String,
+    tap_times: Vec<Instant>,
+    rng_seed: u64,
 }
 
 impl App {
@@ -108,6 +110,8 @@ impl App {
             rename_buf: String::new(),
             renaming_project: false,
             project_name_buf: String::new(),
+            tap_times: Vec::new(),
+            rng_seed: 0x517c_c1b7_2722_0a95,
         }
     }
 
@@ -175,6 +179,32 @@ impl App {
             TransportAction::MetronomeToggle => {
                 self.metronome_enabled = !self.metronome_enabled;
                 self.engine.set_metronome_enabled(self.metronome_enabled);
+            }
+            TransportAction::TapTempo => {
+                let now = Instant::now();
+                if let Some(&last) = self.tap_times.last() {
+                    if now.duration_since(last) > Duration::from_secs(2) {
+                        self.tap_times.clear();
+                    }
+                }
+                self.tap_times.push(now);
+                if self.tap_times.len() > 5 {
+                    self.tap_times.remove(0);
+                }
+                if self.tap_times.len() >= 2 {
+                    let span = self
+                        .tap_times
+                        .last()
+                        .unwrap()
+                        .duration_since(self.tap_times[0])
+                        .as_secs_f64();
+                    let intervals = (self.tap_times.len() - 1) as f64;
+                    if span > 0.05 {
+                        let bpm = (60.0 * intervals / span).clamp(20.0, 300.0);
+                        self.session
+                            .apply(Command::SetBpm((bpm * 10.0).round() / 10.0));
+                    }
+                }
             }
             TransportAction::AudioSettings => {
                 self.show_audio_settings = !self.show_audio_settings;
@@ -652,6 +682,7 @@ impl eframe::App for App {
                         show_step_expr: &mut self.show_step_expr,
                         auto_target_key: &mut self.auto_target_key,
                         auto_curve: &mut self.auto_curve,
+                        rng_seed: &mut self.rng_seed,
                     },
                 );
                 if let Some(beat) = seek_beat {

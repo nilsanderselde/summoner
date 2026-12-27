@@ -302,6 +302,8 @@ impl Session {
                 track.soloed = !track.soloed;
                 true
             }
+            Command::ClearAllMutes => crate::session_auto::clear_all_mutes(&mut self.project),
+            Command::ClearAllSolos => crate::session_auto::clear_all_solos(&mut self.project),
             Command::SetTrackStereoWidth { track_id, width } => {
                 crate::session_auto::set_track_stereo_width(&mut self.project, track_id, width)
             }
@@ -721,6 +723,16 @@ impl Session {
                 nodes.insert(to_idx, node);
                 true
             }
+            Command::DuplicateDevice { target, node_idx } => {
+                let Some(nodes) = self.devices_mut(target) else {
+                    return false;
+                };
+                let Some(src) = nodes.get(node_idx).cloned() else {
+                    return false;
+                };
+                nodes.insert(node_idx + 1, src);
+                true
+            }
             Command::SetDeviceParam {
                 target,
                 node_idx,
@@ -856,6 +868,11 @@ impl Session {
                 crate::patterns::apply_pattern_preset(&mut clip.steps, preset, root, &scale);
                 true
             }
+            Command::RandomizeClip {
+                track_id,
+                clip_idx,
+                seed,
+            } => crate::session_auto::randomize_clip(&mut self.project, track_id, clip_idx, seed),
             Command::RenameClip {
                 track_id,
                 clip_idx,

@@ -272,5 +272,57 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                     }
                 }
             }
+
+            // Velocity lane directly beneath the note grid
+            ui.add_space(4.0);
+            let vel_h = 36.0;
+            let (vel_rect, vel_resp) =
+                ui.allocate_exact_size(egui::vec2(grid_w, vel_h), Sense::click_and_drag());
+            let vp = ui.painter();
+            vp.rect_filled(vel_rect, Rounding::same(3.0), theme::BG);
+            vp.rect_stroke(
+                vel_rect,
+                Rounding::same(3.0),
+                Stroke::new(1.0_f32, theme::BORDER),
+            );
+            vp.text(
+                Pos2::new(vel_rect.left() + 6.0, vel_rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                "VEL",
+                egui::FontId::monospace(9.5),
+                theme::TEXT_MUTED,
+            );
+            for (si, step) in ctx.clip.steps.iter().enumerate() {
+                let x = vel_rect.left() + KEY_W + si as f32 * COL_W;
+                let bar_h = (vel_rect.height() - 6.0) * step.velocity.clamp(0.0, 1.0);
+                let brect = Rect::from_min_max(
+                    Pos2::new(x + 6.0, vel_rect.bottom() - 3.0 - bar_h),
+                    Pos2::new(x + COL_W - 6.0, vel_rect.bottom() - 3.0),
+                );
+                let fill = if step.active {
+                    ctx.track_color
+                } else {
+                    theme::SURFACE
+                };
+                vp.rect_filled(brect, Rounding::same(2.0), fill);
+            }
+            if vel_resp.clicked() || vel_resp.dragged() {
+                if let Some(pos) = vel_resp.interact_pointer_pos() {
+                    if pos.x >= vel_rect.left() + KEY_W {
+                        let si = ((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize;
+                        if si >= 0 && (si as usize) < ctx.clip.steps.len() {
+                            let vel = ((vel_rect.bottom() - 3.0 - pos.y)
+                                / (vel_rect.height() - 6.0).max(1.0))
+                            .clamp(0.05, 1.0);
+                            session.apply(Command::SetStepVelocity {
+                                track_id: ctx.track_id,
+                                clip_idx: ctx.clip_idx,
+                                step_idx: si as usize,
+                                velocity: vel,
+                            });
+                        }
+                    }
+                }
+            }
         });
 }

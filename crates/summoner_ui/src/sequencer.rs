@@ -37,6 +37,7 @@ pub struct SequencerParams<'a> {
     pub show_step_expr: &'a mut bool,
     pub auto_target_key: &'a mut String,
     pub auto_curve: &'a mut AutomationCurve,
+    pub rng_seed: &'a mut u64,
 }
 
 const DIVISIONS: &[(&str, f64)] = &[
@@ -444,6 +445,21 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 }
             }
         });
+        if ui
+            .small_button("Dice")
+            .on_hover_text("Generate deterministic in-scale variation")
+            .clicked()
+        {
+            *params.rng_seed = params
+                .rng_seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            session.apply(Command::RandomizeClip {
+                track_id,
+                clip_idx,
+                seed: *params.rng_seed,
+            });
+        }
         if ui
             .small_button("←")
             .on_hover_text("Rotate steps left")

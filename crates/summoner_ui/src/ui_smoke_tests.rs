@@ -53,6 +53,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut show_step_expr = true;
     let mut auto_target_key = "master.gain".to_string();
     let mut auto_curve = AutomationCurve::Smooth;
+    let mut rng_seed = 42u64;
     let mut show_picker = true;
     let mut search = String::new();
     let mut filter = crate::catalog::DeviceBrowserFilter::Space;
@@ -104,6 +105,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         show_step_expr: &mut show_step_expr,
                         auto_target_key: &mut auto_target_key,
                         auto_curve: &mut auto_curve,
+                        rng_seed: &mut rng_seed,
                     },
                 );
             });
