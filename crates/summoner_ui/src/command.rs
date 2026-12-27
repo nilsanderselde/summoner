@@ -126,6 +126,14 @@ pub enum Command {
         is_reversed: bool,
         muted: bool,
     },
+    SetAudioClipLoopAndCurves {
+        track_id: u64,
+        clip_idx: usize,
+        loop_enabled: bool,
+        loop_length_beats: f64,
+        fade_in_curve: summoner_project::audio_clip::FadeCurve,
+        fade_out_curve: summoner_project::audio_clip::FadeCurve,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -665,6 +673,9 @@ impl Command {
             Command::SetAudioClipPlayback {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}.play")),
+            Command::SetAudioClipLoopAndCurves {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.loop")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

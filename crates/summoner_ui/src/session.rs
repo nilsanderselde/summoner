@@ -275,6 +275,22 @@ impl Session {
                 is_reversed,
                 muted,
             ),
+            Command::SetAudioClipLoopAndCurves {
+                track_id,
+                clip_idx,
+                loop_enabled,
+                loop_length_beats,
+                fade_in_curve,
+                fade_out_curve,
+            } => crate::session_routing::set_audio_clip_loop_and_curves(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                loop_enabled,
+                loop_length_beats,
+                fade_in_curve,
+                fade_out_curve,
+            ),
             Command::SetTrackSend {
                 source_track_id,
                 target_return_id,
@@ -404,7 +420,7 @@ impl Session {
                 duration_beats,
                 root_note,
                 quality,
-            } => crate::session_auto::add_chord_event(
+            } => crate::session_timeline::add_chord_event(
                 &mut self.project,
                 beat,
                 duration_beats,
@@ -412,19 +428,21 @@ impl Session {
                 quality,
             ),
             Command::RemoveChordEvent { index } => {
-                crate::session_auto::remove_chord_event(&mut self.project, index)
+                crate::session_timeline::remove_chord_event(&mut self.project, index)
             }
             Command::ApplyChordProgression {
                 root_note,
                 chords,
                 bar_beats,
-            } => crate::session_auto::apply_chord_progression(
+            } => crate::session_timeline::apply_chord_progression(
                 &mut self.project,
                 root_note,
                 chords,
                 bar_beats,
             ),
-            Command::ClearChordTrack => crate::session_auto::clear_chord_track(&mut self.project),
+            Command::ClearChordTrack => {
+                crate::session_timeline::clear_chord_track(&mut self.project)
+            }
             Command::SetTrackHarmony {
                 track_id,
                 root_note,
@@ -445,40 +463,42 @@ impl Session {
                 semitones,
             } => crate::session_auto::set_track_transpose(&mut self.project, track_id, semitones),
             Command::AddMarker { name, beat } => {
-                crate::session_auto::add_marker(&mut self.project, name, beat)
+                crate::session_timeline::add_marker(&mut self.project, name, beat)
             }
             Command::RemoveMarker { index } => {
-                crate::session_auto::remove_marker(&mut self.project, index)
+                crate::session_timeline::remove_marker(&mut self.project, index)
             }
-            Command::ClearMarkers => crate::session_auto::clear_markers(&mut self.project),
+            Command::ClearMarkers => crate::session_timeline::clear_markers(&mut self.project),
             Command::UpsertKeyPoint {
                 beat,
                 root_note,
                 scale_type,
-            } => crate::session_auto::upsert_key_point(
+            } => crate::session_timeline::upsert_key_point(
                 &mut self.project,
                 beat,
                 root_note,
                 scale_type,
             ),
             Command::RemoveKeyPoint { index } => {
-                crate::session_auto::remove_key_point(&mut self.project, index)
+                crate::session_timeline::remove_key_point(&mut self.project, index)
             }
-            Command::ClearKeyPoints => crate::session_auto::clear_key_points(&mut self.project),
+            Command::ClearKeyPoints => crate::session_timeline::clear_key_points(&mut self.project),
             Command::UpsertTempoPoint {
                 beat,
                 bpm,
                 ramp_length_beats,
-            } => crate::session_auto::upsert_tempo_point(
+            } => crate::session_timeline::upsert_tempo_point(
                 &mut self.project,
                 beat,
                 bpm,
                 ramp_length_beats,
             ),
             Command::RemoveTempoPoint { index } => {
-                crate::session_auto::remove_tempo_point(&mut self.project, index)
+                crate::session_timeline::remove_tempo_point(&mut self.project, index)
             }
-            Command::ClearTempoPoints => crate::session_auto::clear_tempo_points(&mut self.project),
+            Command::ClearTempoPoints => {
+                crate::session_timeline::clear_tempo_points(&mut self.project)
+            }
             Command::SetProjectMetadata {
                 genre,
                 key,

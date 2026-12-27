@@ -316,3 +316,47 @@ fn harmony_tuning_automation_and_mpe_pitch_curves() {
         2
     );
 }
+
+#[test]
+fn audio_clip_loop_and_fade_curves() {
+    use summoner_project::audio_clip::FadeCurve;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        name: "Break".to_string(),
+        file_path: "break.wav".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    }));
+    assert!(s.apply(Command::SetAudioClipLoopAndCurves {
+        track_id: tid,
+        clip_idx: 0,
+        loop_enabled: true,
+        loop_length_beats: 500.0, // clamped to 256.0
+        fade_in_curve: FadeCurve::SCurve,
+        fade_out_curve: FadeCurve::Exponential,
+    }));
+    let ac = &s.project.tracks[0].audio_clips[0];
+    assert!(ac.loop_enabled);
+    assert!((ac.loop_length_beats - 256.0).abs() < 1e-6);
+    assert_eq!(ac.fade_in_curve, FadeCurve::SCurve);
+    assert_eq!(ac.fade_out_curve, FadeCurve::Exponential);
+
+    assert!(s.apply(Command::SetAudioClipLoopAndCurves {
+        track_id: tid,
+        clip_idx: 0,
+        loop_enabled: true,
+        loop_length_beats: 2.0,
+        fade_in_curve: FadeCurve::Logarithmic,
+        fade_out_curve: FadeCurve::Logarithmic,
+    }));
+    assert!(s.undo());
+    assert!(!s.project.tracks[0].audio_clips[0].loop_enabled);
+    assert!(s.redo());
+    assert_eq!(
+        s.project.tracks[0].audio_clips[0].fade_in_curve,
+        FadeCurve::Logarithmic
+    );
+    let _runner = GraphRunner::new(&s.project);
+}

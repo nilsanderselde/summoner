@@ -8,7 +8,16 @@ use crate::command::Command;
 use crate::session::Session;
 use crate::theme;
 use egui::{Color32, RichText, Ui};
-use summoner_project::audio_clip::{AudioClipConfig, ClipWarpMode};
+use summoner_project::audio_clip::{AudioClipConfig, ClipWarpMode, FadeCurve};
+
+fn fade_curve_label(curve: FadeCurve) -> &'static str {
+    match curve {
+        FadeCurve::Linear => "Lin",
+        FadeCurve::Exponential => "Exp",
+        FadeCurve::Logarithmic => "Log",
+        FadeCurve::SCurve => "S",
+    }
+}
 
 fn warp_mode_label(mode: ClipWarpMode) -> &'static str {
     match mode {
@@ -228,6 +237,79 @@ pub fn show(
                                 fade_out_beats: fade_out,
                                 is_reversed,
                                 muted,
+                            });
+                        }
+
+                        // Loop & fade curve shape controls
+                        let mut loop_enabled = ac.loop_enabled;
+                        let mut loop_len = if ac.loop_length_beats > 0.0 {
+                            ac.loop_length_beats
+                        } else {
+                            ac.duration_beats.max(0.25)
+                        };
+                        let mut fade_in_curve = ac.fade_in_curve;
+                        let mut fade_out_curve = ac.fade_out_curve;
+                        let loop_btn = egui::Button::new(RichText::new("Loop").small().color(
+                            if loop_enabled {
+                                pal.on_accent
+                            } else {
+                                pal.text_muted
+                            },
+                        ))
+                        .fill(if loop_enabled {
+                            pal.accent
+                        } else {
+                            pal.card
+                        });
+                        let loop_clicked = ui
+                            .add(loop_btn)
+                            .on_hover_text("Loop audio clip region")
+                            .clicked();
+                        if loop_clicked {
+                            loop_enabled = !loop_enabled;
+                        }
+                        let mut loop_len_changed = false;
+                        if loop_enabled {
+                            loop_len_changed = ui
+                                .add(
+                                    egui::DragValue::new(&mut loop_len)
+                                        .range(0.25..=256.0)
+                                        .speed(0.25)
+                                        .fixed_decimals(2)
+                                        .prefix("LL "),
+                                )
+                                .on_hover_text("Loop length (beats)")
+                                .changed();
+                        }
+                        let mut curve_changed = false;
+                        egui::ComboBox::from_id_source(("audio_fade_curve", track_id, aci))
+                            .selected_text(format!("Crv:{}", fade_curve_label(fade_in_curve)))
+                            .width(68.0)
+                            .show_ui(ui, |ui| {
+                                for c in [
+                                    FadeCurve::Linear,
+                                    FadeCurve::Exponential,
+                                    FadeCurve::Logarithmic,
+                                    FadeCurve::SCurve,
+                                ] {
+                                    if ui
+                                        .selectable_label(fade_in_curve == c, fade_curve_label(c))
+                                        .clicked()
+                                    {
+                                        fade_in_curve = c;
+                                        fade_out_curve = c;
+                                        curve_changed = true;
+                                    }
+                                }
+                            });
+                        if loop_clicked || loop_len_changed || curve_changed {
+                            session.apply(Command::SetAudioClipLoopAndCurves {
+                                track_id,
+                                clip_idx: aci,
+                                loop_enabled,
+                                loop_length_beats: loop_len,
+                                fade_in_curve,
+                                fade_out_curve,
                             });
                         }
 

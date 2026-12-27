@@ -287,6 +287,39 @@ pub fn set_audio_clip_playback(
     true
 }
 
+pub fn set_audio_clip_loop_and_curves(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    loop_enabled: bool,
+    loop_length_beats: f64,
+    fade_in_curve: summoner_project::audio_clip::FadeCurve,
+    fade_out_curve: summoner_project::audio_clip::FadeCurve,
+) -> bool {
+    if !loop_length_beats.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track.audio_clips.get_mut(clip_idx) else {
+        return false;
+    };
+    let next_len = loop_length_beats.clamp(0.25, 256.0);
+    if clip.loop_enabled == loop_enabled
+        && (clip.loop_length_beats - next_len).abs() < 1e-6
+        && clip.fade_in_curve == fade_in_curve
+        && clip.fade_out_curve == fade_out_curve
+    {
+        return false;
+    }
+    clip.loop_enabled = loop_enabled;
+    clip.loop_length_beats = next_len;
+    clip.fade_in_curve = fade_in_curve;
+    clip.fade_out_curve = fade_out_curve;
+    true
+}
+
 pub fn set_track_trim_db(
     project: &mut ProjectConfig,
     track_id: u64,
