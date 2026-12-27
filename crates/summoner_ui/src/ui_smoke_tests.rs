@@ -1,0 +1,132 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Headless egui frame smoke tests ensuring all 3 main views render without panicking.
+
+use crate::devices::{self, DevicesState};
+use crate::mixer::{self, MixerMeters};
+use crate::scope::ScopeBuffer;
+use crate::sequencer::{self, SeqEditMode, SequencerParams};
+use crate::session::{starter_project, Session};
+use crate::theme;
+use crate::transport::{self, MainView, TransportState};
+use std::collections::HashMap;
+use summoner_project::schema::AutomationCurve;
+
+fn raw_input_1280x800() -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 800.0),
+        )),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn all_main_views_render_cleanly_in_headless_egui() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut session = Session::new(starter_project(), None);
+    let mut view = MainView::Sequencer;
+    let mut selected_track_id = Some(1u64);
+    let mut selected_clip_idx = 0usize;
+    let mut px_per_beat = 56.0f32;
+    let mut piano_roll_octave = 3i32;
+    let mut paint_state = None;
+    let mut show_step_expr = true;
+    let mut auto_target_key = "track.gain".to_string();
+    let mut auto_curve = AutomationCurve::Smooth;
+    let mut show_picker = true;
+    let mut search = String::new();
+    let mut new_param_names = HashMap::new();
+    let mut scope = ScopeBuffer::new();
+    scope.push_slice(&[0.0, 0.3, -0.4, 0.5, -0.2, 0.1]);
+
+    for mode in [
+        SeqEditMode::StepGrid,
+        SeqEditMode::PianoRoll,
+        SeqEditMode::Automation,
+    ] {
+        let mut edit_mode = mode;
+        let out = ctx.run(raw_input_1280x800(), |ctx| {
+            egui::TopBottomPanel::top("transport").show(ctx, |ui| {
+                let _ = transport::show(
+                    ui,
+                    &mut session,
+                    &mut view,
+                    TransportState {
+                        is_playing: true,
+                        metronome_enabled: true,
+                        current_beat: 1.5,
+                        meter_l: 0.4,
+                        meter_r: 0.35,
+                        master_lufs: -14.2,
+                        cpu_load_pct: 4.5,
+                    },
+                );
+            });
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut seek_beat = None;
+                sequencer::show(
+                    ui,
+                    &mut session,
+                    SequencerParams {
+                        selected_track_id: &mut selected_track_id,
+                        selected_clip_idx: &mut selected_clip_idx,
+                        px_per_beat: &mut px_per_beat,
+                        current_beat: 1.5,
+                        seek_beat: &mut seek_beat,
+                        edit_mode: &mut edit_mode,
+                        piano_roll_octave: &mut piano_roll_octave,
+                        paint_state: &mut paint_state,
+                        show_step_expr: &mut show_step_expr,
+                        auto_target_key: &mut auto_target_key,
+                        auto_curve: &mut auto_curve,
+                    },
+                );
+            });
+        });
+        assert!(!out.shapes.is_empty());
+    }
+
+    // Mixer frame
+    let out_mix = ctx.run(raw_input_1280x800(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let _ = mixer::show(
+                ui,
+                &mut session,
+                &mut selected_track_id,
+                MixerMeters {
+                    track_peaks: &[(0.4, 0.3), (0.6, 0.5)],
+                    master_peaks: (0.7, 0.65),
+                    master_lufs: -12.4,
+                    scope: &scope,
+                },
+            );
+        });
+    });
+    assert!(!out_mix.shapes.is_empty());
+
+    // Devices frame (track & master)
+    for master in [false, true] {
+        let mut target_master = master;
+        let out_dev = ctx.run(raw_input_1280x800(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                devices::show(
+                    ui,
+                    &mut session,
+                    DevicesState {
+                        selected_track_id,
+                        target_master: &mut target_master,
+                        show_picker: &mut show_picker,
+                        search: &mut search,
+                        new_param_names: &mut new_param_names,
+                    },
+                );
+            });
+        });
+        assert!(!out_dev.shapes.is_empty());
+    }
+}

@@ -1,0 +1,336 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Interactive automation curve editor (volume fades, pan, and device parameters).
+
+use crate::catalog;
+use crate::command::Command;
+use crate::session::Session;
+use crate::theme;
+use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
+use summoner_project::schema::{interpolate_automation_segment, AutomationCurve};
+
+/// Ephemeral UI state for the Automation editor.
+pub struct AutoViewState<'a> {
+    pub track_id: u64,
+    pub track_color: Color32,
+    pub target_key: &'a mut String,
+    pub curve_shape: &'a mut AutomationCurve,
+    pub current_beat: f64,
+}
+
+#[derive(Clone)]
+struct AutoTarget {
+    key: String,
+    label: String,
+    node_idx: Option<usize>,
+    param_id: String,
+    min: f32,
+    max: f32,
+    default_val: f32,
+}
+
+fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
+    let mut out = vec![
+        AutoTarget {
+            key: "track.gain".to_string(),
+            label: "Volume (track.gain)".to_string(),
+            node_idx: None,
+            param_id: "track.gain".to_string(),
+            min: 0.0,
+            max: 1.5,
+            default_val: 0.8,
+        },
+        AutoTarget {
+            key: "track.pan".to_string(),
+            label: "Pan (track.pan)".to_string(),
+            node_idx: None,
+            param_id: "track.pan".to_string(),
+            min: -1.0,
+            max: 1.0,
+            default_val: 0.0,
+        },
+    ];
+    if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
+        for (ni, node) in track.nodes.iter().enumerate() {
+            let mut keys: Vec<&String> = node.params.keys().collect();
+            keys.sort();
+            for k in keys {
+                let spec = catalog::param_spec(k);
+                let val = node.params.get(k).copied().unwrap_or(spec.min);
+                out.push(AutoTarget {
+                    key: format!("node.{ni}.{k}"),
+                    label: format!("{} #{}: {k}", node.kind, ni + 1),
+                    node_idx: Some(ni),
+                    param_id: k.clone(),
+                    min: spec.min.min(val),
+                    max: spec.max.max(val).max(spec.min + 0.01),
+                    default_val: val,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Render the interactive Automation Lane editor inside the Sequencer bottom panel.
+pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
+    let targets = collect_targets(session, state.track_id);
+    if !targets.iter().any(|t| t.key == *state.target_key) {
+        *state.target_key = targets[0].key.clone();
+    }
+    let active = targets
+        .iter()
+        .find(|t| t.key == *state.target_key)
+        .cloned()
+        .unwrap_or_else(|| targets[0].clone());
+
+    let total_beats = session.total_beats().max(4.0);
+    let fade_end = if session.project.loop_enabled {
+        session.project.loop_end_beat.max(1.0)
+    } else {
+        total_beats.min(16.0)
+    };
+
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Target").small().color(theme::TEXT_MUTED));
+        egui::ComboBox::from_id_source("auto_target_combo")
+            .selected_text(&active.label)
+            .width(190.0)
+            .show_ui(ui, |ui| {
+                for t in &targets {
+                    ui.selectable_value(state.target_key, t.key.clone(), &t.label);
+                }
+            });
+
+        ui.label(RichText::new("Curve").small().color(theme::TEXT_MUTED));
+        let curve_name = match *state.curve_shape {
+            AutomationCurve::Linear => "Linear",
+            AutomationCurve::Smooth => "Smooth",
+            AutomationCurve::Hold => "Hold",
+            AutomationCurve::Exponential => "Exp",
+            AutomationCurve::Logarithmic => "Log",
+            AutomationCurve::Bezier => "Bezier",
+        };
+        egui::ComboBox::from_id_source("auto_curve_combo")
+            .selected_text(curve_name)
+            .width(76.0)
+            .show_ui(ui, |ui| {
+                for (c, label) in [
+                    (AutomationCurve::Linear, "Linear"),
+                    (AutomationCurve::Smooth, "Smooth"),
+                    (AutomationCurve::Hold, "Hold"),
+                    (AutomationCurve::Exponential, "Exp"),
+                ] {
+                    ui.selectable_value(state.curve_shape, c, label);
+                }
+            });
+
+        ui.separator();
+        if ui
+            .small_button("Fade In")
+            .on_hover_text("Create ramp from min to current/unity")
+            .clicked()
+        {
+            session.apply(Command::ApplyAutomationFade {
+                track_id: state.track_id,
+                node_idx: active.node_idx,
+                param_id: active.param_id.clone(),
+                start_beat: 0.0,
+                end_beat: fade_end,
+                from_value: active.min,
+                to_value: active.default_val.clamp(active.min, active.max),
+                curve: *state.curve_shape,
+            });
+        }
+        if ui
+            .small_button("Fade Out")
+            .on_hover_text("Create ramp from current/unity to min")
+            .clicked()
+        {
+            session.apply(Command::ApplyAutomationFade {
+                track_id: state.track_id,
+                node_idx: active.node_idx,
+                param_id: active.param_id.clone(),
+                start_beat: 0.0,
+                end_beat: fade_end,
+                from_value: active.default_val.clamp(active.min, active.max),
+                to_value: active.min,
+                curve: *state.curve_shape,
+            });
+        }
+        if ui
+            .small_button("Clear")
+            .on_hover_text("Remove all breakpoints on this lane")
+            .clicked()
+        {
+            session.apply(Command::ClearAutomationLane {
+                track_id: state.track_id,
+                node_idx: active.node_idx,
+                param_id: active.param_id.clone(),
+            });
+        }
+        ui.label(
+            RichText::new("Click: add/drag point • Right-click: remove")
+                .small()
+                .color(theme::TEXT_MUTED),
+        );
+    });
+
+    let sr = session.project.transport.sample_rate;
+    let bpm = session.project.transport.bpm;
+    let events = session
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(state.track_id, active.node_idx, &active.param_id))
+        .map(|l| l.events.clone())
+        .unwrap_or_default();
+
+    let canvas_h = ui.available_height().clamp(110.0, 260.0);
+    let canvas_w = ui.available_width().max(240.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(canvas_w, canvas_h), Sense::click_and_drag());
+    let p = ui.painter();
+    p.rect_filled(rect, Rounding::same(6.0), theme::BG);
+    p.rect_stroke(
+        rect,
+        Rounding::same(6.0),
+        Stroke::new(1.0_f32, theme::BORDER),
+    );
+
+    let span = (active.max - active.min).max(1e-4);
+    let to_screen = |beat: f64, val: f32| -> Pos2 {
+        let nx = (beat / total_beats).clamp(0.0, 1.0) as f32;
+        let ny = ((val - active.min) / span).clamp(0.0, 1.0);
+        Pos2::new(
+            rect.left() + 8.0 + nx * (rect.width() - 16.0),
+            rect.bottom() - 8.0 - ny * (rect.height() - 16.0),
+        )
+    };
+    let from_screen = |pos: Pos2| -> (f64, f32) {
+        let nx = ((pos.x - (rect.left() + 8.0)) / (rect.width() - 16.0).max(1.0)).clamp(0.0, 1.0);
+        let ny = ((rect.bottom() - 8.0 - pos.y) / (rect.height() - 16.0).max(1.0)).clamp(0.0, 1.0);
+        let beat = ((nx as f64 * total_beats) * 4.0).round() / 4.0;
+        let val = active.min + ny * span;
+        (beat, val)
+    };
+
+    // Bar grid lines
+    let bars = (total_beats / 4.0).ceil() as usize;
+    for bar in 0..=bars {
+        let x = to_screen((bar * 4) as f64, active.min).x;
+        p.line_segment(
+            [
+                Pos2::new(x, rect.top() + 2.0),
+                Pos2::new(x, rect.bottom() - 2.0),
+            ],
+            Stroke::new(
+                1.0_f32,
+                Color32::from_rgba_unmultiplied(0x34, 0x3b, 0x49, 0x80),
+            ),
+        );
+        if bar < bars {
+            p.text(
+                Pos2::new(x + 3.0, rect.top() + 3.0),
+                egui::Align2::LEFT_TOP,
+                format!("{}", bar + 1),
+                egui::FontId::monospace(10.0),
+                theme::TEXT_MUTED,
+            );
+        }
+    }
+
+    // Playhead line
+    let ph_x = to_screen(state.current_beat, active.min).x;
+    p.line_segment(
+        [Pos2::new(ph_x, rect.top()), Pos2::new(ph_x, rect.bottom())],
+        Stroke::new(1.5_f32, theme::PLAY_GREEN),
+    );
+
+    // Draw automation curve polyline
+    if !events.is_empty() {
+        let mut pts = Vec::new();
+        let first_b = events[0].resolved_beat(sr, bpm);
+        if first_b > 0.0 {
+            pts.push(to_screen(0.0, events[0].value));
+        }
+        for i in 0..events.len() {
+            let a = &events[i];
+            let ab = a.resolved_beat(sr, bpm);
+            pts.push(to_screen(ab, a.value));
+            if let Some(b) = events.get(i + 1) {
+                let bb = b.resolved_beat(sr, bpm);
+                let steps = 16usize;
+                for s in 1..steps {
+                    let t = s as f32 / steps as f32;
+                    let beat = ab + (bb - ab) * t as f64;
+                    let val = interpolate_automation_segment(a, b, t);
+                    pts.push(to_screen(beat, val));
+                }
+            }
+        }
+        let last = events.last().unwrap();
+        let last_b = last.resolved_beat(sr, bpm);
+        if last_b < total_beats {
+            pts.push(to_screen(total_beats, last.value));
+        }
+        p.add(egui::Shape::line(
+            pts,
+            Stroke::new(2.0_f32, state.track_color),
+        ));
+
+        for ev in &events {
+            let pos = to_screen(ev.resolved_beat(sr, bpm), ev.value);
+            p.circle_filled(pos, 5.5, state.track_color);
+            p.circle_stroke(pos, 5.5, Stroke::new(1.5_f32, theme::BG));
+        }
+    } else {
+        let mid = Rect::from_min_max(rect.min, rect.max).center();
+        p.text(
+            mid,
+            egui::Align2::CENTER_CENTER,
+            "No automation yet — click to add a point or use Fade In / Fade Out",
+            egui::FontId::proportional(12.0),
+            theme::TEXT_MUTED,
+        );
+    }
+
+    // Handle right-click delete
+    if resp.secondary_clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            if let Some((idx, _)) = events.iter().enumerate().min_by(|(_, a), (_, b)| {
+                let da = to_screen(a.resolved_beat(sr, bpm), a.value).distance(pos);
+                let db = to_screen(b.resolved_beat(sr, bpm), b.value).distance(pos);
+                da.total_cmp(&db)
+            }) {
+                let ev_pos = to_screen(events[idx].resolved_beat(sr, bpm), events[idx].value);
+                if ev_pos.distance(pos) <= 14.0 {
+                    session.apply(Command::RemoveAutomationPoint {
+                        track_id: state.track_id,
+                        node_idx: active.node_idx,
+                        param_id: active.param_id,
+                        event_idx: idx,
+                    });
+                    return;
+                }
+            }
+        }
+    }
+
+    // Handle click/drag add or update breakpoint
+    if resp.clicked() || resp.dragged() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let (beat, value) = from_screen(pos);
+            session.apply(Command::UpsertAutomationPoint {
+                track_id: state.track_id,
+                node_idx: active.node_idx,
+                param_id: active.param_id,
+                beat,
+                value,
+                curve: *state.curve_shape,
+            });
+        }
+    }
+}

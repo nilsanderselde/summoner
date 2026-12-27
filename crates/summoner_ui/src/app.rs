@@ -4,6 +4,7 @@
 
 //! Application shell: owns `Session`, `LiveEngineHandle`, and routes the 3 main views.
 
+use crate::audio_settings;
 use crate::catalog;
 use crate::command::Command;
 use crate::devices::{self, DevicesState};
@@ -22,9 +23,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use summoner_core::param_bus::ParamBus;
 use summoner_engine::{
-    render_project_to_wav, spawn_live_engine, AudioEngineSettings, LiveEngineHandle,
+    render_project_to_wav, spawn_live_engine, spawn_live_engine_with_settings, AudioDeviceInfo,
+    AudioEngineSettings, LiveEngineHandle,
 };
-use summoner_project::schema::ProjectConfig;
+use summoner_project::schema::{AutomationCurve, ProjectConfig};
 
 pub struct App {
     session: Session,
@@ -37,7 +39,13 @@ pub struct App {
     seq_mode: SeqEditMode,
     piano_roll_octave: i32,
     step_paint_state: Option<bool>,
+    show_step_expr: bool,
+    auto_target_key: String,
+    auto_curve: AutomationCurve,
     metronome_enabled: bool,
+    show_audio_settings: bool,
+    audio_settings: AudioEngineSettings,
+    cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     device_search: String,
     show_device_picker: bool,
     new_param_names: HashMap<usize, String>,
@@ -71,7 +79,13 @@ impl App {
             seq_mode: SeqEditMode::StepGrid,
             piano_roll_octave: 3,
             step_paint_state: None,
+            show_step_expr: false,
+            auto_target_key: "track.gain".to_string(),
+            auto_curve: AutomationCurve::Linear,
             metronome_enabled: false,
+            show_audio_settings: false,
+            audio_settings: AudioEngineSettings::default(),
+            cached_audio_devices: None,
             device_search: String::new(),
             show_device_picker: false,
             new_param_names: HashMap::new(),
@@ -151,6 +165,9 @@ impl App {
             TransportAction::MetronomeToggle => {
                 self.metronome_enabled = !self.metronome_enabled;
                 self.engine.set_metronome_enabled(self.metronome_enabled);
+            }
+            TransportAction::AudioSettings => {
+                self.show_audio_settings = !self.show_audio_settings;
             }
             TransportAction::NewSession => {
                 let proj = session::starter_project();
@@ -537,6 +554,9 @@ impl eframe::App for App {
                         edit_mode: &mut self.seq_mode,
                         piano_roll_octave: &mut self.piano_roll_octave,
                         paint_state: &mut self.step_paint_state,
+                        show_step_expr: &mut self.show_step_expr,
+                        auto_target_key: &mut self.auto_target_key,
+                        auto_curve: &mut self.auto_curve,
                     },
                 );
                 if let Some(beat) = seek_beat {
@@ -589,6 +609,32 @@ impl eframe::App for App {
                 );
             }
         });
+
+        if audio_settings::show(
+            ctx,
+            &mut self.show_audio_settings,
+            &mut self.audio_settings,
+            &mut self.cached_audio_devices,
+            cpu_load_pct,
+            self.engine.xruns(),
+            self.engine.reconnects(),
+        ) {
+            let was_playing = self.engine.is_playing();
+            let prev_frame = self.engine.frame_position.load(Ordering::Relaxed);
+            let bus = Arc::clone(&self.engine.param_bus);
+            let fresh = spawn_live_engine_with_settings(
+                &self.session.project,
+                bus,
+                was_playing,
+                &self.audio_settings,
+            );
+            fresh.set_metronome_enabled(self.metronome_enabled);
+            if prev_frame > 0 {
+                fresh.seek_frame(prev_frame);
+            }
+            self.engine = fresh;
+            self.set_status("Audio engine restarted with updated settings.");
+        }
 
         if ctx.input(|i| i.pointer.any_released()) {
             self.session.end_gesture();

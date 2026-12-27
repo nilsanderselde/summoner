@@ -289,3 +289,58 @@ fn patterns_paint_coalesce_and_device_chains() {
     assert!(s.undo());
     assert!(s.project.master_nodes.is_empty());
 }
+
+#[test]
+fn automation_fade_in_attenuates_audio_and_step_expr() {
+    use summoner_project::schema::AutomationCurve;
+
+    let mut s = Session::new(starter_project(), None);
+    // Keep only Track 1 and apply a 4-beat volume fade-in from 0.0 to 1.0
+    s.project.tracks.truncate(1);
+    assert!(s.apply(Command::SetStepProbability {
+        track_id: 1,
+        clip_idx: 0,
+        step_idx: 0,
+        probability: 0.75,
+    }));
+    assert!(s.apply(Command::SetStepRatchet {
+        track_id: 1,
+        clip_idx: 0,
+        step_idx: 0,
+        ratchet: 3,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].ratchet, 3);
+
+    assert!(s.apply(Command::ApplyAutomationFade {
+        track_id: 1,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        start_beat: 0.0,
+        end_beat: 4.0,
+        from_value: 0.0,
+        to_value: 1.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert_eq!(s.project.automation_lanes.len(), 1);
+    assert_eq!(s.project.automation_lanes[0].events.len(), 2);
+
+    // Render 4 beats at 120 BPM, 48kHz = 96,000 frames; start should be much quieter than end
+    let total_frames = 96_000usize;
+    let mut runner = GraphRunner::new(&s.project);
+    let mut out_l = vec![0.0f32; total_frames];
+    let mut out_r = vec![0.0f32; total_frames];
+    let mut done = 0usize;
+    while done < total_frames {
+        let n = (total_frames - done).min(64);
+        let ctx = ProcessContext::new(48_000, 120.0, done as u64);
+        let mut slices = [&mut out_l[done..done + n], &mut out_r[done..done + n]];
+        runner.process_block(n, &ctx, &mut slices);
+        done += n;
+    }
+    let start_rms: f32 = (out_l[..12_000].iter().map(|v| v * v).sum::<f32>() / 12_000.0).sqrt();
+    let end_rms: f32 = (out_l[72_000..96_000].iter().map(|v| v * v).sum::<f32>() / 24_000.0).sqrt();
+    assert!(
+        end_rms > start_rms * 2.0,
+        "fade-in should raise level: start_rms={start_rms}, end_rms={end_rms}"
+    );
+}

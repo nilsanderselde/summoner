@@ -4,6 +4,7 @@
 
 //! Sequencer view: arrangement timeline overview on top, Steps or Piano Roll editor below.
 
+use crate::automation_view::{self, AutoViewState};
 use crate::catalog;
 use crate::command::Command;
 use crate::patterns::PatternPreset;
@@ -12,12 +13,14 @@ use crate::session::{self, Session};
 use crate::step_grid;
 use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
+use summoner_project::schema::AutomationCurve;
 
 /// Active bottom-panel editing mode inside the Sequencer view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeqEditMode {
     StepGrid,
     PianoRoll,
+    Automation,
 }
 
 /// Ephemeral view parameters for the Sequencer.
@@ -30,6 +33,9 @@ pub struct SequencerParams<'a> {
     pub edit_mode: &'a mut SeqEditMode,
     pub piano_roll_octave: &'a mut i32,
     pub paint_state: &'a mut Option<bool>,
+    pub show_step_expr: &'a mut bool,
+    pub auto_target_key: &'a mut String,
+    pub auto_curve: &'a mut AutomationCurve,
 }
 
 const DIVISIONS: &[(&str, f64)] = &[
@@ -362,6 +368,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
         for (mode, label) in [
             (SeqEditMode::StepGrid, "Steps"),
             (SeqEditMode::PianoRoll, "Piano Roll"),
+            (SeqEditMode::Automation, "Auto"),
         ] {
             let active = *params.edit_mode == mode;
             let btn = egui::Button::new(RichText::new(label).strong().color(if active {
@@ -608,6 +615,10 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
         {
             session.apply(Command::ClearClipSteps { track_id, clip_idx });
         }
+        if *params.edit_mode == SeqEditMode::StepGrid {
+            ui.toggle_value(params.show_step_expr, "Expr")
+                .on_hover_text("Show probability & ratchet rows");
+        }
     });
 
     let Some(clip_snapshot) =
@@ -637,6 +648,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
                 track_color: t_col,
                 playhead_step,
                 paint_state: params.paint_state,
+                show_expr: *params.show_step_expr,
             },
         ),
         SeqEditMode::PianoRoll => piano_roll::show(
@@ -652,6 +664,17 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
                 playhead_step,
                 base_octave: params.piano_roll_octave,
                 paint_state: params.paint_state,
+            },
+        ),
+        SeqEditMode::Automation => automation_view::show(
+            ui,
+            session,
+            AutoViewState {
+                track_id,
+                track_color: t_col,
+                target_key: params.auto_target_key,
+                curve_shape: params.auto_curve,
+                current_beat: params.current_beat,
             },
         ),
     }

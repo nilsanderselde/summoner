@@ -23,6 +23,7 @@ pub enum TransportAction {
     PlayToggle,
     StopAndRewind,
     MetronomeToggle,
+    AudioSettings,
     Open,
     Save,
     SaveAs,
@@ -123,8 +124,15 @@ pub fn show(
             }
         }
 
-        // Right: Transport controls, Metronome, Loop, BPM, Bar:Beat, Stereo meter
+        // Right: Audio settings, Stereo meter, Bar:Beat, BPM, Loop, Click, Play, Rewind
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(egui::Button::new("⚙").min_size(egui::vec2(26.0, 26.0)))
+                .on_hover_text("Audio device & buffer settings")
+                .clicked()
+            {
+                action = Some(TransportAction::AudioSettings);
+            }
             let peak_max = state.meter_l.max(state.meter_r);
             let peak_db = if peak_max <= 0.0001 {
                 "-inf".to_string()

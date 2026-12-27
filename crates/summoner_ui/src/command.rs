@@ -131,6 +131,18 @@ pub enum Command {
         step_idx: usize,
         gate: f32,
     },
+    SetStepProbability {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        probability: f32,
+    },
+    SetStepRatchet {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        ratchet: u32,
+    },
     SetStepActive {
         track_id: u64,
         clip_idx: usize,
@@ -160,6 +172,37 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
         name: String,
+    },
+
+    // Automation
+    UpsertAutomationPoint {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        beat: f64,
+        value: f32,
+        curve: summoner_project::schema::AutomationCurve,
+    },
+    RemoveAutomationPoint {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        event_idx: usize,
+    },
+    ClearAutomationLane {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+    },
+    ApplyAutomationFade {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        start_beat: f64,
+        end_beat: f64,
+        from_value: f32,
+        to_value: f32,
+        curve: summoner_project::schema::AutomationCurve,
     },
 
     // Devices
@@ -227,9 +270,21 @@ impl Command {
                 step_idx,
                 ..
             } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.gate")),
+            Command::SetStepProbability {
+                track_id,
+                clip_idx,
+                step_idx,
+                ..
+            } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.prob")),
             Command::SetStepActive {
                 track_id, clip_idx, ..
             } => Some(format!("paint.{track_id}.{clip_idx}")),
+            Command::UpsertAutomationPoint {
+                track_id,
+                node_idx,
+                param_id,
+                ..
+            } => Some(format!("auto.{track_id}.{node_idx:?}.{param_id}")),
             Command::SetDeviceParam {
                 target,
                 node_idx,

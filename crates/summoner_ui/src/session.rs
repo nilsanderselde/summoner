@@ -682,6 +682,83 @@ impl Session {
                 step.gate = next;
                 true
             }
+            Command::SetStepProbability {
+                track_id,
+                clip_idx,
+                step_idx,
+                probability,
+            } => crate::session_auto::set_step_probability(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                probability,
+            ),
+            Command::SetStepRatchet {
+                track_id,
+                clip_idx,
+                step_idx,
+                ratchet,
+            } => crate::session_auto::set_step_ratchet(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                ratchet,
+            ),
+            Command::UpsertAutomationPoint {
+                track_id,
+                node_idx,
+                param_id,
+                beat,
+                value,
+                curve,
+            } => crate::session_auto::upsert_point(
+                &mut self.project,
+                track_id,
+                node_idx,
+                &param_id,
+                beat,
+                value,
+                curve,
+            ),
+            Command::RemoveAutomationPoint {
+                track_id,
+                node_idx,
+                param_id,
+                event_idx,
+            } => crate::session_auto::remove_point(
+                &mut self.project,
+                track_id,
+                node_idx,
+                &param_id,
+                event_idx,
+            ),
+            Command::ClearAutomationLane {
+                track_id,
+                node_idx,
+                param_id,
+            } => crate::session_auto::clear_lane(&mut self.project, track_id, node_idx, &param_id),
+            Command::ApplyAutomationFade {
+                track_id,
+                node_idx,
+                param_id,
+                start_beat,
+                end_beat,
+                from_value,
+                to_value,
+                curve,
+            } => crate::session_auto::apply_fade(
+                &mut self.project,
+                track_id,
+                node_idx,
+                &param_id,
+                start_beat,
+                end_beat,
+                from_value,
+                to_value,
+                curve,
+            ),
             Command::AddDevice { target, kind } => {
                 let trimmed = kind.trim();
                 if trimmed.is_empty() {

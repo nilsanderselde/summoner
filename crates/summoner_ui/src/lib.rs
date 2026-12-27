@@ -9,9 +9,14 @@ pub mod catalog;
 pub mod command;
 pub mod patterns;
 pub mod session;
+mod session_auto;
 
 #[cfg(feature = "gui")]
 mod app;
+#[cfg(feature = "gui")]
+mod audio_settings;
+#[cfg(feature = "gui")]
+mod automation_view;
 #[cfg(feature = "gui")]
 mod devices;
 #[cfg(feature = "gui")]
@@ -30,6 +35,9 @@ mod step_grid;
 mod theme;
 #[cfg(feature = "gui")]
 mod transport;
+
+#[cfg(all(test, feature = "gui"))]
+mod ui_smoke_tests;
 
 /// Open the UI window for `project` (blocks until closed).
 #[cfg(feature = "gui")]

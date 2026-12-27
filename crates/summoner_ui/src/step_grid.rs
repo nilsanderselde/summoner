@@ -19,6 +19,7 @@ pub struct StepGridCtx<'a> {
     pub track_color: Color32,
     pub playhead_step: Option<usize>,
     pub paint_state: &'a mut Option<bool>,
+    pub show_expr: bool,
 }
 
 /// Render the horizontal step pad grid with drag-painting, pitch, velocity, and gate.
@@ -30,6 +31,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
         track_color,
         playhead_step,
         paint_state,
+        show_expr,
     } = ctx;
     let pointer_down = ui.input(|i| i.pointer.primary_down());
 
@@ -192,6 +194,46 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         step_idx: si,
                                         gate,
                                     });
+                                }
+
+                                if show_expr {
+                                    let mut prob_pct = step.probability * 100.0;
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(&mut prob_pct)
+                                                .range(0.0..=100.0)
+                                                .speed(1.0)
+                                                .fixed_decimals(0)
+                                                .suffix("%"),
+                                        )
+                                        .on_hover_text("Trigger probability")
+                                        .changed()
+                                    {
+                                        session.apply(Command::SetStepProbability {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            probability: prob_pct / 100.0,
+                                        });
+                                    }
+
+                                    let mut ratchet = step.ratchet.max(1);
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(&mut ratchet)
+                                                .range(1..=8)
+                                                .prefix("×"),
+                                        )
+                                        .on_hover_text("Step ratchet (retriggers)")
+                                        .changed()
+                                    {
+                                        session.apply(Command::SetStepRatchet {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            ratchet,
+                                        });
+                                    }
                                 }
                             });
                         });
