@@ -6,7 +6,7 @@
 
 use crate::session::track_clip_mut;
 use summoner_project::schema::{
-    AutomationCurve, AutomationEventConfig, AutomationLaneConfig, ProjectConfig,
+    AutomationCurve, AutomationEventConfig, AutomationLaneConfig, ChordEventConfig, ProjectConfig,
 };
 
 pub fn set_step_probability(
@@ -180,5 +180,60 @@ pub fn apply_fade(
         to_value,
         AutomationCurve::Linear,
     );
+    true
+}
+
+pub fn set_track_stereo_width(project: &mut ProjectConfig, track_id: u64, width: f32) -> bool {
+    if !width.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next = width.clamp(0.0, 2.0);
+    if (track.stereo_width - next).abs() < 1e-4 {
+        return false;
+    }
+    track.stereo_width = next;
+    true
+}
+
+pub fn toggle_track_phase_flip(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    track.phase_flip = !track.phase_flip;
+    true
+}
+
+pub fn add_chord_event(
+    project: &mut ProjectConfig,
+    beat: f64,
+    duration_beats: f64,
+    root_note: u8,
+    quality: String,
+) -> bool {
+    if !beat.is_finite() || !duration_beats.is_finite() || quality.trim().is_empty() {
+        return false;
+    }
+    project.transport.chord_track.push(ChordEventConfig {
+        beat: beat.max(0.0),
+        duration_beats: duration_beats.max(0.5),
+        root_note: root_note % 12,
+        quality: quality.trim().to_string(),
+        bass_note: None,
+    });
+    project
+        .transport
+        .chord_track
+        .sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    true
+}
+
+pub fn remove_chord_event(project: &mut ProjectConfig, index: usize) -> bool {
+    if index >= project.transport.chord_track.len() {
+        return false;
+    }
+    project.transport.chord_track.remove(index);
     true
 }

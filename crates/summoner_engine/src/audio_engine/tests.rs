@@ -418,3 +418,59 @@ fn live_meter_bank_records_zero_alloc_and_resets() {
     assert_eq!(meters.take_master_peaks(), (0.0, 0.0));
     assert_eq!(meters.take_track_peaks(0), (0.0, 0.0));
 }
+
+#[test]
+fn master_gain_automation_fade_out_zero_alloc() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::{
+        AutomationCurve, AutomationEventConfig, AutomationLaneConfig, NodeConfig, TrackConfig,
+    };
+
+    let mut project = create_default_project("Master Fade Test");
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".to_string(),
+        gain: 0.8,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+    project.automation_lanes = vec![AutomationLaneConfig {
+        param_id: "master.gain".to_string(),
+        track_id: 0,
+        node_idx: None,
+        events: vec![
+            AutomationEventConfig::at_beat(0.0, 1.0).with_curve(AutomationCurve::Linear),
+            AutomationEventConfig::at_beat(2.0, 0.0),
+        ],
+    }];
+
+    let total_frames = 48_000usize; // 2 beats @ 120 BPM
+    let mut runner = crate::graph::GraphRunner::new(&project);
+    let mut out_l = vec![0.0f32; total_frames];
+    let mut out_r = vec![0.0f32; total_frames];
+    let mut done = 0usize;
+    while done < total_frames {
+        let n = (total_frames - done).min(64);
+        let ctx = ProcessContext::new(48_000, 120.0, done as u64);
+        {
+            let _guard = AllocGuard::new();
+            let mut slices = [&mut out_l[done..done + n], &mut out_r[done..done + n]];
+            runner.process_block(n, &ctx, &mut slices);
+        }
+        done += n;
+    }
+
+    let start_rms: f32 = (out_l[..4000].iter().map(|v| v * v).sum::<f32>() / 4000.0).sqrt();
+    let end_rms: f32 = (out_l[44_000..].iter().map(|v| v * v).sum::<f32>() / 4000.0).sqrt();
+    assert!(
+        start_rms > end_rms * 5.0,
+        "master fade-out should strongly attenuate end: start={start_rms}, end={end_rms}"
+    );
+}

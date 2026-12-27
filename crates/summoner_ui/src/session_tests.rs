@@ -344,3 +344,72 @@ fn automation_fade_in_attenuates_audio_and_step_expr() {
         "fade-in should raise level: start_rms={start_rms}, end_rms={end_rms}"
     );
 }
+
+#[test]
+fn stereo_width_phase_chords_and_master_fade() {
+    use summoner_project::schema::AutomationCurve;
+
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::SetTrackStereoWidth {
+        track_id: 1,
+        width: 1.6,
+    }));
+    assert!(s.apply(Command::SetTrackStereoWidth {
+        track_id: 1,
+        width: 2.5, // clamps to 2.0 and coalesces
+    }));
+    assert!((s.project.tracks[0].stereo_width - 2.0).abs() < 1e-5);
+    assert!(s.undo());
+    assert!((s.project.tracks[0].stereo_width - 1.0).abs() < 1e-5);
+
+    assert!(s.apply(Command::ToggleTrackPhaseFlip { track_id: 1 }));
+    assert!(s.project.tracks[0].phase_flip);
+
+    assert!(s.apply(Command::AddChordEvent {
+        beat: 4.0,
+        duration_beats: 4.0,
+        root_note: 5,
+        quality: "min".to_string(),
+    }));
+    assert!(s.apply(Command::AddChordEvent {
+        beat: 0.0,
+        duration_beats: 4.0,
+        root_note: 0,
+        quality: "Maj".to_string(),
+    }));
+    assert_eq!(s.project.transport.chord_track.len(), 2);
+    assert_eq!(s.project.transport.chord_track[0].root_note, 0);
+    assert!(s.apply(Command::RemoveChordEvent { index: 0 }));
+    assert_eq!(s.project.transport.chord_track.len(), 1);
+    assert_eq!(s.project.transport.chord_track[0].root_note, 5);
+
+    // Master fade-out via Command::ApplyAutomationFade
+    assert!(s.apply(Command::ApplyAutomationFade {
+        track_id: 0,
+        node_idx: None,
+        param_id: "master.gain".to_string(),
+        start_beat: 0.0,
+        end_beat: 4.0,
+        from_value: 1.0,
+        to_value: 0.0,
+        curve: AutomationCurve::Linear,
+    }));
+    let total_frames = 96_000usize;
+    let mut runner = GraphRunner::new(&s.project);
+    let mut out_l = vec![0.0f32; total_frames];
+    let mut out_r = vec![0.0f32; total_frames];
+    let mut done = 0usize;
+    while done < total_frames {
+        let n = (total_frames - done).min(64);
+        let ctx = ProcessContext::new(48_000, 120.0, done as u64);
+        let mut slices = [&mut out_l[done..done + n], &mut out_r[done..done + n]];
+        runner.process_block(n, &ctx, &mut slices);
+        done += n;
+    }
+    let start_rms: f32 = (out_l[..16_000].iter().map(|v| v * v).sum::<f32>() / 16_000.0).sqrt();
+    let end_rms: f32 = (out_l[80_000..].iter().map(|v| v * v).sum::<f32>() / 16_000.0).sqrt();
+    assert!(
+        start_rms > end_rms * 3.0,
+        "master fade-out should attenuate end: start={start_rms}, end={end_rms}"
+    );
+}

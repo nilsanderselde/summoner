@@ -64,8 +64,24 @@ pub enum Command {
     ToggleTrackSolo {
         track_id: u64,
     },
+    SetTrackStereoWidth {
+        track_id: u64,
+        width: f32,
+    },
+    ToggleTrackPhaseFlip {
+        track_id: u64,
+    },
 
     // Harmony & tuning
+    AddChordEvent {
+        beat: f64,
+        duration_beats: f64,
+        root_note: u8,
+        quality: String,
+    },
+    RemoveChordEvent {
+        index: usize,
+    },
     SetTrackHarmony {
         track_id: u64,
         root_note: u8,
@@ -252,6 +268,9 @@ impl Command {
             Command::SetMasterTuneCents(_) => Some("transport.tune".to_string()),
             Command::SetTrackGain { track_id, .. } => Some(format!("track.{track_id}.gain")),
             Command::SetTrackPan { track_id, .. } => Some(format!("track.{track_id}.pan")),
+            Command::SetTrackStereoWidth { track_id, .. } => {
+                Some(format!("track.{track_id}.width"))
+            }
             Command::SetStepNote {
                 track_id,
                 clip_idx,

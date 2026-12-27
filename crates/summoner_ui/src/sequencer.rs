@@ -2,7 +2,7 @@
 // Copyright (C) 2026 nilsanderselde
 // Licensed under AGPL-3.0-or-later.
 
-//! Sequencer view: arrangement timeline overview on top, Steps or Piano Roll editor below.
+//! Sequencer view: `timeline` on top, Steps / Piano Roll / Automation editor below.
 
 use crate::automation_view::{self, AutoViewState};
 use crate::catalog;
@@ -12,7 +12,8 @@ use crate::piano_roll::{self, PianoRollCtx};
 use crate::session::{self, Session};
 use crate::step_grid;
 use crate::theme;
-use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
+use crate::timeline::{self, TimelineParams};
+use egui::{RichText, Ui};
 use summoner_project::schema::AutomationCurve;
 
 /// Active bottom-panel editing mode inside the Sequencer view.
@@ -51,268 +52,29 @@ const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
 /// Render the Sequencer view inside the central panel.
 pub fn show(ui: &mut Ui, session: &mut Session, mut params: SequencerParams<'_>) {
     let avail_h = ui.available_height();
-    let timeline_h = (avail_h * 0.36).clamp(140.0, 280.0);
+    let timeline_h = (avail_h * 0.38).clamp(150.0, 290.0);
 
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), timeline_h),
         egui::Layout::top_down(egui::Align::LEFT),
         |ui| {
-            show_timeline(ui, session, &mut params);
+            let mut tl = TimelineParams {
+                selected_track_id: params.selected_track_id,
+                selected_clip_idx: params.selected_clip_idx,
+                px_per_beat: params.px_per_beat,
+                current_beat: params.current_beat,
+                seek_beat: params.seek_beat,
+            };
+            timeline::show(ui, session, &mut tl);
         },
     );
 
     ui.separator();
 
-    show_clip_editor(ui, session, params);
+    show_clip_editor(ui, session, &mut params);
 }
 
-fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParams<'_>) {
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new("TIMELINE")
-                .small()
-                .strong()
-                .color(theme::TEXT_MUTED),
-        );
-        if let Some(tid) = *params.selected_track_id {
-            if ui
-                .button("+ Clip")
-                .on_hover_text("Add a 16-step clip to selected track")
-                .clicked()
-            {
-                let start = next_free_beat(session, tid);
-                session.apply(Command::AddClip {
-                    track_id: tid,
-                    start_beat: start,
-                    steps: 16,
-                    step_division: 0.25,
-                });
-            }
-        }
-        ui.separator();
-        ui.label(RichText::new("Zoom").small().color(theme::TEXT_MUTED));
-        ui.add(egui::Slider::new(params.px_per_beat, 24.0..=120.0).show_value(false));
-        if session.project.loop_enabled {
-            ui.separator();
-            ui.label(RichText::new("Loop End").small().color(theme::TEXT_MUTED));
-            let mut end = session.project.loop_end_beat;
-            let start = session.project.loop_start_beat;
-            if ui
-                .add(
-                    egui::DragValue::new(&mut end)
-                        .range((start + 1.0)..=256.0)
-                        .speed(0.5)
-                        .suffix(" b"),
-                )
-                .changed()
-            {
-                session.apply(Command::SetLoopRange { start, end });
-            }
-        }
-    });
-
-    let total_beats = session.total_beats().max(16.0);
-    let px = *params.px_per_beat;
-    let width = ((total_beats + 4.0) as f32 * px).max(ui.available_width());
-    let row_h = 34.0;
-    let ruler_h = 24.0;
-    let mut pending_move: Option<(u64, usize, f64, f64)> = None;
-
-    egui::ScrollArea::both()
-        .id_source("timeline_scroll")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let (ruler_rect, ruler_resp) =
-                ui.allocate_exact_size(egui::vec2(width, ruler_h), Sense::click_and_drag());
-            let p = ui.painter();
-            p.rect_filled(ruler_rect, Rounding::same(2.0), theme::BG);
-
-            if session.project.loop_enabled {
-                let lx0 = ruler_rect.left() + session.project.loop_start_beat as f32 * px;
-                let lx1 = ruler_rect.left() + session.project.loop_end_beat as f32 * px;
-                let lrect = Rect::from_min_max(
-                    Pos2::new(lx0, ruler_rect.top()),
-                    Pos2::new(lx1, ruler_rect.bottom()),
-                );
-                p.rect_filled(
-                    lrect,
-                    Rounding::ZERO,
-                    Color32::from_rgba_unmultiplied(0x4f, 0xb3, 0xff, 0x30),
-                );
-                p.line_segment(
-                    [lrect.left_top(), lrect.right_top()],
-                    Stroke::new(2.0_f32, theme::ACCENT),
-                );
-            }
-
-            let beats_int = (total_beats + 4.0).ceil() as usize;
-            for b in 0..=beats_int {
-                let x = ruler_rect.left() + b as f32 * px;
-                let is_bar = b % 4 == 0;
-                let tick_h = if is_bar { ruler_h } else { 8.0 };
-                p.line_segment(
-                    [
-                        Pos2::new(x, ruler_rect.bottom() - tick_h),
-                        Pos2::new(x, ruler_rect.bottom()),
-                    ],
-                    Stroke::new(
-                        1.0_f32,
-                        if is_bar {
-                            theme::BORDER
-                        } else {
-                            theme::SURFACE
-                        },
-                    ),
-                );
-                if is_bar {
-                    p.text(
-                        Pos2::new(x + 4.0, ruler_rect.top() + 3.0),
-                        egui::Align2::LEFT_TOP,
-                        format!("{}", (b / 4) + 1),
-                        egui::FontId::monospace(11.0),
-                        theme::TEXT_MUTED,
-                    );
-                }
-            }
-
-            if (ruler_resp.clicked() || ruler_resp.dragged()) && px > 0.0 {
-                if let Some(pos) = ruler_resp.interact_pointer_pos() {
-                    let beat = ((pos.x - ruler_rect.left()) / px).max(0.0) as f64;
-                    *params.seek_beat = Some((beat * 4.0).round() / 4.0);
-                }
-            }
-
-            let mut row_top = ruler_rect.bottom();
-            for (t_idx, track) in session.project.tracks.iter().enumerate() {
-                let (row_rect, _) =
-                    ui.allocate_exact_size(egui::vec2(width, row_h), Sense::hover());
-                let row_bg = if *params.selected_track_id == Some(track.id) {
-                    Color32::from_rgba_unmultiplied(0x4f, 0xb3, 0xff, 0x16)
-                } else if t_idx % 2 == 0 {
-                    theme::PANEL
-                } else {
-                    theme::SURFACE
-                };
-                let p = ui.painter();
-                p.rect_filled(row_rect, Rounding::ZERO, row_bg);
-
-                for b in (0..=beats_int).step_by(4) {
-                    let x = row_rect.left() + b as f32 * px;
-                    p.line_segment(
-                        [
-                            Pos2::new(x, row_rect.top()),
-                            Pos2::new(x, row_rect.bottom()),
-                        ],
-                        Stroke::new(
-                            1.0_f32,
-                            Color32::from_rgba_unmultiplied(0x34, 0x3b, 0x49, 0x80),
-                        ),
-                    );
-                }
-
-                let t_col = theme::track_color(track, t_idx);
-                let count = session::track_clip_count(track);
-                for c_idx in 0..count {
-                    let Some(clip) = session::track_clip(track, c_idx) else {
-                        continue;
-                    };
-                    let clip_beats =
-                        (clip.steps.len() as f64 * clip.step_division.max(0.0625)).max(0.5);
-                    let cx0 = row_rect.left() + clip.start_beat as f32 * px;
-                    let cw = (clip_beats as f32 * px).max(12.0);
-                    let crect = Rect::from_min_size(
-                        Pos2::new(cx0, row_rect.top() + 3.0),
-                        egui::vec2(cw, row_h - 6.0),
-                    );
-                    let is_sel = *params.selected_track_id == Some(track.id)
-                        && *params.selected_clip_idx == c_idx;
-                    let bg = Color32::from_rgba_unmultiplied(
-                        t_col.r(),
-                        t_col.g(),
-                        t_col.b(),
-                        if is_sel { 0x90 } else { 0x52 },
-                    );
-                    let p = ui.painter();
-                    p.rect_filled(crect, Rounding::same(4.0), bg);
-                    p.rect_stroke(
-                        crect,
-                        Rounding::same(4.0),
-                        Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, t_col),
-                    );
-
-                    let n_steps = clip.steps.len().max(1);
-                    for (si, step) in clip.steps.iter().enumerate() {
-                        if !step.active || step.muted {
-                            continue;
-                        }
-                        let sx = crect.left() + (si as f32 / n_steps as f32) * crect.width();
-                        let sw = (crect.width() / n_steps as f32 - 1.0).max(2.0);
-                        let norm_p = ((step.note as f32 - 36.0) / 48.0).clamp(0.0, 1.0);
-                        let sy = crect.bottom() - 4.0 - norm_p * (crect.height() - 10.0);
-                        p.rect_filled(
-                            Rect::from_min_size(Pos2::new(sx, sy), egui::vec2(sw, 2.5)),
-                            Rounding::ZERO,
-                            Color32::from_rgba_unmultiplied(255, 255, 255, 210),
-                        );
-                    }
-
-                    let label = clip
-                        .clip_name
-                        .as_deref()
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or(track.name.as_str());
-                    p.text(
-                        crect.left_top() + egui::vec2(5.0, 2.0),
-                        egui::Align2::LEFT_TOP,
-                        label,
-                        egui::FontId::proportional(10.5),
-                        theme::TEXT,
-                    );
-
-                    let clip_resp = ui
-                        .interact(
-                            crect,
-                            egui::Id::new(("tl_clip", track.id, c_idx)),
-                            Sense::click_and_drag(),
-                        )
-                        .on_hover_text("Click to edit • Drag horizontally to move");
-                    if clip_resp.clicked() || clip_resp.drag_started() {
-                        *params.selected_track_id = Some(track.id);
-                        *params.selected_clip_idx = c_idx;
-                    }
-                    if clip_resp.dragged() && px > 0.0 {
-                        let delta_beats = clip_resp.drag_delta().x as f64 / px as f64;
-                        let new_start = ((clip.start_beat + delta_beats) * 2.0).round() / 2.0;
-                        if (new_start - clip.start_beat).abs() >= 0.49 {
-                            pending_move =
-                                Some((track.id, c_idx, new_start.max(0.0), clip.step_division));
-                        }
-                    }
-                }
-                row_top = row_rect.bottom();
-            }
-
-            let ph_x = ruler_rect.left() + params.current_beat.max(0.0) as f32 * px;
-            ui.painter().line_segment(
-                [
-                    Pos2::new(ph_x, ruler_rect.top()),
-                    Pos2::new(ph_x, row_top.max(ruler_rect.bottom())),
-                ],
-                Stroke::new(2.0_f32, theme::PLAY_GREEN),
-            );
-        });
-
-    if let Some((track_id, clip_idx, start_beat, step_division)) = pending_move {
-        session.apply(Command::SetClipTiming {
-            track_id,
-            clip_idx,
-            start_beat,
-            step_division,
-        });
-    }
-}
-
-fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<'_>) {
+fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerParams<'_>) {
     let Some(track_id) = *params.selected_track_id else {
         ui.centered_and_justified(|ui| {
             ui.label(
@@ -361,7 +123,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
     }
     let clip_idx = *params.selected_clip_idx;
 
-    // Header: mode switcher + clip controls
+    // Header: track name, mode switcher, clip picker, inline rename, timing & steps
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(&track_name).strong().color(t_col));
 
@@ -402,6 +164,29 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
                         );
                     }
                 });
+        }
+
+        let Some(clip) = session::track_clip(&session.project.tracks[t_idx], clip_idx) else {
+            return;
+        };
+        let mut clip_name_buf = clip
+            .clip_name
+            .clone()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| clip.name.clone());
+        let name_resp = ui
+            .add(
+                egui::TextEdit::singleline(&mut clip_name_buf)
+                    .desired_width(96.0)
+                    .hint_text("Clip name"),
+            )
+            .on_hover_text("Rename clip");
+        if name_resp.changed() {
+            session.apply(Command::RenameClip {
+                track_id,
+                clip_idx,
+                name: clip_name_buf,
+            });
         }
 
         if ui.button("Dup").on_hover_text("Duplicate clip").clicked() {
@@ -678,18 +463,4 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
             },
         ),
     }
-}
-
-fn next_free_beat(session: &Session, track_id: u64) -> f64 {
-    let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) else {
-        return 0.0;
-    };
-    let mut end = 0.0f64;
-    for seq in track.all_sequences() {
-        let e = seq.start_beat + seq.steps.len() as f64 * seq.step_division.max(0.0625);
-        if e > end {
-            end = e;
-        }
-    }
-    end
 }

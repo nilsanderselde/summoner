@@ -24,6 +24,7 @@ pub struct AutoViewState<'a> {
 struct AutoTarget {
     key: String,
     label: String,
+    target_track_id: u64,
     node_idx: Option<usize>,
     param_id: String,
     min: f32,
@@ -36,6 +37,7 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
         AutoTarget {
             key: "track.gain".to_string(),
             label: "Volume (track.gain)".to_string(),
+            target_track_id: track_id,
             node_idx: None,
             param_id: "track.gain".to_string(),
             min: 0.0,
@@ -45,11 +47,22 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
         AutoTarget {
             key: "track.pan".to_string(),
             label: "Pan (track.pan)".to_string(),
+            target_track_id: track_id,
             node_idx: None,
             param_id: "track.pan".to_string(),
             min: -1.0,
             max: 1.0,
             default_val: 0.0,
+        },
+        AutoTarget {
+            key: "master.gain".to_string(),
+            label: "Master Volume (master.gain)".to_string(),
+            target_track_id: 0,
+            node_idx: None,
+            param_id: "master.gain".to_string(),
+            min: 0.0,
+            max: 1.5,
+            default_val: 1.0,
         },
     ];
     if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
@@ -62,6 +75,7 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
                 out.push(AutoTarget {
                     key: format!("node.{ni}.{k}"),
                     label: format!("{} #{}: {k}", node.kind, ni + 1),
+                    target_track_id: track_id,
                     node_idx: Some(ni),
                     param_id: k.clone(),
                     min: spec.min.min(val),
@@ -134,7 +148,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             .clicked()
         {
             session.apply(Command::ApplyAutomationFade {
-                track_id: state.track_id,
+                track_id: active.target_track_id,
                 node_idx: active.node_idx,
                 param_id: active.param_id.clone(),
                 start_beat: 0.0,
@@ -150,7 +164,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             .clicked()
         {
             session.apply(Command::ApplyAutomationFade {
-                track_id: state.track_id,
+                track_id: active.target_track_id,
                 node_idx: active.node_idx,
                 param_id: active.param_id.clone(),
                 start_beat: 0.0,
@@ -166,7 +180,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             .clicked()
         {
             session.apply(Command::ClearAutomationLane {
-                track_id: state.track_id,
+                track_id: active.target_track_id,
                 node_idx: active.node_idx,
                 param_id: active.param_id.clone(),
             });
@@ -184,7 +198,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         .project
         .automation_lanes
         .iter()
-        .find(|l| l.matches_target(state.track_id, active.node_idx, &active.param_id))
+        .find(|l| l.matches_target(active.target_track_id, active.node_idx, &active.param_id))
         .map(|l| l.events.clone())
         .unwrap_or_default();
 
@@ -308,7 +322,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 let ev_pos = to_screen(events[idx].resolved_beat(sr, bpm), events[idx].value);
                 if ev_pos.distance(pos) <= 14.0 {
                     session.apply(Command::RemoveAutomationPoint {
-                        track_id: state.track_id,
+                        track_id: active.target_track_id,
                         node_idx: active.node_idx,
                         param_id: active.param_id,
                         event_idx: idx,
@@ -324,7 +338,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         if let Some(pos) = resp.interact_pointer_pos() {
             let (beat, value) = from_screen(pos);
             session.apply(Command::UpsertAutomationPoint {
-                track_id: state.track_id,
+                track_id: active.target_track_id,
                 node_idx: active.node_idx,
                 param_id: active.param_id,
                 beat,

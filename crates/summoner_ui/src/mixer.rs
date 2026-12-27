@@ -16,6 +16,8 @@ pub enum MixerAction {
     SelectTrack(u64),
     OpenTrackDevices(u64),
     OpenMasterDevices,
+    AutomateTrackVolume(u64),
+    AutomateMasterVolume,
     AddTrackTemplate { name: String, instrument: String },
 }
 
@@ -165,16 +167,28 @@ fn draw_channel_strip(
                 } else {
                     format!("{} FX", track.nodes.len())
                 };
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new(fx_label).small())
-                            .min_size(egui::vec2(78.0, 20.0)),
-                    )
-                    .on_hover_text("Open Devices for this track")
-                    .clicked()
-                {
-                    action = Some(MixerAction::OpenTrackDevices(track.id));
-                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(fx_label).small())
+                                .min_size(egui::vec2(48.0, 20.0)),
+                        )
+                        .on_hover_text("Open Devices for this track")
+                        .clicked()
+                    {
+                        action = Some(MixerAction::OpenTrackDevices(track.id));
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("Auto").small())
+                                .min_size(egui::vec2(40.0, 20.0)),
+                        )
+                        .on_hover_text("Automate volume fade / curve")
+                        .clicked()
+                    {
+                        action = Some(MixerAction::AutomateTrackVolume(track.id));
+                    }
+                });
 
                 ui.add_space(6.0);
 
@@ -209,10 +223,56 @@ fn draw_channel_strip(
                     });
                 }
 
-                ui.add_space(8.0);
+                // Stereo width & phase flip row
+                ui.horizontal(|ui| {
+                    let mut width_pct = track.stereo_width * 100.0;
+                    let w_resp = ui
+                        .add(
+                            egui::DragValue::new(&mut width_pct)
+                                .range(0.0..=200.0)
+                                .speed(2.0)
+                                .fixed_decimals(0)
+                                .prefix("W ")
+                                .suffix("%"),
+                        )
+                        .on_hover_text("Stereo width (double-click resets to 100%)");
+                    if w_resp.double_clicked() {
+                        session.apply(Command::SetTrackStereoWidth {
+                            track_id: track.id,
+                            width: 1.0,
+                        });
+                    } else if w_resp.changed() {
+                        session.apply(Command::SetTrackStereoWidth {
+                            track_id: track.id,
+                            width: width_pct / 100.0,
+                        });
+                    }
+
+                    let phase_btn =
+                        egui::Button::new(RichText::new("Ø").small().color(if track.phase_flip {
+                            theme::BG
+                        } else {
+                            theme::TEXT_MUTED
+                        }))
+                        .fill(if track.phase_flip {
+                            theme::MUTE_AMBER
+                        } else {
+                            theme::SURFACE
+                        })
+                        .min_size(egui::vec2(24.0, 18.0));
+                    if ui
+                        .add(phase_btn)
+                        .on_hover_text("Invert track polarity (phase flip)")
+                        .clicked()
+                    {
+                        session.apply(Command::ToggleTrackPhaseFlip { track_id: track.id });
+                    }
+                });
+
+                ui.add_space(6.0);
 
                 // Stereo mini-meter + vertical Gain fader
-                let fader_h = (height - 214.0).clamp(110.0, 260.0);
+                let fader_h = (height - 242.0).clamp(100.0, 250.0);
                 let shown_peaks = if silenced { (0.0, 0.0) } else { peaks };
                 ui.horizontal(|ui| {
                     ui.add_space(16.0);
@@ -321,12 +381,22 @@ fn draw_master_strip(
                 {
                     action = Some(MixerAction::OpenMasterDevices);
                 }
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("Master Fade / Auto").small())
+                            .min_size(egui::vec2(118.0, 20.0)),
+                    )
+                    .on_hover_text("Automate Master volume fade-in / fade-out")
+                    .clicked()
+                {
+                    action = Some(MixerAction::AutomateMasterVolume);
+                }
 
                 ui.add_space(6.0);
                 scope::draw(ui, scope, egui::vec2(124.0, 44.0));
                 ui.add_space(8.0);
 
-                let fader_h = (height - 256.0).clamp(100.0, 250.0);
+                let fader_h = (height - 280.0).clamp(96.0, 240.0);
                 ui.horizontal(|ui| {
                     ui.add_space(20.0);
                     draw_stereo_vertical_meter(ui, peaks.0, peaks.1, 26.0, fader_h, 24);

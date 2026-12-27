@@ -29,6 +29,12 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     let mut session = Session::new(starter_project(), None);
+    session.apply(crate::command::Command::AddChordEvent {
+        beat: 0.0,
+        duration_beats: 4.0,
+        root_note: 0,
+        quality: "min".to_string(),
+    });
     let mut view = MainView::Sequencer;
     let mut selected_track_id = Some(1u64);
     let mut selected_clip_idx = 0usize;
@@ -36,7 +42,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut piano_roll_octave = 3i32;
     let mut paint_state = None;
     let mut show_step_expr = true;
-    let mut auto_target_key = "track.gain".to_string();
+    let mut auto_target_key = "master.gain".to_string();
     let mut auto_curve = AutomationCurve::Smooth;
     let mut show_picker = true;
     let mut search = String::new();
@@ -114,7 +120,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         let mut target_master = master;
         let out_dev = ctx.run(raw_input_1280x800(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                devices::show(
+                let _ = devices::show(
                     ui,
                     &mut session,
                     DevicesState {

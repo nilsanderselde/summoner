@@ -43,6 +43,7 @@ pub struct GraphRunner {
     pub reference_track_idx: Option<usize>,
     pub reference_ab_active: bool,
     pub master_trim_db: f32,
+    pub master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig>,
     pub master_nodes: Vec<Box<dyn summoner_core::node::AudioNode>>,
     pub telemetry: MasterMeterTelemetry,
     pub true_peak_meter: summoner_dsp::TruePeakMeter,
@@ -947,6 +948,31 @@ impl GraphRunner {
                     let inputs: [&[f32]; 1] = [&self.scratch_l[..block_size]];
                     let mut outputs: [&mut [f32]; 1] = [&mut out_buffers[0][..block_size]];
                     node.process(&inputs, &mut outputs, ctx);
+                }
+            }
+        }
+
+        // Master Bus Volume Automation (`master.gain`, zero-alloc, zipper-free linear ramp per block)
+        if let Some(ref lane) = self.master_gain_lane {
+            if !out_buffers.is_empty() && block_size > 0 {
+                let g0 = eval_sorted_events_at_frame(&lane.events, ctx.frame_position);
+                let end_frame = ctx.frame_position + block_size.saturating_sub(1) as u64;
+                let g1 = eval_sorted_events_at_frame(&lane.events, end_frame);
+                if let (Some(a), Some(b)) = (g0, g1) {
+                    let a = a.clamp(0.0, 4.0);
+                    let b = b.clamp(0.0, 4.0);
+                    let inv = if block_size > 1 {
+                        1.0 / (block_size - 1) as f32
+                    } else {
+                        0.0
+                    };
+                    let n_ch = out_buffers.len().min(2);
+                    for i in 0..block_size {
+                        let g = a + (b - a) * (i as f32 * inv);
+                        for out_ch in out_buffers.iter_mut().take(n_ch) {
+                            out_ch[i] *= g;
+                        }
+                    }
                 }
             }
         }

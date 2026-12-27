@@ -7,7 +7,7 @@
 use crate::audio_settings;
 use crate::catalog;
 use crate::command::Command;
-use crate::devices::{self, DevicesState};
+use crate::devices::{self, DeviceAction, DevicesState};
 use crate::file_dialog;
 use crate::mixer::{self, MixerAction, MixerMeters};
 use crate::scope::ScopeBuffer;
@@ -589,6 +589,17 @@ impl eframe::App for App {
                             self.device_target_master = true;
                             self.view = MainView::Devices;
                         }
+                        MixerAction::AutomateTrackVolume(tid) => {
+                            self.selected_track_id = Some(tid);
+                            self.auto_target_key = "track.gain".to_string();
+                            self.seq_mode = SeqEditMode::Automation;
+                            self.view = MainView::Sequencer;
+                        }
+                        MixerAction::AutomateMasterVolume => {
+                            self.auto_target_key = "master.gain".to_string();
+                            self.seq_mode = SeqEditMode::Automation;
+                            self.view = MainView::Sequencer;
+                        }
                         MixerAction::AddTrackTemplate { name, instrument } => {
                             self.add_track_from_template(name, instrument);
                         }
@@ -596,7 +607,11 @@ impl eframe::App for App {
                 }
             }
             MainView::Devices => {
-                devices::show(
+                if let Some(DeviceAction::AutomateParam {
+                    track_id,
+                    node_idx,
+                    param_id,
+                }) = devices::show(
                     ui,
                     &mut self.session,
                     DevicesState {
@@ -606,7 +621,12 @@ impl eframe::App for App {
                         search: &mut self.device_search,
                         new_param_names: &mut self.new_param_names,
                     },
-                );
+                ) {
+                    self.selected_track_id = Some(track_id);
+                    self.auto_target_key = format!("node.{node_idx}.{param_id}");
+                    self.seq_mode = SeqEditMode::Automation;
+                    self.view = MainView::Sequencer;
+                }
             }
         });
 

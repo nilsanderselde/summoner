@@ -439,6 +439,27 @@ impl Session {
                 track.soloed = !track.soloed;
                 true
             }
+            Command::SetTrackStereoWidth { track_id, width } => {
+                crate::session_auto::set_track_stereo_width(&mut self.project, track_id, width)
+            }
+            Command::ToggleTrackPhaseFlip { track_id } => {
+                crate::session_auto::toggle_track_phase_flip(&mut self.project, track_id)
+            }
+            Command::AddChordEvent {
+                beat,
+                duration_beats,
+                root_note,
+                quality,
+            } => crate::session_auto::add_chord_event(
+                &mut self.project,
+                beat,
+                duration_beats,
+                root_note,
+                quality,
+            ),
+            Command::RemoveChordEvent { index } => {
+                crate::session_auto::remove_chord_event(&mut self.project, index)
+            }
             Command::SetTrackHarmony {
                 track_id,
                 root_note,

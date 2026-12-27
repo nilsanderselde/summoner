@@ -23,8 +23,18 @@ pub struct DevicesState<'a> {
 
 const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
 
+/// Cross-view actions emitted by the Devices view.
+pub enum DeviceAction {
+    AutomateParam {
+        track_id: u64,
+        node_idx: usize,
+        param_id: String,
+    },
+}
+
 /// Render the Devices signal-chain rack inside the central panel.
-pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
+pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Option<DeviceAction> {
+    let mut action = None;
     let target = match state.selected_track_id {
         Some(tid) if !*state.target_master => DeviceTarget::Track(tid),
         _ => DeviceTarget::Master,
@@ -289,7 +299,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                 }
             });
         });
-        return;
+        return action;
     }
 
     let len = nodes.len();
@@ -398,6 +408,21 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                                                     param: k.clone(),
                                                 });
                                             }
+                                            if let DeviceTarget::Track(tid) = target {
+                                                if ui
+                                                    .small_button("⚡")
+                                                    .on_hover_text(
+                                                        "Automate parameter in Sequencer",
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    action = Some(DeviceAction::AutomateParam {
+                                                        track_id: tid,
+                                                        node_idx: i,
+                                                        param_id: k.clone(),
+                                                    });
+                                                }
+                                            }
                                         },
                                     );
                                 });
@@ -453,4 +478,5 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                 }
             });
         });
+    action
 }

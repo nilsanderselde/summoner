@@ -485,6 +485,19 @@ impl GraphRunner {
             }
         }
 
+        let mut master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig> = project
+            .automation_lanes
+            .iter()
+            .find(|l| {
+                let (target_node, clean_param) = l.resolved_target();
+                target_node.is_none() && clean_param.eq_ignore_ascii_case("master.gain")
+            })
+            .cloned();
+        if let Some(ref mut lane) = master_gain_lane {
+            lane.events =
+                lane.resolved_sorted_events(project.transport.sample_rate, project.transport.bpm);
+        }
+
         let mut master_nodes = Vec::with_capacity(project.master_nodes.len());
         for nc in &project.master_nodes {
             if let Some(node) =
@@ -514,6 +527,7 @@ impl GraphRunner {
             reference_track_idx,
             reference_ab_active,
             master_trim_db: project.transport.master_trim_db,
+            master_gain_lane,
             master_nodes,
             telemetry: MasterMeterTelemetry::default(),
             true_peak_meter: summoner_dsp::TruePeakMeter::new(),
