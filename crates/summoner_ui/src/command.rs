@@ -47,6 +47,34 @@ pub enum Command {
         name: String,
         effect_kind: String,
     },
+    AddBusTrack {
+        name: String,
+    },
+    SetTrackBusTarget {
+        track_id: u64,
+        bus_target: Option<String>,
+    },
+    ToggleTrackFreeze {
+        track_id: u64,
+    },
+    ImportAudioClip {
+        track_id: u64,
+        file_path: String,
+        name: String,
+        start_beat: f64,
+        duration_beats: f64,
+    },
+    RemoveAudioClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    SetAudioClipProps {
+        track_id: u64,
+        clip_idx: usize,
+        gain: f32,
+        pitch_shift_semitones: f64,
+        harmonize_to_project_scale: bool,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -375,6 +403,9 @@ impl Command {
                 ..
             } => Some(format!("send.{source_track_id}.{target_return_id}")),
             Command::SetTrackSidechain { dest_track_id, .. } => Some(format!("sc.{dest_track_id}")),
+            Command::SetAudioClipProps {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

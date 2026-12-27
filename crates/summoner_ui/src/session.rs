@@ -86,7 +86,9 @@ impl Session {
         let target = override_path
             .or_else(|| self.path.clone())
             .ok_or_else(|| "No save path specified.".to_string())?;
-        let serialized = serialize_project_toml(&self.project)
+        let mut save_proj = self.project.clone();
+        crate::session_routing::strip_frozen_buffers(&mut save_proj);
+        let serialized = serialize_project_toml(&save_proj)
             .map_err(|e| format!("Failed to serialize project: {}", e))?;
         fs::write(&target, serialized)
             .map_err(|e| format!("Failed to write '{}': {}", target.display(), e))?;
@@ -109,7 +111,8 @@ impl Session {
         }
 
         let coalesce = cmd.coalesce_key();
-        let snapshot = self.project.clone();
+        let mut snapshot = self.project.clone();
+        crate::session_routing::strip_frozen_buffers(&mut snapshot);
         let changed = self.mutate(cmd);
         if !changed {
             return false;
@@ -220,6 +223,51 @@ impl Session {
             Command::AddReturnTrack { name, effect_kind } => {
                 crate::session_auto::add_return_track(&mut self.project, name, effect_kind)
             }
+            Command::AddBusTrack { name } => {
+                crate::session_routing::add_bus_track(&mut self.project, name)
+            }
+            Command::SetTrackBusTarget {
+                track_id,
+                bus_target,
+            } => crate::session_routing::set_track_bus_target(
+                &mut self.project,
+                track_id,
+                bus_target,
+            ),
+            Command::ToggleTrackFreeze { track_id } => {
+                crate::session_routing::toggle_track_freeze(&mut self.project, track_id)
+            }
+            Command::ImportAudioClip {
+                track_id,
+                file_path,
+                name,
+                start_beat,
+                duration_beats,
+            } => crate::session_routing::import_audio_clip(
+                &mut self.project,
+                track_id,
+                file_path,
+                name,
+                start_beat,
+                duration_beats,
+            ),
+            Command::RemoveAudioClip { track_id, clip_idx } => {
+                crate::session_routing::remove_audio_clip(&mut self.project, track_id, clip_idx)
+            }
+            Command::SetAudioClipProps {
+                track_id,
+                clip_idx,
+                gain,
+                pitch_shift_semitones,
+                harmonize_to_project_scale,
+            } => crate::session_routing::set_audio_clip_props(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                gain,
+                pitch_shift_semitones,
+                harmonize_to_project_scale,
+            ),
             Command::SetTrackSend {
                 source_track_id,
                 target_return_id,
@@ -267,6 +315,12 @@ impl Session {
                 crate::session_auto::move_track(&mut self.project, from_idx, to_idx)
             }
             Command::RemoveTrack { track_id } => {
+                let removed_bus_name = self
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == track_id && t.is_bus_track)
+                    .map(|t| t.name.clone());
                 let before = self.project.tracks.len();
                 self.project.tracks.retain(|t| t.id != track_id);
                 if self.project.tracks.len() == before {
@@ -277,17 +331,36 @@ impl Session {
                     .retain(|r| r.source_track_id != track_id && r.dest_track_id != track_id);
                 for t in &mut self.project.tracks {
                     t.sends.retain(|s| s.target_track_id != track_id);
+                    if let Some(ref bus_name) = removed_bus_name {
+                        if t.bus_target.as_deref() == Some(bus_name.as_str()) {
+                            t.bus_target = None;
+                            t.send_to_master = true;
+                        }
+                    }
                 }
                 true
             }
             Command::RenameTrack { track_id, name } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
+                let (old_name, is_bus) = {
+                    let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id)
+                    else {
+                        return false;
+                    };
+                    if track.name == name {
+                        return false;
+                    }
+                    let old = track.name.clone();
+                    let bus = track.is_bus_track;
+                    track.name = name.clone();
+                    (old, bus)
                 };
-                if track.name == name {
-                    return false;
+                if is_bus {
+                    for t in &mut self.project.tracks {
+                        if t.bus_target.as_deref() == Some(old_name.as_str()) {
+                            t.bus_target = Some(name.clone());
+                        }
+                    }
                 }
-                track.name = name;
                 true
             }
             Command::SetTrackGain { track_id, gain } => {

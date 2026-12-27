@@ -87,9 +87,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     *state.renaming_track_id = None;
                                 }
                             } else {
+                                let display_name = if track.is_frozen {
+                                    format!("❄ {}", track.name)
+                                } else if track.is_bus_track {
+                                    format!("{} [BUS]", track.name)
+                                } else if track.is_return_track {
+                                    format!("{} [RET]", track.name)
+                                } else {
+                                    track.name.clone()
+                                };
                                 let lbl = ui.add(
                                     egui::Label::new(
-                                        RichText::new(&track.name).strong().color(pal.text),
+                                        RichText::new(display_name).strong().color(pal.text),
                                     )
                                     .truncate()
                                     .sense(Sense::click()),

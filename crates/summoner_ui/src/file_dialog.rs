@@ -4,7 +4,8 @@
 
 //! Native file picker dialogs via `rfd`.
 
-use std::path::PathBuf;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 
 /// Prompt the user to choose an existing Summoner `.toml` project file.
 pub fn open_toml() -> Option<PathBuf> {
@@ -37,4 +38,58 @@ pub fn export_stems_dir() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .set_title("Export Stems Folder")
         .pick_folder()
+}
+
+/// Prompt the user to choose an audio file (WAV/FLAC/MP3/OGG) to import onto a track.
+pub fn open_audio_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Import Audio Clip")
+        .add_filter("Audio Files", &["wav", "flac", "mp3", "ogg"])
+        .pick_file()
+}
+
+/// Estimate an audio file's duration in beats (reads WAV RIFF headers; falls back to 4.0 beats).
+pub fn estimate_audio_duration_beats(path: &Path, bpm: f64) -> f64 {
+    let safe_bpm = bpm.clamp(20.0, 300.0);
+    if let Some(secs) = read_wav_duration_secs(path) {
+        return (secs * (safe_bpm / 60.0)).clamp(0.25, 256.0);
+    }
+    4.0
+}
+
+fn read_wav_duration_secs(path: &Path) -> Option<f64> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut hdr = [0u8; 12];
+    f.read_exact(&mut hdr).ok()?;
+    if &hdr[0..4] != b"RIFF" || &hdr[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut byte_rate: Option<u32> = None;
+    let mut data_size: Option<u32> = None;
+    let mut chunk_hdr = [0u8; 8];
+    while f.read_exact(&mut chunk_hdr).is_ok() {
+        let id = &chunk_hdr[0..4];
+        let size = u32::from_le_bytes([chunk_hdr[4], chunk_hdr[5], chunk_hdr[6], chunk_hdr[7]]);
+        if id == b"fmt " && size >= 16 {
+            let mut fmt = [0u8; 16];
+            f.read_exact(&mut fmt).ok()?;
+            byte_rate = Some(u32::from_le_bytes([fmt[8], fmt[9], fmt[10], fmt[11]]));
+            let skip = (size - 16) as i64 + (size & 1) as i64;
+            if skip > 0 {
+                f.seek(SeekFrom::Current(skip)).ok()?;
+            }
+        } else if id == b"data" {
+            data_size = Some(size);
+            break;
+        } else {
+            let skip = size as i64 + (size & 1) as i64;
+            f.seek(SeekFrom::Current(skip)).ok()?;
+        }
+    }
+    let br = byte_rate?;
+    let ds = data_size?;
+    if br == 0 || ds == 0 {
+        return None;
+    }
+    Some(ds as f64 / br as f64)
 }

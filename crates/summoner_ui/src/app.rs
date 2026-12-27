@@ -356,6 +356,46 @@ impl App {
                     }
                 }
             }
+            TransportAction::ImportAudioClip => {
+                let Some(tid) = self.selected_track_id else {
+                    self.set_status("Select a track before importing an audio clip.");
+                    return;
+                };
+                if let Some(path) = file_dialog::open_audio_file() {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Audio Clip")
+                        .to_string();
+                    let dur_beats = file_dialog::estimate_audio_duration_beats(
+                        &path,
+                        self.session.project.transport.bpm,
+                    );
+                    let start_beat = self
+                        .session
+                        .project
+                        .tracks
+                        .iter()
+                        .find(|t| t.id == tid)
+                        .and_then(|t| {
+                            t.audio_clips
+                                .iter()
+                                .map(|c| c.start_beat + c.duration_beats)
+                                .reduce(f64::max)
+                        })
+                        .unwrap_or(0.0);
+                    let file_path = path.to_string_lossy().to_string();
+                    if self.session.apply(Command::ImportAudioClip {
+                        track_id: tid,
+                        file_path,
+                        name: name.clone(),
+                        start_beat,
+                        duration_beats: dur_beats,
+                    }) {
+                        self.set_status(format!("Imported '{name}' ({dur_beats:.1} beats)."));
+                    }
+                }
+            }
             TransportAction::Undo => {
                 self.session.undo();
                 self.ensure_valid_selection();
@@ -793,6 +833,9 @@ impl eframe::App for App {
                         MixerAction::AddReturnTrack { name, effect_kind } => {
                             self.session
                                 .apply(Command::AddReturnTrack { name, effect_kind });
+                        }
+                        MixerAction::AddBusTrack(name) => {
+                            self.session.apply(Command::AddBusTrack { name });
                         }
                     }
                 }

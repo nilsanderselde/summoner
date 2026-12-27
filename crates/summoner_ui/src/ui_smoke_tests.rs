@@ -44,9 +44,16 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         name: "Verb".to_string(),
         effect_kind: "ReverbNode".to_string(),
     });
-    let ret_id = session.project.tracks.last().unwrap().id;
+    session.apply(crate::command::Command::AddBusTrack {
+        name: "Synth Bus".to_string(),
+    });
+    let ret_id = session.project.tracks[session.project.tracks.len() - 2].id;
     let t0_id = session.project.tracks[0].id;
     let t1_id = session.project.tracks[1].id;
+    session.apply(crate::command::Command::SetTrackBusTarget {
+        track_id: t0_id,
+        bus_target: Some("Synth Bus".to_string()),
+    });
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {

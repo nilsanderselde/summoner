@@ -37,6 +37,7 @@ pub enum TransportAction {
     SaveAs,
     ExportWav,
     ExportStems,
+    ImportAudioClip,
     NewSession,
     NewTemplate(SessionTemplate),
     Undo,
@@ -106,6 +107,11 @@ pub fn show(
             }
             if ui.button("Export Stems...").clicked() {
                 action = Some(TransportAction::ExportStems);
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui.button("Import Audio Clip...").clicked() {
+                action = Some(TransportAction::ImportAudioClip);
                 ui.close_menu();
             }
         });

@@ -20,6 +20,7 @@ pub enum MixerAction {
     AutomateMasterVolume,
     AddTrackTemplate { name: String, instrument: String },
     AddReturnTrack { name: String, effect_kind: String },
+    AddBusTrack(String),
 }
 
 /// Live telemetry passed into the Mixer console each frame.
@@ -90,6 +91,13 @@ pub fn show(
                                 .filter(|t| t.is_return_track)
                                 .map(|t| (t.id, t.name.clone()))
                                 .collect();
+                            let bus_names: Vec<String> = session
+                                .project
+                                .tracks
+                                .iter()
+                                .filter(|t| t.is_bus_track)
+                                .map(|t| t.name.clone())
+                                .collect();
                             let tracks_snapshot = session.project.tracks.clone();
                             for (idx, track) in tracks_snapshot.iter().enumerate() {
                                 let t_col = theme::track_color(track, idx);
@@ -102,6 +110,7 @@ pub fn show(
                                     session,
                                     track,
                                     &return_tracks,
+                                    &bus_names,
                                     t_col,
                                     selected,
                                     silenced,
@@ -156,6 +165,21 @@ pub fn show(
                                                         ui.close_menu();
                                                     }
                                                 }
+                                                ui.separator();
+                                                ui.label(
+                                                    RichText::new("Sub-Buses")
+                                                        .small()
+                                                        .color(pal.text_muted),
+                                                );
+                                                for bus_name in ["Drum Bus", "Synth Bus", "Sub-Bus"]
+                                                {
+                                                    if ui.button(bus_name).clicked() {
+                                                        action = Some(MixerAction::AddBusTrack(
+                                                            bus_name.to_string(),
+                                                        ));
+                                                        ui.close_menu();
+                                                    }
+                                                }
                                             },
                                         );
                                     });
@@ -187,6 +211,7 @@ fn draw_channel_strip(
     session: &mut Session,
     track: &summoner_project::schema::TrackConfig,
     return_tracks: &[(u64, String)],
+    bus_names: &[String],
     color: Color32,
     selected: bool,
     silenced: bool,
@@ -213,18 +238,19 @@ fn draw_channel_strip(
                     .rect_filled(bar_rect, Rounding::same(2.0), color);
 
                 let name_color = if silenced { pal.text_muted } else { pal.text };
+                let strip_label = if track.is_frozen {
+                    format!("❄ {}", track.name)
+                } else if track.is_bus_track {
+                    format!("{} [BUS]", track.name)
+                } else if track.is_return_track {
+                    format!("{} [RET]", track.name)
+                } else {
+                    track.name.clone()
+                };
                 let name_btn = ui.add(
-                    egui::Label::new(
-                        RichText::new(if track.is_return_track {
-                            format!("{} [RET]", track.name)
-                        } else {
-                            track.name.clone()
-                        })
-                        .strong()
-                        .color(name_color),
-                    )
-                    .truncate()
-                    .sense(Sense::click()),
+                    egui::Label::new(RichText::new(strip_label).strong().color(name_color))
+                        .truncate()
+                        .sense(Sense::click()),
                 );
                 if name_btn.double_clicked() {
                     action = Some(MixerAction::OpenTrackDevices(track.id));
@@ -433,6 +459,34 @@ fn draw_channel_strip(
                         });
                     }
                 });
+
+                // Output bus routing selector (when sub-bus tracks exist)
+                if !track.is_bus_track && !track.is_return_track && !bus_names.is_empty() {
+                    let cur_out = track.bus_target.as_deref().unwrap_or("Master");
+                    egui::ComboBox::from_id_source(("mixer_bus_out", track.id))
+                        .selected_text(format!("Out: {cur_out}"))
+                        .width(102.0)
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(track.bus_target.is_none(), "Master")
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackBusTarget {
+                                    track_id: track.id,
+                                    bus_target: None,
+                                });
+                            }
+                            for bname in bus_names {
+                                let is_sel = track.bus_target.as_deref() == Some(bname.as_str());
+                                if ui.selectable_label(is_sel, bname).clicked() {
+                                    session.apply(Command::SetTrackBusTarget {
+                                        track_id: track.id,
+                                        bus_target: Some(bname.clone()),
+                                    });
+                                }
+                            }
+                        });
+                }
 
                 // Aux send controls (when return tracks exist)
                 if !track.is_return_track && !return_tracks.is_empty() {

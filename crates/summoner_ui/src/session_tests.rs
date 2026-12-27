@@ -687,3 +687,79 @@ fn mixer_utilities_and_sidechain_routing() {
     assert!(s.apply(Command::RemoveTrack { track_id: src_id }));
     assert!(s.project.sidechain_routes.is_empty());
 }
+
+#[test]
+fn sub_bus_routing_freeze_and_audio_clips() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+
+    // Add sub-bus, route Track 0 -> Drum Bus, verify GraphRunner builds & processes
+    assert!(s.apply(Command::AddBusTrack {
+        name: "Drum Bus".to_string(),
+    }));
+    let bus_id = s.project.tracks.last().unwrap().id;
+    assert!(s.project.tracks.last().unwrap().is_bus_track);
+    assert!(s.apply(Command::SetTrackBusTarget {
+        track_id: t0_id,
+        bus_target: Some("Drum Bus".to_string()),
+    }));
+    assert!(!s.project.tracks[0].send_to_master);
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 128], vec![0.0f32; 128]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(128, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    // Renaming bus propagates to referencing tracks; removing restores send_to_master
+    assert!(s.apply(Command::RenameTrack {
+        track_id: bus_id,
+        name: "Drums".to_string(),
+    }));
+    assert_eq!(s.project.tracks[0].bus_target.as_deref(), Some("Drums"));
+    assert!(s.apply(Command::RemoveTrack { track_id: bus_id }));
+    assert!(s.project.tracks[0].bus_target.is_none());
+    assert!(s.project.tracks[0].send_to_master);
+
+    // Freeze / unfreeze + verify save strips frozen_buffer to prevent TOML bloat
+    assert!(s.apply(Command::ToggleTrackFreeze { track_id: t0_id }));
+    assert!(s.project.tracks[0].is_frozen);
+    assert!(s.project.tracks[0]
+        .frozen_buffer
+        .as_ref()
+        .is_some_and(|b| !b.is_empty()));
+    let tmp_path = std::env::temp_dir().join("summoner_ui_freeze_guard_test.toml");
+    let saved = s.save(Some(tmp_path.clone())).unwrap();
+    let toml_len = std::fs::metadata(&saved).unwrap().len();
+    let _ = std::fs::remove_file(&saved);
+    assert!(toml_len < 65_536, "TOML too large ({toml_len} bytes)");
+    assert!(s.apply(Command::ToggleTrackFreeze { track_id: t0_id }));
+    assert!(!s.project.tracks[0].is_frozen);
+    assert!(s.project.tracks[0].frozen_buffer.is_none());
+
+    // Audio clip import, props edit, remove & undo/redo
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: t0_id,
+        file_path: "loops/kick.wav".to_string(),
+        name: "Kick Loop".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    }));
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 1);
+    assert!(s.apply(Command::SetAudioClipProps {
+        track_id: t0_id,
+        clip_idx: 0,
+        gain: 1.25,
+        pitch_shift_semitones: 3.0,
+        harmonize_to_project_scale: true,
+    }));
+    let ac = &s.project.tracks[0].audio_clips[0];
+    assert!((ac.gain - 1.25).abs() < 1e-5);
+    assert!((ac.pitch_shift_semitones - 3.0).abs() < 1e-5);
+    assert!(ac.harmonize_to_project_scale);
+    assert!(s.apply(Command::RemoveAudioClip {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert!(s.project.tracks[0].audio_clips.is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 1);
+}

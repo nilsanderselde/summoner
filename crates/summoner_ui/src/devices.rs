@@ -173,6 +173,35 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 {
                     action = Some(DeviceAction::AuditionTrack(tid));
                 }
+                let is_frozen = session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == tid)
+                    .is_some_and(|t| t.is_frozen);
+                let frz_btn = egui::Button::new(
+                    RichText::new(if is_frozen {
+                        "❄ Unfreeze"
+                    } else {
+                        "❄ Freeze"
+                    })
+                    .small()
+                    .color(if is_frozen { pal.on_accent } else { pal.text }),
+                )
+                .fill(if is_frozen {
+                    pal.solo_cyan
+                } else {
+                    pal.surface
+                });
+                if ui
+                    .add(frz_btn)
+                    .on_hover_text(
+                        "Freeze track DSP to audio buffer (saves CPU; channel strip stays live)",
+                    )
+                    .clicked()
+                {
+                    session.apply(Command::ToggleTrackFreeze { track_id: tid });
+                }
             }
         });
     });

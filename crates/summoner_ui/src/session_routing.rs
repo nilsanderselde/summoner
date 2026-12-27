@@ -1,0 +1,178 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Sub-bus routing, track freeze/unfreeze, and audio clip helpers separated from `session.rs`.
+
+use crate::catalog;
+use crate::session_starter::TRACK_PALETTE;
+use summoner_project::audio_clip::AudioClipConfig;
+use summoner_project::schema::{NodeConfig, ProjectConfig, TrackConfig};
+
+/// Strip raw PCM freeze buffers from a cloned project (used before TOML saves and undo snapshots).
+pub fn strip_frozen_buffers(project: &mut ProjectConfig) {
+    for t in &mut project.tracks {
+        if t.frozen_buffer.is_some() || t.is_frozen {
+            t.frozen_buffer = None;
+            t.is_frozen = false;
+        }
+    }
+}
+
+pub fn add_bus_track(project: &mut ProjectConfig, name: String) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    // Ensure unique bus name so `bus_target` resolves unambiguously.
+    let mut final_name = trimmed.to_string();
+    let mut suffix = 2u32;
+    while project
+        .tracks
+        .iter()
+        .any(|t| t.is_bus_track && t.name.eq_ignore_ascii_case(&final_name))
+    {
+        final_name = format!("{trimmed} {suffix}");
+        suffix += 1;
+    }
+    let id = project.next_track_id();
+    let color = TRACK_PALETTE[project.tracks.len() % TRACK_PALETTE.len()];
+    let nodes = vec![NodeConfig {
+        kind: "CompressorNode".to_string(),
+        params: catalog::default_params_for_kind("CompressorNode"),
+        plugin_state: None,
+    }];
+    project.tracks.push(TrackConfig {
+        id,
+        name: final_name,
+        gain: 0.85,
+        color: Some(color),
+        is_bus_track: true,
+        solo_safe: true,
+        send_to_master: true,
+        nodes,
+        ..Default::default()
+    });
+    true
+}
+
+pub fn set_track_bus_target(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    bus_target: Option<String>,
+) -> bool {
+    if let Some(ref target_name) = bus_target {
+        if !project
+            .tracks
+            .iter()
+            .any(|t| t.is_bus_track && t.name == *target_name)
+        {
+            return false;
+        }
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.is_bus_track || track.is_return_track {
+        return false;
+    }
+    let next_master = bus_target.is_none();
+    if track.bus_target == bus_target && track.send_to_master == next_master {
+        return false;
+    }
+    track.bus_target = bus_target;
+    track.send_to_master = next_master;
+    true
+}
+
+pub fn toggle_track_freeze(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(is_frozen) = project
+        .tracks
+        .iter()
+        .find(|t| t.id == track_id)
+        .map(|t| t.is_frozen)
+    else {
+        return false;
+    };
+    if is_frozen {
+        summoner_engine::unfreeze_track(project, track_id)
+    } else {
+        summoner_engine::freeze_track_in_place(project, track_id, None).is_ok()
+    }
+}
+
+pub fn import_audio_clip(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    file_path: String,
+    name: String,
+    start_beat: f64,
+    duration_beats: f64,
+) -> bool {
+    let fp = file_path.trim();
+    if fp.is_empty() || !start_beat.is_finite() || !duration_beats.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next_idx = track.audio_clips.len() + 1;
+    let id = format!("ac_{}_{}", track_id, next_idx);
+    let label = if name.trim().is_empty() {
+        format!("Audio {next_idx}")
+    } else {
+        name.trim().to_string()
+    };
+    let mut clip = AudioClipConfig::new(
+        id.clone(),
+        label,
+        id,
+        start_beat.max(0.0),
+        duration_beats.clamp(0.25, 256.0),
+    );
+    clip.file_path = Some(fp.to_string());
+    track.audio_clips.push(clip);
+    true
+}
+
+pub fn remove_audio_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if clip_idx >= track.audio_clips.len() {
+        return false;
+    }
+    track.audio_clips.remove(clip_idx);
+    true
+}
+
+pub fn set_audio_clip_props(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    gain: f32,
+    pitch_shift_semitones: f64,
+    harmonize_to_project_scale: bool,
+) -> bool {
+    if !gain.is_finite() || !pitch_shift_semitones.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track.audio_clips.get_mut(clip_idx) else {
+        return false;
+    };
+    let next_gain = gain.clamp(0.0, 2.0);
+    let next_pitch = pitch_shift_semitones.clamp(-24.0, 24.0);
+    if (clip.gain - next_gain).abs() < 1e-5
+        && (clip.pitch_shift_semitones - next_pitch).abs() < 1e-5
+        && clip.harmonize_to_project_scale == harmonize_to_project_scale
+    {
+        return false;
+    }
+    clip.gain = next_gain;
+    clip.pitch_shift_semitones = next_pitch;
+    clip.harmonize_to_project_scale = harmonize_to_project_scale;
+    true
+}

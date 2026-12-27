@@ -91,6 +91,90 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
 
     let t_col = theme::track_color(&session.project.tracks[t_idx], t_idx);
     let track_name = session.project.tracks[t_idx].name.clone();
+    // Audio clips strip (when WAV/audio clips have been imported onto this track)
+    let audio_clips = session.project.tracks[t_idx].audio_clips.clone();
+    if !audio_clips.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("Audio:")
+                    .small()
+                    .strong()
+                    .color(pal.text_muted),
+            );
+            for (aci, ac) in audio_clips.iter().enumerate() {
+                egui::Frame::none()
+                    .fill(pal.surface)
+                    .stroke(egui::Stroke::new(1.0_f32, pal.border))
+                    .rounding(egui::Rounding::same(4.0))
+                    .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&ac.name).small().strong().color(t_col));
+                            let mut gain = ac.gain;
+                            let mut pitch = ac.pitch_shift_semitones;
+                            let mut harm = ac.harmonize_to_project_scale;
+                            let g_resp = ui
+                                .add(
+                                    egui::DragValue::new(&mut gain)
+                                        .range(0.0..=2.0)
+                                        .speed(0.02)
+                                        .fixed_decimals(2)
+                                        .prefix("G "),
+                                )
+                                .on_hover_text("Audio clip gain");
+                            let p_resp = ui
+                                .add(
+                                    egui::DragValue::new(&mut pitch)
+                                        .range(-12.0..=12.0)
+                                        .speed(0.1)
+                                        .fixed_decimals(1)
+                                        .prefix("Pt ")
+                                        .suffix("st"),
+                                )
+                                .on_hover_text("Pitch shift (semitones)");
+                            let h_btn =
+                                egui::Button::new(RichText::new("Harm").small().color(if harm {
+                                    pal.on_accent
+                                } else {
+                                    pal.text_muted
+                                }))
+                                .fill(if harm {
+                                    pal.accent
+                                } else {
+                                    pal.card
+                                });
+                            let h_clicked = ui
+                                .add(h_btn)
+                                .on_hover_text("Elastic pitch-match clip to project scale")
+                                .clicked();
+                            if h_clicked {
+                                harm = !harm;
+                            }
+                            if g_resp.changed() || p_resp.changed() || h_clicked {
+                                session.apply(Command::SetAudioClipProps {
+                                    track_id,
+                                    clip_idx: aci,
+                                    gain,
+                                    pitch_shift_semitones: pitch,
+                                    harmonize_to_project_scale: harm,
+                                });
+                            }
+                            if ui
+                                .small_button("×")
+                                .on_hover_text("Remove audio clip")
+                                .clicked()
+                            {
+                                session.apply(Command::RemoveAudioClip {
+                                    track_id,
+                                    clip_idx: aci,
+                                });
+                            }
+                        });
+                    });
+            }
+        });
+    }
+
     let clip_count = session::track_clip_count(&session.project.tracks[t_idx]);
     if clip_count == 0 {
         ui.centered_and_justified(|ui| {
