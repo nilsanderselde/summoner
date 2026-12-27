@@ -363,6 +363,9 @@ impl Session {
                 self.project
                     .modulation_links
                     .retain(|m| m.source_track_id != track_id && m.dest_track_id != track_id);
+                for mb in &mut self.project.macro_bindings {
+                    mb.targets.retain(|t| t.track_id != track_id);
+                }
                 for t in &mut self.project.tracks {
                     t.sends.retain(|s| s.target_track_id != track_id);
                     if let Some(ref bus_name) = removed_bus_name {
@@ -797,6 +800,45 @@ impl Session {
                 depth,
                 inverted,
                 mode,
+            ),
+            Command::AddMacro { name } => {
+                crate::session_routing::add_macro(&mut self.project, name)
+            }
+            Command::RemoveMacro { macro_idx } => {
+                crate::session_routing::remove_macro(&mut self.project, macro_idx)
+            }
+            Command::SetMacroValue { macro_idx, value } => {
+                crate::session_routing::set_macro_value(&mut self.project, macro_idx, value)
+            }
+            Command::BindMacroTarget {
+                macro_idx,
+                track_id,
+                node_idx,
+                param_id,
+                min,
+                max,
+                inverted,
+            } => crate::session_routing::bind_macro_target(
+                &mut self.project,
+                macro_idx,
+                track_id,
+                node_idx,
+                param_id,
+                min,
+                max,
+                inverted,
+            ),
+            Command::UnbindMacroTarget {
+                macro_idx,
+                track_id,
+                node_idx,
+                param_id,
+            } => crate::session_routing::unbind_macro_target(
+                &mut self.project,
+                macro_idx,
+                track_id,
+                node_idx,
+                param_id,
             ),
             Command::SetStepActive {
                 track_id,

@@ -65,6 +65,19 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
             default_val: 1.0,
         },
     ];
+    for mb in &session.project.macro_bindings {
+        let param_id = format!("macro.{}", mb.name);
+        out.push(AutoTarget {
+            key: param_id.clone(),
+            label: format!("Macro: {}", mb.name),
+            target_track_id: 0,
+            node_idx: None,
+            param_id,
+            min: 0.0,
+            max: 1.0,
+            default_val: mb.value,
+        });
+    }
     if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
         for (ni, node) in track.nodes.iter().enumerate() {
             let mut keys: Vec<&String> = node.params.keys().collect();

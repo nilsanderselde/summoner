@@ -99,6 +99,21 @@ pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx
                 _ => true,
             }
         });
+        for mb in &mut project.macro_bindings {
+            mb.targets.retain_mut(|t| {
+                if t.track_id != tid {
+                    return true;
+                }
+                match t.node_idx {
+                    Some(idx) if idx == node_idx => false,
+                    Some(idx) if idx > node_idx => {
+                        t.node_idx = Some(idx - 1);
+                        true
+                    }
+                    _ => true,
+                }
+            });
+        }
     }
     true
 }

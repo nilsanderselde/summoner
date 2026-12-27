@@ -30,6 +30,7 @@ pub enum DeviceAction {
         node_idx: usize,
         param_id: String,
     },
+    AutomateMacro(String),
     AuditionTrack(u64),
 }
 
@@ -484,6 +485,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
         });
     }
 
+    if let Some(mname) = crate::device_mod::show_macros_bar(ui, session, pal) {
+        action = Some(DeviceAction::AutomateMacro(mname));
+    }
+
     // Optional collapsible device picker
     if *state.show_picker {
         ui.add_space(4.0);
@@ -744,200 +749,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                                 });
                                             }
                                             if let DeviceTarget::Track(tid) = target {
-                                                let existing_mod = session
-                                                    .project
-                                                    .modulation_links
-                                                    .iter()
-                                                    .find(|m| {
-                                                        m.dest_track_id == tid
-                                                            && m.dest_node_idx == Some(i)
-                                                            && m.param_id == k
-                                                    })
-                                                    .cloned();
-                                                let mod_label = if existing_mod.is_some() {
-                                                    RichText::new("Mod*")
-                                                        .small()
-                                                        .strong()
-                                                        .color(pal.solo_cyan)
-                                                } else {
-                                                    RichText::new("Mod")
-                                                        .small()
-                                                        .color(pal.text_muted)
-                                                };
-                                                let mod_sources: Vec<(u64, String)> = session
-                                                    .project
-                                                    .tracks
-                                                    .iter()
-                                                    .filter(|t| t.id != tid)
-                                                    .map(|t| (t.id, t.name.clone()))
-                                                    .collect();
-                                                ui.menu_button(mod_label, |ui| {
-                                                    use summoner_project::schema::ModulationLinkMode;
-                                                    ui.set_min_width(176.0);
-                                                    let src_name = existing_mod
-                                                        .as_ref()
-                                                        .and_then(|m| {
-                                                            mod_sources
-                                                                .iter()
-                                                                .find(|(id, _)| {
-                                                                    *id == m.source_track_id
-                                                                })
-                                                                .map(|(_, n)| n.as_str())
-                                                        })
-                                                        .unwrap_or("Off");
-                                                    egui::ComboBox::from_id_source((
-                                                        "dev_mod_src",
-                                                        tid,
-                                                        i,
-                                                        &k,
-                                                    ))
-                                                    .selected_text(format!("Src: {src_name}"))
-                                                    .width(150.0)
-                                                    .show_ui(ui, |ui| {
-                                                        if ui
-                                                            .selectable_label(
-                                                                existing_mod.is_none(),
-                                                                "Off",
-                                                            )
-                                                            .clicked()
-                                                        {
-                                                            session.apply(
-                                                                Command::SetParamModulation {
-                                                                    dest_track_id: tid,
-                                                                    dest_node_idx: i,
-                                                                    param_id: k.clone(),
-                                                                    source_track_id: None,
-                                                                    min,
-                                                                    max,
-                                                                    depth: 1.0,
-                                                                    inverted: false,
-                                                                    mode: ModulationLinkMode::EnvelopeFollower,
-                                                                },
-                                                            );
-                                                        }
-                                                        for (sid, sname) in &mod_sources {
-                                                            let is_sel = existing_mod
-                                                                .as_ref()
-                                                                .is_some_and(|m| {
-                                                                    m.source_track_id == *sid
-                                                                });
-                                                            if ui
-                                                                .selectable_label(is_sel, sname)
-                                                                .clicked()
-                                                            {
-                                                                let (m_min, m_max, depth, inv, mode) =
-                                                                    existing_mod
-                                                                        .as_ref()
-                                                                        .map(|m| {
-                                                                            (
-                                                                                m.min, m.max,
-                                                                                m.depth,
-                                                                                m.inverted, m.mode,
-                                                                            )
-                                                                        })
-                                                                        .unwrap_or((
-                                                                            min,
-                                                                            max,
-                                                                            1.0,
-                                                                            false,
-                                                                            ModulationLinkMode::EnvelopeFollower,
-                                                                        ));
-                                                                session.apply(
-                                                                    Command::SetParamModulation {
-                                                                        dest_track_id: tid,
-                                                                        dest_node_idx: i,
-                                                                        param_id: k.clone(),
-                                                                        source_track_id: Some(*sid),
-                                                                        min: m_min,
-                                                                        max: m_max,
-                                                                        depth,
-                                                                        inverted: inv,
-                                                                        mode,
-                                                                    },
-                                                                );
-                                                            }
-                                                        }
-                                                    });
-
-                                                    if let Some(ref ml) = existing_mod {
-                                                        let mut m_min = ml.min;
-                                                        let mut m_max = ml.max;
-                                                        let mut depth = ml.depth;
-                                                        let mut inv = ml.inverted;
-                                                        let mut mode = ml.mode;
-                                                        let mut changed = false;
-                                                        ui.horizontal(|ui| {
-                                                            for (m, lbl) in [
-                                                                (
-                                                                    ModulationLinkMode::EnvelopeFollower,
-                                                                    "Env",
-                                                                ),
-                                                                (
-                                                                    ModulationLinkMode::BipolarAudio,
-                                                                    "LFO±",
-                                                                ),
-                                                                (
-                                                                    ModulationLinkMode::UnipolarPositive,
-                                                                    "LFO+",
-                                                                ),
-                                                            ] {
-                                                                if ui
-                                                                    .selectable_label(
-                                                                        mode == m,
-                                                                        lbl,
-                                                                    )
-                                                                    .clicked()
-                                                                {
-                                                                    mode = m;
-                                                                    changed = true;
-                                                                }
-                                                            }
-                                                        });
-                                                        changed |= ui
-                                                            .add(
-                                                                egui::DragValue::new(&mut m_min)
-                                                                    .speed(0.1)
-                                                                    .prefix("Min "),
-                                                            )
-                                                            .changed();
-                                                        changed |= ui
-                                                            .add(
-                                                                egui::DragValue::new(&mut m_max)
-                                                                    .speed(0.1)
-                                                                    .prefix("Max "),
-                                                            )
-                                                            .changed();
-                                                        changed |= ui
-                                                            .add(
-                                                                egui::Slider::new(
-                                                                    &mut depth,
-                                                                    0.0..=2.0,
-                                                                )
-                                                                .text("Depth"),
-                                                            )
-                                                            .changed();
-                                                        changed |= ui
-                                                            .checkbox(&mut inv, "Invert")
-                                                            .changed();
-                                                        if changed {
-                                                            session.apply(
-                                                                Command::SetParamModulation {
-                                                                    dest_track_id: tid,
-                                                                    dest_node_idx: i,
-                                                                    param_id: k.clone(),
-                                                                    source_track_id: Some(
-                                                                        ml.source_track_id,
-                                                                    ),
-                                                                    min: m_min,
-                                                                    max: m_max,
-                                                                    depth,
-                                                                    inverted: inv,
-                                                                    mode,
-                                                                },
-                                                            );
-                                                        }
-                                                    }
-                                                });
+                                                crate::device_mod::show_param_mod_menu(
+                                                    ui, session, pal, tid, i, &k, min, max,
+                                                );
                                                 if ui
                                                     .small_button("⚡")
                                                     .on_hover_text(

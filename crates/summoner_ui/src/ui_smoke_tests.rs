@@ -103,6 +103,18 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         inverted: false,
         mode: summoner_project::schema::ModulationLinkMode::EnvelopeFollower,
     });
+    session.apply(crate::command::Command::AddMacro {
+        name: "Energy".to_string(),
+    });
+    session.apply(crate::command::Command::BindMacroTarget {
+        macro_idx: 0,
+        track_id: t1_id,
+        node_idx: 0,
+        param_id: "gain".to_string(),
+        min: 0.1,
+        max: 1.0,
+        inverted: false,
+    });
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {

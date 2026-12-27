@@ -24,6 +24,8 @@ mod audio_settings;
 #[cfg(feature = "gui")]
 mod automation_view;
 #[cfg(feature = "gui")]
+mod device_mod;
+#[cfg(feature = "gui")]
 mod devices;
 #[cfg(feature = "gui")]
 mod file_dialog;

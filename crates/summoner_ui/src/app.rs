@@ -752,6 +752,11 @@ impl eframe::App for App {
                             self.seq_mode = SeqEditMode::Automation;
                             self.view = MainView::Sequencer;
                         }
+                        DeviceAction::AutomateMacro(name) => {
+                            self.auto_target_key = format!("macro.{name}");
+                            self.seq_mode = SeqEditMode::Automation;
+                            self.view = MainView::Sequencer;
+                        }
                         DeviceAction::AuditionTrack(tid) => {
                             let root = self
                                 .session

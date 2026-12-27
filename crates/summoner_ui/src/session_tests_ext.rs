@@ -564,3 +564,67 @@ fn cross_track_modulation_links_and_pruning() {
     assert!(s.apply(Command::RemoveTrack { track_id: src_id }));
     assert!(s.project.modulation_links.is_empty());
 }
+
+#[test]
+fn macro_knobs_binding_automation_and_pruning() {
+    let mut s = Session::new(starter_project(), None);
+    let dst_id = s.project.tracks[1].id;
+    assert!(s.apply(Command::AddDevice {
+        target: DeviceTarget::Track(dst_id),
+        kind: "GainNode".to_string(),
+    }));
+    let target_idx = s.project.tracks[1].nodes.len() - 1;
+
+    assert!(s.apply(Command::AddMacro {
+        name: "Energy".to_string(),
+    }));
+    assert_eq!(s.project.macro_bindings.len(), 1);
+    assert!(s.apply(Command::SetMacroValue {
+        macro_idx: 0,
+        value: 0.75,
+    }));
+    assert!(s.apply(Command::BindMacroTarget {
+        macro_idx: 0,
+        track_id: dst_id,
+        node_idx: target_idx,
+        param_id: "gain".to_string(),
+        min: 0.1,
+        max: 1.0,
+        inverted: false,
+    }));
+    assert_eq!(s.project.macro_bindings[0].targets.len(), 1);
+
+    // Build GraphRunner with static macro value and then with a macro.<name> automation lane
+    let _r1 = GraphRunner::new(&s.project);
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: 0,
+        node_idx: None,
+        param_id: "macro.Energy".to_string(),
+        beat: 0.0,
+        value: 0.0,
+        curve: summoner_project::schema::AutomationCurve::Linear,
+    }));
+    let mut r2 = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    r2.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    // RemoveDevice shifts macro target node_idx down by 1
+    assert!(s.apply(Command::RemoveDevice {
+        target: DeviceTarget::Track(dst_id),
+        node_idx: 0,
+    }));
+    assert_eq!(
+        s.project.macro_bindings[0].targets[0].node_idx,
+        Some(target_idx - 1)
+    );
+    assert!(s.apply(Command::UnbindMacroTarget {
+        macro_idx: 0,
+        track_id: dst_id,
+        node_idx: target_idx - 1,
+        param_id: "gain".to_string(),
+    }));
+    assert!(s.project.macro_bindings[0].targets.is_empty());
+    assert!(s.apply(Command::RemoveMacro { macro_idx: 0 }));
+    assert!(s.project.macro_bindings.is_empty());
+}

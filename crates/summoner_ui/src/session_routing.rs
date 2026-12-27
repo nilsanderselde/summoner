@@ -8,7 +8,8 @@ use crate::catalog;
 use crate::session_starter::TRACK_PALETTE;
 use summoner_project::audio_clip::AudioClipConfig;
 use summoner_project::schema::{
-    ModulationLinkConfig, ModulationLinkMode, NodeConfig, ProjectConfig, TrackConfig,
+    MacroBindingConfig, MacroTargetConfig, ModulationLinkConfig, ModulationLinkMode, NodeConfig,
+    ProjectConfig, TrackConfig,
 };
 
 /// Strip raw PCM freeze buffers from a cloned project (used before TOML saves and undo snapshots).
@@ -357,4 +358,108 @@ pub fn set_param_modulation(
     }
     project.modulation_links = next_links;
     true
+}
+
+pub fn add_macro(project: &mut ProjectConfig, name: String) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let mut final_name = trimmed.to_string();
+    let mut suffix = 2u32;
+    while project
+        .macro_bindings
+        .iter()
+        .any(|m| m.name.eq_ignore_ascii_case(&final_name))
+    {
+        final_name = format!("{trimmed} {suffix}");
+        suffix += 1;
+    }
+    project.macro_bindings.push(MacroBindingConfig {
+        name: final_name,
+        value: 0.5,
+        targets: Vec::new(),
+    });
+    true
+}
+
+pub fn remove_macro(project: &mut ProjectConfig, macro_idx: usize) -> bool {
+    if macro_idx >= project.macro_bindings.len() {
+        return false;
+    }
+    project.macro_bindings.remove(macro_idx);
+    true
+}
+
+pub fn set_macro_value(project: &mut ProjectConfig, macro_idx: usize, value: f32) -> bool {
+    if !value.is_finite() {
+        return false;
+    }
+    let Some(m) = project.macro_bindings.get_mut(macro_idx) else {
+        return false;
+    };
+    let next = value.clamp(0.0, 1.0);
+    if (m.value - next).abs() < 1e-5 {
+        return false;
+    }
+    m.value = next;
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn bind_macro_target(
+    project: &mut ProjectConfig,
+    macro_idx: usize,
+    track_id: u64,
+    node_idx: usize,
+    param_id: String,
+    min: f32,
+    max: f32,
+    inverted: bool,
+) -> bool {
+    let trimmed = param_id.trim();
+    if trimmed.is_empty() || !min.is_finite() || !max.is_finite() {
+        return false;
+    }
+    let Some(m) = project.macro_bindings.get_mut(macro_idx) else {
+        return false;
+    };
+    let next = MacroTargetConfig {
+        track_id,
+        node_idx: Some(node_idx),
+        param_id: trimmed.to_string(),
+        min,
+        max,
+        inverted,
+    };
+    if let Some(existing) = m
+        .targets
+        .iter_mut()
+        .find(|t| t.track_id == track_id && t.node_idx == Some(node_idx) && t.param_id == trimmed)
+    {
+        if *existing == next {
+            return false;
+        }
+        *existing = next;
+    } else {
+        m.targets.push(next);
+    }
+    true
+}
+
+pub fn unbind_macro_target(
+    project: &mut ProjectConfig,
+    macro_idx: usize,
+    track_id: u64,
+    node_idx: usize,
+    param_id: String,
+) -> bool {
+    let Some(m) = project.macro_bindings.get_mut(macro_idx) else {
+        return false;
+    };
+    let before = m.targets.len();
+    m.targets.retain(|t| {
+        !(t.track_id == track_id && t.node_idx == Some(node_idx) && t.param_id == param_id)
+    });
+    m.targets.len() != before
 }

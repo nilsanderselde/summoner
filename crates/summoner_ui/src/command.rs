@@ -466,6 +466,31 @@ pub enum Command {
         inverted: bool,
         mode: summoner_project::schema::ModulationLinkMode,
     },
+    AddMacro {
+        name: String,
+    },
+    RemoveMacro {
+        macro_idx: usize,
+    },
+    SetMacroValue {
+        macro_idx: usize,
+        value: f32,
+    },
+    BindMacroTarget {
+        macro_idx: usize,
+        track_id: u64,
+        node_idx: usize,
+        param_id: String,
+        min: f32,
+        max: f32,
+        inverted: bool,
+    },
+    UnbindMacroTarget {
+        macro_idx: usize,
+        track_id: u64,
+        node_idx: usize,
+        param_id: String,
+    },
 
     // Session
     LoadProject {
@@ -571,6 +596,7 @@ impl Command {
                 param_id,
                 ..
             } => Some(format!("mod.{dest_track_id}.{dest_node_idx}.{param_id}")),
+            Command::SetMacroValue { macro_idx, .. } => Some(format!("macro.{macro_idx}.val")),
             _ => None,
         }
     }
