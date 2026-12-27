@@ -429,3 +429,40 @@ fn empty_project() -> ProjectConfig {
         ..Default::default()
     }
 }
+
+/// Built-in showcase songs from `StockContentRegistry` exposed under `File -> Factory Demos ▸`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FactoryDemo {
+    SynthwaveSunset,
+    AmbientDawn,
+    IdmCrownJewel,
+    Microtonal19Edo,
+}
+
+impl FactoryDemo {
+    pub const ALL: &'static [FactoryDemo] = &[
+        FactoryDemo::SynthwaveSunset,
+        FactoryDemo::AmbientDawn,
+        FactoryDemo::IdmCrownJewel,
+        FactoryDemo::Microtonal19Edo,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FactoryDemo::SynthwaveSunset => "Synthwave Sunset",
+            FactoryDemo::AmbientDawn => "Ambient Dawn",
+            FactoryDemo::IdmCrownJewel => "IDM Crown Jewel",
+            FactoryDemo::Microtonal19Edo => "19-EDO Microtonal IDM",
+        }
+    }
+
+    pub fn build(self) -> ProjectConfig {
+        use summoner_project::stock_content::StockContentRegistry;
+        match self {
+            FactoryDemo::SynthwaveSunset => StockContentRegistry::demo_synthwave_sunset(),
+            FactoryDemo::AmbientDawn => StockContentRegistry::demo_ambient_dawn(),
+            FactoryDemo::IdmCrownJewel => StockContentRegistry::demo_idm_crown_jewel(),
+            FactoryDemo::Microtonal19Edo => StockContentRegistry::microtonal_19edo_idm_template(),
+        }
+    }
+}

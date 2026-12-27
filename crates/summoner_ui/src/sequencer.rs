@@ -673,6 +673,13 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             session.apply(Command::DoubleClip { track_id, clip_idx });
         }
         if ui
+            .add_enabled(cur_steps >= 2, egui::Button::new("Split").small())
+            .on_hover_text("Split clip into two adjacent halves")
+            .clicked()
+        {
+            session.apply(Command::SplitClip { track_id, clip_idx });
+        }
+        if ui
             .small_button("⇄")
             .on_hover_text("Reverse step order")
             .clicked()

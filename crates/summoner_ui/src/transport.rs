@@ -7,7 +7,7 @@
 use crate::catalog;
 use crate::command::Command;
 use crate::session::Session;
-use crate::session_starter::SessionTemplate;
+use crate::session_starter::{FactoryDemo, SessionTemplate};
 use crate::theme;
 use egui::{Color32, RichText, Rounding, Sense, Ui};
 
@@ -40,6 +40,7 @@ pub enum TransportAction {
     ImportAudioClip,
     NewSession,
     NewTemplate(SessionTemplate),
+    LoadDemo(FactoryDemo),
     Undo,
     Redo,
 }
@@ -83,6 +84,14 @@ pub fn show(
                 for &tpl in SessionTemplate::ALL {
                     if ui.button(tpl.label()).clicked() {
                         action = Some(TransportAction::NewTemplate(tpl));
+                        ui.close_menu();
+                    }
+                }
+            });
+            ui.menu_button("Factory Demos ▸", |ui| {
+                for &demo in FactoryDemo::ALL {
+                    if ui.button(demo.label()).clicked() {
+                        action = Some(TransportAction::LoadDemo(demo));
                         ui.close_menu();
                     }
                 }

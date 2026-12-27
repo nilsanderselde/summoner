@@ -343,6 +343,10 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
     },
+    SplitClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
     ReverseClip {
         track_id: u64,
         clip_idx: usize,
@@ -478,6 +482,10 @@ pub enum Command {
         mode: summoner_project::schema::ModulationLinkMode,
     },
     AddMacro {
+        name: String,
+    },
+    RenameMacro {
+        macro_idx: usize,
         name: String,
     },
     RemoveMacro {

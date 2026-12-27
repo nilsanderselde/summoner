@@ -675,3 +675,50 @@ fn step_mute_and_custom_euclidean() {
     assert_ne!(active_0, active_r);
     assert!(s.undo());
 }
+
+#[test]
+fn factory_demos_clip_split_and_macro_rename() {
+    use crate::session_starter::FactoryDemo;
+    for &demo in FactoryDemo::ALL {
+        let proj = demo.build();
+        assert!(!proj.tracks.is_empty(), "demo {} empty", demo.label());
+        let mut runner = GraphRunner::new(&proj);
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        let ctx = ProcessContext::new(proj.transport.sample_rate.max(8_000), proj.transport.bpm, 0);
+        runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+    }
+
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    let before_clips = s.project.tracks[0].clips.len();
+    assert!(s.apply(Command::SplitClip {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert_eq!(s.project.tracks[0].clips.len(), before_clips + 1);
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), 8);
+    assert_eq!(s.project.tracks[0].clips[1].steps.len(), 8);
+    assert!((s.project.tracks[0].clips[1].start_beat - 2.0).abs() < 1e-6);
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].clips.len(), before_clips);
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), 16);
+
+    // Rename macro rewrites matching automation lane
+    assert!(s.apply(Command::AddMacro {
+        name: "Energy".to_string(),
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: 0,
+        node_idx: None,
+        param_id: "macro.Energy".to_string(),
+        beat: 0.0,
+        value: 0.25,
+        curve: summoner_project::schema::AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::RenameMacro {
+        macro_idx: 0,
+        name: "Space".to_string(),
+    }));
+    assert_eq!(s.project.macro_bindings[0].name, "Space");
+    assert_eq!(s.project.automation_lanes[0].param_id, "macro.Space");
+}

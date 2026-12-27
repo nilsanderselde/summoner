@@ -37,7 +37,39 @@ pub fn show_macros_bar(ui: &mut Ui, session: &mut Session, pal: Palette) -> Opti
                 .inner_margin(egui::Margin::symmetric(6.0, 2.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&m.name).small().strong().color(pal.accent));
+                        ui.menu_button(
+                            RichText::new(&m.name).small().strong().color(pal.accent),
+                            |ui| {
+                                let buf_id = egui::Id::new(("macro_rename_buf", mi));
+                                let mut buf = ui
+                                    .ctx()
+                                    .data_mut(|d| d.get_temp::<String>(buf_id))
+                                    .unwrap_or_else(|| m.name.clone());
+                                ui.add(egui::TextEdit::singleline(&mut buf).desired_width(120.0));
+                                ui.horizontal(|ui| {
+                                    if ui.button("Apply").clicked() && !buf.trim().is_empty() {
+                                        session.apply(Command::RenameMacro {
+                                            macro_idx: mi,
+                                            name: buf.clone(),
+                                        });
+                                        ui.close_menu();
+                                    }
+                                    for preset in ["Energy", "Filter", "Space", "Grit"] {
+                                        if ui.small_button(preset).clicked() {
+                                            session.apply(Command::RenameMacro {
+                                                macro_idx: mi,
+                                                name: preset.to_string(),
+                                            });
+                                            buf = preset.to_string();
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
+                                ui.ctx().data_mut(|d| d.insert_temp(buf_id, buf));
+                            },
+                        )
+                        .response
+                        .on_hover_text("Click to rename macro");
                         let mut pct = m.value * 100.0;
                         let resp = ui
                             .add(

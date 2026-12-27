@@ -293,6 +293,19 @@ impl App {
                 self.device_target_master = false;
                 self.set_status(format!("Loaded template: {}", tpl.label()));
             }
+            TransportAction::LoadDemo(demo) => {
+                let proj = demo.build();
+                self.engine.set_playing(false);
+                self.engine.seek_frame(0);
+                self.session.apply(Command::LoadProject {
+                    project: Box::new(proj),
+                    path: None,
+                });
+                self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
+                self.selected_clip_idx = 0;
+                self.device_target_master = false;
+                self.set_status(format!("Loaded demo: {}", demo.label()));
+            }
             TransportAction::Open => {
                 if let Some(path) = file_dialog::open_toml() {
                     match Session::open(&path) {

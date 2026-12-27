@@ -405,3 +405,43 @@ pub fn rename_clip(
     clip.name = trimmed.to_string();
     true
 }
+
+pub fn split_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let has_legacy = track.sequence.is_some();
+    let (mid, right_clip) = {
+        let Some(clip) = track_clip_mut(track, clip_idx) else {
+            return false;
+        };
+        if clip.steps.len() < 2 {
+            return false;
+        }
+        let mid = clip.steps.len() / 2;
+        let right_steps = clip.steps.split_off(mid);
+        let div = clip.step_division.max(0.0625);
+        let base_name = clip.clip_name.clone().unwrap_or_else(|| clip.name.clone());
+        let mut right = clip.duplicate();
+        right.steps = right_steps;
+        right.start_beat = clip.start_beat + mid as f64 * div;
+        let rname = format!("{base_name} (B)");
+        right.clip_name = Some(rname.clone());
+        right.name = rname;
+        (mid, right)
+    };
+    if mid == 0 {
+        return false;
+    }
+    let insert_idx = if has_legacy {
+        if clip_idx == 0 {
+            0
+        } else {
+            clip_idx.min(track.clips.len())
+        }
+    } else {
+        (clip_idx + 1).min(track.clips.len())
+    };
+    track.clips.insert(insert_idx, right_clip);
+    true
+}

@@ -383,6 +383,34 @@ pub fn add_macro(project: &mut ProjectConfig, name: String) -> bool {
     true
 }
 
+pub fn rename_macro(project: &mut ProjectConfig, macro_idx: usize, name: String) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || macro_idx >= project.macro_bindings.len() {
+        return false;
+    }
+    let old_name = project.macro_bindings[macro_idx].name.clone();
+    if old_name == trimmed {
+        return false;
+    }
+    if project
+        .macro_bindings
+        .iter()
+        .enumerate()
+        .any(|(i, m)| i != macro_idx && m.name.eq_ignore_ascii_case(trimmed))
+    {
+        return false;
+    }
+    project.macro_bindings[macro_idx].name = trimmed.to_string();
+    let old_param = format!("macro.{old_name}");
+    let new_param = format!("macro.{trimmed}");
+    for lane in &mut project.automation_lanes {
+        if lane.param_id.eq_ignore_ascii_case(&old_param) {
+            lane.param_id = new_param.clone();
+        }
+    }
+    true
+}
+
 pub fn remove_macro(project: &mut ProjectConfig, macro_idx: usize) -> bool {
     if macro_idx >= project.macro_bindings.len() {
         return false;

@@ -814,6 +814,9 @@ impl Session {
             Command::AddMacro { name } => {
                 crate::session_routing::add_macro(&mut self.project, name)
             }
+            Command::RenameMacro { macro_idx, name } => {
+                crate::session_routing::rename_macro(&mut self.project, macro_idx, name)
+            }
             Command::RemoveMacro { macro_idx } => {
                 crate::session_routing::remove_macro(&mut self.project, macro_idx)
             }
@@ -924,6 +927,9 @@ impl Session {
             } => crate::session_auto::randomize_clip(&mut self.project, track_id, clip_idx, seed),
             Command::DoubleClip { track_id, clip_idx } => {
                 crate::session_auto::double_clip(&mut self.project, track_id, clip_idx)
+            }
+            Command::SplitClip { track_id, clip_idx } => {
+                crate::session_clips::split_clip(&mut self.project, track_id, clip_idx)
             }
             Command::ReverseClip { track_id, clip_idx } => {
                 crate::session_auto::reverse_clip(&mut self.project, track_id, clip_idx)
