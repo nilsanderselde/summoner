@@ -242,6 +242,36 @@ impl Session {
                 target_return_id,
                 amount,
             ),
+            Command::ToggleTrackSendPreFader {
+                source_track_id,
+                target_return_id,
+            } => crate::session_auto::toggle_track_send_pre_fader(
+                &mut self.project,
+                source_track_id,
+                target_return_id,
+            ),
+            Command::ToggleTrackDcBlock { track_id } => {
+                crate::session_auto::toggle_track_dc_block(&mut self.project, track_id)
+            }
+            Command::ToggleTrackSoloSafe { track_id } => {
+                crate::session_auto::toggle_track_solo_safe(&mut self.project, track_id)
+            }
+            Command::SetTrackSidechain {
+                dest_track_id,
+                source_track_id,
+                threshold_db,
+                ratio,
+                release_ms,
+                route_to_aux_input,
+            } => crate::session_auto::set_track_sidechain(
+                &mut self.project,
+                dest_track_id,
+                source_track_id,
+                threshold_db,
+                ratio,
+                release_ms,
+                route_to_aux_input,
+            ),
             Command::DuplicateTrack { track_id } => {
                 crate::session_auto::duplicate_track(&mut self.project, track_id)
             }
@@ -251,7 +281,16 @@ impl Session {
             Command::RemoveTrack { track_id } => {
                 let before = self.project.tracks.len();
                 self.project.tracks.retain(|t| t.id != track_id);
-                self.project.tracks.len() != before
+                if self.project.tracks.len() == before {
+                    return false;
+                }
+                self.project
+                    .sidechain_routes
+                    .retain(|r| r.source_track_id != track_id && r.dest_track_id != track_id);
+                for t in &mut self.project.tracks {
+                    t.sends.retain(|s| s.target_track_id != track_id);
+                }
+                true
             }
             Command::RenameTrack { track_id, name } => {
                 let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {

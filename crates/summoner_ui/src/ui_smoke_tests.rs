@@ -39,6 +39,32 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         name: "Intro".to_string(),
         beat: 0.0,
     });
+    session.apply(crate::command::Command::AddReturnTrack {
+        name: "Verb".to_string(),
+        effect_kind: "ReverbNode".to_string(),
+    });
+    let ret_id = session.project.tracks.last().unwrap().id;
+    let t0_id = session.project.tracks[0].id;
+    let t1_id = session.project.tracks[1].id;
+    session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
+    session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
+    session.apply(crate::command::Command::SetTrackSend {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+        amount: 0.5,
+    });
+    session.apply(crate::command::Command::ToggleTrackSendPreFader {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+    });
+    session.apply(crate::command::Command::SetTrackSidechain {
+        dest_track_id: t1_id,
+        source_track_id: Some(t0_id),
+        threshold_db: -20.0,
+        ratio: 4.0,
+        release_ms: 150.0,
+        route_to_aux_input: false,
+    });
     session.project.tracks[0]
         .audio_clips
         .push(summoner_project::audio_clip::AudioClipConfig::new(

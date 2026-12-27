@@ -202,11 +202,11 @@ fn draw_channel_strip(
         .rounding(Rounding::same(8.0))
         .inner_margin(egui::Margin::symmetric(8.0, 8.0))
         .show(ui, |ui| {
-            ui.set_width(110.0);
+            ui.set_width(118.0);
             ui.set_min_height(height - 24.0);
 
             ui.vertical_centered(|ui| {
-                let (bar_rect, _) = ui.allocate_exact_size(egui::vec2(100.0, 5.0), Sense::hover());
+                let (bar_rect, _) = ui.allocate_exact_size(egui::vec2(108.0, 5.0), Sense::hover());
                 ui.painter()
                     .rect_filled(bar_rect, Rounding::same(2.0), color);
 
@@ -345,13 +345,33 @@ fn draw_channel_strip(
                         } else {
                             theme::SURFACE
                         })
-                        .min_size(egui::vec2(24.0, 18.0));
+                        .min_size(egui::vec2(22.0, 18.0));
                     if ui
                         .add(phase_btn)
                         .on_hover_text("Invert track polarity (phase flip)")
                         .clicked()
                     {
                         session.apply(Command::ToggleTrackPhaseFlip { track_id: track.id });
+                    }
+
+                    let dc_btn =
+                        egui::Button::new(RichText::new("DC").small().color(if track.dc_block {
+                            theme::BG
+                        } else {
+                            theme::TEXT_MUTED
+                        }))
+                        .fill(if track.dc_block {
+                            theme::MUTE_AMBER
+                        } else {
+                            theme::SURFACE
+                        })
+                        .min_size(egui::vec2(24.0, 18.0));
+                    if ui
+                        .add(dc_btn)
+                        .on_hover_text("DC blocker high-pass (~5 Hz)")
+                        .clicked()
+                    {
+                        session.apply(Command::ToggleTrackDcBlock { track_id: track.id });
                     }
                 });
 
@@ -424,12 +444,10 @@ fn draw_channel_strip(
                 if !track.is_return_track && !return_tracks.is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         for (ri, (ret_id, ret_name)) in return_tracks.iter().take(3).enumerate() {
-                            let cur_amt = track
-                                .sends
-                                .iter()
-                                .find(|s| s.target_track_id == *ret_id)
-                                .map(|s| s.amount)
-                                .unwrap_or(0.0);
+                            let existing =
+                                track.sends.iter().find(|s| s.target_track_id == *ret_id);
+                            let cur_amt = existing.map(|s| s.amount).unwrap_or(0.0);
+                            let is_pre = existing.is_some_and(|s| s.is_pre_fader);
                             let mut pct = cur_amt * 100.0;
                             if ui
                                 .add(
@@ -447,6 +465,29 @@ fn draw_channel_strip(
                                     target_return_id: *ret_id,
                                     amount: pct / 100.0,
                                 });
+                            }
+                            if cur_amt > 0.001 {
+                                let pre_btn = egui::Button::new(
+                                    RichText::new(if is_pre { "Pre" } else { "Post" })
+                                        .small()
+                                        .color(if is_pre { theme::BG } else { theme::TEXT_MUTED }),
+                                )
+                                .fill(if is_pre {
+                                    theme::ACCENT
+                                } else {
+                                    theme::SURFACE
+                                })
+                                .min_size(egui::vec2(28.0, 16.0));
+                                if ui
+                                    .add(pre_btn)
+                                    .on_hover_text("Toggle Pre-Fader / Post-Fader send")
+                                    .clicked()
+                                {
+                                    session.apply(Command::ToggleTrackSendPreFader {
+                                        source_track_id: track.id,
+                                        target_return_id: *ret_id,
+                                    });
+                                }
                             }
                         }
                     });
@@ -502,7 +543,7 @@ fn draw_channel_strip(
                         } else {
                             theme::SURFACE
                         })
-                        .min_size(egui::vec2(44.0, 26.0));
+                        .min_size(egui::vec2(36.0, 26.0));
                     if ui.add(mute_btn).on_hover_text("Mute track").clicked() {
                         session.apply(Command::ToggleTrackMute { track_id: track.id });
                     }
@@ -518,9 +559,29 @@ fn draw_channel_strip(
                         } else {
                             theme::SURFACE
                         })
-                        .min_size(egui::vec2(44.0, 26.0));
+                        .min_size(egui::vec2(36.0, 26.0));
                     if ui.add(solo_btn).on_hover_text("Solo track").clicked() {
                         session.apply(Command::ToggleTrackSolo { track_id: track.id });
+                    }
+
+                    let ss_btn =
+                        egui::Button::new(RichText::new("SS").small().color(if track.solo_safe {
+                            theme::BG
+                        } else {
+                            theme::TEXT_MUTED
+                        }))
+                        .fill(if track.solo_safe {
+                            theme::SOLO_CYAN
+                        } else {
+                            theme::SURFACE
+                        })
+                        .min_size(egui::vec2(28.0, 26.0));
+                    if ui
+                        .add(ss_btn)
+                        .on_hover_text("Solo-Safe: keep audible when other tracks are soloed")
+                        .clicked()
+                    {
+                        session.apply(Command::ToggleTrackSoloSafe { track_id: track.id });
                     }
                 });
             });

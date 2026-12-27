@@ -52,6 +52,24 @@ pub enum Command {
         target_return_id: u64,
         amount: f32,
     },
+    ToggleTrackSendPreFader {
+        source_track_id: u64,
+        target_return_id: u64,
+    },
+    ToggleTrackDcBlock {
+        track_id: u64,
+    },
+    ToggleTrackSoloSafe {
+        track_id: u64,
+    },
+    SetTrackSidechain {
+        dest_track_id: u64,
+        source_track_id: Option<u64>,
+        threshold_db: f32,
+        ratio: f32,
+        release_ms: f32,
+        route_to_aux_input: bool,
+    },
     DuplicateTrack {
         track_id: u64,
     },
@@ -356,6 +374,7 @@ impl Command {
                 target_return_id,
                 ..
             } => Some(format!("send.{source_track_id}.{target_return_id}")),
+            Command::SetTrackSidechain { dest_track_id, .. } => Some(format!("sc.{dest_track_id}")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

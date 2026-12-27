@@ -612,3 +612,77 @@ fn randomize_clear_mutes_solos_and_duplicate_device() {
     let lead = s.project.tracks.iter().find(|t| t.id == 1).unwrap();
     assert!(!lead.nodes[0].params.contains_key("custom_x"));
 }
+
+#[test]
+fn mixer_utilities_and_sidechain_routing() {
+    let mut s = Session::new(starter_project(), None);
+    let src_id = s.project.tracks[0].id;
+    let dst_id = s.project.tracks[1].id;
+
+    // DC block and solo-safe toggles + undo/redo
+    assert!(s.apply(Command::ToggleTrackDcBlock { track_id: src_id }));
+    assert!(s.project.tracks[0].dc_block);
+    assert!(s.undo());
+    assert!(!s.project.tracks[0].dc_block);
+    assert!(s.redo());
+    assert!(s.project.tracks[0].dc_block);
+
+    assert!(s.apply(Command::ToggleTrackSoloSafe { track_id: dst_id }));
+    assert!(s.project.tracks[1].solo_safe);
+
+    // Return send pre-fader toggle & preservation on subsequent level drag
+    assert!(s.apply(Command::AddReturnTrack {
+        name: "Rev".to_string(),
+        effect_kind: "ReverbNode".to_string(),
+    }));
+    let ret_id = s.project.tracks.last().unwrap().id;
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+        amount: 0.4,
+    }));
+    assert!(!s.project.tracks[0].sends[0].is_pre_fader);
+    assert!(s.apply(Command::ToggleTrackSendPreFader {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+    }));
+    assert!(s.project.tracks[0].sends[0].is_pre_fader);
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: src_id,
+        target_return_id: ret_id,
+        amount: 0.75,
+    }));
+    assert!(s.project.tracks[0].sends[0].is_pre_fader);
+
+    // Sidechain ducking route, GraphRunner build check, aux switch, and clear
+    assert!(s.apply(Command::SetTrackSidechain {
+        dest_track_id: dst_id,
+        source_track_id: Some(src_id),
+        threshold_db: -24.0,
+        ratio: 6.0,
+        release_ms: 180.0,
+        route_to_aux_input: false,
+    }));
+    assert_eq!(s.project.sidechain_routes.len(), 1);
+    assert_eq!(s.project.sidechain_routes[0].threshold_db, -24.0);
+
+    let runner = summoner_engine::GraphRunner::new(&s.project);
+    assert_eq!(runner.sidechain_routes.len(), 1);
+    assert!(!runner.sidechain_routes[0].route_to_aux_input);
+
+    assert!(s.apply(Command::SetTrackSidechain {
+        dest_track_id: dst_id,
+        source_track_id: Some(src_id),
+        threshold_db: -24.0,
+        ratio: 6.0,
+        release_ms: 180.0,
+        route_to_aux_input: true,
+    }));
+    assert!(s.project.sidechain_routes[0].route_to_aux_input);
+
+    // Removing source track prunes dangling sidechain route and sends
+    assert!(s.apply(Command::RemoveTrack { track_id: ret_id }));
+    assert!(s.project.tracks[0].sends.is_empty());
+    assert!(s.apply(Command::RemoveTrack { track_id: src_id }));
+    assert!(s.project.sidechain_routes.is_empty());
+}

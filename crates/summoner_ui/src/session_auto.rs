@@ -7,7 +7,7 @@
 use crate::session::track_clip_mut;
 use summoner_project::schema::{
     AutomationCurve, AutomationEventConfig, AutomationLaneConfig, ChordEventConfig, MarkerConfig,
-    ProjectConfig,
+    ProjectConfig, SidechainRouteConfig,
 };
 
 pub fn set_step_probability(
@@ -481,7 +481,102 @@ pub fn set_track_send(
             .retain(|s| s.target_track_id != target_return_id);
         return track.sends.len() != before;
     }
-    project.add_track_send(source_track_id, target_return_id, clamped, false)
+    let existing_pre = project
+        .tracks
+        .iter()
+        .find(|t| t.id == source_track_id)
+        .and_then(|t| {
+            t.sends
+                .iter()
+                .find(|s| s.target_track_id == target_return_id)
+        })
+        .is_some_and(|s| s.is_pre_fader);
+    project.add_track_send(source_track_id, target_return_id, clamped, existing_pre)
+}
+
+pub fn toggle_track_send_pre_fader(
+    project: &mut ProjectConfig,
+    source_track_id: u64,
+    target_return_id: u64,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == source_track_id) else {
+        return false;
+    };
+    let Some(send) = track
+        .sends
+        .iter_mut()
+        .find(|s| s.target_track_id == target_return_id)
+    else {
+        return false;
+    };
+    send.is_pre_fader = !send.is_pre_fader;
+    true
+}
+
+pub fn toggle_track_dc_block(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    track.dc_block = !track.dc_block;
+    true
+}
+
+pub fn toggle_track_solo_safe(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    track.solo_safe = !track.solo_safe;
+    true
+}
+
+pub fn set_track_sidechain(
+    project: &mut ProjectConfig,
+    dest_track_id: u64,
+    source_track_id: Option<u64>,
+    threshold_db: f32,
+    ratio: f32,
+    release_ms: f32,
+    route_to_aux_input: bool,
+) -> bool {
+    if !threshold_db.is_finite() || !ratio.is_finite() || !release_ms.is_finite() {
+        return false;
+    }
+    if !project.tracks.iter().any(|t| t.id == dest_track_id) {
+        return false;
+    }
+    let next_route = match source_track_id {
+        None => None,
+        Some(src_id) => {
+            if src_id == dest_track_id || !project.tracks.iter().any(|t| t.id == src_id) {
+                return false;
+            }
+            Some(SidechainRouteConfig {
+                source_track_id: src_id,
+                dest_track_id,
+                dest_node_idx: None,
+                threshold_db: threshold_db.clamp(-60.0, 0.0),
+                ratio: ratio.clamp(1.0, 20.0),
+                release_ms: release_ms.clamp(10.0, 1000.0),
+                route_to_aux_input,
+                ..Default::default()
+            })
+        }
+    };
+
+    let mut next_routes: Vec<SidechainRouteConfig> = project
+        .sidechain_routes
+        .iter()
+        .filter(|r| r.dest_track_id != dest_track_id)
+        .cloned()
+        .collect();
+    if let Some(route) = next_route {
+        next_routes.push(route);
+    }
+    if next_routes == project.sidechain_routes {
+        return false;
+    }
+    project.sidechain_routes = next_routes;
+    true
 }
 
 pub fn clear_all_mutes(project: &mut ProjectConfig) -> bool {

@@ -189,6 +189,24 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
     };
 
     // Signal flow breadcrumb
+    let active_sc = match target {
+        DeviceTarget::Track(tid) => session
+            .project
+            .sidechain_routes
+            .iter()
+            .find(|r| r.dest_track_id == tid && r.enabled)
+            .cloned(),
+        DeviceTarget::Master => None,
+    };
+    let sc_source_name = active_sc.as_ref().and_then(|r| {
+        session
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == r.source_track_id)
+            .map(|t| t.name.clone())
+    });
+
     let flow = match target {
         DeviceTarget::Track(_) => {
             let mut parts = vec!["Sequencer".to_string()];
@@ -208,7 +226,144 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             parts.join("  →  ")
         }
     };
-    ui.label(RichText::new(flow).small().color(theme::TEXT_MUTED));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(flow).small().color(theme::TEXT_MUTED));
+        if let Some(ref src_name) = sc_source_name {
+            ui.label(
+                RichText::new(format!("SC ← {src_name}"))
+                    .small()
+                    .strong()
+                    .color(theme::SOLO_CYAN),
+            );
+        }
+    });
+
+    // Track-level Sidechain Routing strip (backed by GraphRunner sidechain_routes)
+    if let DeviceTarget::Track(tid) = target {
+        let other_tracks: Vec<(u64, String)> = session
+            .project
+            .tracks
+            .iter()
+            .filter(|t| t.id != tid)
+            .map(|t| (t.id, t.name.clone()))
+            .collect();
+        let cur_label = sc_source_name.as_deref().unwrap_or("Off");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("SC:").small().color(theme::TEXT_MUTED));
+            egui::ComboBox::from_id_source("device_sc_source")
+                .selected_text(cur_label)
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(active_sc.is_none(), "Off").clicked() {
+                        session.apply(Command::SetTrackSidechain {
+                            dest_track_id: tid,
+                            source_track_id: None,
+                            threshold_db: -18.0,
+                            ratio: 4.0,
+                            release_ms: 120.0,
+                            route_to_aux_input: false,
+                        });
+                    }
+                    for (oid, oname) in &other_tracks {
+                        let is_sel = active_sc.as_ref().is_some_and(|r| r.source_track_id == *oid);
+                        if ui.selectable_label(is_sel, oname).clicked() {
+                            let (thr, ratio, rel, aux) = active_sc
+                                .as_ref()
+                                .map(|r| {
+                                    (r.threshold_db, r.ratio, r.release_ms, r.route_to_aux_input)
+                                })
+                                .unwrap_or((-18.0, 4.0, 120.0, false));
+                            session.apply(Command::SetTrackSidechain {
+                                dest_track_id: tid,
+                                source_track_id: Some(*oid),
+                                threshold_db: thr,
+                                ratio,
+                                release_ms: rel,
+                                route_to_aux_input: aux,
+                            });
+                        }
+                    }
+                });
+
+            if let Some(ref sc) = active_sc {
+                let mut thr = sc.threshold_db;
+                let mut ratio = sc.ratio;
+                let mut rel = sc.release_ms;
+                let aux = sc.route_to_aux_input;
+                let src_id = sc.source_track_id;
+
+                let mode_btn = egui::Button::new(
+                    RichText::new(if aux { "Aux" } else { "Duck" })
+                        .small()
+                        .color(theme::BG),
+                )
+                .fill(if aux {
+                    theme::MUTE_AMBER
+                } else {
+                    theme::SOLO_CYAN
+                });
+                if ui
+                    .add(mode_btn)
+                    .on_hover_text(
+                        "Duck: dynamic sidechain compression | Aux: route audio into external input (e.g. Vocoder)",
+                    )
+                    .clicked()
+                {
+                    session.apply(Command::SetTrackSidechain {
+                        dest_track_id: tid,
+                        source_track_id: Some(src_id),
+                        threshold_db: thr,
+                        ratio,
+                        release_ms: rel,
+                        route_to_aux_input: !aux,
+                    });
+                }
+
+                if !aux {
+                    let thr_resp = ui
+                        .add(
+                            egui::DragValue::new(&mut thr)
+                                .range(-60.0..=0.0)
+                                .speed(0.5)
+                                .fixed_decimals(1)
+                                .prefix("Thr ")
+                                .suffix(" dB"),
+                        )
+                        .on_hover_text("Sidechain ducking threshold");
+                    let ratio_resp = ui
+                        .add(
+                            egui::DragValue::new(&mut ratio)
+                                .range(1.0..=20.0)
+                                .speed(0.1)
+                                .fixed_decimals(1)
+                                .prefix("Ratio ")
+                                .suffix(":1"),
+                        )
+                        .on_hover_text("Sidechain ducking ratio");
+                    let rel_resp = ui
+                        .add(
+                            egui::DragValue::new(&mut rel)
+                                .range(10.0..=1000.0)
+                                .speed(2.0)
+                                .fixed_decimals(0)
+                                .prefix("Rel ")
+                                .suffix(" ms"),
+                        )
+                        .on_hover_text("Sidechain ducking release time");
+                    if thr_resp.changed() || ratio_resp.changed() || rel_resp.changed() {
+                        session.apply(Command::SetTrackSidechain {
+                            dest_track_id: tid,
+                            source_track_id: Some(src_id),
+                            threshold_db: thr,
+                            ratio,
+                            release_ms: rel,
+                            route_to_aux_input: false,
+                        });
+                    }
+                }
+            }
+        });
+    }
 
     // Optional collapsible device picker
     if *state.show_picker {
