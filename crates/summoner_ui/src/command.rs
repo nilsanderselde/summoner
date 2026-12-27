@@ -75,6 +75,12 @@ pub enum Command {
         pitch_shift_semitones: f64,
         harmonize_to_project_scale: bool,
     },
+    SetAudioClipTiming {
+        track_id: u64,
+        clip_idx: usize,
+        start_beat: f64,
+        duration_beats: f64,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -475,6 +481,9 @@ impl Command {
             Command::SetAudioClipProps {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}")),
+            Command::SetAudioClipTiming {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.timing")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

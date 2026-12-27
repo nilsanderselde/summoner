@@ -1035,3 +1035,33 @@ fn chord_progressions_and_step_pitch_offset() {
     assert!((s.project.tracks[0].clips[0].steps[0].pitch_offset - 12.0).abs() < 1e-4);
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn audio_clip_timing_and_loop_bounds() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: t0_id,
+        file_path: "loops/pad.wav".to_string(),
+        name: "Pad".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    }));
+    assert!(s.apply(Command::SetAudioClipTiming {
+        track_id: t0_id,
+        clip_idx: 0,
+        start_beat: 2.0,
+        duration_beats: 8.0,
+    }));
+    assert!((s.project.tracks[0].audio_clips[0].start_beat - 2.0).abs() < 1e-6);
+    assert!((s.project.tracks[0].audio_clips[0].duration_beats - 8.0).abs() < 1e-6);
+    assert!(s.undo());
+    assert!((s.project.tracks[0].audio_clips[0].start_beat - 0.0).abs() < 1e-6);
+
+    assert!(s.apply(Command::SetLoopRange {
+        start: 4.0,
+        end: 12.0,
+    }));
+    assert!((s.project.loop_start_beat - 4.0).abs() < 1e-6);
+    assert!((s.project.loop_end_beat - 12.0).abs() < 1e-6);
+}

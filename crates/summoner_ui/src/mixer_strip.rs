@@ -617,11 +617,13 @@ pub fn draw_master_strip(
                 });
                 if ui
                     .add(
-                        egui::Button::new(
-                            RichText::new("Master Fade / Auto")
-                                .small()
-                                .color(if has_master_auto { pal.bg } else { pal.text }),
-                        )
+                        egui::Button::new(RichText::new("Master Fade / Auto").small().color(
+                            if has_master_auto {
+                                pal.on_accent
+                            } else {
+                                pal.text
+                            },
+                        ))
                         .fill(if has_master_auto {
                             pal.accent
                         } else {
@@ -689,7 +691,7 @@ pub fn draw_master_strip(
 
                 ui.add_space(6.0);
                 let mut tune = session.project.transport.master_tune_cents;
-                if ui
+                let tune_resp = ui
                     .add(
                         egui::DragValue::new(&mut tune)
                             .range(-50.0..=50.0)
@@ -698,8 +700,10 @@ pub fn draw_master_strip(
                             .suffix(" c")
                             .fixed_decimals(1),
                     )
-                    .changed()
-                {
+                    .on_hover_text("Master pitch tuning in cents (double-click resets)");
+                if tune_resp.double_clicked() {
+                    session.apply(Command::SetMasterTuneCents(0.0));
+                } else if tune_resp.changed() {
                     session.apply(Command::SetMasterTuneCents(tune));
                 }
             });

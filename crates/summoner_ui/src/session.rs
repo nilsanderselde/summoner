@@ -266,6 +266,18 @@ impl Session {
                 pitch_shift_semitones,
                 harmonize_to_project_scale,
             ),
+            Command::SetAudioClipTiming {
+                track_id,
+                clip_idx,
+                start_beat,
+                duration_beats,
+            } => crate::session_routing::set_audio_clip_timing(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                start_beat,
+                duration_beats,
+            ),
             Command::SetTrackSend {
                 source_track_id,
                 target_return_id,

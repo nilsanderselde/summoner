@@ -134,18 +134,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
         }
         if session.project.loop_enabled {
             ui.separator();
-            ui.label(RichText::new("Loop End").small().color(pal.text_muted));
+            ui.label(RichText::new("Loop").small().color(pal.text_muted));
+            let mut start = session.project.loop_start_beat;
             let mut end = session.project.loop_end_beat;
-            let start = session.project.loop_start_beat;
-            if ui
+            let s_resp = ui
+                .add(
+                    egui::DragValue::new(&mut start)
+                        .range(0.0..=(end - 0.5).max(0.0))
+                        .speed(0.5)
+                        .prefix("S ")
+                        .suffix("b"),
+                )
+                .on_hover_text("Loop start beat");
+            let e_resp = ui
                 .add(
                     egui::DragValue::new(&mut end)
-                        .range((start + 1.0)..=256.0)
+                        .range((start + 0.5)..=256.0)
                         .speed(0.5)
-                        .suffix(" b"),
+                        .prefix("E ")
+                        .suffix("b"),
                 )
-                .changed()
-            {
+                .on_hover_text("Loop end beat");
+            if s_resp.changed() || e_resp.changed() {
                 session.apply(Command::SetLoopRange { start, end });
             }
         }

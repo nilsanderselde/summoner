@@ -41,8 +41,10 @@ pub fn show(
 ) -> Option<MixerAction> {
     let pal = theme::palette(ui.ctx());
     let mut action = None;
-    let any_solo = session.project.tracks.iter().any(|t| t.soloed);
-    let any_mute = session.project.tracks.iter().any(|t| t.muted);
+    let solo_count = session.project.tracks.iter().filter(|t| t.soloed).count();
+    let mute_count = session.project.tracks.iter().filter(|t| t.muted).count();
+    let any_solo = solo_count > 0;
+    let any_mute = mute_count > 0;
 
     if any_mute || any_solo {
         ui.horizontal(|ui| {
@@ -54,7 +56,7 @@ pub fn show(
             );
             if any_mute
                 && ui
-                    .small_button("Unmute All")
+                    .small_button(format!("Unmute All ({mute_count})"))
                     .on_hover_text("Clear mute on all tracks")
                     .clicked()
             {
@@ -62,7 +64,7 @@ pub fn show(
             }
             if any_solo
                 && ui
-                    .small_button("Clear Solos")
+                    .small_button(format!("Clear Solos ({solo_count})"))
                     .on_hover_text("Clear solo on all tracks")
                     .clicked()
             {

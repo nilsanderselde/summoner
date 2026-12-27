@@ -177,6 +177,33 @@ pub fn set_audio_clip_props(
     true
 }
 
+pub fn set_audio_clip_timing(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    start_beat: f64,
+    duration_beats: f64,
+) -> bool {
+    if !start_beat.is_finite() || !duration_beats.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track.audio_clips.get_mut(clip_idx) else {
+        return false;
+    };
+    let next_start = start_beat.max(0.0);
+    let next_dur = duration_beats.clamp(0.25, 256.0);
+    if (clip.start_beat - next_start).abs() < 1e-6 && (clip.duration_beats - next_dur).abs() < 1e-6
+    {
+        return false;
+    }
+    clip.start_beat = next_start;
+    clip.duration_beats = next_dur;
+    true
+}
+
 pub fn set_track_trim_db(
     project: &mut ProjectConfig,
     track_id: u64,

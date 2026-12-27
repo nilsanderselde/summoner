@@ -114,6 +114,34 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&ac.name).small().strong().color(t_col));
+                            let mut at_beat = ac.start_beat;
+                            let mut dur_beats = ac.duration_beats;
+                            let at_resp = ui
+                                .add(
+                                    egui::DragValue::new(&mut at_beat)
+                                        .range(0.0..=512.0)
+                                        .speed(0.25)
+                                        .fixed_decimals(2)
+                                        .prefix("At "),
+                                )
+                                .on_hover_text("Audio clip start beat");
+                            let len_resp = ui
+                                .add(
+                                    egui::DragValue::new(&mut dur_beats)
+                                        .range(0.25..=256.0)
+                                        .speed(0.25)
+                                        .fixed_decimals(2)
+                                        .prefix("Len "),
+                                )
+                                .on_hover_text("Audio clip duration (beats)");
+                            if at_resp.changed() || len_resp.changed() {
+                                session.apply(Command::SetAudioClipTiming {
+                                    track_id,
+                                    clip_idx: aci,
+                                    start_beat: at_beat,
+                                    duration_beats: dur_beats,
+                                });
+                            }
                             let mut gain = ac.gain;
                             let mut pitch = ac.pitch_shift_semitones;
                             let mut harm = ac.harmonize_to_project_scale;

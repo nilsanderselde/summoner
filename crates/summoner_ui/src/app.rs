@@ -32,10 +32,10 @@ use summoner_engine::{
 use summoner_project::schema::{AutomationCurve, ProjectConfig};
 
 pub struct App {
-    session: Session,
-    engine: LiveEngineHandle,
-    view: MainView,
-    selected_track_id: Option<u64>,
+    pub(super) session: Session,
+    pub(super) engine: LiveEngineHandle,
+    pub(super) view: MainView,
+    pub(super) selected_track_id: Option<u64>,
     selected_clip_idx: usize,
     device_target_master: bool,
     timeline_px_per_beat: f32,
@@ -56,9 +56,9 @@ pub struct App {
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     cached_midi_ports: Option<Vec<MidiPortInfo>>,
-    keys_mode: bool,
-    keys_octave: i32,
-    held_keys: Vec<(Key, u8)>,
+    pub(super) keys_mode: bool,
+    pub(super) keys_octave: i32,
+    pub(super) held_keys: Vec<(Key, u8)>,
     device_search: String,
     device_filter: catalog::DeviceBrowserFilter,
     show_device_picker: bool,
@@ -144,7 +144,7 @@ impl App {
         }
     }
 
-    fn set_status(&mut self, msg: impl Into<String>) {
+    pub(super) fn set_status(&mut self, msg: impl Into<String>) {
         self.status_message = Some((msg.into(), Instant::now()));
     }
 
@@ -195,7 +195,7 @@ impl App {
         }
     }
 
-    fn handle_action(&mut self, action: TransportAction) {
+    pub(super) fn handle_action(&mut self, action: TransportAction) {
         match action {
             TransportAction::PlayToggle => {
                 let next = !self.engine.is_playing();
@@ -324,8 +324,10 @@ impl App {
                 }
             }
             TransportAction::SaveAs => {
-                let default_name =
-                    format!("{}.toml", sanitize_filename(&self.session.project.name));
+                let default_name = format!(
+                    "{}.toml",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
                 if let Some(path) = file_dialog::save_toml(&default_name) {
                     match self.session.save(Some(path)) {
                         Ok(p) => self.set_status(format!("Saved {}", p.display())),
@@ -334,7 +336,10 @@ impl App {
                 }
             }
             TransportAction::ExportWav => {
-                let default_name = format!("{}.wav", sanitize_filename(&self.session.project.name));
+                let default_name = format!(
+                    "{}.wav",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
                 if let Some(path) = file_dialog::export_wav(&default_name) {
                     match render_project_to_wav(&self.session.project, &path, None, None) {
                         Ok(frames) => {
@@ -351,7 +356,9 @@ impl App {
                 if let Some(dir) = file_dialog::export_stems_dir() {
                     let opts = StemBounceOptions {
                         sample_rate: self.session.project.transport.sample_rate,
-                        filename_prefix: Some(sanitize_filename(&self.session.project.name)),
+                        filename_prefix: Some(crate::app_input::sanitize_filename(
+                            &self.session.project.name,
+                        )),
                         ..Default::default()
                     };
                     match bounce_project_stems_to_wav(&self.session.project, &dir, &opts) {
@@ -417,7 +424,7 @@ impl App {
         }
     }
 
-    fn release_held_keys(&mut self) {
+    pub(super) fn release_held_keys(&mut self) {
         if let Some(tid) = self.selected_track_id {
             if let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) {
                 for (_, note) in self.held_keys.drain(..) {
@@ -426,169 +433,6 @@ impl App {
             }
         }
         self.held_keys.clear();
-    }
-
-    fn handle_keys_piano(&mut self, ctx: &egui::Context) {
-        const KEY_MAP: &[(Key, i32)] = &[
-            (Key::A, 0),
-            (Key::W, 1),
-            (Key::S, 2),
-            (Key::E, 3),
-            (Key::D, 4),
-            (Key::F, 5),
-            (Key::T, 6),
-            (Key::G, 7),
-            (Key::Y, 8),
-            (Key::H, 9),
-            (Key::U, 10),
-            (Key::J, 11),
-            (Key::K, 12),
-        ];
-        let Some(tid) = self.selected_track_id else {
-            return;
-        };
-        let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) else {
-            return;
-        };
-        let mut oct_delta = 0i32;
-        let mut pressed = Vec::new();
-        let mut released = Vec::new();
-        ctx.input(|i| {
-            if i.modifiers.command {
-                return;
-            }
-            if i.key_pressed(Key::Z) {
-                oct_delta -= 1;
-            }
-            if i.key_pressed(Key::X) {
-                oct_delta += 1;
-            }
-            for &(key, semi) in KEY_MAP {
-                if i.key_pressed(key) {
-                    let note = ((self.keys_octave + 1) * 12 + semi).clamp(0, 127) as u8;
-                    pressed.push((key, note));
-                }
-                if i.key_released(key) {
-                    released.push(key);
-                }
-            }
-        });
-        if oct_delta != 0 {
-            self.release_held_keys();
-            self.keys_octave = (self.keys_octave + oct_delta).clamp(1, 7);
-            self.set_status(format!(
-                "Keys octave: C{}–C{}",
-                self.keys_octave,
-                self.keys_octave + 1
-            ));
-        }
-        for key in released {
-            if let Some(pos) = self.held_keys.iter().position(|&(k, _)| k == key) {
-                let (_, note) = self.held_keys.remove(pos);
-                self.engine.audition_note(t_idx, note, 0.0, false);
-            }
-        }
-        for (key, note) in pressed {
-            if !self.held_keys.iter().any(|&(k, _)| k == key) {
-                self.engine.audition_note(t_idx, note, 0.85, true);
-                self.held_keys.push((key, note));
-            }
-        }
-    }
-
-    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() {
-            return;
-        }
-        if self.keys_mode {
-            self.handle_keys_piano(ctx);
-        }
-        let mut actions = Vec::new();
-        let mut new_view = None;
-        let mut toggle_mute = false;
-        let mut toggle_solo = false;
-        let mut toggle_loop = false;
-        ctx.input(|i| {
-            if i.key_pressed(Key::Space) {
-                actions.push(TransportAction::PlayToggle);
-            }
-            if i.key_pressed(Key::Home) {
-                actions.push(TransportAction::StopAndRewind);
-            }
-            if i.key_pressed(Key::Num1) {
-                new_view = Some(MainView::Sequencer);
-            }
-            if i.key_pressed(Key::Num2) {
-                new_view = Some(MainView::Mixer);
-            }
-            if i.key_pressed(Key::Num3) {
-                new_view = Some(MainView::Devices);
-            }
-            if !i.modifiers.command && i.key_pressed(Key::Tab) {
-                new_view = Some(match self.view {
-                    MainView::Sequencer => MainView::Mixer,
-                    MainView::Mixer => MainView::Devices,
-                    MainView::Devices => MainView::Sequencer,
-                });
-            }
-            if i.key_pressed(Key::F1) {
-                actions.push(TransportAction::Shortcuts);
-            }
-            if !i.modifiers.command && !self.keys_mode {
-                if i.key_pressed(Key::M) {
-                    toggle_mute = true;
-                }
-                if i.key_pressed(Key::S) {
-                    toggle_solo = true;
-                }
-                if i.key_pressed(Key::L) {
-                    toggle_loop = true;
-                }
-            }
-            if i.modifiers.command {
-                if i.key_pressed(Key::Z) {
-                    if i.modifiers.shift {
-                        actions.push(TransportAction::Redo);
-                    } else {
-                        actions.push(TransportAction::Undo);
-                    }
-                } else if i.key_pressed(Key::Y) {
-                    actions.push(TransportAction::Redo);
-                } else if i.key_pressed(Key::S) {
-                    if i.modifiers.shift {
-                        actions.push(TransportAction::SaveAs);
-                    } else {
-                        actions.push(TransportAction::Save);
-                    }
-                } else if i.key_pressed(Key::O) {
-                    actions.push(TransportAction::Open);
-                } else if i.key_pressed(Key::N) {
-                    actions.push(TransportAction::NewSession);
-                } else if i.key_pressed(Key::E) {
-                    actions.push(TransportAction::ExportWav);
-                }
-            }
-        });
-        if let Some(v) = new_view {
-            self.view = v;
-        }
-        if toggle_loop {
-            let next = !self.session.project.loop_enabled;
-            self.session.apply(Command::SetLoopEnabled(next));
-        }
-        if let Some(tid) = self.selected_track_id {
-            if toggle_mute {
-                self.session
-                    .apply(Command::ToggleTrackMute { track_id: tid });
-            }
-            if toggle_solo {
-                self.session
-                    .apply(Command::ToggleTrackSolo { track_id: tid });
-            }
-        }
-        for a in actions {
-            self.handle_action(a);
-        }
     }
 
     fn trigger_audition(&mut self, track_id: u64, note: u8, velocity: f32) {
@@ -962,23 +806,5 @@ impl eframe::App for App {
         }
 
         self.sync_engine(ctx);
-    }
-}
-
-fn sanitize_filename(name: &str) -> String {
-    let out: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if out.is_empty() {
-        "summoner_session".to_string()
-    } else {
-        out
     }
 }
