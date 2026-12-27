@@ -32,6 +32,37 @@ struct AutoTarget {
     default_val: f32,
 }
 
+const AUTO_SCALE_NAMES: &[&str] = &[
+    "Major",
+    "Minor",
+    "Dorian",
+    "Phrygian",
+    "Lydian",
+    "Mixolydian",
+    "HarmonicMinor",
+    "MelodicMinor",
+    "PentatonicMajor",
+    "PentatonicMinor",
+    "WholeTone",
+    "Chromatic",
+];
+
+fn format_auto_value(param_id: &str, value: f32) -> String {
+    if param_id.eq_ignore_ascii_case("track.root_note") {
+        let idx = (value.round() as i32).rem_euclid(12) as usize;
+        catalog::NOTE_NAMES[idx].to_string()
+    } else if param_id.eq_ignore_ascii_case("track.scale") {
+        let idx = (value.round() as usize).min(AUTO_SCALE_NAMES.len() - 1);
+        AUTO_SCALE_NAMES[idx].to_string()
+    } else if param_id.eq_ignore_ascii_case("track.tuning_edo") {
+        format!("{}-EDO", value.round() as u32)
+    } else if param_id.eq_ignore_ascii_case("track.tuning_root_hz") {
+        format!("{value:.1} Hz")
+    } else {
+        format!("{value:.3}")
+    }
+}
+
 fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
     let mut out = vec![
         AutoTarget {
@@ -65,6 +96,52 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
             default_val: 1.0,
         },
     ];
+    if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
+        let scale_idx = AUTO_SCALE_NAMES
+            .iter()
+            .position(|&s| s.eq_ignore_ascii_case(&track.scale_type))
+            .unwrap_or(0) as f32;
+        out.push(AutoTarget {
+            key: "track.root_note".to_string(),
+            label: "Harmony: Root Note".to_string(),
+            target_track_id: track_id,
+            node_idx: None,
+            param_id: "track.root_note".to_string(),
+            min: 0.0,
+            max: 11.0,
+            default_val: (track.root_note % 12) as f32,
+        });
+        out.push(AutoTarget {
+            key: "track.scale".to_string(),
+            label: "Harmony: Scale".to_string(),
+            target_track_id: track_id,
+            node_idx: None,
+            param_id: "track.scale".to_string(),
+            min: 0.0,
+            max: 11.0,
+            default_val: scale_idx,
+        });
+        out.push(AutoTarget {
+            key: "track.tuning_edo".to_string(),
+            label: "Tuning: EDO Divisions".to_string(),
+            target_track_id: track_id,
+            node_idx: None,
+            param_id: "track.tuning_edo".to_string(),
+            min: 5.0,
+            max: 31.0,
+            default_val: track.tuning_edo.unwrap_or(12).clamp(5, 31) as f32,
+        });
+        out.push(AutoTarget {
+            key: "track.tuning_root_hz".to_string(),
+            label: "Tuning: Root Hz".to_string(),
+            target_track_id: track_id,
+            node_idx: None,
+            param_id: "track.tuning_root_hz".to_string(),
+            min: 220.0,
+            max: 880.0,
+            default_val: track.tuning_root_hz.unwrap_or(440.0).clamp(220.0, 880.0),
+        });
+    }
     for mb in &session.project.macro_bindings {
         let param_id = format!("macro.{}", mb.name);
         out.push(AutoTarget {
@@ -344,7 +421,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
         let bar = (beat / bpb).floor() as i64 + 1;
         let beat_in_bar = (beat % bpb) + 1.0;
-        let tip = format!("{bar:02}:{beat_in_bar:03.2}  |  {value:.3}");
+        let val_str = format_auto_value(&active.param_id, value);
+        let tip = format!("{bar:02}:{beat_in_bar:03.2}  |  {val_str}");
         resp.clone().on_hover_text(tip);
     }
 

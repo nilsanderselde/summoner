@@ -601,3 +601,35 @@ pub fn set_clip_time_stretch(
     clip.time_stretch = next;
     true
 }
+
+pub fn set_step_mpe_curve(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    points: Vec<summoner_project::harmony_lane::MpePitchPoint>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    let mut clean: Vec<summoner_project::harmony_lane::MpePitchPoint> = points
+        .into_iter()
+        .filter(|p| p.time_norm.is_finite() && p.semitones.is_finite())
+        .map(|p| summoner_project::harmony_lane::MpePitchPoint {
+            time_norm: p.time_norm.clamp(0.0, 1.0),
+            semitones: p.semitones.clamp(-24.0, 24.0),
+        })
+        .collect();
+    clean.sort_by(|a, b| a.time_norm.total_cmp(&b.time_norm));
+    if step.mpe_pitch_curve == clean {
+        return false;
+    }
+    step.mpe_pitch_curve = clean;
+    true
+}

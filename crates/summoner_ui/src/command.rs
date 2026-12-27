@@ -464,6 +464,12 @@ pub enum Command {
         clip_idx: usize,
         param: Option<String>,
     },
+    SetStepMpeCurve {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        points: Vec<summoner_project::harmony_lane::MpePitchPoint>,
+    },
     PasteClipSteps {
         track_id: u64,
         clip_idx: usize,

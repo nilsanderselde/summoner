@@ -256,3 +256,63 @@ fn input_monitoring_and_clip_time_stretch() {
     let ctx = ProcessContext::new(44_100, 120.0, 0);
     runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
 }
+
+#[test]
+fn harmony_tuning_automation_and_mpe_pitch_curves() {
+    use summoner_project::harmony_lane::MpePitchPoint;
+    use summoner_project::schema::AutomationCurve;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    for (param_id, val) in [
+        ("track.root_note", 7.0),
+        ("track.scale", 2.0),
+        ("track.tuning_edo", 19.0),
+        ("track.tuning_root_hz", 432.0),
+    ] {
+        assert!(s.apply(Command::UpsertAutomationPoint {
+            track_id: tid,
+            node_idx: None,
+            param_id: param_id.to_string(),
+            beat: 0.0,
+            value: val,
+            curve: AutomationCurve::Linear,
+        }));
+    }
+    // Unsorted + out-of-range MPE points are clamped & sorted
+    assert!(s.apply(Command::SetStepMpeCurve {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        points: vec![
+            MpePitchPoint {
+                time_norm: 1.5,
+                semitones: 36.0,
+            },
+            MpePitchPoint {
+                time_norm: -0.2,
+                semitones: -30.0,
+            },
+        ],
+    }));
+    let curve = &s.project.tracks[0].clips[0].steps[0].mpe_pitch_curve;
+    assert_eq!(curve.len(), 2);
+    assert!((curve[0].time_norm - 0.0).abs() < 1e-5);
+    assert!((curve[0].semitones + 24.0).abs() < 1e-4);
+    assert!((curve[1].time_norm - 1.0).abs() < 1e-5);
+    assert!((curve[1].semitones - 24.0).abs() < 1e-4);
+
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    assert!(s.undo());
+    assert!(s.project.tracks[0].clips[0].steps[0]
+        .mpe_pitch_curve
+        .is_empty());
+    assert!(s.redo());
+    assert_eq!(
+        s.project.tracks[0].clips[0].steps[0].mpe_pitch_curve.len(),
+        2
+    );
+}

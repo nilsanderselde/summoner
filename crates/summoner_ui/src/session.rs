@@ -953,6 +953,18 @@ impl Session {
                 clip_idx,
                 param.as_deref(),
             ),
+            Command::SetStepMpeCurve {
+                track_id,
+                clip_idx,
+                step_idx,
+                points,
+            } => crate::session_clips::set_step_mpe_curve(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                points,
+            ),
             Command::PasteClipSteps {
                 track_id,
                 clip_idx,

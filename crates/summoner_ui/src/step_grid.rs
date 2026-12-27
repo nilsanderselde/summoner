@@ -24,6 +24,45 @@ pub struct StepGridCtx<'a> {
     pub audition_note: &'a mut Option<u8>,
 }
 
+const MPE_PRESETS: &[(&str, &[(f32, f32)])] = &[
+    ("Flat (Off)", &[]),
+    ("Scoop ↑", &[(0.0, -2.0), (0.35, 0.0), (1.0, 0.0)]),
+    ("Fall ↓", &[(0.0, 0.0), (0.6, 0.0), (1.0, -3.0)]),
+    (
+        "Vib ~",
+        &[
+            (0.0, 0.0),
+            (0.25, 0.35),
+            (0.5, -0.35),
+            (0.75, 0.35),
+            (1.0, 0.0),
+        ],
+    ),
+    ("Oct ↑", &[(0.0, 0.0), (1.0, 12.0)]),
+];
+
+fn mpe_preset_label(points: &[summoner_project::harmony_lane::MpePitchPoint]) -> &'static str {
+    if points.is_empty() {
+        return "~";
+    }
+    for (lbl, pts) in MPE_PRESETS.iter().skip(1) {
+        if points.len() == pts.len()
+            && points.iter().zip(pts.iter()).all(|(a, &(t, st))| {
+                (a.time_norm - t).abs() < 1e-3 && (a.semitones - st).abs() < 1e-3
+            })
+        {
+            return match *lbl {
+                "Scoop ↑" => "Scoop",
+                "Fall ↓" => "Fall",
+                "Vib ~" => "Vib",
+                "Oct ↑" => "Oct",
+                _ => "Curve",
+            };
+        }
+    }
+    "Curve"
+}
+
 fn plock_display_label(param: &str) -> &str {
     match param {
         "fx.vol" => "fx.vol — Step Volume",
@@ -251,8 +290,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         pal.mute_amber,
                                     );
                                 }
+                                if !step.mpe_pitch_curve.is_empty() {
+                                    p.circle_filled(
+                                        Pos2::new(pad_rect.left() + 5.0, pad_rect.top() + 5.0),
+                                        2.5,
+                                        pal.accent,
+                                    );
+                                }
 
-                                let pad_tip = if step.param_locks.is_empty() {
+                                let mut pad_tip = if step.param_locks.is_empty() {
                                     "Click/drag: toggle • Right-click: mute/unmute step".to_string()
                                 } else {
                                     let keys: Vec<&str> = step
@@ -266,6 +312,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         keys.join(", ")
                                     )
                                 };
+                                if !step.mpe_pitch_curve.is_empty() {
+                                    pad_tip.push_str("\nMPE pitch curve active");
+                                }
                                 let pad_resp = pad_resp.on_hover_text(pad_tip);
                                 if pad_resp.secondary_clicked() {
                                     session.apply(Command::ToggleStepMute {
@@ -536,6 +585,41 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                             value: Some(plock_default),
                                         });
                                     }
+
+                                    let mpe_label = mpe_preset_label(&step.mpe_pitch_curve);
+                                    ui.menu_button(
+                                        RichText::new(mpe_label).small().color(
+                                            if step.mpe_pitch_curve.is_empty() {
+                                                pal.text_muted
+                                            } else {
+                                                pal.accent
+                                            },
+                                        ),
+                                        |ui| {
+                                            for (lbl, pts) in MPE_PRESETS {
+                                                if ui.button(*lbl).clicked() {
+                                                    let points = pts
+                                                        .iter()
+                                                        .map(|&(t, st)| {
+                                                            summoner_project::harmony_lane::MpePitchPoint {
+                                                                time_norm: t,
+                                                                semitones: st,
+                                                            }
+                                                        })
+                                                        .collect();
+                                                    session.apply(Command::SetStepMpeCurve {
+                                                        track_id,
+                                                        clip_idx,
+                                                        step_idx: si,
+                                                        points,
+                                                    });
+                                                    ui.close_menu();
+                                                }
+                                            }
+                                        },
+                                    )
+                                    .response
+                                    .on_hover_text("Per-step MPE pitch bend curve");
                                 }
                             });
                         });
