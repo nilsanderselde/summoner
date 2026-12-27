@@ -29,6 +29,7 @@ pub enum DeviceAction {
         node_idx: usize,
         param_id: String,
     },
+    AuditionTrack(u64),
 }
 
 /// Render the Devices signal-chain rack inside the central panel.
@@ -162,6 +163,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     target,
                     kinds: Vec::new(),
                 });
+            }
+            if let DeviceTarget::Track(tid) = target {
+                if ui
+                    .small_button("♪ Test")
+                    .on_hover_text("Play a test note through this track's device chain")
+                    .clicked()
+                {
+                    action = Some(DeviceAction::AuditionTrack(tid));
+                }
             }
         });
     });

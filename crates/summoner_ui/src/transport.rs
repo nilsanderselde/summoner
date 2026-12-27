@@ -48,6 +48,7 @@ pub struct TransportState<'a> {
     pub meter_r: f32,
     pub master_lufs: f32,
     pub cpu_load_pct: f32,
+    pub midi_active: bool,
     pub renaming_project: &'a mut bool,
     pub project_name_buf: &'a mut String,
 }
@@ -210,6 +211,15 @@ pub fn show(
                 "Peak: {peak_db} dB  |  {lufs_str} LUFS  |  CPU: {:.1}%",
                 state.cpu_load_pct
             ));
+            if state.midi_active {
+                ui.label(
+                    RichText::new("MIDI")
+                        .small()
+                        .strong()
+                        .color(theme::PLAY_GREEN),
+                )
+                .on_hover_text("Hardware MIDI input active");
+            }
 
             let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
             let bar = (state.current_beat.max(0.0) / bpb).floor() as i64 + 1;

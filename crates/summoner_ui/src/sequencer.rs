@@ -39,6 +39,7 @@ pub struct SequencerParams<'a> {
     pub auto_curve: &'a mut AutomationCurve,
     pub rng_seed: &'a mut u64,
     pub clip_clipboard: &'a mut Option<Vec<summoner_project::schema::TrackerStepConfig>>,
+    pub audition_note: &'a mut Option<u8>,
 }
 
 const DIVISIONS: &[(&str, f64)] = &[
@@ -584,6 +585,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 playhead_step,
                 base_octave: params.piano_roll_octave,
                 paint_state: params.paint_state,
+                audition_note: params.audition_note,
             },
         ),
         SeqEditMode::Automation => automation_view::show(

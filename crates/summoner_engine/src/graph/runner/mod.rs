@@ -1064,4 +1064,32 @@ impl GraphRunner {
             };
         }
     }
+
+    /// Trigger or release a live audition note directly on `track_idx` without allocating.
+    pub fn send_live_note(
+        &mut self,
+        track_idx: usize,
+        note: u8,
+        velocity: f32,
+        on: bool,
+        ctx: &summoner_core::node::ProcessContext,
+    ) {
+        let Some(track) = self.tracks.get_mut(track_idx) else {
+            return;
+        };
+        let mut track_ctx = ctx.clone();
+        track_ctx.tuning_edo_divisions = track.tuning_edo.unwrap_or(ctx.tuning_edo_divisions);
+        track_ctx.tuning_root_hz = track.tuning_root_hz.unwrap_or(ctx.tuning_root_hz);
+        let ev = if on {
+            summoner_core::node::NodeEvent::NoteOn {
+                note,
+                velocity: velocity.clamp(0.0, 1.0),
+            }
+        } else {
+            summoner_core::node::NodeEvent::NoteOff { note }
+        };
+        for node in &mut track.nodes {
+            node.handle_event(&ev, &track_ctx);
+        }
+    }
 }

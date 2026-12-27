@@ -64,6 +64,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut auto_curve = AutomationCurve::Smooth;
     let mut rng_seed = 42u64;
     let mut clip_clipboard = None;
+    let mut audition_note = None;
     let mut show_picker = true;
     let mut search = String::new();
     let mut filter = crate::catalog::DeviceBrowserFilter::Space;
@@ -93,6 +94,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         meter_r: 0.35,
                         master_lufs: -14.2,
                         cpu_load_pct: 4.5,
+                        midi_active: true,
                         renaming_project: &mut renaming_project,
                         project_name_buf: &mut project_name_buf,
                     },
@@ -117,6 +119,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         auto_curve: &mut auto_curve,
                         rng_seed: &mut rng_seed,
                         clip_clipboard: &mut clip_clipboard,
+                        audition_note: &mut audition_note,
                     },
                 );
             });

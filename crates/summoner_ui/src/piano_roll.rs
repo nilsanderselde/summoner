@@ -27,6 +27,7 @@ pub struct PianoRollCtx<'a> {
     pub playhead_step: Option<usize>,
     pub base_octave: &'a mut i32,
     pub paint_state: &'a mut Option<bool>,
+    pub audition_note: &'a mut Option<u8>,
 }
 
 fn is_black_key(midi: i32) -> bool {
@@ -225,7 +226,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 && resp.interact_pointer_pos().is_some()
             {
                 if let Some(pos) = resp.interact_pointer_pos() {
-                    if pos.x >= full_rect.left() + KEY_W && pos.y >= full_rect.top() {
+                    if pos.x < full_rect.left() + KEY_W
+                        && pos.y >= full_rect.top()
+                        && resp.clicked()
+                    {
+                        let row = ((pos.y - full_rect.top()) / ROW_H).floor() as isize;
+                        if row >= 0 && (row as i32) < VISIBLE_SEMITONES {
+                            let midi = base_note + (VISIBLE_SEMITONES - 1 - row as i32);
+                            *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
+                        }
+                    } else if pos.x >= full_rect.left() + KEY_W && pos.y >= full_rect.top() {
                         let si = ((pos.x - (full_rect.left() + KEY_W)) / COL_W).floor() as isize;
                         let row = ((pos.y - full_rect.top()) / ROW_H).floor() as isize;
                         if si >= 0
@@ -258,6 +268,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                                             step_idx,
                                             note: midi as f64,
                                         });
+                                        *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
+                                    } else if !step.active {
+                                        *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
                                     }
                                 } else if is_same_note {
                                     session.apply(Command::SetStepActive {

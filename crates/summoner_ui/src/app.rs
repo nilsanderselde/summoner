@@ -67,6 +67,7 @@ pub struct App {
     tap_times: Vec<Instant>,
     rng_seed: u64,
     clip_clipboard: Option<Vec<summoner_project::schema::TrackerStepConfig>>,
+    pending_note_off: Option<(usize, u8, Instant)>,
 }
 
 impl App {
@@ -114,6 +115,7 @@ impl App {
             tap_times: Vec::new(),
             rng_seed: 0x517c_c1b7_2722_0a95,
             clip_clipboard: None,
+            pending_note_off: None,
         }
     }
 
@@ -401,6 +403,24 @@ impl App {
         }
     }
 
+    fn trigger_audition(&mut self, track_id: u64, note: u8, velocity: f32) {
+        let Some(track_idx) = self
+            .session
+            .project
+            .tracks
+            .iter()
+            .position(|t| t.id == track_id)
+        else {
+            return;
+        };
+        if let Some((prev_idx, prev_note, _)) = self.pending_note_off.take() {
+            self.engine.audition_note(prev_idx, prev_note, 0.0, false);
+        }
+        self.engine.audition_note(track_idx, note, velocity, true);
+        self.pending_note_off =
+            Some((track_idx, note, Instant::now() + Duration::from_millis(350)));
+    }
+
     fn sync_engine(&mut self, ctx: &egui::Context) {
         if self.engine.has_stream_error() {
             self.set_status("Audio device error — attempting recovery...");
@@ -447,8 +467,38 @@ impl App {
             self.scope.decay();
         }
 
+        // Auto-release click-auditioned note after short preview duration
+        if let Some((t_idx, note, deadline)) = self.pending_note_off {
+            if Instant::now() >= deadline {
+                self.engine.audition_note(t_idx, note, 0.0, false);
+                self.pending_note_off = None;
+            }
+        }
+
+        // Route live hardware MIDI input to selected track
+        if let Some(tid) = self.selected_track_id {
+            if let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) {
+                while let Some(ev) = self.engine.try_recv_midi() {
+                    match ev.event {
+                        summoner_core::midi::MidiEvent::NoteOn(_, note, vel) => {
+                            self.engine
+                                .audition_note(t_idx, note, vel as f32 / 127.0, true);
+                        }
+                        summoner_core::midi::MidiEvent::NoteOff(_, note, _) => {
+                            self.engine.audition_note(t_idx, note, 0.0, false);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
         let master_hot = self.master_peaks.0 > 0.002 || self.master_peaks.1 > 0.002;
-        if self.engine.is_playing() || master_hot || any_track_hot {
+        if self.engine.is_playing()
+            || master_hot
+            || any_track_hot
+            || self.pending_note_off.is_some()
+        {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
@@ -665,6 +715,7 @@ impl eframe::App for App {
                         meter_r: self.master_peaks.1,
                         master_lufs: self.master_lufs,
                         cpu_load_pct,
+                        midi_active: self.engine.is_midi_active(),
                         renaming_project: &mut self.renaming_project,
                         project_name_buf: &mut self.project_name_buf,
                     },
@@ -700,6 +751,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ctx, |ui| match self.view {
             MainView::Sequencer => {
                 let mut seek_beat = None;
+                let mut audition_note = None;
                 sequencer::show(
                     ui,
                     &mut self.session,
@@ -717,10 +769,14 @@ impl eframe::App for App {
                         auto_curve: &mut self.auto_curve,
                         rng_seed: &mut self.rng_seed,
                         clip_clipboard: &mut self.clip_clipboard,
+                        audition_note: &mut audition_note,
                     },
                 );
                 if let Some(beat) = seek_beat {
                     self.seek_to_beat(beat);
+                }
+                if let (Some(tid), Some(note)) = (self.selected_track_id, audition_note) {
+                    self.trigger_audition(tid, note, 0.85);
                 }
             }
             MainView::Mixer => {
@@ -771,11 +827,7 @@ impl eframe::App for App {
                 }
             }
             MainView::Devices => {
-                if let Some(DeviceAction::AutomateParam {
-                    track_id,
-                    node_idx,
-                    param_id,
-                }) = devices::show(
+                if let Some(dev_action) = devices::show(
                     ui,
                     &mut self.session,
                     DevicesState {
@@ -787,10 +839,29 @@ impl eframe::App for App {
                         new_param_names: &mut self.new_param_names,
                     },
                 ) {
-                    self.selected_track_id = Some(track_id);
-                    self.auto_target_key = format!("node.{node_idx}.{param_id}");
-                    self.seq_mode = SeqEditMode::Automation;
-                    self.view = MainView::Sequencer;
+                    match dev_action {
+                        DeviceAction::AutomateParam {
+                            track_id,
+                            node_idx,
+                            param_id,
+                        } => {
+                            self.selected_track_id = Some(track_id);
+                            self.auto_target_key = format!("node.{node_idx}.{param_id}");
+                            self.seq_mode = SeqEditMode::Automation;
+                            self.view = MainView::Sequencer;
+                        }
+                        DeviceAction::AuditionTrack(tid) => {
+                            let root = self
+                                .session
+                                .project
+                                .tracks
+                                .iter()
+                                .find(|t| t.id == tid)
+                                .map(|t| t.root_note % 12)
+                                .unwrap_or(0);
+                            self.trigger_audition(tid, 60 + root, 0.85);
+                        }
+                    }
                 }
             }
         });

@@ -112,6 +112,12 @@ pub enum EngineCommand {
     SetMetronomeEnabled(bool),
     SetMetronomeGain(f32),
     StartCountIn(u32),
+    AuditionNote {
+        track_idx: usize,
+        note: u8,
+        velocity: f32,
+        on: bool,
+    },
 }
 
 #[cfg(target_os = "windows")]
@@ -526,6 +532,15 @@ impl LiveEngineHandle {
     pub fn start_count_in(&self, bars: u32) {
         let _ = self.cmd_tx.try_send(EngineCommand::StartCountIn(bars));
     }
+
+    pub fn audition_note(&self, track_idx: usize, note: u8, velocity: f32, on: bool) {
+        let _ = self.cmd_tx.try_send(EngineCommand::AuditionNote {
+            track_idx,
+            note,
+            velocity,
+            on,
+        });
+    }
 }
 
 mod render;
@@ -718,6 +733,7 @@ pub fn spawn_live_engine_with_settings(
         let mut loop_start_beat = project.loop_start_beat;
         let mut loop_end_beat = project.loop_end_beat;
         let mut current_frame = 0u64;
+        let mut audition_tail_frames = 0u64;
         let mut metronome = crate::metronome::MetronomeGenerator::new(sample_rate);
 
         let playing_cb = Arc::clone(&playing);
@@ -769,6 +785,17 @@ pub fn spawn_live_engine_with_settings(
                         EngineCommand::StartCountIn(bars) => {
                             metronome.start_count_in(bars);
                         }
+                        EngineCommand::AuditionNote {
+                            track_idx,
+                            note,
+                            velocity,
+                            on,
+                        } => {
+                            let mut actx = ProcessContext::new(sample_rate, bpm, current_frame);
+                            actx.is_playing = false;
+                            runner.send_live_note(track_idx, note, velocity, on, &actx);
+                            audition_tail_frames = (sample_rate as u64) * 3;
+                        }
                     }
                 }
                 while let Ok(new_r) = runner_rx.try_recv() {
@@ -784,7 +811,7 @@ pub fn spawn_live_engine_with_settings(
                 }
 
                 let is_playing = playing_cb.load(Ordering::Relaxed);
-                if !is_playing {
+                if !is_playing && audition_tail_frames == 0 {
                     data.fill(0.0);
                     return;
                 }
@@ -820,7 +847,7 @@ pub fn spawn_live_engine_with_settings(
                 };
 
                 let mut ctx = ProcessContext::new(sample_rate, bpm, current_frame);
-                ctx.is_playing = true;
+                ctx.is_playing = is_playing;
                 ctx.param_bus = Some(Arc::clone(&param_bus_audio));
 
                 let buf_l = &mut out_l[..frames];
@@ -832,7 +859,7 @@ pub fn spawn_live_engine_with_settings(
                 runner.process_block_with_input(frames, &ctx, in_slices, &mut [buf_l, buf_r]);
                 meters_cb.record_from_runner(&runner);
 
-                if metronome.enabled || metronome.is_counting_in {
+                if is_playing && (metronome.enabled || metronome.is_counting_in) {
                     let mut transport = Transport::new(sample_rate, bpm);
                     transport.seek_frame(current_frame);
                     transport.play();
@@ -862,18 +889,22 @@ pub fn spawn_live_engine_with_settings(
                         frame[1] = r;
                     }
                 }
-                current_frame += frames as u64;
-                if loop_enabled && loop_end_beat > loop_start_beat && bpm > 0.0 {
-                    let frames_per_beat = (sample_rate as f64 * 60.0) / bpm;
-                    let loop_start_frame = (loop_start_beat * frames_per_beat).round() as u64;
-                    let loop_end_frame = (loop_end_beat * frames_per_beat).round() as u64;
-                    if current_frame >= loop_end_frame && loop_end_frame > loop_start_frame {
-                        let loop_len = loop_end_frame - loop_start_frame;
-                        current_frame =
-                            loop_start_frame + ((current_frame - loop_start_frame) % loop_len);
+                if is_playing {
+                    current_frame += frames as u64;
+                    if loop_enabled && loop_end_beat > loop_start_beat && bpm > 0.0 {
+                        let frames_per_beat = (sample_rate as f64 * 60.0) / bpm;
+                        let loop_start_frame = (loop_start_beat * frames_per_beat).round() as u64;
+                        let loop_end_frame = (loop_end_beat * frames_per_beat).round() as u64;
+                        if current_frame >= loop_end_frame && loop_end_frame > loop_start_frame {
+                            let loop_len = loop_end_frame - loop_start_frame;
+                            current_frame =
+                                loop_start_frame + ((current_frame - loop_start_frame) % loop_len);
+                        }
                     }
+                    frame_pos_cb.store(current_frame, Ordering::Relaxed);
+                } else {
+                    audition_tail_frames = audition_tail_frames.saturating_sub(frames as u64);
                 }
-                frame_pos_cb.store(current_frame, Ordering::Relaxed);
             },
             move |err| {
                 eprintln!("an error occurred on output stream: {}", err);

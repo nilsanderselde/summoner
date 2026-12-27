@@ -474,3 +474,47 @@ fn master_gain_automation_fade_out_zero_alloc() {
         "master fade-out should strongly attenuate end: start={start_rms}, end={end_rms}"
     );
 }
+
+#[test]
+fn live_note_audition_sounds_while_stopped_zero_alloc() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = create_default_project("Audition Test");
+    project.transport.sample_rate = 48_000;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Lead".to_string(),
+        gain: 0.8,
+        nodes: vec![NodeConfig {
+            kind: "AetherSynth".to_string(),
+            params: [("freq".to_string(), 220.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+
+    let mut runner = crate::graph::GraphRunner::new(&project);
+    let mut ctx = ProcessContext::new(48_000, 120.0, 0);
+    ctx.is_playing = false;
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let mut peak = 0.0f32;
+
+    {
+        let _guard = AllocGuard::new();
+        runner.send_live_note(0, 60, 0.85, true, &ctx);
+        for _ in 0..8 {
+            runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+            for &s in out_l.iter().chain(out_r.iter()) {
+                peak = peak.max(s.abs());
+            }
+        }
+    }
+
+    assert!(
+        peak > 0.01,
+        "expected audible live audition while stopped, got {peak}"
+    );
+}
