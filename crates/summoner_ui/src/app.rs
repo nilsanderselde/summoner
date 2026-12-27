@@ -50,6 +50,7 @@ pub struct App {
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     device_search: String,
+    device_filter: catalog::DeviceBrowserFilter,
     show_device_picker: bool,
     new_param_names: HashMap<usize, String>,
     master_peaks: (f32, f32),
@@ -91,6 +92,7 @@ impl App {
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
             device_search: String::new(),
+            device_filter: catalog::DeviceBrowserFilter::All,
             show_device_picker: false,
             new_param_names: HashMap::new(),
             master_peaks: (0.0, 0.0),
@@ -683,6 +685,7 @@ impl eframe::App for App {
                         target_master: &mut self.device_target_master,
                         show_picker: &mut self.show_device_picker,
                         search: &mut self.device_search,
+                        filter: &mut self.device_filter,
                         new_param_names: &mut self.new_param_names,
                     },
                 ) {

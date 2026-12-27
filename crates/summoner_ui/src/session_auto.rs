@@ -371,3 +371,29 @@ pub fn set_clip_fx(
     clip.is_reversed = is_reversed;
     true
 }
+
+pub fn set_clip_swing(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    swing: f32,
+) -> bool {
+    if !swing.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let clamped = swing.clamp(-0.5, 0.5);
+    let mut changed = false;
+    for step in &mut clip.steps {
+        if (step.swing - clamped).abs() > 1e-4 {
+            step.swing = clamped;
+            changed = true;
+        }
+    }
+    changed
+}

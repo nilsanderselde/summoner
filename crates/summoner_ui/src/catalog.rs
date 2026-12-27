@@ -164,6 +164,95 @@ pub const QUICK_EFFECTS: &[DevicePreset] = &[
     },
 ];
 
+/// Category tabs for browsing all registered `NodeFactory` devices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceBrowserFilter {
+    All,
+    Synths,
+    Filters,
+    Dynamics,
+    Space,
+    Drive,
+}
+
+impl DeviceBrowserFilter {
+    pub const ALL: &'static [DeviceBrowserFilter] = &[
+        DeviceBrowserFilter::All,
+        DeviceBrowserFilter::Synths,
+        DeviceBrowserFilter::Filters,
+        DeviceBrowserFilter::Dynamics,
+        DeviceBrowserFilter::Space,
+        DeviceBrowserFilter::Drive,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DeviceBrowserFilter::All => "All",
+            DeviceBrowserFilter::Synths => "Synths",
+            DeviceBrowserFilter::Filters => "Filters",
+            DeviceBrowserFilter::Dynamics => "Dynamics",
+            DeviceBrowserFilter::Space => "Space/Mod",
+            DeviceBrowserFilter::Drive => "Drive",
+        }
+    }
+
+    pub fn matches(self, kind: &str) -> bool {
+        if self == DeviceBrowserFilter::All {
+            return true;
+        }
+        let low = kind.to_ascii_lowercase();
+        match self {
+            DeviceBrowserFilter::All => true,
+            DeviceBrowserFilter::Synths => {
+                low.contains("synth")
+                    || low.contains("osc")
+                    || low.contains("piano")
+                    || low.contains("organ")
+                    || low.contains("string")
+                    || low.contains("drum")
+                    || low.contains("koto")
+                    || low.contains("sampler")
+                    || low.contains("sitar")
+                    || low.contains("clav")
+                    || low.contains("flute")
+                    || low.contains("brass")
+                    || low.contains("vocal")
+                    || low.contains("bell")
+            }
+            DeviceBrowserFilter::Filters => {
+                low.contains("filter") || low.contains("eq") || low.contains("formant")
+            }
+            DeviceBrowserFilter::Dynamics => {
+                low.contains("comp")
+                    || low.contains("limit")
+                    || low.contains("gate")
+                    || low.contains("deess")
+                    || low.contains("transient")
+                    || low.contains("autogain")
+            }
+            DeviceBrowserFilter::Space => {
+                low.contains("reverb")
+                    || low.contains("delay")
+                    || low.contains("chorus")
+                    || low.contains("flanger")
+                    || low.contains("phaser")
+                    || low.contains("rotary")
+                    || low.contains("pitchshift")
+            }
+            DeviceBrowserFilter::Drive => {
+                low.contains("dist")
+                    || low.contains("sat")
+                    || low.contains("tape")
+                    || low.contains("tube")
+                    || low.contains("fold")
+                    || low.contains("crush")
+                    || low.contains("amp")
+                    || low.contains("exciter")
+            }
+        }
+    }
+}
+
 /// Return all registered canonical device kinds (excluding `PassthroughNode`), sorted alphabetically.
 pub fn all_device_kinds() -> Vec<&'static str> {
     let mut kinds: Vec<&'static str> = summoner_engine::NodeFactory::registered_kinds()

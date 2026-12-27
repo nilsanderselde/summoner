@@ -222,6 +222,11 @@ pub enum Command {
         fade_out: f64,
         is_reversed: bool,
     },
+    SetClipSwing {
+        track_id: u64,
+        clip_idx: usize,
+        swing: f32,
+    },
 
     // Automation
     UpsertAutomationPoint {
@@ -305,6 +310,9 @@ impl Command {
                 Some(format!("track.{track_id}.width"))
             }
             Command::SetTrackFilters { track_id, .. } => Some(format!("track.{track_id}.filters")),
+            Command::SetClipSwing {
+                track_id, clip_idx, ..
+            } => Some(format!("clip.{track_id}.{clip_idx}.swing")),
             Command::SetStepNote {
                 track_id,
                 clip_idx,

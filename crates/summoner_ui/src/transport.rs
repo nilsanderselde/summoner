@@ -87,11 +87,21 @@ pub fn show(
         });
 
         let undo_btn = ui.add_enabled(session.can_undo(), egui::Button::new("↶"));
-        if undo_btn.on_hover_text("Undo (Ctrl+Z)").clicked() {
+        let undo_tip = if session.can_undo() {
+            format!("Undo (Ctrl+Z) — {} step(s)", session.undo_count())
+        } else {
+            "Undo (Ctrl+Z)".to_string()
+        };
+        if undo_btn.on_hover_text(undo_tip).clicked() {
             action = Some(TransportAction::Undo);
         }
         let redo_btn = ui.add_enabled(session.can_redo(), egui::Button::new("↷"));
-        if redo_btn.on_hover_text("Redo (Ctrl+Y)").clicked() {
+        let redo_tip = if session.can_redo() {
+            format!("Redo (Ctrl+Y) — {} step(s)", session.redo_count())
+        } else {
+            "Redo (Ctrl+Y)".to_string()
+        };
+        if redo_btn.on_hover_text(redo_tip).clicked() {
             action = Some(TransportAction::Redo);
         }
 

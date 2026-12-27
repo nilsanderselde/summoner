@@ -206,6 +206,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         let mut fade_in = clip.fade_in;
         let mut fade_out = clip.fade_out;
         let mut is_reversed = clip.is_reversed;
+        let mut swing_pct = clip.steps.get(1).map(|s| s.swing * 100.0).unwrap_or(0.0);
 
         ui.separator();
         ui.label(RichText::new("Start").small().color(theme::TEXT_MUTED));
@@ -264,6 +265,36 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         }
 
         ui.separator();
+        if ui
+            .button("Loop")
+            .on_hover_text("Set transport loop to this clip")
+            .clicked()
+        {
+            let clip_end = start_beat + (num_steps as f64 * step_div.max(0.0625)).max(0.25);
+            session.apply(Command::SetLoopRange {
+                start: start_beat,
+                end: clip_end,
+            });
+            session.apply(Command::SetLoopEnabled(true));
+        }
+        if ui
+            .add(
+                egui::DragValue::new(&mut swing_pct)
+                    .range(-50.0..=50.0)
+                    .speed(1.0)
+                    .fixed_decimals(0)
+                    .prefix("Sw ")
+                    .suffix("%"),
+            )
+            .on_hover_text("Clip groove swing on off-steps (-50%..+50%)")
+            .changed()
+        {
+            session.apply(Command::SetClipSwing {
+                track_id,
+                clip_idx,
+                swing: swing_pct / 100.0,
+            });
+        }
         if ui
             .add(
                 egui::DragValue::new(&mut fade_in)

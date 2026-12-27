@@ -481,4 +481,14 @@ fn track_filters_color_cycle_and_clip_fx() {
     assert!((clip.fade_out - 1.0).abs() < 1e-5);
     assert!(clip.is_reversed);
     assert!(!catalog::known_params_for_kind("EffectReverb").is_empty());
+
+    assert!(s.apply(Command::SetClipSwing {
+        track_id: 1,
+        clip_idx: 0,
+        swing: 0.35,
+    }));
+    assert!((s.project.tracks[0].clips[0].steps[1].swing - 0.35).abs() < 1e-5);
+    assert!(catalog::DeviceBrowserFilter::Space.matches("EffectReverb"));
+    assert!(catalog::DeviceBrowserFilter::Filters.matches("FilterLadder"));
+    assert!(catalog::DeviceBrowserFilter::Drive.matches("TubeSaturationNode"));
 }

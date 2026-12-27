@@ -18,6 +18,7 @@ pub struct DevicesState<'a> {
     pub target_master: &'a mut bool,
     pub show_picker: &'a mut bool,
     pub search: &'a mut String,
+    pub filter: &'a mut catalog::DeviceBrowserFilter,
     pub new_param_names: &'a mut HashMap<usize, String>,
 }
 
@@ -187,20 +188,26 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Search").small().color(theme::TEXT_MUTED));
                     ui.add(
                         egui::TextEdit::singleline(state.search)
                             .hint_text("Filter all registered instruments & effects...")
-                            .desired_width(280.0),
+                            .desired_width(240.0),
                     );
                     if !state.search.is_empty() && ui.button("Clear").clicked() {
                         state.search.clear();
                     }
+                    ui.separator();
+                    for &f in catalog::DeviceBrowserFilter::ALL {
+                        if ui.selectable_label(*state.filter == f, f.label()).clicked() {
+                            *state.filter = f;
+                        }
+                    }
                 });
 
                 let query = state.search.trim().to_ascii_lowercase();
-                if query.is_empty() {
+                if query.is_empty() && *state.filter == catalog::DeviceBrowserFilter::All {
                     let chains = match target {
                         DeviceTarget::Track(_) => catalog::QUICK_TRACK_CHAINS,
                         DeviceTarget::Master => catalog::QUICK_MASTER_CHAINS,
@@ -262,8 +269,11 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 } else {
                     let matches: Vec<&'static str> = catalog::all_device_kinds()
                         .into_iter()
-                        .filter(|k| k.to_ascii_lowercase().contains(&query))
-                        .take(32)
+                        .filter(|k| {
+                            state.filter.matches(k)
+                                && (query.is_empty() || k.to_ascii_lowercase().contains(&query))
+                        })
+                        .take(40)
                         .collect();
                     if matches.is_empty() {
                         ui.label(RichText::new("No matching devices.").color(theme::TEXT_MUTED));

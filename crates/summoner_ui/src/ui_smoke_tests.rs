@@ -55,6 +55,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut auto_curve = AutomationCurve::Smooth;
     let mut show_picker = true;
     let mut search = String::new();
+    let mut filter = crate::catalog::DeviceBrowserFilter::Space;
     let mut new_param_names = HashMap::new();
     let mut scope = ScopeBuffer::new();
     scope.push_slice(&[0.0, 0.3, -0.4, 0.5, -0.2, 0.1]);
@@ -137,6 +138,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         target_master: &mut target_master,
                         show_picker: &mut show_picker,
                         search: &mut search,
+                        filter: &mut filter,
                         new_param_names: &mut new_param_names,
                     },
                 );
@@ -144,4 +146,29 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         });
         assert!(!out_dev.shapes.is_empty());
     }
+
+    // Verify minimum supported viewport size (960x620) renders Mixer cleanly
+    let min_input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(960.0, 620.0),
+        )),
+        ..Default::default()
+    };
+    let out_min = ctx.run(min_input, |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let _ = mixer::show(
+                ui,
+                &mut session,
+                &mut selected_track_id,
+                MixerMeters {
+                    track_peaks: &[(0.4, 0.3), (0.6, 0.5)],
+                    master_peaks: (0.7, 0.65),
+                    master_lufs: -12.4,
+                    scope: &scope,
+                },
+            );
+        });
+    });
+    assert!(!out_min.shapes.is_empty());
 }
