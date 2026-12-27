@@ -46,6 +46,21 @@ pub fn apply_device_chain(
     true
 }
 
+pub fn replace_device_nodes(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    next_nodes: Vec<NodeConfig>,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    if *nodes == next_nodes {
+        return false;
+    }
+    *nodes = next_nodes;
+    true
+}
+
 pub fn add_device(project: &mut ProjectConfig, target: DeviceTarget, kind: String) -> bool {
     let trimmed = kind.trim();
     if trimmed.is_empty() {

@@ -861,6 +861,9 @@ impl Session {
             Command::ApplyDeviceChain { target, kinds } => {
                 crate::session_devices::apply_device_chain(&mut self.project, target, kinds)
             }
+            Command::ReplaceDeviceNodes { target, nodes } => {
+                crate::session_devices::replace_device_nodes(&mut self.project, target, nodes)
+            }
         }
     }
 

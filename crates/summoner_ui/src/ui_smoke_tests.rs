@@ -143,6 +143,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut search = String::new();
     let mut filter = crate::catalog::DeviceBrowserFilter::Space;
     let mut new_param_names = HashMap::new();
+    let mut chain_clipboard = Some(session.project.tracks[0].nodes.clone());
     let mut scope = ScopeBuffer::new();
     scope.push_slice(&[0.0, 0.3, -0.4, 0.5, -0.2, 0.1]);
 
@@ -240,6 +241,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         search: &mut search,
                         filter: &mut filter,
                         new_param_names: &mut new_param_names,
+                        chain_clipboard: &mut chain_clipboard,
                     },
                 );
             });
@@ -379,6 +381,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     search: &mut search,
                     filter: &mut filter,
                     new_param_names: &mut new_param_names,
+                    chain_clipboard: &mut chain_clipboard,
                 },
             );
         });

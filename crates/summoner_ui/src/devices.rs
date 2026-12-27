@@ -20,6 +20,7 @@ pub struct DevicesState<'a> {
     pub search: &'a mut String,
     pub filter: &'a mut catalog::DeviceBrowserFilter,
     pub new_param_names: &'a mut HashMap<usize, String>,
+    pub chain_clipboard: &'a mut Option<Vec<summoner_project::schema::NodeConfig>>,
 }
 
 /// Cross-view actions emitted by the Devices view.
@@ -164,6 +165,36 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     target,
                     kinds: Vec::new(),
                 });
+            }
+            if ui
+                .add_enabled(
+                    state.chain_clipboard.is_some(),
+                    egui::Button::new("Paste").small(),
+                )
+                .on_hover_text("Replace this chain with copied devices & parameters")
+                .clicked()
+            {
+                if let Some(nodes) = state.chain_clipboard.clone() {
+                    session.apply(Command::ReplaceDeviceNodes { target, nodes });
+                }
+            }
+            if has_nodes
+                && ui
+                    .small_button("Copy")
+                    .on_hover_text("Copy this device chain (with all parameter values)")
+                    .clicked()
+            {
+                let copied = match target {
+                    DeviceTarget::Track(tid) => session
+                        .project
+                        .tracks
+                        .iter()
+                        .find(|t| t.id == tid)
+                        .map(|t| t.nodes.clone())
+                        .unwrap_or_default(),
+                    DeviceTarget::Master => session.project.master_nodes.clone(),
+                };
+                *state.chain_clipboard = Some(copied);
             }
             if let DeviceTarget::Track(tid) = target {
                 if ui

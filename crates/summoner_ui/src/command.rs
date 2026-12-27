@@ -394,6 +394,10 @@ pub enum Command {
         target: DeviceTarget,
         kinds: Vec<String>,
     },
+    ReplaceDeviceNodes {
+        target: DeviceTarget,
+        nodes: Vec<summoner_project::schema::NodeConfig>,
+    },
     AddDevice {
         target: DeviceTarget,
         kind: String,

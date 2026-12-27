@@ -78,6 +78,8 @@ pub struct App {
     tap_times: Vec<Instant>,
     rng_seed: u64,
     clip_clipboard: Option<Vec<summoner_project::schema::TrackerStepConfig>>,
+    chain_clipboard: Option<Vec<summoner_project::schema::NodeConfig>>,
+    last_window_title: String,
     pending_note_off: Option<(usize, u8, Instant)>,
 }
 
@@ -136,6 +138,8 @@ impl App {
             tap_times: Vec::new(),
             rng_seed: 0x517c_c1b7_2722_0a95,
             clip_clipboard: None,
+            chain_clipboard: None,
+            last_window_title: String::new(),
             pending_note_off: None,
         }
     }
@@ -520,6 +524,13 @@ impl App {
             if i.key_pressed(Key::Num3) {
                 new_view = Some(MainView::Devices);
             }
+            if !i.modifiers.command && i.key_pressed(Key::Tab) {
+                new_view = Some(match self.view {
+                    MainView::Sequencer => MainView::Mixer,
+                    MainView::Mixer => MainView::Devices,
+                    MainView::Devices => MainView::Sequencer,
+                });
+            }
             if i.key_pressed(Key::F1) {
                 actions.push(TransportAction::Shortcuts);
             }
@@ -544,9 +555,17 @@ impl App {
                 } else if i.key_pressed(Key::Y) {
                     actions.push(TransportAction::Redo);
                 } else if i.key_pressed(Key::S) {
-                    actions.push(TransportAction::Save);
+                    if i.modifiers.shift {
+                        actions.push(TransportAction::SaveAs);
+                    } else {
+                        actions.push(TransportAction::Save);
+                    }
                 } else if i.key_pressed(Key::O) {
                     actions.push(TransportAction::Open);
+                } else if i.key_pressed(Key::N) {
+                    actions.push(TransportAction::NewSession);
+                } else if i.key_pressed(Key::E) {
+                    actions.push(TransportAction::ExportWav);
                 }
             }
         });
@@ -716,6 +735,12 @@ impl eframe::App for App {
         if ctx.style().visuals.dark_mode != self.theme_mode.is_dark() {
             theme::apply(ctx, self.theme_mode);
         }
+        let dirty_mark = if self.session.dirty { "*" } else { "" };
+        let title = format!("Summoner — {}{dirty_mark}", self.session.project.name);
+        if title != self.last_window_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.last_window_title = title;
+        }
         let pal = theme::palette(ctx);
         self.handle_shortcuts(ctx);
 
@@ -869,6 +894,7 @@ impl eframe::App for App {
                         search: &mut self.device_search,
                         filter: &mut self.device_filter,
                         new_param_names: &mut self.new_param_names,
+                        chain_clipboard: &mut self.chain_clipboard,
                     },
                 ) {
                     match dev_action {

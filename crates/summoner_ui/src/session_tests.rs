@@ -966,3 +966,31 @@ fn midi_channel_filter_and_triplet_division() {
     }));
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn replace_device_nodes_preserves_custom_params() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::SetDeviceParam {
+        target: DeviceTarget::Track(1),
+        node_idx: 0,
+        param: "custom_gain".to_string(),
+        value: 0.42,
+    }));
+    let copied = s.project.tracks[0].nodes.clone();
+    assert!(s.apply(Command::ReplaceDeviceNodes {
+        target: DeviceTarget::Track(2),
+        nodes: copied.clone(),
+    }));
+    assert_eq!(s.project.tracks[1].nodes, copied);
+    assert_eq!(
+        s.project.tracks[1].nodes[0]
+            .params
+            .get("custom_gain")
+            .copied(),
+        Some(0.42)
+    );
+    assert!(s.undo());
+    assert_ne!(s.project.tracks[1].nodes, copied);
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[1].nodes, copied);
+}
