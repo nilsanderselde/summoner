@@ -417,6 +417,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     let ruler_h = 24.0;
     let chord_h = 22.0;
     let mut pending_move: Option<(u64, usize, f64, f64)> = None;
+    let mut pending_audio_move: Option<(u64, usize, f64, f64)> = None;
+    let mut pending_audio_mute: Option<(u64, usize, f32, f64, f64, bool, bool)> = None;
     let mut pending_remove_chord: Option<usize> = None;
     let mut pending_remove_marker: Option<usize> = None;
 
@@ -666,16 +668,31 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     }
                 }
 
-                // Render imported audio clips (read-only overview blocks)
-                for aclip in &track.audio_clips {
+                // Interactive audio clips on the arrangement timeline
+                for (aci, aclip) in track.audio_clips.iter().enumerate() {
                     let ax0 = row_rect.left() + aclip.start_beat as f32 * px;
                     let aw = (aclip.duration_beats.max(0.25) as f32 * px).max(16.0);
                     let arect = Rect::from_min_size(
                         Pos2::new(ax0, row_rect.top() + 3.0),
                         egui::vec2(aw, row_h - 6.0),
                     );
+                    let aresp = ui
+                        .interact(
+                            arect,
+                            ui.id().with(("tl_aclip", track.id, aci)),
+                            Sense::click_and_drag(),
+                        )
+                        .on_hover_text(format!(
+                            "[WAV] {} (beat {:.1}, {:.1}b)\nClick: select • Drag: move • Right-click: mute",
+                            aclip.name, aclip.start_beat, aclip.duration_beats
+                        ));
                     let p = ui.painter();
-                    let audio_col = pal.play_green;
+                    let audio_col = if aclip.muted {
+                        pal.mute_amber
+                    } else {
+                        pal.play_green
+                    };
+                    let fill_alpha = if aclip.muted { 0x1e } else { 0x42 };
                     p.rect_filled(
                         arect,
                         Rounding::same(4.0),
@@ -683,17 +700,61 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                             audio_col.r(),
                             audio_col.g(),
                             audio_col.b(),
-                            0x42,
+                            fill_alpha,
                         ),
                     );
                     p.rect_stroke(arect, Rounding::same(4.0), Stroke::new(1.0_f32, audio_col));
+                    if aclip.fade_in_beats > 0.01 {
+                        let fi_w = ((aclip.fade_in_beats as f32) * px).clamp(2.0, aw * 0.5);
+                        p.line_segment(
+                            [arect.left_bottom(), Pos2::new(arect.left() + fi_w, arect.top())],
+                            Stroke::new(1.0_f32, pal.text_muted),
+                        );
+                    }
+                    if aclip.fade_out_beats > 0.01 {
+                        let fo_w = ((aclip.fade_out_beats as f32) * px).clamp(2.0, aw * 0.5);
+                        p.line_segment(
+                            [Pos2::new(arect.right() - fo_w, arect.top()), arect.right_bottom()],
+                            Stroke::new(1.0_f32, pal.text_muted),
+                        );
+                    }
+                    let mut label = if aclip.muted {
+                        format!("[M] {}", aclip.name)
+                    } else {
+                        format!("[WAV] {}", aclip.name)
+                    };
+                    if aclip.is_reversed {
+                        label.push_str(" ⇄");
+                    }
                     p.text(
                         arect.left_center() + egui::vec2(5.0, 0.0),
                         egui::Align2::LEFT_CENTER,
-                        format!("[WAV] {}", aclip.name),
+                        label,
                         egui::FontId::proportional(10.0),
-                        pal.text,
+                        if aclip.muted { pal.text_muted } else { pal.text },
                     );
+                    if aresp.clicked() {
+                        *params.selected_track_id = Some(track.id);
+                    }
+                    if aresp.secondary_clicked() {
+                        pending_audio_mute = Some((
+                            track.id,
+                            aci,
+                            aclip.pan,
+                            aclip.fade_in_beats,
+                            aclip.fade_out_beats,
+                            aclip.is_reversed,
+                            !aclip.muted,
+                        ));
+                    }
+                    if aresp.dragged() {
+                        let delta_beats = aresp.drag_delta().x as f64 / px as f64;
+                        let new_start = ((aclip.start_beat + delta_beats) * 2.0).round() / 2.0;
+                        if (new_start - aclip.start_beat).abs() >= 0.49 {
+                            pending_audio_move =
+                                Some((track.id, aci, new_start.max(0.0), aclip.duration_beats));
+                        }
+                    }
                 }
                 row_top = row_rect.bottom();
             }
@@ -714,6 +775,27 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             clip_idx,
             start_beat,
             step_division,
+        });
+    }
+    if let Some((track_id, clip_idx, start_beat, duration_beats)) = pending_audio_move {
+        session.apply(Command::SetAudioClipTiming {
+            track_id,
+            clip_idx,
+            start_beat,
+            duration_beats,
+        });
+    }
+    if let Some((track_id, clip_idx, pan, fade_in_beats, fade_out_beats, is_reversed, muted)) =
+        pending_audio_mute
+    {
+        session.apply(Command::SetAudioClipPlayback {
+            track_id,
+            clip_idx,
+            pan,
+            fade_in_beats,
+            fade_out_beats,
+            is_reversed,
+            muted,
         });
     }
     if let Some(index) = pending_remove_chord {

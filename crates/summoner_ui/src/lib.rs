@@ -12,6 +12,7 @@ pub mod session;
 mod session_auto;
 mod session_clips;
 mod session_devices;
+mod session_dispatch;
 mod session_routing;
 mod session_starter;
 mod session_timeline;
