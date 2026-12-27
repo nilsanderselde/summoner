@@ -514,3 +514,67 @@ pub fn clear_clip_param_locks(
     }
     changed
 }
+
+fn bar_beats_from_time_sig(time_sig: &str) -> f64 {
+    let mut parts = time_sig.split('/');
+    let num = parts
+        .next()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(4.0);
+    let den = parts
+        .next()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(4.0);
+    if num > 0.0 && den > 0.0 {
+        (num * (4.0 / den)).max(1.0)
+    } else {
+        4.0
+    }
+}
+
+pub fn duplicate_clip_to_next_bar(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+) -> bool {
+    let bar_beats = bar_beats_from_time_sig(&project.transport.time_signature);
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let has_legacy = track.sequence.is_some();
+    let Some(src) = track_clip(track, clip_idx) else {
+        return false;
+    };
+    let stretch = if src.time_stretch > 0.0 {
+        src.time_stretch
+    } else {
+        1.0
+    };
+    let len = (src.steps.len() as f64) * src.step_division.max(0.0625) * stretch;
+    let next_start = if len <= 0.0 {
+        src.start_beat + bar_beats
+    } else {
+        (((src.start_beat + len) / bar_beats) - 1e-9).ceil() * bar_beats
+    };
+    let base_name = src.clip_name.clone().unwrap_or_else(|| src.name.clone());
+    let new_name = if base_name.ends_with(" (copy)") {
+        base_name
+    } else {
+        format!("{base_name} (copy)")
+    };
+    let mut dup = src.duplicate();
+    dup.start_beat = next_start;
+    dup.clip_name = Some(new_name.clone());
+    dup.name = new_name;
+    let insert_idx = if has_legacy {
+        if clip_idx == 0 {
+            0
+        } else {
+            clip_idx.min(track.clips.len())
+        }
+    } else {
+        (clip_idx + 1).min(track.clips.len())
+    };
+    track.clips.insert(insert_idx, dup);
+    true
+}

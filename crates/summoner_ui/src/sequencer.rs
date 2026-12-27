@@ -702,6 +702,13 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             session.apply(Command::SplitClip { track_id, clip_idx });
         }
         if ui
+            .small_button("Dup →")
+            .on_hover_text("Duplicate clip onto the next bar")
+            .clicked()
+        {
+            session.apply(Command::DuplicateClipToNextBar { track_id, clip_idx });
+        }
+        if ui
             .small_button("⇄")
             .on_hover_text("Reverse step order")
             .clicked()

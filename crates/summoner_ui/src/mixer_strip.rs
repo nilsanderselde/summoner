@@ -726,6 +726,31 @@ pub fn draw_master_strip(
                 {
                     action = Some(MixerAction::OpenMasterDevices);
                 }
+                ui.menu_button(RichText::new("Chain ▾").small(), |ui| {
+                    for preset in crate::catalog::QUICK_MASTER_CHAINS {
+                        if ui
+                            .button(preset.label)
+                            .on_hover_text(format!("Load chain: {}", preset.kinds.join(" → ")))
+                            .clicked()
+                        {
+                            session.apply(Command::ApplyDeviceChain {
+                                target: crate::command::DeviceTarget::Master,
+                                kinds: preset.kinds.iter().map(|k| (*k).to_string()).collect(),
+                            });
+                            ui.close_menu();
+                        }
+                    }
+                    if !session.project.master_nodes.is_empty() {
+                        ui.separator();
+                        if ui.button("Clear Master FX").clicked() {
+                            session.apply(Command::ReplaceDeviceNodes {
+                                target: crate::command::DeviceTarget::Master,
+                                nodes: Vec::new(),
+                            });
+                            ui.close_menu();
+                        }
+                    }
+                });
                 let has_master_auto = session.project.automation_lanes.iter().any(|l| {
                     let (n, p) = l.resolved_target();
                     n.is_none() && p.eq_ignore_ascii_case("master.gain") && !l.events.is_empty()

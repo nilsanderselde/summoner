@@ -823,6 +823,13 @@ impl Session {
             Command::SplitClip { track_id, clip_idx } => {
                 crate::session_clips::split_clip(&mut self.project, track_id, clip_idx)
             }
+            Command::DuplicateClipToNextBar { track_id, clip_idx } => {
+                crate::session_clips::duplicate_clip_to_next_bar(
+                    &mut self.project,
+                    track_id,
+                    clip_idx,
+                )
+            }
             Command::ReverseClip { track_id, clip_idx } => {
                 crate::session_auto::reverse_clip(&mut self.project, track_id, clip_idx)
             }
@@ -990,3 +997,7 @@ mod tests;
 #[cfg(test)]
 #[path = "session_tests_ext.rs"]
 mod tests_ext;
+
+#[cfg(test)]
+#[path = "session_tests_m3.rs"]
+mod tests_m3;

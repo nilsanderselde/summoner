@@ -388,6 +388,10 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
     },
+    DuplicateClipToNextBar {
+        track_id: u64,
+        clip_idx: usize,
+    },
     ReverseClip {
         track_id: u64,
         clip_idx: usize,
