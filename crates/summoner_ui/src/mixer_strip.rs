@@ -22,6 +22,7 @@ pub struct ChannelStripCtx<'a> {
     pub silenced: bool,
     pub peaks: (f32, f32),
     pub height: f32,
+    pub midi_learn_target: &'a mut Option<crate::device_mod::MidiLearnTarget>,
 }
 
 pub fn draw_channel_strip(
@@ -41,6 +42,7 @@ pub fn draw_channel_strip(
         silenced,
         peaks,
         height,
+        midi_learn_target,
     } = ctx;
     let pal = theme::palette(ui.ctx());
     let mut action = None;
@@ -491,6 +493,35 @@ pub fn draw_channel_strip(
                             });
                         }
                     }
+                    ui.separator();
+                    ui.label(
+                        RichText::new("MIDI CC")
+                            .small()
+                            .strong()
+                            .color(pal.text_muted),
+                    );
+                    crate::device_mod::show_cc_learn_row(
+                        ui,
+                        session,
+                        pal,
+                        Some(track.id),
+                        "track.gain",
+                        "Vol: ",
+                        0.0,
+                        1.5,
+                        midi_learn_target,
+                    );
+                    crate::device_mod::show_cc_learn_row(
+                        ui,
+                        session,
+                        pal,
+                        Some(track.id),
+                        "track.pan",
+                        "Pan: ",
+                        -1.0,
+                        1.0,
+                        midi_learn_target,
+                    );
                     if !track.is_vca && !folders.is_empty() {
                         ui.separator();
                         ui.label(RichText::new("Folder").small().color(pal.text_muted));
@@ -862,6 +893,17 @@ pub fn draw_master_strip(
                         .small()
                         .color(pal.text_muted),
                 );
+                if peaks.0 >= 0.99 || peaks.1 >= 0.99 {
+                    ui.label(
+                        RichText::new("CLIP")
+                            .small()
+                            .strong()
+                            .color(Color32::from_rgb(0xef, 0x44, 0x44))
+                            .background_color(Color32::from_rgba_unmultiplied(
+                                0xef, 0x44, 0x44, 0x28,
+                            )),
+                    );
+                }
 
                 ui.add_space(6.0);
                 let mut tune = session.project.transport.master_tune_cents;

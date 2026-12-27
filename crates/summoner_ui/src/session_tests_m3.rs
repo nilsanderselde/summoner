@@ -576,6 +576,57 @@ fn piano_roll_gate_and_step_mute_parity() {
 }
 
 #[test]
+fn macro_rename_remove_updates_midi_mappings() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddMacro {
+        name: "Filter".to_string(),
+    }));
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 0,
+        cc: 16,
+        track_id: None,
+        param_id: "macro.Filter".to_string(),
+        min_val: 0.0,
+        max_val: 1.0,
+    }));
+    assert!(s.apply(Command::RenameMacro {
+        macro_idx: 0,
+        name: "Tone".to_string(),
+    }));
+    assert!(s
+        .project
+        .midi_mappings
+        .iter()
+        .any(|m| m.param_id == "macro.Tone"));
+    assert!(s
+        .project
+        .midi_mappings
+        .iter()
+        .all(|m| m.param_id != "macro.Filter"));
+
+    // Pan MIDI CC mapping drives track.pan
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 0,
+        cc: 10,
+        track_id: Some(tid),
+        param_id: "track.pan".to_string(),
+        min_val: -1.0,
+        max_val: 1.0,
+    }));
+    assert!(crate::session_routing::apply_midi_cc(&mut s, 0, 10, 0));
+    assert!((s.project.tracks[0].pan + 1.0).abs() < 1e-4);
+
+    // Removing macro prunes its MIDI CC mapping
+    assert!(s.apply(Command::RemoveMacro { macro_idx: 0 }));
+    assert!(s
+        .project
+        .midi_mappings
+        .iter()
+        .all(|m| m.param_id != "macro.Tone"));
+}
+
+#[test]
 fn automation_bypass_and_clip_trim_window() {
     use summoner_project::schema::AutomationMode;
     let mut s = Session::new(starter_project(), None);

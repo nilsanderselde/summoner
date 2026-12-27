@@ -290,6 +290,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     snapshots: &mut mixer_snapshots,
                     morph_t: &mut mixer_morph_t,
                     collapsed_folders: &collapsed_folders,
+                    midi_learn_target: &mut midi_learn_target,
                 },
             );
         });
@@ -362,6 +363,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     snapshots: &mut mixer_snapshots,
                     morph_t: &mut mixer_morph_t,
                     collapsed_folders: &collapsed_folders,
+                    midi_learn_target: &mut midi_learn_target,
                 },
             );
         });
@@ -389,6 +391,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         snapshots: &mut mixer_snapshots,
                         morph_t: &mut mixer_morph_t,
                         collapsed_folders: &collapsed_folders,
+                        midi_learn_target: &mut midi_learn_target,
                     },
                 );
             });

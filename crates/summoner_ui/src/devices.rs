@@ -504,7 +504,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
         });
     }
 
-    if let Some(mname) = crate::device_mod::show_macros_bar(ui, session, pal) {
+    if let Some(mname) =
+        crate::device_mod::show_macros_bar(ui, session, pal, state.midi_learn_target)
+    {
         action = Some(DeviceAction::AutomateMacro(mname));
     }
 

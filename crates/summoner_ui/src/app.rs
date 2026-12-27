@@ -836,6 +836,7 @@ impl eframe::App for App {
                         snapshots: &mut self.mixer_snapshots,
                         morph_t: &mut self.mixer_morph_t,
                         collapsed_folders: &self.collapsed_folders,
+                        midi_learn_target: &mut self.midi_learn_target,
                     },
                 ) {
                     match action {

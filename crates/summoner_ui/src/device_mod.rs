@@ -11,7 +11,87 @@ use egui::{RichText, Rounding, Stroke, Ui};
 use summoner_project::schema::ModulationLinkMode;
 
 /// Render the horizontal performance Macro Knobs bar. Returns a macro name if Automate (`⚡`) is clicked.
-pub fn show_macros_bar(ui: &mut Ui, session: &mut Session, pal: Palette) -> Option<String> {
+/// Render a compact `Ch X CC Y [×]` badge or `Learn CC` button for any mappable target.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_cc_learn_row(
+    ui: &mut Ui,
+    session: &mut Session,
+    pal: Palette,
+    track_id: Option<u64>,
+    param_id: &str,
+    label_prefix: &str,
+    min_val: f32,
+    max_val: f32,
+    midi_learn_target: &mut Option<MidiLearnTarget>,
+) {
+    let existing_cc = session
+        .project
+        .midi_mappings
+        .iter()
+        .enumerate()
+        .find(|(_, m)| m.track_id == track_id && m.param_id == param_id)
+        .map(|(idx, m)| (idx, m.channel, m.cc));
+    if let Some((map_idx, ch, cc)) = existing_cc {
+        ui.horizontal(|ui| {
+            let ch_lbl = if ch == 0 {
+                "Omni".to_string()
+            } else {
+                format!("Ch {ch}")
+            };
+            ui.label(
+                RichText::new(format!("{label_prefix}{ch_lbl} CC {cc}"))
+                    .small()
+                    .color(pal.accent),
+            );
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove MIDI CC mapping")
+                .clicked()
+            {
+                session.apply(Command::RemoveMidiMapping { index: map_idx });
+            }
+        });
+    } else {
+        let is_learning = midi_learn_target
+            .as_ref()
+            .is_some_and(|(lt, lp, _, _)| *lt == track_id && lp == param_id);
+        let lbl = if is_learning {
+            "Listening...".to_string()
+        } else if label_prefix.is_empty() {
+            "Learn CC".to_string()
+        } else {
+            format!("Learn {label_prefix}")
+        };
+        let btn = egui::Button::new(RichText::new(lbl).small().color(if is_learning {
+            pal.on_accent
+        } else {
+            pal.text
+        }))
+        .fill(if is_learning {
+            pal.mute_amber
+        } else {
+            pal.surface
+        });
+        if ui
+            .add(btn)
+            .on_hover_text("Move any hardware MIDI knob/slider to bind it")
+            .clicked()
+        {
+            if is_learning {
+                *midi_learn_target = None;
+            } else {
+                *midi_learn_target = Some((track_id, param_id.to_string(), min_val, max_val));
+            }
+        }
+    }
+}
+
+pub fn show_macros_bar(
+    ui: &mut Ui,
+    session: &mut Session,
+    pal: Palette,
+    midi_learn_target: &mut Option<MidiLearnTarget>,
+) -> Option<String> {
     let mut automate_macro = None;
     let macros = session.project.macro_bindings.clone();
     ui.horizontal_wrapped(|ui| {
@@ -66,6 +146,24 @@ pub fn show_macros_bar(ui: &mut Ui, session: &mut Session, pal: Palette) -> Opti
                                     }
                                 });
                                 ui.ctx().data_mut(|d| d.insert_temp(buf_id, buf));
+                                ui.separator();
+                                ui.label(
+                                    RichText::new("MIDI CC")
+                                        .small()
+                                        .strong()
+                                        .color(pal.text_muted),
+                                );
+                                show_cc_learn_row(
+                                    ui,
+                                    session,
+                                    pal,
+                                    None,
+                                    &format!("macro.{}", m.name),
+                                    "",
+                                    0.0,
+                                    1.0,
+                                    midi_learn_target,
+                                );
                             },
                         )
                         .response

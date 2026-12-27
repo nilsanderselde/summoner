@@ -551,6 +551,11 @@ pub fn rename_macro(project: &mut ProjectConfig, macro_idx: usize, name: String)
             lane.param_id = new_param.clone();
         }
     }
+    for m in &mut project.midi_mappings {
+        if m.track_id.is_none() && m.param_id.eq_ignore_ascii_case(&old_param) {
+            m.param_id = new_param.clone();
+        }
+    }
     true
 }
 
@@ -736,7 +741,11 @@ pub fn remove_macro(project: &mut ProjectConfig, macro_idx: usize) -> bool {
     if macro_idx >= project.macro_bindings.len() {
         return false;
     }
-    project.macro_bindings.remove(macro_idx);
+    let removed_name = project.macro_bindings.remove(macro_idx).name;
+    let removed_param = format!("macro.{removed_name}");
+    project
+        .midi_mappings
+        .retain(|m| !(m.track_id.is_none() && m.param_id.eq_ignore_ascii_case(&removed_param)));
     true
 }
 

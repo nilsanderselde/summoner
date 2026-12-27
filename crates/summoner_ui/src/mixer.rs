@@ -36,6 +36,7 @@ pub struct MixerMeters<'a> {
     pub snapshots: &'a mut [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
     pub morph_t: &'a mut f32,
     pub collapsed_folders: &'a std::collections::HashSet<u64>,
+    pub midi_learn_target: &'a mut Option<crate::device_mod::MidiLearnTarget>,
 }
 
 /// Render the Mixer console inside the central panel.
@@ -198,6 +199,7 @@ pub fn show(
                                         silenced,
                                         peaks,
                                         height: strip_h,
+                                        midi_learn_target: meters.midi_learn_target,
                                     },
                                 ) {
                                     action = Some(a);
