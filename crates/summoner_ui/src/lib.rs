@@ -14,6 +14,7 @@ mod session_clips;
 mod session_devices;
 mod session_routing;
 mod session_starter;
+mod session_tracks;
 
 #[cfg(feature = "gui")]
 mod app;

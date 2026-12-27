@@ -324,6 +324,33 @@ pub fn clear_lane(
     project.automation_lanes.len() != before
 }
 
+pub fn invert_lane(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    node_idx: Option<usize>,
+    param_id: &str,
+    min: f32,
+    max: f32,
+) -> bool {
+    if !min.is_finite() || !max.is_finite() || max <= min {
+        return false;
+    }
+    let Some(lane) = project
+        .automation_lanes
+        .iter_mut()
+        .find(|l| l.matches_target(track_id, node_idx, param_id))
+    else {
+        return false;
+    };
+    if lane.events.is_empty() {
+        return false;
+    }
+    for ev in &mut lane.events {
+        ev.value = (min + max - ev.value).clamp(min, max);
+    }
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn apply_fade(
     project: &mut ProjectConfig,

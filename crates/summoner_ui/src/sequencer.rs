@@ -698,6 +698,19 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 seed: *params.rng_seed,
             });
         }
+        let has_muted_steps = session::track_clip(&session.project.tracks[t_idx], clip_idx)
+            .is_some_and(|c| c.steps.iter().any(|s| s.muted));
+        if has_muted_steps
+            && ui
+                .add(
+                    egui::Button::new(RichText::new("Unmute").small().color(pal.on_accent))
+                        .fill(pal.mute_amber),
+                )
+                .on_hover_text("Unmute all muted steps in this clip")
+                .clicked()
+        {
+            session.apply(Command::UnmuteAllClipSteps { track_id, clip_idx });
+        }
         if ui
             .small_button("Clear")
             .on_hover_text("Clear all active steps")

@@ -190,6 +190,23 @@ pub fn clear_clip_steps(project: &mut ProjectConfig, track_id: u64, clip_idx: us
     changed
 }
 
+pub fn unmute_all_clip_steps(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let mut changed = false;
+    for step in &mut clip.steps {
+        if step.muted {
+            step.muted = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
 pub fn set_step_note(
     project: &mut ProjectConfig,
     track_id: u64,

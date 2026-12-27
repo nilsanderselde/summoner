@@ -5,6 +5,7 @@
 //! Extended session unit tests separated from session_tests.rs.
 
 use super::*;
+use crate::catalog;
 use crate::command::DeviceTarget;
 use summoner_core::node::ProcessContext;
 use summoner_engine::GraphRunner;
@@ -721,4 +722,47 @@ fn factory_demos_clip_split_and_macro_rename() {
     }));
     assert_eq!(s.project.macro_bindings[0].name, "Space");
     assert_eq!(s.project.automation_lanes[0].param_id, "macro.Space");
+}
+
+#[test]
+fn unmute_all_steps_and_invert_automation_lane() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    assert!(s.apply(Command::ToggleStepMute {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+    }));
+    assert!(s.apply(Command::ToggleStepMute {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 2,
+    }));
+    assert!(s.apply(Command::UnmuteAllClipSteps {
+        track_id: t0_id,
+        clip_idx: 0,
+    }));
+    assert!(s.project.tracks[0].clips[0]
+        .steps
+        .iter()
+        .all(|st| !st.muted));
+
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: t0_id,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        beat: 0.0,
+        value: 0.2,
+        curve: summoner_project::schema::AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::InvertAutomationLane {
+        track_id: t0_id,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        min: 0.0,
+        max: 1.0,
+    }));
+    assert!((s.project.automation_lanes[0].events[0].value - 0.8).abs() < 1e-4);
+    assert!(s.undo());
+    assert!((s.project.automation_lanes[0].events[0].value - 0.2).abs() < 1e-4);
 }

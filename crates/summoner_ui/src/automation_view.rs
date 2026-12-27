@@ -188,6 +188,23 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 curve: *state.curve_shape,
             });
         }
+        let has_points = session.project.automation_lanes.iter().any(|l| {
+            l.matches_target(active.target_track_id, active.node_idx, &active.param_id)
+                && !l.events.is_empty()
+        });
+        if ui
+            .add_enabled(has_points, egui::Button::new("Invert").small())
+            .on_hover_text("Flip automation curve vertically within min..max")
+            .clicked()
+        {
+            session.apply(Command::InvertAutomationLane {
+                track_id: active.target_track_id,
+                node_idx: active.node_idx,
+                param_id: active.param_id.clone(),
+                min: active.min,
+                max: active.max,
+            });
+        }
         if ui
             .small_button("Clear")
             .on_hover_text("Remove all breakpoints on this lane")

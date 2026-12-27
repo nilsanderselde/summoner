@@ -308,6 +308,10 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
     },
+    UnmuteAllClipSteps {
+        track_id: u64,
+        clip_idx: usize,
+    },
     TransposeClip {
         track_id: u64,
         clip_idx: usize,
@@ -417,6 +421,13 @@ pub enum Command {
         track_id: u64,
         node_idx: Option<usize>,
         param_id: String,
+    },
+    InvertAutomationLane {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        min: f32,
+        max: f32,
     },
     ApplyAutomationFade {
         track_id: u64,

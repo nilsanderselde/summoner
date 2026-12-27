@@ -4,13 +4,11 @@
 
 //! Pure project session state, undo/redo history, and command execution.
 
-use crate::catalog;
 use crate::command::Command;
 pub use crate::session_starter::starter_project;
-use crate::session_starter::{empty_clip, TRACK_PALETTE};
 use std::fs;
 use std::path::{Path, PathBuf};
-use summoner_project::schema::{NodeConfig, ProjectConfig, SequenceConfig, TrackConfig};
+use summoner_project::schema::{ProjectConfig, SequenceConfig, TrackConfig};
 use summoner_project::serialize_project_toml;
 
 const MAX_UNDO_STEPS: usize = 64;
@@ -139,60 +137,18 @@ impl Session {
             Command::SetTimeSignature(sig) => {
                 crate::session_auto::set_time_signature(&mut self.project, sig)
             }
-            Command::SetBpm(bpm) => {
-                if !bpm.is_finite() {
-                    return false;
-                }
-                let next = bpm.clamp(20.0, 300.0);
-                if (self.project.transport.bpm - next).abs() < 1e-6 {
-                    return false;
-                }
-                self.project.transport.bpm = next;
-                true
-            }
+            Command::SetBpm(bpm) => crate::session_tracks::set_bpm(&mut self.project, bpm),
             Command::SetLoopEnabled(en) => {
-                if self.project.loop_enabled == en {
-                    return false;
-                }
-                self.project.loop_enabled = en;
-                true
+                crate::session_tracks::set_loop_enabled(&mut self.project, en)
             }
             Command::SetLoopRange { start, end } => {
-                if !start.is_finite() || !end.is_finite() {
-                    return false;
-                }
-                let s = start.max(0.0);
-                let e = end.max(s + 0.25);
-                if (self.project.loop_start_beat - s).abs() < 1e-6
-                    && (self.project.loop_end_beat - e).abs() < 1e-6
-                {
-                    return false;
-                }
-                self.project.loop_start_beat = s;
-                self.project.loop_end_beat = e;
-                true
+                crate::session_tracks::set_loop_range(&mut self.project, start, end)
             }
             Command::SetMasterTrimDb(db) => {
-                if !db.is_finite() {
-                    return false;
-                }
-                let next = db.clamp(-36.0, 12.0);
-                if (self.project.transport.master_trim_db - next).abs() < 1e-5 {
-                    return false;
-                }
-                self.project.transport.master_trim_db = next;
-                true
+                crate::session_tracks::set_master_trim_db(&mut self.project, db)
             }
             Command::SetMasterTuneCents(cents) => {
-                if !cents.is_finite() {
-                    return false;
-                }
-                let next = cents.clamp(-100.0, 100.0);
-                if (self.project.transport.master_tune_cents - next).abs() < 1e-5 {
-                    return false;
-                }
-                self.project.transport.master_tune_cents = next;
-                true
+                crate::session_tracks::set_master_tune_cents(&mut self.project, cents)
             }
             Command::SetReferenceTrack(track_id) => {
                 crate::session_routing::set_reference_track(&mut self.project, track_id)
@@ -201,28 +157,7 @@ impl Session {
                 crate::session_routing::toggle_reference_ab(&mut self.project)
             }
             Command::AddTrack { name, instrument } => {
-                let id = self.project.next_track_id();
-                let color = TRACK_PALETTE[self.project.tracks.len() % TRACK_PALETTE.len()];
-                let nodes = if instrument.trim().is_empty() {
-                    Vec::new()
-                } else {
-                    vec![NodeConfig {
-                        params: catalog::default_params_for_kind(&instrument),
-                        kind: instrument,
-                        plugin_state: None,
-                    }]
-                };
-                let clip_name = format!("{name} 1");
-                self.project.tracks.push(TrackConfig {
-                    id,
-                    name,
-                    gain: 0.8,
-                    color: Some(color),
-                    nodes,
-                    clips: vec![empty_clip(0.0, 16, 0.25, &clip_name)],
-                    ..Default::default()
-                });
-                true
+                crate::session_tracks::add_track(&mut self.project, name, instrument)
             }
             Command::AddReturnTrack { name, effect_kind } => {
                 crate::session_auto::add_return_track(&mut self.project, name, effect_kind)
@@ -342,105 +277,22 @@ impl Session {
                 crate::session_auto::move_track(&mut self.project, from_idx, to_idx)
             }
             Command::RemoveTrack { track_id } => {
-                let removed_bus_name = self
-                    .project
-                    .tracks
-                    .iter()
-                    .find(|t| t.id == track_id && t.is_bus_track)
-                    .map(|t| t.name.clone());
-                let before = self.project.tracks.len();
-                self.project.tracks.retain(|t| t.id != track_id);
-                if self.project.tracks.len() == before {
-                    return false;
-                }
-                if self.project.reference_track_id == Some(track_id) {
-                    self.project.reference_track_id = None;
-                    self.project.reference_ab_active = false;
-                }
-                self.project
-                    .sidechain_routes
-                    .retain(|r| r.source_track_id != track_id && r.dest_track_id != track_id);
-                self.project
-                    .modulation_links
-                    .retain(|m| m.source_track_id != track_id && m.dest_track_id != track_id);
-                for mb in &mut self.project.macro_bindings {
-                    mb.targets.retain(|t| t.track_id != track_id);
-                }
-                for t in &mut self.project.tracks {
-                    t.sends.retain(|s| s.target_track_id != track_id);
-                    if let Some(ref bus_name) = removed_bus_name {
-                        if t.bus_target.as_deref() == Some(bus_name.as_str()) {
-                            t.bus_target = None;
-                            t.send_to_master = true;
-                        }
-                    }
-                }
-                true
+                crate::session_tracks::remove_track(&mut self.project, track_id)
             }
             Command::RenameTrack { track_id, name } => {
-                let (old_name, is_bus) = {
-                    let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id)
-                    else {
-                        return false;
-                    };
-                    if track.name == name {
-                        return false;
-                    }
-                    let old = track.name.clone();
-                    let bus = track.is_bus_track;
-                    track.name = name.clone();
-                    (old, bus)
-                };
-                if is_bus {
-                    for t in &mut self.project.tracks {
-                        if t.bus_target.as_deref() == Some(old_name.as_str()) {
-                            t.bus_target = Some(name.clone());
-                        }
-                    }
-                }
-                true
+                crate::session_tracks::rename_track(&mut self.project, track_id, name)
             }
             Command::SetTrackGain { track_id, gain } => {
-                if !gain.is_finite() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let next = gain.clamp(0.0, 2.0);
-                if (track.gain - next).abs() < 1e-5 {
-                    return false;
-                }
-                track.gain = next;
-                true
+                crate::session_tracks::set_track_gain(&mut self.project, track_id, gain)
             }
             Command::SetTrackPan { track_id, pan } => {
-                if !pan.is_finite() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let next = pan.clamp(-1.0, 1.0);
-                if (track.pan - next).abs() < 1e-5 {
-                    return false;
-                }
-                track.pan = next;
-                true
+                crate::session_tracks::set_track_pan(&mut self.project, track_id, pan)
             }
             Command::ToggleTrackMute { track_id } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                track.muted = !track.muted;
-                true
+                crate::session_tracks::toggle_track_mute(&mut self.project, track_id)
             }
             Command::ToggleTrackSolo { track_id } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                track.soloed = !track.soloed;
-                true
+                crate::session_tracks::toggle_track_solo(&mut self.project, track_id)
             }
             Command::ClearAllMutes => crate::session_auto::clear_all_mutes(&mut self.project),
             Command::ClearAllSolos => crate::session_auto::clear_all_solos(&mut self.project),
@@ -513,22 +365,13 @@ impl Session {
                 root_note,
                 scale_type,
                 scale_lock,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let root = root_note % 12;
-                if track.root_note == root
-                    && track.scale_type == scale_type
-                    && track.scale_lock == scale_lock
-                {
-                    return false;
-                }
-                track.root_note = root;
-                track.scale_type = scale_type;
-                track.scale_lock = scale_lock;
-                true
-            }
+            } => crate::session_tracks::set_track_harmony(
+                &mut self.project,
+                track_id,
+                root_note,
+                scale_type,
+                scale_lock,
+            ),
             Command::SetTrackFollowChords { track_id, follow } => {
                 crate::session_auto::set_track_follow_chords(&mut self.project, track_id, follow)
             }
@@ -546,20 +389,7 @@ impl Session {
                 track_id,
                 edo,
                 root_hz,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let next_hz = root_hz
-                    .filter(|h| h.is_finite())
-                    .map(|h| h.clamp(20.0, 2000.0));
-                if track.tuning_edo == edo && track.tuning_root_hz == next_hz {
-                    return false;
-                }
-                track.tuning_edo = edo;
-                track.tuning_root_hz = next_hz;
-                true
-            }
+            } => crate::session_tracks::set_track_tuning(&mut self.project, track_id, edo, root_hz),
             Command::SetTrackTuningPreset {
                 track_id,
                 edo,
@@ -573,14 +403,7 @@ impl Session {
                 root_hz,
             ),
             Command::SetTrackVoiceMode { track_id, mode } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                if track.voice_mode == mode {
-                    return false;
-                }
-                track.voice_mode = mode;
-                true
+                crate::session_tracks::set_track_voice_mode(&mut self.project, track_id, mode)
             }
             Command::AddClip {
                 track_id,
@@ -730,6 +553,20 @@ impl Session {
                 node_idx,
                 param_id,
             } => crate::session_auto::clear_lane(&mut self.project, track_id, node_idx, &param_id),
+            Command::InvertAutomationLane {
+                track_id,
+                node_idx,
+                param_id,
+                min,
+                max,
+            } => crate::session_auto::invert_lane(
+                &mut self.project,
+                track_id,
+                node_idx,
+                &param_id,
+                min,
+                max,
+            ),
             Command::ApplyAutomationFade {
                 track_id,
                 node_idx,
@@ -867,6 +704,9 @@ impl Session {
             ),
             Command::ClearClipSteps { track_id, clip_idx } => {
                 crate::session_clips::clear_clip_steps(&mut self.project, track_id, clip_idx)
+            }
+            Command::UnmuteAllClipSteps { track_id, clip_idx } => {
+                crate::session_clips::unmute_all_clip_steps(&mut self.project, track_id, clip_idx)
             }
             Command::TransposeClip {
                 track_id,
