@@ -1,0 +1,347 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Clip and step mutation helpers separated from `session.rs`.
+
+use crate::catalog;
+use crate::patterns::PatternPreset;
+use crate::session::{track_clip, track_clip_count, track_clip_mut};
+use crate::session_starter::empty_clip;
+use summoner_project::schema::{ProjectConfig, TrackerStepConfig};
+
+pub fn add_clip(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    start_beat: f64,
+    steps: usize,
+    step_division: f64,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let label = format!("Clip {}", track_clip_count(track) + 1);
+    track
+        .clips
+        .push(empty_clip(start_beat, steps, step_division, &label));
+    true
+}
+
+pub fn duplicate_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(src) = track_clip(track, clip_idx) else {
+        return false;
+    };
+    track.clips.push(src.duplicate());
+    true
+}
+
+pub fn remove_clip(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.sequence.is_some() {
+        if clip_idx == 0 {
+            track.sequence = None;
+            return true;
+        }
+        let ci = clip_idx - 1;
+        if ci < track.clips.len() {
+            track.clips.remove(ci);
+            return true;
+        }
+    } else if clip_idx < track.clips.len() {
+        track.clips.remove(clip_idx);
+        return true;
+    }
+    false
+}
+
+pub fn set_clip_timing(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    start_beat: f64,
+    step_division: f64,
+) -> bool {
+    if !start_beat.is_finite() || !step_division.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let s = start_beat.max(0.0);
+    let d = step_division.clamp(0.0625, 4.0);
+    if (clip.start_beat - s).abs() < 1e-6 && (clip.step_division - d).abs() < 1e-6 {
+        return false;
+    }
+    clip.start_beat = s;
+    clip.step_division = d;
+    true
+}
+
+pub fn resize_clip_steps(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    num_steps: usize,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let n = num_steps.clamp(1, 64);
+    if clip.steps.len() == n {
+        return false;
+    }
+    let template_note = clip.steps.last().map(|s| s.note).unwrap_or(60.0);
+    clip.steps.resize_with(n, || TrackerStepConfig {
+        note: template_note,
+        velocity: 0.8,
+        gate: 0.75,
+        active: false,
+        ..Default::default()
+    });
+    true
+}
+
+pub fn toggle_step(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    step.active = !step.active;
+    true
+}
+
+pub fn set_step_active(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    active: bool,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    if step.active == active {
+        return false;
+    }
+    step.active = active;
+    true
+}
+
+pub fn clear_clip_steps(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let mut changed = false;
+    for step in &mut clip.steps {
+        if step.active {
+            step.active = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub fn set_step_note(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    note: f64,
+) -> bool {
+    if !note.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let lock = track.scale_lock;
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    let clamped = note.clamp(0.0, 127.0);
+    let next = if lock {
+        catalog::snap_note_to_scale(clamped, root, &scale)
+    } else {
+        clamped
+    };
+    if (step.note - next).abs() < 1e-4 {
+        return false;
+    }
+    step.note = next;
+    true
+}
+
+pub fn set_step_velocity(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    velocity: f32,
+) -> bool {
+    if !velocity.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    let next = velocity.clamp(0.0, 1.0);
+    if (step.velocity - next).abs() < 1e-5 {
+        return false;
+    }
+    step.velocity = next;
+    true
+}
+
+pub fn set_step_gate(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    gate: f32,
+) -> bool {
+    if !gate.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    let next = gate.clamp(0.05, 1.0);
+    if (step.gate - next).abs() < 1e-5 {
+        return false;
+    }
+    step.gate = next;
+    true
+}
+
+pub fn transpose_clip(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    semitones: i32,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let lock = track.scale_lock;
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() || semitones == 0 {
+        return false;
+    }
+    crate::patterns::transpose_steps(&mut clip.steps, semitones, root, &scale, lock);
+    true
+}
+
+pub fn rotate_clip_steps(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    delta: isize,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.len() <= 1 || delta == 0 {
+        return false;
+    }
+    crate::patterns::rotate_steps(&mut clip.steps, delta);
+    true
+}
+
+pub fn generate_pattern(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    preset: PatternPreset,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() {
+        return false;
+    }
+    crate::patterns::apply_pattern_preset(&mut clip.steps, preset, root, &scale);
+    true
+}
+
+pub fn rename_clip(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    name: String,
+) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.clip_name.as_deref() == Some(trimmed) && clip.name == trimmed {
+        return false;
+    }
+    clip.clip_name = Some(trimmed.to_string());
+    clip.name = trimmed.to_string();
+    true
+}

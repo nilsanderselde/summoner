@@ -26,6 +26,7 @@ pub struct PianoRollCtx<'a> {
     pub scale_type: &'a str,
     pub playhead_step: Option<usize>,
     pub base_octave: &'a mut i32,
+    pub scale_fold: &'a mut bool,
     pub paint_state: &'a mut Option<bool>,
     pub audition_note: &'a mut Option<u8>,
 }
@@ -67,17 +68,43 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             *ctx.base_octave = (*ctx.base_octave + 1).clamp(0, 7);
         }
         ui.separator();
+        ui.toggle_value(ctx.scale_fold, "Fold")
+            .on_hover_text("Hide out-of-scale rows for fast melody writing");
+        ui.separator();
         ui.label(
-            RichText::new("Click or drag to paint notes • Highlighted rows are in scale")
-                .small()
-                .color(pal.text_muted),
+            RichText::new(if *ctx.scale_fold {
+                "Scale-folded view • Active notes always stay visible"
+            } else {
+                "Click or drag to paint notes • Highlighted rows are in scale"
+            })
+            .small()
+            .color(pal.text_muted),
         );
     });
 
     let base_note = ((*ctx.base_octave + 1) * 12).clamp(0, 127 - VISIBLE_SEMITONES);
+    let mut visible_notes: Vec<i32> = Vec::with_capacity(VISIBLE_SEMITONES as usize);
+    for row in 0..VISIBLE_SEMITONES {
+        let midi = base_note + (VISIBLE_SEMITONES - 1 - row);
+        let in_scale = catalog::is_note_in_scale(midi, ctx.root_note, ctx.scale_type);
+        let has_active_note = ctx
+            .clip
+            .steps
+            .iter()
+            .any(|s| s.active && !s.muted && (s.note.round() as i32) == midi);
+        if !*ctx.scale_fold || in_scale || has_active_note {
+            visible_notes.push(midi);
+        }
+    }
+    if visible_notes.is_empty() {
+        for row in 0..VISIBLE_SEMITONES {
+            visible_notes.push(base_note + (VISIBLE_SEMITONES - 1 - row));
+        }
+    }
+    let num_rows = visible_notes.len();
     let num_steps = ctx.clip.steps.len().max(1);
     let grid_w = KEY_W + num_steps as f32 * COL_W;
-    let grid_h = VISIBLE_SEMITONES as f32 * ROW_H;
+    let grid_h = num_rows as f32 * ROW_H;
     let root_pc = (ctx.root_note % 12) as i32;
     let pointer_down = ui.input(|i| i.pointer.primary_down());
 
@@ -90,8 +117,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             let p = ui.painter();
 
             // Draw rows top-to-bottom (high pitch at top)
-            for row in 0..VISIBLE_SEMITONES {
-                let midi = base_note + (VISIBLE_SEMITONES - 1 - row);
+            for (row, &midi) in visible_notes.iter().enumerate() {
                 let y = full_rect.top() + row as f32 * ROW_H;
                 let in_scale = catalog::is_note_in_scale(midi, ctx.root_note, ctx.scale_type);
                 let is_root = midi.rem_euclid(12) == root_pc;
@@ -120,7 +146,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                     Rounding::same(1.0),
                     Stroke::new(0.5_f32, pal.border),
                 );
-                if midi.rem_euclid(12) == 0 || is_root {
+                if midi.rem_euclid(12) == 0 || is_root || *ctx.scale_fold {
                     p.text(
                         key_rect.left_center() + egui::vec2(4.0, 0.0),
                         egui::Align2::LEFT_CENTER,
@@ -192,8 +218,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
 
                 if step.active && !step.muted {
                     let midi = step.note.round() as i32;
-                    if midi >= base_note && midi < base_note + VISIBLE_SEMITONES {
-                        let row = (VISIBLE_SEMITONES - 1) - (midi - base_note);
+                    if let Some(row) = visible_notes.iter().position(|&m| m == midi) {
                         let y = full_rect.top() + row as f32 * ROW_H;
                         let nrect = Rect::from_min_size(
                             Pos2::new(x + 2.0, y + 1.5),
@@ -228,8 +253,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         && resp.clicked()
                     {
                         let row = ((pos.y - full_rect.top()) / ROW_H).floor() as isize;
-                        if row >= 0 && (row as i32) < VISIBLE_SEMITONES {
-                            let midi = base_note + (VISIBLE_SEMITONES - 1 - row as i32);
+                        if row >= 0 && (row as usize) < visible_notes.len() {
+                            let midi = visible_notes[row as usize];
                             *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
                         }
                     } else if pos.x >= full_rect.left() + KEY_W && pos.y >= full_rect.top() {
@@ -238,10 +263,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         if si >= 0
                             && (si as usize) < ctx.clip.steps.len()
                             && row >= 0
-                            && (row as i32) < VISIBLE_SEMITONES
+                            && (row as usize) < visible_notes.len()
                         {
                             let step_idx = si as usize;
-                            let midi = base_note + (VISIBLE_SEMITONES - 1 - row as i32);
+                            let midi = visible_notes[row as usize];
                             let step = &ctx.clip.steps[step_idx];
                             let is_same_note = step.active && (step.note.round() as i32) == midi;
 

@@ -10,9 +10,7 @@ pub use crate::session_starter::starter_project;
 use crate::session_starter::{empty_clip, TRACK_PALETTE};
 use std::fs;
 use std::path::{Path, PathBuf};
-use summoner_project::schema::{
-    NodeConfig, ProjectConfig, SequenceConfig, TrackConfig, TrackerStepConfig,
-};
+use summoner_project::schema::{NodeConfig, ProjectConfig, SequenceConfig, TrackConfig};
 use summoner_project::serialize_project_toml;
 
 const MAX_UNDO_STEPS: usize = 64;
@@ -450,6 +448,9 @@ impl Session {
             Command::SetTrackComments { track_id, comments } => {
                 crate::session_routing::set_track_comments(&mut self.project, track_id, comments)
             }
+            Command::SetTrackMidiChannel { track_id, channel } => {
+                crate::session_routing::set_track_midi_channel(&mut self.project, track_id, channel)
+            }
             Command::CycleTrackColor { track_id } => {
                 crate::session_auto::cycle_track_color(&mut self.project, track_id)
             }
@@ -547,195 +548,82 @@ impl Session {
                 start_beat,
                 steps,
                 step_division,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let label = format!("Clip {}", track_clip_count(track) + 1);
-                track
-                    .clips
-                    .push(empty_clip(start_beat, steps, step_division, &label));
-                true
-            }
+            } => crate::session_clips::add_clip(
+                &mut self.project,
+                track_id,
+                start_beat,
+                steps,
+                step_division,
+            ),
             Command::DuplicateClip { track_id, clip_idx } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(src) = track_clip(track, clip_idx) else {
-                    return false;
-                };
-                track.clips.push(src.duplicate());
-                true
+                crate::session_clips::duplicate_clip(&mut self.project, track_id, clip_idx)
             }
             Command::RemoveClip { track_id, clip_idx } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                if track.sequence.is_some() {
-                    if clip_idx == 0 {
-                        track.sequence = None;
-                        return true;
-                    }
-                    let ci = clip_idx - 1;
-                    if ci < track.clips.len() {
-                        track.clips.remove(ci);
-                        return true;
-                    }
-                } else if clip_idx < track.clips.len() {
-                    track.clips.remove(clip_idx);
-                    return true;
-                }
-                false
+                crate::session_clips::remove_clip(&mut self.project, track_id, clip_idx)
             }
             Command::SetClipTiming {
                 track_id,
                 clip_idx,
                 start_beat,
                 step_division,
-            } => {
-                if !start_beat.is_finite() || !step_division.is_finite() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let s = start_beat.max(0.0);
-                let d = step_division.clamp(0.0625, 4.0);
-                if (clip.start_beat - s).abs() < 1e-6 && (clip.step_division - d).abs() < 1e-6 {
-                    return false;
-                }
-                clip.start_beat = s;
-                clip.step_division = d;
-                true
-            }
+            } => crate::session_clips::set_clip_timing(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                start_beat,
+                step_division,
+            ),
             Command::ResizeClipSteps {
                 track_id,
                 clip_idx,
                 num_steps,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let n = num_steps.clamp(1, 64);
-                if clip.steps.len() == n {
-                    return false;
-                }
-                let template_note = clip.steps.last().map(|s| s.note).unwrap_or(60.0);
-                clip.steps.resize_with(n, || TrackerStepConfig {
-                    note: template_note,
-                    velocity: 0.8,
-                    gate: 0.75,
-                    active: false,
-                    ..Default::default()
-                });
-                true
-            }
+            } => crate::session_clips::resize_clip_steps(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                num_steps,
+            ),
             Command::ToggleStep {
                 track_id,
                 clip_idx,
                 step_idx,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let Some(step) = clip.steps.get_mut(step_idx) else {
-                    return false;
-                };
-                step.active = !step.active;
-                true
-            }
+            } => crate::session_clips::toggle_step(&mut self.project, track_id, clip_idx, step_idx),
             Command::SetStepNote {
                 track_id,
                 clip_idx,
                 step_idx,
                 note,
-            } => {
-                if !note.is_finite() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let root = track.root_note;
-                let scale = track.scale_type.clone();
-                let lock = track.scale_lock;
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let Some(step) = clip.steps.get_mut(step_idx) else {
-                    return false;
-                };
-                let clamped = note.clamp(0.0, 127.0);
-                let next = if lock {
-                    catalog::snap_note_to_scale(clamped, root, &scale)
-                } else {
-                    clamped
-                };
-                if (step.note - next).abs() < 1e-6 {
-                    return false;
-                }
-                step.note = next;
-                true
-            }
+            } => crate::session_clips::set_step_note(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                note,
+            ),
             Command::SetStepVelocity {
                 track_id,
                 clip_idx,
                 step_idx,
                 velocity,
-            } => {
-                if !velocity.is_finite() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let Some(step) = clip.steps.get_mut(step_idx) else {
-                    return false;
-                };
-                let next = velocity.clamp(0.0, 1.0);
-                if (step.velocity - next).abs() < 1e-5 {
-                    return false;
-                }
-                step.velocity = next;
-                true
-            }
+            } => crate::session_clips::set_step_velocity(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                velocity,
+            ),
             Command::SetStepGate {
                 track_id,
                 clip_idx,
                 step_idx,
                 gate,
-            } => {
-                if !gate.is_finite() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let Some(step) = clip.steps.get_mut(step_idx) else {
-                    return false;
-                };
-                let next = gate.clamp(0.05, 1.0);
-                if (step.gate - next).abs() < 1e-5 {
-                    return false;
-                }
-                step.gate = next;
-                true
-            }
+            } => crate::session_clips::set_step_gate(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                gate,
+            ),
             Command::SetStepProbability {
                 track_id,
                 clip_idx,
@@ -857,96 +745,46 @@ impl Session {
                 clip_idx,
                 step_idx,
                 active,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                let Some(step) = clip.steps.get_mut(step_idx) else {
-                    return false;
-                };
-                if step.active == active {
-                    return false;
-                }
-                step.active = active;
-                true
-            }
+            } => crate::session_clips::set_step_active(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                active,
+            ),
             Command::ClearClipSteps { track_id, clip_idx } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                if clip.steps.iter().all(|s| !s.active) {
-                    return false;
-                }
-                for step in &mut clip.steps {
-                    step.active = false;
-                }
-                true
+                crate::session_clips::clear_clip_steps(&mut self.project, track_id, clip_idx)
             }
             Command::TransposeClip {
                 track_id,
                 clip_idx,
                 semitones,
-            } => {
-                if semitones == 0 {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let root = track.root_note;
-                let scale = track.scale_type.clone();
-                let lock = track.scale_lock;
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                if clip.steps.is_empty() {
-                    return false;
-                }
-                crate::patterns::transpose_steps(&mut clip.steps, semitones, root, &scale, lock);
-                true
-            }
+            } => crate::session_clips::transpose_clip(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                semitones,
+            ),
             Command::RotateClipSteps {
                 track_id,
                 clip_idx,
                 delta,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                if clip.steps.len() <= 1 || delta == 0 {
-                    return false;
-                }
-                crate::patterns::rotate_steps(&mut clip.steps, delta);
-                true
-            }
+            } => crate::session_clips::rotate_clip_steps(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                delta,
+            ),
             Command::GeneratePattern {
                 track_id,
                 clip_idx,
                 preset,
-            } => {
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let root = track.root_note;
-                let scale = track.scale_type.clone();
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                if clip.steps.is_empty() {
-                    return false;
-                }
-                crate::patterns::apply_pattern_preset(&mut clip.steps, preset, root, &scale);
-                true
-            }
+            } => crate::session_clips::generate_pattern(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                preset,
+            ),
             Command::RandomizeClip {
                 track_id,
                 clip_idx,
@@ -1000,24 +838,7 @@ impl Session {
                 track_id,
                 clip_idx,
                 name,
-            } => {
-                let trimmed = name.trim();
-                if trimmed.is_empty() {
-                    return false;
-                }
-                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
-                    return false;
-                };
-                let Some(clip) = track_clip_mut(track, clip_idx) else {
-                    return false;
-                };
-                if clip.clip_name.as_deref() == Some(trimmed) && clip.name == trimmed {
-                    return false;
-                }
-                clip.clip_name = Some(trimmed.to_string());
-                clip.name = trimmed.to_string();
-                true
-            }
+            } => crate::session_clips::rename_clip(&mut self.project, track_id, clip_idx, name),
             Command::SetClipFx {
                 track_id,
                 clip_idx,

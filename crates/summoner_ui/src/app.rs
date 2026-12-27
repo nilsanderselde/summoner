@@ -41,6 +41,7 @@ pub struct App {
     timeline_px_per_beat: f32,
     seq_mode: SeqEditMode,
     piano_roll_octave: i32,
+    piano_roll_fold: bool,
     step_paint_state: Option<bool>,
     show_step_expr: bool,
     plock_param: String,
@@ -98,6 +99,7 @@ impl App {
             timeline_px_per_beat: 56.0,
             seq_mode: SeqEditMode::StepGrid,
             piano_roll_octave: 3,
+            piano_roll_fold: false,
             step_paint_state: None,
             show_step_expr: false,
             plock_param: String::new(),
@@ -642,16 +644,21 @@ impl App {
             }
         }
 
-        // Route live hardware MIDI input to selected track
+        // Route live hardware MIDI input to selected track (respecting midi_channel_filter)
         if let Some(tid) = self.selected_track_id {
             if let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) {
+                let ch_filter = self.session.project.tracks[t_idx].midi_channel_filter;
                 while let Some(ev) = self.engine.try_recv_midi() {
                     match ev.event {
-                        summoner_core::midi::MidiEvent::NoteOn(_, note, vel) => {
+                        summoner_core::midi::MidiEvent::NoteOn(ch, note, vel)
+                            if ch_filter.is_none_or(|f| ch + 1 == f) =>
+                        {
                             self.engine
                                 .audition_note(t_idx, note, vel as f32 / 127.0, true);
                         }
-                        summoner_core::midi::MidiEvent::NoteOff(_, note, _) => {
+                        summoner_core::midi::MidiEvent::NoteOff(ch, note, _)
+                            if ch_filter.is_none_or(|f| ch + 1 == f) =>
+                        {
                             self.engine.audition_note(t_idx, note, 0.0, false);
                         }
                         _ => {}
@@ -783,6 +790,7 @@ impl eframe::App for App {
                         seek_beat: &mut seek_beat,
                         edit_mode: &mut self.seq_mode,
                         piano_roll_octave: &mut self.piano_roll_octave,
+                        piano_roll_fold: &mut self.piano_roll_fold,
                         paint_state: &mut self.step_paint_state,
                         show_step_expr: &mut self.show_step_expr,
                         plock_param: &mut self.plock_param,

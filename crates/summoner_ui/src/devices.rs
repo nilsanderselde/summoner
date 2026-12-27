@@ -394,6 +394,41 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             }
 
             ui.separator();
+            ui.label(RichText::new("MIDI:").small().color(pal.text_muted));
+            let midi_ch_opt = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .and_then(|t| t.midi_channel_filter);
+            let midi_ch_label = match midi_ch_opt {
+                None => "Omni".to_string(),
+                Some(c) => format!("Ch {c}"),
+            };
+            egui::ComboBox::from_id_source("device_midi_channel")
+                .selected_text(midi_ch_label)
+                .width(64.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(midi_ch_opt.is_none(), "Omni").clicked() {
+                        session.apply(Command::SetTrackMidiChannel {
+                            track_id: tid,
+                            channel: None,
+                        });
+                    }
+                    for ch in 1u8..=16 {
+                        if ui
+                            .selectable_label(midi_ch_opt == Some(ch), format!("Ch {ch}"))
+                            .clicked()
+                        {
+                            session.apply(Command::SetTrackMidiChannel {
+                                track_id: tid,
+                                channel: Some(ch),
+                            });
+                        }
+                    }
+                });
+
+            ui.separator();
             ui.label(RichText::new("Note:").small().color(pal.text_muted));
             let mut note_buf = session
                 .project

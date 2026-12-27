@@ -10,6 +10,7 @@ pub mod command;
 pub mod patterns;
 pub mod session;
 mod session_auto;
+mod session_clips;
 mod session_devices;
 mod session_routing;
 mod session_starter;

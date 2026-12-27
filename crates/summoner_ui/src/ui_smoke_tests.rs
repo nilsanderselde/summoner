@@ -80,6 +80,10 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         param: "fx.vol".to_string(),
         value: Some(0.7),
     });
+    session.apply(crate::command::Command::SetTrackMidiChannel {
+        track_id: t0_id,
+        channel: Some(2),
+    });
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {
@@ -126,6 +130,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut selected_clip_idx = 0usize;
     let mut px_per_beat = 56.0f32;
     let mut piano_roll_octave = 3i32;
+    let mut piano_roll_fold = true;
     let mut paint_state = None;
     let mut show_step_expr = true;
     let mut plock_param = "fx.vol".to_string();
@@ -186,6 +191,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         seek_beat: &mut seek_beat,
                         edit_mode: &mut edit_mode,
                         piano_roll_octave: &mut piano_roll_octave,
+                        piano_roll_fold: &mut piano_roll_fold,
                         paint_state: &mut paint_state,
                         show_step_expr: &mut show_step_expr,
                         plock_param: &mut plock_param,
@@ -352,6 +358,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     seek_beat: &mut seek_beat,
                     edit_mode: &mut light_mode,
                     piano_roll_octave: &mut piano_roll_octave,
+                    piano_roll_fold: &mut piano_roll_fold,
                     paint_state: &mut paint_state,
                     show_step_expr: &mut show_step_expr,
                     plock_param: &mut plock_param,

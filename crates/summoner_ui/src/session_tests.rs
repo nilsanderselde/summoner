@@ -933,3 +933,36 @@ fn send_mute_and_mute_groups() {
     assert!(s.redo());
     assert_eq!(s.project.tracks[0].mute_group, Some(1));
 }
+
+#[test]
+fn midi_channel_filter_and_triplet_division() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+
+    assert!(s.apply(Command::SetTrackMidiChannel {
+        track_id: t0_id,
+        channel: Some(1),
+    }));
+    assert_eq!(s.project.tracks[0].midi_channel_filter, Some(1));
+    assert!(s.apply(Command::SetTrackMidiChannel {
+        track_id: t0_id,
+        channel: Some(99),
+    }));
+    assert_eq!(s.project.tracks[0].midi_channel_filter, Some(16));
+    assert!(s.apply(Command::SetTrackMidiChannel {
+        track_id: t0_id,
+        channel: None,
+    }));
+    assert!(s.project.tracks[0].midi_channel_filter.is_none());
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].midi_channel_filter, Some(16));
+
+    // Triplet 1/16T division builds cleanly in GraphRunner
+    assert!(s.apply(Command::SetClipTiming {
+        track_id: t0_id,
+        clip_idx: 0,
+        start_beat: 0.0,
+        step_division: 1.0 / 6.0,
+    }));
+    let _runner = GraphRunner::new(&s.project);
+}

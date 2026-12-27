@@ -33,6 +33,7 @@ pub struct SequencerParams<'a> {
     pub seek_beat: &'a mut Option<f64>,
     pub edit_mode: &'a mut SeqEditMode,
     pub piano_roll_octave: &'a mut i32,
+    pub piano_roll_fold: &'a mut bool,
     pub paint_state: &'a mut Option<bool>,
     pub show_step_expr: &'a mut bool,
     pub plock_param: &'a mut String,
@@ -45,7 +46,9 @@ pub struct SequencerParams<'a> {
 
 const DIVISIONS: &[(&str, f64)] = &[
     ("1/16", 0.25),
+    ("1/16T", 1.0 / 6.0),
     ("1/8", 0.5),
+    ("1/8T", 1.0 / 3.0),
     ("1/4", 1.0),
     ("1/2", 2.0),
     ("1 bar", 4.0),
@@ -694,6 +697,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 scale_type: &scale_type,
                 playhead_step,
                 base_octave: params.piano_roll_octave,
+                scale_fold: params.piano_roll_fold,
                 paint_state: params.paint_state,
                 audition_note: params.audition_note,
             },

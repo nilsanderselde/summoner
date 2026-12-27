@@ -224,3 +224,19 @@ pub fn set_track_comments(project: &mut ProjectConfig, track_id: u64, comments: 
     track.comments = comments;
     true
 }
+
+pub fn set_track_midi_channel(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    channel: Option<u8>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next = channel.map(|c| c.clamp(1, 16));
+    if track.midi_channel_filter == next {
+        return false;
+    }
+    track.midi_channel_filter = next;
+    true
+}

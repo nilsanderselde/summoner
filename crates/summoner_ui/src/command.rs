@@ -163,6 +163,10 @@ pub enum Command {
         track_id: u64,
         comments: String,
     },
+    SetTrackMidiChannel {
+        track_id: u64,
+        channel: Option<u8>,
+    },
     CycleTrackColor {
         track_id: u64,
     },
