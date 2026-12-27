@@ -24,12 +24,13 @@ pub struct TimelineParams<'a> {
 
 /// Render the top arrangement timeline inside the Sequencer view.
 pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>) {
+    let pal = theme::palette(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("TIMELINE")
                 .small()
                 .strong()
-                .color(theme::TEXT_MUTED),
+                .color(pal.text_muted),
         );
         if let Some(tid) = *params.selected_track_id {
             if ui
@@ -63,7 +64,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             for (r_idx, r_name) in catalog::NOTE_NAMES.iter().enumerate() {
                 ui.menu_button(
                     if r_idx as u8 == active_root {
-                        RichText::new(*r_name).strong().color(theme::ACCENT)
+                        RichText::new(*r_name).strong().color(pal.accent)
                     } else {
                         RichText::new(*r_name)
                     },
@@ -96,11 +97,11 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             }
         });
         ui.separator();
-        ui.label(RichText::new("Zoom").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Zoom").small().color(pal.text_muted));
         ui.add(egui::Slider::new(params.px_per_beat, 24.0..=120.0).show_value(false));
         if session.project.loop_enabled {
             ui.separator();
-            ui.label(RichText::new("Loop End").small().color(theme::TEXT_MUTED));
+            ui.label(RichText::new("Loop End").small().color(pal.text_muted));
             let mut end = session.project.loop_end_beat;
             let start = session.project.loop_start_beat;
             if ui
@@ -135,7 +136,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             let (ruler_rect, ruler_resp) =
                 ui.allocate_exact_size(egui::vec2(width, ruler_h), Sense::click_and_drag());
             let p = ui.painter();
-            p.rect_filled(ruler_rect, Rounding::same(2.0), theme::BG);
+            p.rect_filled(ruler_rect, Rounding::same(2.0), pal.bg);
 
             if session.project.loop_enabled {
                 let lx0 = ruler_rect.left() + session.project.loop_start_beat as f32 * px;
@@ -151,7 +152,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 );
                 p.line_segment(
                     [lrect.left_top(), lrect.right_top()],
-                    Stroke::new(2.0_f32, theme::ACCENT),
+                    Stroke::new(2.0_f32, pal.accent),
                 );
             }
 
@@ -167,14 +168,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         Pos2::new(x, ruler_rect.bottom() - tick_h),
                         Pos2::new(x, ruler_rect.bottom()),
                     ],
-                    Stroke::new(
-                        1.0_f32,
-                        if is_bar {
-                            theme::BORDER
-                        } else {
-                            theme::SURFACE
-                        },
-                    ),
+                    Stroke::new(1.0_f32, if is_bar { pal.border } else { pal.surface }),
                 );
                 if is_bar {
                     p.text(
@@ -182,7 +176,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         egui::Align2::LEFT_TOP,
                         format!("{}", (b / bar_step) + 1),
                         egui::FontId::monospace(11.0),
-                        theme::TEXT_MUTED,
+                        pal.text_muted,
                     );
                 }
             }
@@ -207,15 +201,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         Pos2::new(mx, ruler_rect.top()),
                         Pos2::new(mx, ruler_rect.bottom()),
                     ],
-                    Stroke::new(1.5_f32, theme::MUTE_AMBER),
+                    Stroke::new(1.5_f32, pal.mute_amber),
                 );
-                p.rect_filled(tag_rect, Rounding::same(2.0), theme::MUTE_AMBER);
+                p.rect_filled(tag_rect, Rounding::same(2.0), pal.mute_amber);
                 p.text(
                     tag_rect.left_center() + egui::vec2(4.0, 0.0),
                     egui::Align2::LEFT_CENTER,
                     &marker.name,
                     egui::FontId::proportional(9.5),
-                    theme::BG,
+                    pal.bg,
                 );
                 let m_resp = ui
                     .interact(tag_rect, egui::Id::new(("tl_marker", mi)), Sense::click())
@@ -232,7 +226,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 let (chord_rect, _) =
                     ui.allocate_exact_size(egui::vec2(width, chord_h), Sense::hover());
                 let p = ui.painter();
-                p.rect_filled(chord_rect, Rounding::ZERO, theme::SURFACE);
+                p.rect_filled(chord_rect, Rounding::ZERO, pal.surface);
                 for (ci, ch) in session.project.transport.chord_track.iter().enumerate() {
                     let x0 = chord_rect.left() + ch.beat as f32 * px;
                     let w = (ch.duration_beats.max(0.5) as f32 * px - 2.0).max(20.0);
@@ -260,7 +254,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         egui::Align2::LEFT_CENTER,
                         label,
                         egui::FontId::proportional(10.5),
-                        theme::TEXT,
+                        pal.text,
                     );
                     let c_resp = ui
                         .interact(crect, egui::Id::new(("tl_chord", ci)), Sense::click())
@@ -279,9 +273,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 let row_bg = if *params.selected_track_id == Some(track.id) {
                     Color32::from_rgba_unmultiplied(0x4f, 0xb3, 0xff, 0x16)
                 } else if t_idx % 2 == 0 {
-                    theme::PANEL
+                    pal.panel
                 } else {
-                    theme::SURFACE
+                    pal.surface
                 };
                 let p = ui.painter();
                 p.rect_filled(row_rect, Rounding::ZERO, row_bg);
@@ -356,7 +350,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         egui::Align2::LEFT_TOP,
                         label,
                         egui::FontId::proportional(10.5),
-                        theme::TEXT,
+                        pal.text,
                     );
 
                     let clip_resp = ui
@@ -389,7 +383,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         egui::vec2(aw, row_h - 6.0),
                     );
                     let p = ui.painter();
-                    let audio_col = theme::PLAY_GREEN;
+                    let audio_col = pal.play_green;
                     p.rect_filled(
                         arect,
                         Rounding::same(4.0),
@@ -406,7 +400,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         egui::Align2::LEFT_CENTER,
                         format!("[WAV] {}", aclip.name),
                         egui::FontId::proportional(10.0),
-                        theme::TEXT,
+                        pal.text,
                     );
                 }
                 row_top = row_rect.bottom();
@@ -418,7 +412,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     Pos2::new(ph_x, ruler_rect.top()),
                     Pos2::new(ph_x, row_top.max(ruler_rect.bottom())),
                 ],
-                Stroke::new(2.0_f32, theme::PLAY_GREEN),
+                Stroke::new(2.0_f32, pal.play_green),
             );
         });
 

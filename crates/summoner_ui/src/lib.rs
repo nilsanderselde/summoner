@@ -10,6 +10,7 @@ pub mod command;
 pub mod patterns;
 pub mod session;
 mod session_auto;
+mod session_devices;
 mod session_starter;
 
 #[cfg(feature = "gui")]
@@ -62,7 +63,7 @@ pub fn launch(
         "Summoner",
         options,
         Box::new(move |cc| {
-            theme::apply(&cc.egui_ctx);
+            theme::apply(&cc.egui_ctx, theme::ThemeMode::Dark);
             Ok(Box::new(app::App::new(project, path)))
         }),
     )

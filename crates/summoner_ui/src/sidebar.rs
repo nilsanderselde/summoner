@@ -29,12 +29,13 @@ pub struct SidebarState<'a> {
 
 /// Render the left track sidebar.
 pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Option<SidebarAction> {
+    let pal = theme::palette(ui.ctx());
     let mut action = None;
     ui.label(
         RichText::new("TRACKS")
             .small()
             .strong()
-            .color(theme::TEXT_MUTED),
+            .color(pal.text_muted),
     );
     ui.add_space(4.0);
 
@@ -48,10 +49,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                 let selected =
                     !*state.device_target_master && *state.selected_track_id == Some(track.id);
                 let t_col = theme::track_color(track, idx);
-                let frame_fill = if selected { theme::CARD } else { theme::PANEL };
+                let frame_fill = if selected { pal.card } else { pal.panel };
                 let frame_stroke = Stroke::new(
                     if selected { 1.5_f32 } else { 1.0_f32 },
-                    if selected { t_col } else { theme::BORDER },
+                    if selected { t_col } else { pal.border },
                 );
                 egui::Frame::none()
                     .fill(frame_fill)
@@ -88,7 +89,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                             } else {
                                 let lbl = ui.add(
                                     egui::Label::new(
-                                        RichText::new(&track.name).strong().color(theme::TEXT),
+                                        RichText::new(&track.name).strong().color(pal.text),
                                     )
                                     .truncate()
                                     .sense(Sense::click()),
@@ -108,13 +109,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                 |ui| {
                                     let s_btn = egui::Button::new(
                                         RichText::new("S").small().color(if track.soloed {
-                                            theme::BG
+                                            pal.on_accent
                                         } else {
-                                            theme::TEXT_MUTED
+                                            pal.text_muted
                                         }),
                                     )
                                     .fill(if track.soloed {
-                                        theme::SOLO_CYAN
+                                        pal.solo_cyan
                                     } else {
                                         Color32::TRANSPARENT
                                     })
@@ -126,13 +127,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
 
                                     let m_btn = egui::Button::new(
                                         RichText::new("M").small().color(if track.muted {
-                                            theme::BG
+                                            pal.on_accent
                                         } else {
-                                            theme::TEXT_MUTED
+                                            pal.text_muted
                                         }),
                                     )
                                     .fill(if track.muted {
-                                        theme::MUTE_AMBER
+                                        pal.mute_amber
                                     } else {
                                         Color32::TRANSPARENT
                                     })
@@ -156,7 +157,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                             Sense::hover(),
                         );
                         let p = ui.painter();
-                        p.rect_filled(bar_rect, Rounding::same(1.0), theme::BG);
+                        p.rect_filled(bar_rect, Rounding::same(1.0), pal.bg);
                         if peak > 0.005 {
                             let fill = egui::Rect::from_min_size(
                                 bar_rect.min,

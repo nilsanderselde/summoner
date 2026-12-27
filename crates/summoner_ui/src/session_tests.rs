@@ -3,6 +3,7 @@
 // Licensed under AGPL-3.0-or-later.
 
 use super::*;
+use crate::command::DeviceTarget;
 use std::sync::Arc;
 use summoner_core::node::ProcessContext;
 use summoner_core::param_bus::ParamBus;

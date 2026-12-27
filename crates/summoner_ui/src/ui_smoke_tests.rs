@@ -27,7 +27,8 @@ fn raw_input_1280x800() -> egui::RawInput {
 #[test]
 fn all_main_views_render_cleanly_in_headless_egui() {
     let ctx = egui::Context::default();
-    theme::apply(&ctx);
+    theme::apply(&ctx, theme::ThemeMode::Dark);
+    assert_eq!(theme::palette(&ctx), theme::Palette::dark());
     let mut session = Session::new(starter_project(), None);
     session.apply(crate::command::Command::AddChordEvent {
         beat: 0.0,
@@ -115,6 +116,9 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     TransportState {
                         is_playing: true,
                         metronome_enabled: true,
+                        metronome_gain: 0.85,
+                        count_in_bars: 1,
+                        theme_mode: theme::ThemeMode::Dark,
                         current_beat: 1.5,
                         meter_l: 0.4,
                         meter_r: 0.35,
@@ -243,4 +247,71 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         });
         assert!(!out_tpl.shapes.is_empty());
     }
+
+    // Exercise Light theme palette across transport & all 3 views
+    theme::apply(&ctx, theme::ThemeMode::Light);
+    assert_eq!(theme::palette(&ctx), theme::Palette::light());
+    let mut light_mode = SeqEditMode::StepGrid;
+    let mut target_master = false;
+    let out_light = ctx.run(raw_input_1280x800(), |ctx| {
+        egui::TopBottomPanel::top("transport_light").show(ctx, |ui| {
+            let _ = transport::show(
+                ui,
+                &mut session,
+                &mut view,
+                TransportState {
+                    is_playing: false,
+                    metronome_enabled: true,
+                    metronome_gain: 0.7,
+                    count_in_bars: 2,
+                    theme_mode: theme::ThemeMode::Light,
+                    current_beat: 0.0,
+                    meter_l: 0.2,
+                    meter_r: 0.2,
+                    master_lufs: -18.0,
+                    cpu_load_pct: 2.0,
+                    midi_active: false,
+                    keys_mode: false,
+                    renaming_project: &mut renaming_project,
+                    project_name_buf: &mut project_name_buf,
+                },
+            );
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let mut seek_beat = None;
+            sequencer::show(
+                ui,
+                &mut session,
+                SequencerParams {
+                    selected_track_id: &mut selected_track_id,
+                    selected_clip_idx: &mut selected_clip_idx,
+                    px_per_beat: &mut px_per_beat,
+                    current_beat: 0.0,
+                    seek_beat: &mut seek_beat,
+                    edit_mode: &mut light_mode,
+                    piano_roll_octave: &mut piano_roll_octave,
+                    paint_state: &mut paint_state,
+                    show_step_expr: &mut show_step_expr,
+                    auto_target_key: &mut auto_target_key,
+                    auto_curve: &mut auto_curve,
+                    rng_seed: &mut rng_seed,
+                    clip_clipboard: &mut clip_clipboard,
+                    audition_note: &mut audition_note,
+                },
+            );
+            let _ = devices::show(
+                ui,
+                &mut session,
+                DevicesState {
+                    selected_track_id,
+                    target_master: &mut target_master,
+                    show_picker: &mut show_picker,
+                    search: &mut search,
+                    filter: &mut filter,
+                    new_param_names: &mut new_param_names,
+                },
+            );
+        });
+    });
+    assert!(!out_light.shapes.is_empty());
 }

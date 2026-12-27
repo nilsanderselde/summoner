@@ -20,11 +20,14 @@ pub enum MainView {
 }
 
 /// Discrete actions returned by the transport bar for `App` to execute.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TransportAction {
     PlayToggle,
     StopAndRewind,
     MetronomeToggle,
+    SetMetronomeGain(f32),
+    SetCountInBars(u32),
+    ToggleTheme,
     TapTempo,
     ToggleKeys,
     AudioSettings,
@@ -44,6 +47,9 @@ pub enum TransportAction {
 pub struct TransportState<'a> {
     pub is_playing: bool,
     pub metronome_enabled: bool,
+    pub metronome_gain: f32,
+    pub count_in_bars: u32,
+    pub theme_mode: theme::ThemeMode,
     pub current_beat: f64,
     pub meter_l: f32,
     pub meter_r: f32,
@@ -62,6 +68,7 @@ pub fn show(
     view: &mut MainView,
     state: TransportState<'_>,
 ) -> Option<TransportAction> {
+    let pal = theme::palette(ui.ctx());
     let mut action = None;
 
     ui.horizontal(|ui| {
@@ -144,7 +151,7 @@ pub fn show(
             };
             let title_resp = ui
                 .add(
-                    egui::Label::new(RichText::new(title).strong().color(theme::TEXT))
+                    egui::Label::new(RichText::new(title).strong().color(pal.text))
                         .sense(Sense::click()),
                 )
                 .on_hover_text("Double-click to rename project");
@@ -163,12 +170,8 @@ pub fn show(
             (MainView::Devices, "Devices", "3"),
         ] {
             let active = *view == target;
-            let fill = if active {
-                theme::ACCENT
-            } else {
-                theme::SURFACE
-            };
-            let text_col = if active { theme::BG } else { theme::TEXT };
+            let fill = if active { pal.accent } else { pal.surface };
+            let text_col = if active { pal.on_accent } else { pal.text };
             let btn = egui::Button::new(RichText::new(label).strong().color(text_col))
                 .fill(fill)
                 .min_size(egui::vec2(88.0, 26.0));
@@ -183,6 +186,17 @@ pub fn show(
 
         // Right: Shortcuts, Audio settings, Stereo meter, Bar:Beat, BPM, Loop, Click, Play, Rewind
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let theme_icon = match state.theme_mode {
+                theme::ThemeMode::Dark => "☀",
+                theme::ThemeMode::Light => "☾",
+            };
+            if ui
+                .add(egui::Button::new(theme_icon).min_size(egui::vec2(24.0, 26.0)))
+                .on_hover_text("Toggle Dark / Light theme")
+                .clicked()
+            {
+                action = Some(TransportAction::ToggleTheme);
+            }
             if ui
                 .add(egui::Button::new("?").min_size(egui::vec2(24.0, 26.0)))
                 .on_hover_text("Shortcuts & tips (F1)")
@@ -214,24 +228,19 @@ pub fn show(
                 state.cpu_load_pct
             ));
             if state.midi_active {
-                ui.label(
-                    RichText::new("MIDI")
-                        .small()
-                        .strong()
-                        .color(theme::PLAY_GREEN),
-                )
-                .on_hover_text("Hardware MIDI input active");
+                ui.label(RichText::new("MIDI").small().strong().color(pal.play_green))
+                    .on_hover_text("Hardware MIDI input active");
             }
             let keys_btn =
                 egui::Button::new(RichText::new("Keys").small().color(if state.keys_mode {
-                    theme::BG
+                    pal.on_accent
                 } else {
-                    theme::TEXT
+                    pal.text
                 }))
                 .fill(if state.keys_mode {
-                    theme::ACCENT
+                    pal.accent
                 } else {
-                    theme::SURFACE
+                    pal.surface
                 })
                 .min_size(egui::vec2(40.0, 26.0));
             if ui
@@ -249,7 +258,7 @@ pub fn show(
                 RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
                     .monospace()
                     .strong()
-                    .color(theme::TEXT),
+                    .color(pal.text),
             );
 
             let sig_now = session.project.transport.time_signature.clone();
@@ -285,30 +294,62 @@ pub fn show(
 
             let loop_on = session.project.loop_enabled;
             let loop_btn = egui::Button::new(RichText::new("Loop").color(if loop_on {
-                theme::BG
+                pal.on_accent
             } else {
-                theme::TEXT
+                pal.text
             }))
-            .fill(if loop_on {
-                theme::ACCENT
-            } else {
-                theme::SURFACE
-            });
+            .fill(if loop_on { pal.accent } else { pal.surface });
             if ui.add(loop_btn).clicked() {
                 session.apply(Command::SetLoopEnabled(!loop_on));
             }
 
-            let click_btn =
-                egui::Button::new(RichText::new("Click").color(if state.metronome_enabled {
-                    theme::BG
-                } else {
-                    theme::TEXT
-                }))
-                .fill(if state.metronome_enabled {
-                    theme::ACCENT
-                } else {
-                    theme::SURFACE
+            let click_label = match state.count_in_bars {
+                0 => "Click",
+                1 => "Click (1b)",
+                _ => "Click (2b)",
+            };
+            ui.menu_button("▾", |ui| {
+                ui.set_min_width(150.0);
+                let mut gain_pct = state.metronome_gain * 100.0;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut gain_pct, 0.0..=150.0)
+                            .fixed_decimals(0)
+                            .text("Gain")
+                            .suffix("%"),
+                    )
+                    .changed()
+                {
+                    action = Some(TransportAction::SetMetronomeGain(gain_pct / 100.0));
+                }
+                ui.separator();
+                ui.label(RichText::new("Count-In (click preroll)").small());
+                ui.horizontal(|ui| {
+                    for (bars, lbl) in [(0u32, "Off"), (1, "1b"), (2, "2b")] {
+                        if ui
+                            .selectable_label(state.count_in_bars == bars, lbl)
+                            .on_hover_text("Play N bars of click overlay when starting playback")
+                            .clicked()
+                        {
+                            action = Some(TransportAction::SetCountInBars(bars));
+                        }
+                    }
                 });
+            })
+            .response
+            .on_hover_text("Metronome gain & count-in");
+            let click_btn = egui::Button::new(RichText::new(click_label).color(
+                if state.metronome_enabled {
+                    pal.on_accent
+                } else {
+                    pal.text
+                },
+            ))
+            .fill(if state.metronome_enabled {
+                pal.accent
+            } else {
+                pal.surface
+            });
             if ui
                 .add(click_btn)
                 .on_hover_text("Toggle metronome click")
@@ -323,14 +364,14 @@ pub fn show(
                 "▶ Play"
             };
             let play_fill = if state.is_playing {
-                theme::PLAY_GREEN
+                pal.play_green
             } else {
-                theme::CARD
+                pal.card
             };
             let play_text = if state.is_playing {
-                theme::BG
+                pal.on_accent
             } else {
-                theme::TEXT
+                pal.text
             };
             let play_btn = egui::Button::new(RichText::new(play_label).strong().color(play_text))
                 .fill(play_fill)
@@ -363,13 +404,14 @@ fn draw_stereo_meter(
     width: f32,
     height: f32,
 ) -> egui::Response {
+    let pal = theme::palette(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(3.0), theme::BG);
+    p.rect_filled(rect, Rounding::same(3.0), pal.bg);
     p.rect_stroke(
         rect,
         Rounding::same(3.0),
-        egui::Stroke::new(1.0_f32, theme::BORDER),
+        egui::Stroke::new(1.0_f32, pal.border),
     );
 
     let bar_h = ((rect.height() - 5.0) * 0.5).max(3.0);
@@ -383,11 +425,11 @@ fn draw_stereo_meter(
         let fill_rect =
             egui::Rect::from_min_size(egui::pos2(rect.left() + 2.0, y), egui::vec2(fill_w, bar_h));
         let col = if clamped > 0.92 {
-            theme::METER_RED
+            pal.meter_red
         } else if clamped > 0.72 {
-            theme::METER_YELLOW
+            pal.meter_yellow
         } else {
-            theme::METER_GREEN
+            pal.meter_green
         };
         p.rect_filled(fill_rect, Rounding::same(1.5), col);
 

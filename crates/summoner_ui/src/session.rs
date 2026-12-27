@@ -5,7 +5,7 @@
 //! Pure project session state, undo/redo history, and command execution.
 
 use crate::catalog;
-use crate::command::{Command, DeviceTarget};
+use crate::command::Command;
 pub use crate::session_starter::starter_project;
 use crate::session_starter::{empty_clip, TRACK_PALETTE};
 use std::fs;
@@ -127,18 +127,6 @@ impl Session {
         self.dirty = true;
         self.revision = self.revision.wrapping_add(1);
         true
-    }
-
-    fn devices_mut(&mut self, target: DeviceTarget) -> Option<&mut Vec<NodeConfig>> {
-        match target {
-            DeviceTarget::Track(id) => self
-                .project
-                .tracks
-                .iter_mut()
-                .find(|t| t.id == id)
-                .map(|t| &mut t.nodes),
-            DeviceTarget::Master => Some(&mut self.project.master_nodes),
-        }
     }
 
     fn mutate(&mut self, cmd: Command) -> bool {
@@ -726,109 +714,44 @@ impl Session {
                 curve,
             ),
             Command::AddDevice { target, kind } => {
-                let trimmed = kind.trim();
-                if trimmed.is_empty() {
-                    return false;
-                }
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                nodes.push(NodeConfig {
-                    kind: trimmed.to_string(),
-                    params: catalog::default_params_for_kind(trimmed),
-                    plugin_state: None,
-                });
-                true
+                crate::session_devices::add_device(&mut self.project, target, kind)
             }
             Command::RemoveDevice { target, node_idx } => {
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                if node_idx >= nodes.len() {
-                    return false;
-                }
-                nodes.remove(node_idx);
-                true
+                crate::session_devices::remove_device(&mut self.project, target, node_idx)
             }
             Command::MoveDevice {
                 target,
                 from_idx,
                 to_idx,
-            } => {
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                if from_idx >= nodes.len() || to_idx >= nodes.len() || from_idx == to_idx {
-                    return false;
-                }
-                let node = nodes.remove(from_idx);
-                nodes.insert(to_idx, node);
-                true
-            }
+            } => crate::session_devices::move_device(&mut self.project, target, from_idx, to_idx),
             Command::DuplicateDevice { target, node_idx } => {
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                let Some(src) = nodes.get(node_idx).cloned() else {
-                    return false;
-                };
-                nodes.insert(node_idx + 1, src);
-                true
+                crate::session_devices::duplicate_device(&mut self.project, target, node_idx)
             }
             Command::ResetDeviceParams { target, node_idx } => {
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                let Some(node) = nodes.get_mut(node_idx) else {
-                    return false;
-                };
-                let defaults = catalog::default_params_for_kind(&node.kind);
-                if node.params == defaults {
-                    return false;
-                }
-                node.params = defaults;
-                true
+                crate::session_devices::reset_device_params(&mut self.project, target, node_idx)
             }
             Command::SetDeviceParam {
                 target,
                 node_idx,
                 param,
                 value,
-            } => {
-                if !value.is_finite() {
-                    return false;
-                }
-                let trimmed = param.trim();
-                if trimmed.is_empty() {
-                    return false;
-                }
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                let Some(node) = nodes.get_mut(node_idx) else {
-                    return false;
-                };
-                if let Some(&prev) = node.params.get(trimmed) {
-                    if (prev - value).abs() < 1e-5 {
-                        return false;
-                    }
-                }
-                node.params.insert(trimmed.to_string(), value);
-                true
-            }
+            } => crate::session_devices::set_device_param(
+                &mut self.project,
+                target,
+                node_idx,
+                param,
+                value,
+            ),
             Command::RemoveDeviceParam {
                 target,
                 node_idx,
                 param,
-            } => {
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                let Some(node) = nodes.get_mut(node_idx) else {
-                    return false;
-                };
-                node.params.remove(&param).is_some()
-            }
+            } => crate::session_devices::remove_device_param(
+                &mut self.project,
+                target,
+                node_idx,
+                param,
+            ),
             Command::SetStepActive {
                 track_id,
                 clip_idx,
@@ -978,23 +901,7 @@ impl Session {
                 swing,
             } => crate::session_auto::set_clip_swing(&mut self.project, track_id, clip_idx, swing),
             Command::ApplyDeviceChain { target, kinds } => {
-                let Some(nodes) = self.devices_mut(target) else {
-                    return false;
-                };
-                let next_nodes: Vec<NodeConfig> = kinds
-                    .into_iter()
-                    .filter(|k| !k.trim().is_empty())
-                    .map(|k| {
-                        let params = catalog::default_params_for_kind(&k);
-                        NodeConfig {
-                            kind: k,
-                            params,
-                            plugin_state: None,
-                        }
-                    })
-                    .collect();
-                *nodes = next_nodes;
-                true
+                crate::session_devices::apply_device_chain(&mut self.project, target, kinds)
             }
         }
     }

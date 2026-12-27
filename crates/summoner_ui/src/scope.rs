@@ -54,14 +54,11 @@ impl ScopeBuffer {
 
 /// Draw a compact dark oscilloscope panel displaying `scope`.
 pub fn draw(ui: &mut Ui, scope: &ScopeBuffer, size: Vec2) {
+    let pal = theme::palette(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(4.0), theme::BG);
-    p.rect_stroke(
-        rect,
-        Rounding::same(4.0),
-        Stroke::new(1.0_f32, theme::BORDER),
-    );
+    p.rect_filled(rect, Rounding::same(4.0), pal.bg);
+    p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, pal.border));
 
     let mid_y = rect.center().y;
     p.line_segment(
@@ -69,7 +66,7 @@ pub fn draw(ui: &mut Ui, scope: &ScopeBuffer, size: Vec2) {
             Pos2::new(rect.left() + 2.0, mid_y),
             Pos2::new(rect.right() - 2.0, mid_y),
         ],
-        Stroke::new(1.0_f32, theme::SURFACE),
+        Stroke::new(1.0_f32, pal.surface),
     );
 
     let usable_w = (rect.width() - 4.0).max(1.0);
@@ -81,8 +78,5 @@ pub fn draw(ui: &mut Ui, scope: &ScopeBuffer, size: Vec2) {
         let y = mid_y - scope.samples[idx].clamp(-1.0, 1.0) * half_h;
         points.push(Pos2::new(x, y));
     }
-    p.add(egui::Shape::line(
-        points,
-        Stroke::new(1.5_f32, theme::ACCENT),
-    ));
+    p.add(egui::Shape::line(points, Stroke::new(1.5_f32, pal.accent)));
 }

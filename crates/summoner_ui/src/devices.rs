@@ -34,6 +34,7 @@ pub enum DeviceAction {
 
 /// Render the Devices signal-chain rack inside the central panel.
 pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Option<DeviceAction> {
+    let pal = theme::palette(ui.ctx());
     let mut action = None;
     let target = match state.selected_track_id {
         Some(tid) if !*state.target_master => DeviceTarget::Track(tid),
@@ -71,7 +72,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
         if let DeviceTarget::Track(tid) = target {
             if let Some(track) = session.project.tracks.iter().find(|t| t.id == tid).cloned() {
                 ui.separator();
-                ui.label(RichText::new("Voice").small().color(theme::TEXT_MUTED));
+                ui.label(RichText::new("Voice").small().color(pal.text_muted));
                 egui::ComboBox::from_id_source("dev_voice_mode")
                     .selected_text(format!("{:?}", track.voice_mode))
                     .width(72.0)
@@ -89,7 +90,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         }
                     });
 
-                ui.label(RichText::new("Tuning").small().color(theme::TEXT_MUTED));
+                ui.label(RichText::new("Tuning").small().color(pal.text_muted));
                 let tuning_label = catalog::active_tuning_label(
                     track.tuning_edo,
                     track.tuning_scl_path.as_deref(),
@@ -139,8 +140,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             } else {
                 "+ Add Device"
             };
-            let btn = egui::Button::new(RichText::new(label).strong().color(theme::BG))
-                .fill(theme::ACCENT);
+            let btn = egui::Button::new(RichText::new(label).strong().color(pal.on_accent))
+                .fill(pal.accent);
             if ui.add(btn).clicked() {
                 *state.show_picker = !*state.show_picker;
             }
@@ -227,13 +228,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
         }
     };
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(flow).small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new(flow).small().color(pal.text_muted));
         if let Some(ref src_name) = sc_source_name {
             ui.label(
                 RichText::new(format!("SC ← {src_name}"))
                     .small()
                     .strong()
-                    .color(theme::SOLO_CYAN),
+                    .color(pal.solo_cyan),
             );
         }
     });
@@ -249,7 +250,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             .collect();
         let cur_label = sc_source_name.as_deref().unwrap_or("Off");
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("SC:").small().color(theme::TEXT_MUTED));
+            ui.label(RichText::new("SC:").small().color(pal.text_muted));
             egui::ComboBox::from_id_source("device_sc_source")
                 .selected_text(cur_label)
                 .width(120.0)
@@ -295,12 +296,12 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 let mode_btn = egui::Button::new(
                     RichText::new(if aux { "Aux" } else { "Duck" })
                         .small()
-                        .color(theme::BG),
+                        .color(pal.on_accent),
                 )
                 .fill(if aux {
-                    theme::MUTE_AMBER
+                    pal.mute_amber
                 } else {
-                    theme::SOLO_CYAN
+                    pal.solo_cyan
                 });
                 if ui
                     .add(mode_btn)
@@ -369,13 +370,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
     if *state.show_picker {
         ui.add_space(4.0);
         egui::Frame::none()
-            .fill(theme::SURFACE)
-            .stroke(Stroke::new(1.0_f32, theme::BORDER))
+            .fill(pal.surface)
+            .stroke(Stroke::new(1.0_f32, pal.border))
             .rounding(Rounding::same(8.0))
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Search").small().color(theme::TEXT_MUTED));
+                    ui.label(RichText::new("Search").small().color(pal.text_muted));
                     ui.add(
                         egui::TextEdit::singleline(state.search)
                             .hint_text("Filter all registered instruments & effects...")
@@ -403,7 +404,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                             RichText::new("Starter Chains:")
                                 .small()
                                 .strong()
-                                .color(theme::MUTE_AMBER),
+                                .color(pal.mute_amber),
                         );
                         for ch in chains {
                             if ui
@@ -424,7 +425,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                 RichText::new("Instruments:")
                                     .small()
                                     .strong()
-                                    .color(theme::ACCENT),
+                                    .color(pal.accent),
                             );
                             for p in catalog::QUICK_INSTRUMENTS {
                                 if ui.button(p.label).on_hover_text(p.kind).clicked() {
@@ -441,7 +442,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                             RichText::new("Effects:")
                                 .small()
                                 .strong()
-                                .color(theme::PLAY_GREEN),
+                                .color(pal.play_green),
                         );
                         for p in catalog::QUICK_EFFECTS {
                             if ui.button(p.label).on_hover_text(p.kind).clicked() {
@@ -462,7 +463,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         .take(40)
                         .collect();
                     if matches.is_empty() {
-                        ui.label(RichText::new("No matching devices.").color(theme::TEXT_MUTED));
+                        ui.label(RichText::new("No matching devices.").color(pal.text_muted));
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             for kind in matches {
@@ -488,7 +489,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     RichText::new(
                         "No devices yet — click + Add Device to insert a synth or effect.",
                     )
-                    .color(theme::TEXT_MUTED),
+                    .color(pal.text_muted),
                 );
                 if ui.button("+ Add Device").clicked() {
                     *state.show_picker = true;
@@ -508,14 +509,14 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     if i > 0 {
                         ui.vertical_centered(|ui| {
                             ui.add_space(60.0);
-                            ui.label(RichText::new("→").size(18.0).color(theme::TEXT_MUTED));
+                            ui.label(RichText::new("→").size(18.0).color(pal.text_muted));
                         });
                     }
 
                     let defaults = catalog::default_params_for_kind(&node.kind);
                     egui::Frame::none()
-                        .fill(theme::CARD)
-                        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                        .fill(pal.card)
+                        .stroke(Stroke::new(1.0_f32, pal.border))
                         .rounding(Rounding::same(8.0))
                         .inner_margin(egui::Margin::same(10.0))
                         .show(ui, |ui| {
@@ -523,7 +524,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                             ui.horizontal(|ui| {
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(&node.kind).strong().color(theme::TEXT),
+                                        RichText::new(&node.kind).strong().color(pal.text),
                                     )
                                     .truncate(),
                                 );
@@ -596,7 +597,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                 ui.label(
                                     RichText::new("Using default DSP settings.")
                                         .small()
-                                        .color(theme::TEXT_MUTED),
+                                        .color(pal.text_muted),
                                 );
                             }
                             for k in keys {
@@ -609,7 +610,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                 let default_val = defaults.get(&k).copied().unwrap_or(0.0);
                                 let mut cur = val;
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(&k).small().color(theme::TEXT_MUTED));
+                                    ui.label(RichText::new(&k).small().color(pal.text_muted));
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {

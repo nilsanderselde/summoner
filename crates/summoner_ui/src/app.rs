@@ -46,6 +46,9 @@ pub struct App {
     auto_target_key: String,
     auto_curve: AutomationCurve,
     metronome_enabled: bool,
+    metronome_gain: f32,
+    count_in_bars: u32,
+    theme_mode: theme::ThemeMode,
     show_audio_settings: bool,
     show_shortcuts: bool,
     audio_settings: AudioEngineSettings,
@@ -98,6 +101,9 @@ impl App {
             auto_target_key: "track.gain".to_string(),
             auto_curve: AutomationCurve::Linear,
             metronome_enabled: false,
+            metronome_gain: 0.7,
+            count_in_bars: 0,
+            theme_mode: theme::ThemeMode::Dark,
             show_audio_settings: false,
             show_shortcuts: false,
             audio_settings: AudioEngineSettings::default(),
@@ -183,6 +189,9 @@ impl App {
         match action {
             TransportAction::PlayToggle => {
                 let next = !self.engine.is_playing();
+                if next && self.count_in_bars > 0 {
+                    self.engine.start_count_in(self.count_in_bars);
+                }
                 self.engine.set_playing(next);
             }
             TransportAction::StopAndRewind => {
@@ -192,6 +201,16 @@ impl App {
             TransportAction::MetronomeToggle => {
                 self.metronome_enabled = !self.metronome_enabled;
                 self.engine.set_metronome_enabled(self.metronome_enabled);
+            }
+            TransportAction::SetMetronomeGain(g) => {
+                self.metronome_gain = g.clamp(0.0, 1.5);
+                self.engine.set_metronome_gain(self.metronome_gain);
+            }
+            TransportAction::SetCountInBars(bars) => {
+                self.count_in_bars = bars.min(2);
+            }
+            TransportAction::ToggleTheme => {
+                self.theme_mode = self.theme_mode.toggle();
             }
             TransportAction::TapTempo => {
                 let now = Instant::now();
@@ -638,6 +657,10 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.style().visuals.dark_mode != self.theme_mode.is_dark() {
+            theme::apply(ctx, self.theme_mode);
+        }
+        let pal = theme::palette(ctx);
         self.handle_shortcuts(ctx);
 
         let current_beat = self.current_beat();
@@ -654,6 +677,9 @@ impl eframe::App for App {
                     TransportState {
                         is_playing,
                         metronome_enabled: self.metronome_enabled,
+                        metronome_gain: self.metronome_gain,
+                        count_in_bars: self.count_in_bars,
+                        theme_mode: self.theme_mode,
                         current_beat,
                         meter_l: self.master_peaks.0,
                         meter_r: self.master_peaks.1,
@@ -677,7 +703,7 @@ impl eframe::App for App {
                 egui::TopBottomPanel::bottom("status")
                     .exact_height(24.0)
                     .show(ctx, |ui| {
-                        ui.label(RichText::new(text).small().color(theme::TEXT_MUTED));
+                        ui.label(RichText::new(text).small().color(pal.text_muted));
                     });
             } else {
                 self.status_message = None;
@@ -833,6 +859,7 @@ impl eframe::App for App {
                 &self.audio_settings,
             );
             fresh.set_metronome_enabled(self.metronome_enabled);
+            fresh.set_metronome_gain(self.metronome_gain);
             if prev_frame > 0 {
                 fresh.seek_frame(prev_frame);
             }

@@ -1,0 +1,169 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Device-chain mutations separated from `session.rs`.
+
+use crate::catalog;
+use crate::command::DeviceTarget;
+use summoner_project::schema::{NodeConfig, ProjectConfig};
+
+pub fn devices_mut(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+) -> Option<&mut Vec<NodeConfig>> {
+    match target {
+        DeviceTarget::Track(id) => project
+            .tracks
+            .iter_mut()
+            .find(|t| t.id == id)
+            .map(|t| &mut t.nodes),
+        DeviceTarget::Master => Some(&mut project.master_nodes),
+    }
+}
+
+pub fn apply_device_chain(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    kinds: Vec<String>,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let next_nodes: Vec<NodeConfig> = kinds
+        .into_iter()
+        .filter(|k| !k.trim().is_empty())
+        .map(|k| {
+            let params = catalog::default_params_for_kind(&k);
+            NodeConfig {
+                kind: k,
+                params,
+                plugin_state: None,
+            }
+        })
+        .collect();
+    *nodes = next_nodes;
+    true
+}
+
+pub fn add_device(project: &mut ProjectConfig, target: DeviceTarget, kind: String) -> bool {
+    let trimmed = kind.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    nodes.push(NodeConfig {
+        kind: trimmed.to_string(),
+        params: catalog::default_params_for_kind(trimmed),
+        plugin_state: None,
+    });
+    true
+}
+
+pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx: usize) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    if node_idx >= nodes.len() {
+        return false;
+    }
+    nodes.remove(node_idx);
+    true
+}
+
+pub fn move_device(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    from_idx: usize,
+    to_idx: usize,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    if from_idx >= nodes.len() || to_idx >= nodes.len() || from_idx == to_idx {
+        return false;
+    }
+    let node = nodes.remove(from_idx);
+    nodes.insert(to_idx, node);
+    true
+}
+
+pub fn duplicate_device(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(src) = nodes.get(node_idx).cloned() else {
+        return false;
+    };
+    nodes.insert(node_idx + 1, src);
+    true
+}
+
+pub fn reset_device_params(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(node) = nodes.get_mut(node_idx) else {
+        return false;
+    };
+    let defaults = catalog::default_params_for_kind(&node.kind);
+    if node.params == defaults {
+        return false;
+    }
+    node.params = defaults;
+    true
+}
+
+pub fn set_device_param(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+    param: String,
+    value: f32,
+) -> bool {
+    if !value.is_finite() {
+        return false;
+    }
+    let trimmed = param.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(node) = nodes.get_mut(node_idx) else {
+        return false;
+    };
+    if let Some(&prev) = node.params.get(trimmed) {
+        if (prev - value).abs() < 1e-5 {
+            return false;
+        }
+    }
+    node.params.insert(trimmed.to_string(), value);
+    true
+}
+
+pub fn remove_device_param(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+    param: String,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(node) = nodes.get_mut(node_idx) else {
+        return false;
+    };
+    node.params.remove(&param).is_some()
+}

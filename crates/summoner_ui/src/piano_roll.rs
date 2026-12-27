@@ -36,9 +36,10 @@ fn is_black_key(midi: i32) -> bool {
 
 /// Render a 2-octave interactive Piano Roll with scale highlighting and drag-painting.
 pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
+    let pal = theme::palette(ui.ctx());
     // Compact octave controls
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Octave").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Octave").small().color(pal.text_muted));
         if ui
             .small_button("−")
             .on_hover_text("Shift view down one octave")
@@ -56,7 +57,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             ))
             .small()
             .monospace()
-            .color(theme::TEXT),
+            .color(pal.text),
         );
         if ui
             .small_button("+")
@@ -69,7 +70,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         ui.label(
             RichText::new("Click or drag to paint notes • Highlighted rows are in scale")
                 .small()
-                .color(theme::TEXT_MUTED),
+                .color(pal.text_muted),
         );
     });
 
@@ -109,15 +110,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         0x66,
                     )
                 } else if black {
-                    theme::BG
+                    pal.bg
                 } else {
-                    theme::CARD
+                    pal.card
                 };
                 p.rect_filled(key_rect, Rounding::same(1.0), key_fill);
                 p.rect_stroke(
                     key_rect,
                     Rounding::same(1.0),
-                    Stroke::new(0.5_f32, theme::BORDER),
+                    Stroke::new(0.5_f32, pal.border),
                 );
                 if midi.rem_euclid(12) == 0 || is_root {
                     p.text(
@@ -125,11 +126,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         egui::Align2::LEFT_CENTER,
                         catalog::midi_note_name(midi as f64),
                         egui::FontId::monospace(9.5),
-                        if is_root {
-                            theme::TEXT
-                        } else {
-                            theme::TEXT_MUTED
-                        },
+                        if is_root { pal.text } else { pal.text_muted },
                     );
                 }
 
@@ -146,9 +143,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         0x20,
                     )
                 } else if in_scale {
-                    theme::SURFACE
+                    pal.surface
                 } else {
-                    theme::BG
+                    pal.bg
                 };
                 p.rect_filled(lane_rect, Rounding::ZERO, lane_fill);
                 p.line_segment(
@@ -186,7 +183,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                     Stroke::new(
                         if is_beat { 1.2_f32 } else { 0.5_f32 },
                         if is_beat {
-                            theme::BORDER
+                            pal.border
                         } else {
                             Color32::from_rgba_unmultiplied(0x34, 0x3b, 0x49, 0x60)
                         },
@@ -215,7 +212,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             egui::Align2::CENTER_CENTER,
                             catalog::midi_note_name(midi as f64),
                             egui::FontId::monospace(8.5),
-                            theme::BG,
+                            pal.bg,
                         );
                     }
                 }
@@ -292,18 +289,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             let (vel_rect, vel_resp) =
                 ui.allocate_exact_size(egui::vec2(grid_w, vel_h), Sense::click_and_drag());
             let vp = ui.painter();
-            vp.rect_filled(vel_rect, Rounding::same(3.0), theme::BG);
+            vp.rect_filled(vel_rect, Rounding::same(3.0), pal.bg);
             vp.rect_stroke(
                 vel_rect,
                 Rounding::same(3.0),
-                Stroke::new(1.0_f32, theme::BORDER),
+                Stroke::new(1.0_f32, pal.border),
             );
             vp.text(
                 Pos2::new(vel_rect.left() + 6.0, vel_rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 "VEL",
                 egui::FontId::monospace(9.5),
-                theme::TEXT_MUTED,
+                pal.text_muted,
             );
             for (si, step) in ctx.clip.steps.iter().enumerate() {
                 let x = vel_rect.left() + KEY_W + si as f32 * COL_W;
@@ -315,7 +312,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 let fill = if step.active {
                     ctx.track_color
                 } else {
-                    theme::SURFACE
+                    pal.surface
                 };
                 vp.rect_filled(brect, Rounding::same(2.0), fill);
             }

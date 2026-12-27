@@ -76,11 +76,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, mut params: SequencerParams<'_>)
 }
 
 fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerParams<'_>) {
+    let pal = theme::palette(ui.ctx());
     let Some(track_id) = *params.selected_track_id else {
         ui.centered_and_justified(|ui| {
-            ui.label(
-                RichText::new("Select or add a track to edit steps.").color(theme::TEXT_MUTED),
-            );
+            ui.label(RichText::new("Select or add a track to edit steps.").color(pal.text_muted));
         });
         return;
     };
@@ -97,8 +96,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         ui.centered_and_justified(|ui| {
             ui.vertical_centered(|ui| {
                 ui.label(
-                    RichText::new(format!("No clips on '{track_name}' yet."))
-                        .color(theme::TEXT_MUTED),
+                    RichText::new(format!("No clips on '{track_name}' yet.")).color(pal.text_muted),
                 );
                 if ui
                     .add(egui::Button::new(
@@ -135,15 +133,11 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         ] {
             let active = *params.edit_mode == mode;
             let btn = egui::Button::new(RichText::new(label).strong().color(if active {
-                theme::BG
+                pal.on_accent
             } else {
-                theme::TEXT
+                pal.text
             }))
-            .fill(if active {
-                theme::ACCENT
-            } else {
-                theme::SURFACE
-            });
+            .fill(if active { pal.accent } else { pal.surface });
             if ui.add(btn).clicked() {
                 *params.edit_mode = mode;
             }
@@ -210,7 +204,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         let mut swing_pct = clip.steps.get(1).map(|s| s.swing * 100.0).unwrap_or(0.0);
 
         ui.separator();
-        ui.label(RichText::new("Start").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Start").small().color(pal.text_muted));
         if ui
             .add(
                 egui::DragValue::new(&mut start_beat)
@@ -228,7 +222,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             });
         }
 
-        ui.label(RichText::new("Div").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Div").small().color(pal.text_muted));
         let div_label = DIVISIONS
             .iter()
             .find(|(_, d)| (*d - step_div).abs() < 1e-4)
@@ -253,7 +247,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 }
             });
 
-        ui.label(RichText::new("Steps").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Steps").small().color(pal.text_muted));
         if ui
             .add(egui::DragValue::new(&mut num_steps).range(1..=64))
             .changed()
@@ -343,7 +337,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
     let root_hz_opt = track_ref.tuning_root_hz;
 
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Key").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Key").small().color(pal.text_muted));
         egui::ComboBox::from_id_source("seq_key_root")
             .selected_text(catalog::NOTE_NAMES[(root_note % 12) as usize])
             .width(48.0)
@@ -415,7 +409,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             });
         }
 
-        ui.label(RichText::new("Tuning").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Tuning").small().color(pal.text_muted));
         let tuning_label = catalog::active_tuning_label(edo_opt, scl_opt.as_deref());
         egui::ComboBox::from_id_source("seq_tuning")
             .selected_text(tuning_label)

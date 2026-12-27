@@ -90,6 +90,7 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
 
 /// Render the interactive Automation Lane editor inside the Sequencer bottom panel.
 pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
+    let pal = theme::palette(ui.ctx());
     let targets = collect_targets(session, state.track_id);
     if !targets.iter().any(|t| t.key == *state.target_key) {
         *state.target_key = targets[0].key.clone();
@@ -108,7 +109,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
     };
 
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Target").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Target").small().color(pal.text_muted));
         egui::ComboBox::from_id_source("auto_target_combo")
             .selected_text(&active.label)
             .width(190.0)
@@ -118,7 +119,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 }
             });
 
-        ui.label(RichText::new("Curve").small().color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Curve").small().color(pal.text_muted));
         let curve_name = match *state.curve_shape {
             AutomationCurve::Linear => "Linear",
             AutomationCurve::Smooth => "Smooth",
@@ -188,7 +189,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         ui.label(
             RichText::new("Click: add/drag point • Right-click: remove")
                 .small()
-                .color(theme::TEXT_MUTED),
+                .color(pal.text_muted),
         );
     });
 
@@ -207,12 +208,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
     let (rect, resp) =
         ui.allocate_exact_size(egui::vec2(canvas_w, canvas_h), Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(6.0), theme::BG);
-    p.rect_stroke(
-        rect,
-        Rounding::same(6.0),
-        Stroke::new(1.0_f32, theme::BORDER),
-    );
+    p.rect_filled(rect, Rounding::same(6.0), pal.bg);
+    p.rect_stroke(rect, Rounding::same(6.0), Stroke::new(1.0_f32, pal.border));
 
     let span = (active.max - active.min).max(1e-4);
     let to_screen = |beat: f64, val: f32| -> Pos2 {
@@ -251,7 +248,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 egui::Align2::LEFT_TOP,
                 format!("{}", bar + 1),
                 egui::FontId::monospace(10.0),
-                theme::TEXT_MUTED,
+                pal.text_muted,
             );
         }
     }
@@ -260,7 +257,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
     let ph_x = to_screen(state.current_beat, active.min).x;
     p.line_segment(
         [Pos2::new(ph_x, rect.top()), Pos2::new(ph_x, rect.bottom())],
-        Stroke::new(1.5_f32, theme::PLAY_GREEN),
+        Stroke::new(1.5_f32, pal.play_green),
     );
 
     // Draw automation curve polyline
@@ -298,7 +295,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         for ev in &events {
             let pos = to_screen(ev.resolved_beat(sr, bpm), ev.value);
             p.circle_filled(pos, 5.5, state.track_color);
-            p.circle_stroke(pos, 5.5, Stroke::new(1.5_f32, theme::BG));
+            p.circle_stroke(pos, 5.5, Stroke::new(1.5_f32, pal.bg));
         }
     } else {
         let mid = Rect::from_min_max(rect.min, rect.max).center();
@@ -307,7 +304,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             egui::Align2::CENTER_CENTER,
             "No automation yet — click to add a point or use Fade In / Fade Out",
             egui::FontId::proportional(12.0),
-            theme::TEXT_MUTED,
+            pal.text_muted,
         );
     }
 

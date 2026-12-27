@@ -37,6 +37,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
 
 /// Render the Shortcuts reference window when `open` is true.
 pub fn show(ctx: &Context, open: &mut bool) {
+    let pal = theme::palette(ctx);
     if !*open {
         return;
     }
@@ -52,8 +53,8 @@ pub fn show(ctx: &Context, open: &mut bool) {
                 .striped(true)
                 .show(ui, |ui| {
                     for &(key, desc) in SHORTCUTS {
-                        ui.label(RichText::new(key).monospace().strong().color(theme::ACCENT));
-                        ui.label(RichText::new(desc).color(theme::TEXT));
+                        ui.label(RichText::new(key).monospace().strong().color(pal.accent));
+                        ui.label(RichText::new(desc).color(pal.text));
                         ui.end_row();
                     }
                 });

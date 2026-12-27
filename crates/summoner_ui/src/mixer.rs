@@ -37,6 +37,7 @@ pub fn show(
     selected_track_id: &mut Option<u64>,
     meters: MixerMeters<'_>,
 ) -> Option<MixerAction> {
+    let pal = theme::palette(ui.ctx());
     let mut action = None;
     let any_solo = session.project.tracks.iter().any(|t| t.soloed);
     let any_mute = session.project.tracks.iter().any(|t| t.muted);
@@ -47,7 +48,7 @@ pub fn show(
                 RichText::new("MIXER")
                     .small()
                     .strong()
-                    .color(theme::TEXT_MUTED),
+                    .color(pal.text_muted),
             );
             if any_mute
                 && ui
@@ -113,8 +114,8 @@ pub fn show(
 
                             // Trailing + Track template menu
                             egui::Frame::none()
-                                .fill(theme::SURFACE)
-                                .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                                .fill(pal.surface)
+                                .stroke(Stroke::new(1.0_f32, pal.border))
                                 .rounding(Rounding::same(8.0))
                                 .inner_margin(egui::Margin::symmetric(8.0, 12.0))
                                 .show(ui, |ui| {
@@ -141,7 +142,7 @@ pub fn show(
                                                 ui.label(
                                                     RichText::new("FX Returns")
                                                         .small()
-                                                        .color(theme::TEXT_MUTED),
+                                                        .color(pal.text_muted),
                                                 );
                                                 for tpl in catalog::QUICK_RETURN_TEMPLATES {
                                                     if ui.button(tpl.label).clicked() {
@@ -192,12 +193,13 @@ fn draw_channel_strip(
     peaks: (f32, f32),
     height: f32,
 ) -> Option<MixerAction> {
+    let pal = theme::palette(ui.ctx());
     let mut action = None;
     egui::Frame::none()
-        .fill(theme::PANEL)
+        .fill(pal.panel)
         .stroke(Stroke::new(
             if selected { 1.5_f32 } else { 1.0_f32 },
-            if selected { color } else { theme::BORDER },
+            if selected { color } else { pal.border },
         ))
         .rounding(Rounding::same(8.0))
         .inner_margin(egui::Margin::symmetric(8.0, 8.0))
@@ -210,11 +212,7 @@ fn draw_channel_strip(
                 ui.painter()
                     .rect_filled(bar_rect, Rounding::same(2.0), color);
 
-                let name_color = if silenced {
-                    theme::TEXT_MUTED
-                } else {
-                    theme::TEXT
-                };
+                let name_color = if silenced { pal.text_muted } else { pal.text };
                 let name_btn = ui.add(
                     egui::Label::new(
                         RichText::new(if track.is_return_track {
@@ -258,15 +256,11 @@ fn draw_channel_strip(
                     if ui
                         .add(
                             egui::Button::new(RichText::new("Auto").small().color(if has_auto {
-                                theme::BG
+                                pal.on_accent
                             } else {
-                                theme::TEXT
+                                pal.text
                             }))
-                            .fill(if has_auto {
-                                theme::ACCENT
-                            } else {
-                                theme::SURFACE
-                            })
+                            .fill(if has_auto { pal.accent } else { pal.surface })
                             .min_size(egui::vec2(40.0, 20.0)),
                         )
                         .on_hover_text("Automate volume fade / curve")
@@ -290,7 +284,7 @@ fn draw_channel_strip(
                 ui.label(
                     RichText::new(format!("Pan {pan_label}"))
                         .small()
-                        .color(theme::TEXT_MUTED),
+                        .color(pal.text_muted),
                 );
                 let pan_resp = ui.add(
                     egui::Slider::new(&mut pan, -1.0..=1.0)
@@ -336,14 +330,14 @@ fn draw_channel_strip(
 
                     let phase_btn =
                         egui::Button::new(RichText::new("Ø").small().color(if track.phase_flip {
-                            theme::BG
+                            pal.on_accent
                         } else {
-                            theme::TEXT_MUTED
+                            pal.text_muted
                         }))
                         .fill(if track.phase_flip {
-                            theme::MUTE_AMBER
+                            pal.mute_amber
                         } else {
-                            theme::SURFACE
+                            pal.surface
                         })
                         .min_size(egui::vec2(22.0, 18.0));
                     if ui
@@ -356,14 +350,14 @@ fn draw_channel_strip(
 
                     let dc_btn =
                         egui::Button::new(RichText::new("DC").small().color(if track.dc_block {
-                            theme::BG
+                            pal.on_accent
                         } else {
-                            theme::TEXT_MUTED
+                            pal.text_muted
                         }))
                         .fill(if track.dc_block {
-                            theme::MUTE_AMBER
+                            pal.mute_amber
                         } else {
-                            theme::SURFACE
+                            pal.surface
                         })
                         .min_size(egui::vec2(24.0, 18.0));
                     if ui
@@ -470,13 +464,13 @@ fn draw_channel_strip(
                                 let pre_btn = egui::Button::new(
                                     RichText::new(if is_pre { "Pre" } else { "Post" })
                                         .small()
-                                        .color(if is_pre { theme::BG } else { theme::TEXT_MUTED }),
+                                        .color(if is_pre {
+                                            pal.on_accent
+                                        } else {
+                                            pal.text_muted
+                                        }),
                                 )
-                                .fill(if is_pre {
-                                    theme::ACCENT
-                                } else {
-                                    theme::SURFACE
-                                })
+                                .fill(if is_pre { pal.accent } else { pal.surface })
                                 .min_size(egui::vec2(28.0, 16.0));
                                 if ui
                                     .add(pre_btn)
@@ -526,7 +520,7 @@ fn draw_channel_strip(
                     RichText::new(format_db(track.gain))
                         .monospace()
                         .small()
-                        .color(theme::TEXT),
+                        .color(pal.text),
                 );
 
                 ui.add_space(6.0);
@@ -534,14 +528,14 @@ fn draw_channel_strip(
                 ui.horizontal(|ui| {
                     let mute_btn =
                         egui::Button::new(RichText::new("M").strong().color(if track.muted {
-                            theme::BG
+                            pal.on_accent
                         } else {
-                            theme::TEXT
+                            pal.text
                         }))
                         .fill(if track.muted {
-                            theme::MUTE_AMBER
+                            pal.mute_amber
                         } else {
-                            theme::SURFACE
+                            pal.surface
                         })
                         .min_size(egui::vec2(36.0, 26.0));
                     if ui.add(mute_btn).on_hover_text("Mute track").clicked() {
@@ -550,14 +544,14 @@ fn draw_channel_strip(
 
                     let solo_btn =
                         egui::Button::new(RichText::new("S").strong().color(if track.soloed {
-                            theme::BG
+                            pal.on_accent
                         } else {
-                            theme::TEXT
+                            pal.text
                         }))
                         .fill(if track.soloed {
-                            theme::SOLO_CYAN
+                            pal.solo_cyan
                         } else {
-                            theme::SURFACE
+                            pal.surface
                         })
                         .min_size(egui::vec2(36.0, 26.0));
                     if ui.add(solo_btn).on_hover_text("Solo track").clicked() {
@@ -566,14 +560,14 @@ fn draw_channel_strip(
 
                     let ss_btn =
                         egui::Button::new(RichText::new("SS").small().color(if track.solo_safe {
-                            theme::BG
+                            pal.on_accent
                         } else {
-                            theme::TEXT_MUTED
+                            pal.text_muted
                         }))
                         .fill(if track.solo_safe {
-                            theme::SOLO_CYAN
+                            pal.solo_cyan
                         } else {
-                            theme::SURFACE
+                            pal.surface
                         })
                         .min_size(egui::vec2(28.0, 26.0));
                     if ui
@@ -598,10 +592,11 @@ fn draw_master_strip(
     scope: &ScopeBuffer,
     height: f32,
 ) -> Option<MixerAction> {
+    let pal = theme::palette(ui.ctx());
     let mut action = None;
     egui::Frame::none()
-        .fill(theme::CARD)
-        .stroke(Stroke::new(1.5_f32, theme::ACCENT))
+        .fill(pal.card)
+        .stroke(Stroke::new(1.5_f32, pal.accent))
         .rounding(Rounding::same(8.0))
         .inner_margin(egui::Margin::symmetric(10.0, 8.0))
         .show(ui, |ui| {
@@ -609,7 +604,7 @@ fn draw_master_strip(
             ui.set_min_height(height - 24.0);
 
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("MASTER").strong().color(theme::ACCENT));
+                ui.label(RichText::new("MASTER").strong().color(pal.accent));
 
                 let mfx_label = if session.project.master_nodes.is_empty() {
                     "No Master FX".to_string()
@@ -631,17 +626,15 @@ fn draw_master_strip(
                 });
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("Master Fade / Auto").small().color(
-                            if has_master_auto {
-                                theme::BG
-                            } else {
-                                theme::TEXT
-                            },
-                        ))
+                        egui::Button::new(
+                            RichText::new("Master Fade / Auto")
+                                .small()
+                                .color(if has_master_auto { pal.bg } else { pal.text }),
+                        )
                         .fill(if has_master_auto {
-                            theme::ACCENT
+                            pal.accent
                         } else {
-                            theme::SURFACE
+                            pal.surface
                         })
                         .min_size(egui::vec2(118.0, 20.0)),
                     )
@@ -682,14 +675,14 @@ fn draw_master_strip(
                     ))
                     .monospace()
                     .small()
-                    .color(theme::TEXT),
+                    .color(pal.text),
                 );
                 let peak_max = peaks.0.max(peaks.1);
                 ui.label(
                     RichText::new(format!("Peak {}", format_db(peak_max)))
                         .monospace()
                         .small()
-                        .color(theme::TEXT_MUTED),
+                        .color(pal.text_muted),
                 );
                 let lufs_txt = if master_lufs <= -69.5 {
                     "-inf LUFS".to_string()
@@ -700,7 +693,7 @@ fn draw_master_strip(
                     RichText::new(lufs_txt)
                         .monospace()
                         .small()
-                        .color(theme::TEXT_MUTED),
+                        .color(pal.text_muted),
                 );
 
                 ui.add_space(6.0);
@@ -731,14 +724,11 @@ fn draw_stereo_vertical_meter(
     height: f32,
     segments: usize,
 ) {
+    let pal = theme::palette(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(3.0), theme::BG);
-    p.rect_stroke(
-        rect,
-        Rounding::same(3.0),
-        Stroke::new(1.0_f32, theme::BORDER),
-    );
+    p.rect_filled(rect, Rounding::same(3.0), pal.bg);
+    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, pal.border));
 
     let gap = 2.0;
     let seg_h = ((rect.height() - 4.0 - gap * (segments as f32 - 1.0)) / segments as f32).max(1.5);
@@ -755,14 +745,14 @@ fn draw_stereo_vertical_meter(
             let col = if i < active_count {
                 let frac = (i + 1) as f32 / segments as f32;
                 if frac > 0.88 {
-                    theme::METER_RED
+                    pal.meter_red
                 } else if frac > 0.68 {
-                    theme::METER_YELLOW
+                    pal.meter_yellow
                 } else {
-                    theme::METER_GREEN
+                    pal.meter_green
                 }
             } else {
-                theme::SURFACE
+                pal.surface
             };
             p.rect_filled(seg_rect, Rounding::same(1.0), col);
         }

@@ -25,6 +25,7 @@ pub struct StepGridCtx<'a> {
 
 /// Render the horizontal step pad grid with drag-painting, pitch, velocity, and gate.
 pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
+    let pal = theme::palette(ui.ctx());
     let StepGridCtx {
         track_id,
         clip_idx,
@@ -44,18 +45,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                 for (si, step) in clip_snapshot.steps.iter().enumerate() {
                     let is_playhead = playhead_step == Some(si);
                     let group_bg = if (si / 4) % 2 == 0 {
-                        theme::PANEL
+                        pal.panel
                     } else {
-                        theme::SURFACE
+                        pal.surface
                     };
                     egui::Frame::none()
                         .fill(group_bg)
                         .stroke(Stroke::new(
                             if is_playhead { 1.5_f32 } else { 1.0_f32 },
                             if is_playhead {
-                                theme::PLAY_GREEN
+                                pal.play_green
                             } else {
-                                theme::BORDER
+                                pal.border
                             },
                         ))
                         .rounding(Rounding::same(5.0))
@@ -68,20 +69,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         .small()
                                         .monospace()
                                         .color(if is_playhead {
-                                            theme::PLAY_GREEN
+                                            pal.play_green
                                         } else {
-                                            theme::TEXT_MUTED
+                                            pal.text_muted
                                         }),
                                 );
 
-                                let pad_fill = if step.active { track_color } else { theme::BG };
+                                let pad_fill = if step.active { track_color } else { pal.bg };
                                 let pad_stroke = Stroke::new(
                                     1.0_f32,
-                                    if step.active {
-                                        track_color
-                                    } else {
-                                        theme::BORDER
-                                    },
+                                    if step.active { track_color } else { pal.border },
                                 );
                                 let (pad_rect, pad_resp) = ui.allocate_exact_size(
                                     egui::vec2(34.0, 42.0),
