@@ -545,3 +545,12 @@ pub fn paste_clip_steps(
     clip.steps = steps;
     true
 }
+
+pub fn move_track(project: &mut ProjectConfig, from_idx: usize, to_idx: usize) -> bool {
+    if from_idx >= project.tracks.len() || to_idx >= project.tracks.len() || from_idx == to_idx {
+        return false;
+    }
+    let track = project.tracks.remove(from_idx);
+    project.tracks.insert(to_idx, track);
+    true
+}

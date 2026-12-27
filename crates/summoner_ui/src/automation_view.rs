@@ -311,6 +311,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         );
     }
 
+    // Hover tooltip showing exact musical beat and value at cursor
+    if let Some(pos) = resp.hover_pos() {
+        let (beat, value) = from_screen(pos);
+        let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
+        let bar = (beat / bpb).floor() as i64 + 1;
+        let beat_in_bar = (beat % bpb) + 1.0;
+        let tip = format!("{bar:02}:{beat_in_bar:03.2}  |  {value:.3}");
+        resp.clone().on_hover_text(tip);
+    }
+
     // Handle right-click delete
     if resp.secondary_clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {

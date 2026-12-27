@@ -396,6 +396,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                             });
                                         }
                                         if ui
+                                            .small_button("↺")
+                                            .on_hover_text("Reset parameters to defaults")
+                                            .clicked()
+                                        {
+                                            session.apply(Command::ResetDeviceParams {
+                                                target,
+                                                node_idx: i,
+                                            });
+                                        }
+                                        if ui
                                             .add_enabled(
                                                 i + 1 < len,
                                                 egui::Button::new(">").small(),

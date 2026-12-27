@@ -55,6 +55,10 @@ pub enum Command {
     DuplicateTrack {
         track_id: u64,
     },
+    MoveTrack {
+        from_idx: usize,
+        to_idx: usize,
+    },
     RemoveTrack {
         track_id: u64,
     },
@@ -307,6 +311,10 @@ pub enum Command {
         to_idx: usize,
     },
     DuplicateDevice {
+        target: DeviceTarget,
+        node_idx: usize,
+    },
+    ResetDeviceParams {
         target: DeviceTarget,
         node_idx: usize,
     },

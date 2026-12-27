@@ -588,4 +588,27 @@ fn randomize_clear_mutes_solos_and_duplicate_device() {
         steps: copied.clone(),
     }));
     assert_eq!(s.project.tracks[1].clips[0].steps, copied);
+
+    // Track reorder and reset device params
+    let id0 = s.project.tracks[0].id;
+    let id1 = s.project.tracks[1].id;
+    assert!(s.apply(Command::MoveTrack {
+        from_idx: 0,
+        to_idx: 1,
+    }));
+    assert_eq!(s.project.tracks[0].id, id1);
+    assert_eq!(s.project.tracks[1].id, id0);
+
+    assert!(s.apply(Command::SetDeviceParam {
+        target: DeviceTarget::Track(1),
+        node_idx: 0,
+        param: "custom_x".to_string(),
+        value: 9.0,
+    }));
+    assert!(s.apply(Command::ResetDeviceParams {
+        target: DeviceTarget::Track(1),
+        node_idx: 0,
+    }));
+    let lead = s.project.tracks.iter().find(|t| t.id == 1).unwrap();
+    assert!(!lead.nodes[0].params.contains_key("custom_x"));
 }

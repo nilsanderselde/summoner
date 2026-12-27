@@ -245,6 +245,9 @@ impl Session {
             Command::DuplicateTrack { track_id } => {
                 crate::session_auto::duplicate_track(&mut self.project, track_id)
             }
+            Command::MoveTrack { from_idx, to_idx } => {
+                crate::session_auto::move_track(&mut self.project, from_idx, to_idx)
+            }
             Command::RemoveTrack { track_id } => {
                 let before = self.project.tracks.len();
                 self.project.tracks.retain(|t| t.id != track_id);
@@ -731,6 +734,20 @@ impl Session {
                     return false;
                 };
                 nodes.insert(node_idx + 1, src);
+                true
+            }
+            Command::ResetDeviceParams { target, node_idx } => {
+                let Some(nodes) = self.devices_mut(target) else {
+                    return false;
+                };
+                let Some(node) = nodes.get_mut(node_idx) else {
+                    return false;
+                };
+                let defaults = catalog::default_params_for_kind(&node.kind);
+                if node.params == defaults {
+                    return false;
+                }
+                node.params = defaults;
                 true
             }
             Command::SetDeviceParam {
