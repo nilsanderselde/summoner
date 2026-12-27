@@ -17,3 +17,6 @@ rfd = { version = "0.14", optional = true }
 [features]
 default = []
 gui = ["egui", "eframe", "rfd"]
+
+[dev-dependencies]
+hound = "3.5"

@@ -1,0 +1,205 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Single command enum for every project mutation triggered by the UI.
+
+use std::path::PathBuf;
+use summoner_project::schema::{ProjectConfig, VoiceMode};
+
+/// Destination device chain for rack edits (a track or the master bus).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceTarget {
+    Track(u64),
+    Master,
+}
+
+impl DeviceTarget {
+    fn key(self) -> String {
+        match self {
+            DeviceTarget::Track(id) => format!("t{id}"),
+            DeviceTarget::Master => "master".to_string(),
+        }
+    }
+}
+
+/// Every semantic state change routes through `Command` into `Session::apply`.
+#[derive(Debug, Clone)]
+pub enum Command {
+    // Transport
+    SetBpm(f64),
+    SetLoopEnabled(bool),
+    SetLoopRange {
+        start: f64,
+        end: f64,
+    },
+    SetMasterTrimDb(f32),
+    SetMasterTuneCents(f32),
+
+    // Tracks
+    AddTrack {
+        name: String,
+        instrument: String,
+    },
+    RemoveTrack {
+        track_id: u64,
+    },
+    RenameTrack {
+        track_id: u64,
+        name: String,
+    },
+
+    // Mixer
+    SetTrackGain {
+        track_id: u64,
+        gain: f32,
+    },
+    SetTrackPan {
+        track_id: u64,
+        pan: f32,
+    },
+    ToggleTrackMute {
+        track_id: u64,
+    },
+    ToggleTrackSolo {
+        track_id: u64,
+    },
+
+    // Harmony & tuning
+    SetTrackHarmony {
+        track_id: u64,
+        root_note: u8,
+        scale_type: String,
+        scale_lock: bool,
+    },
+    SetTrackTuning {
+        track_id: u64,
+        edo: Option<u32>,
+        root_hz: Option<f32>,
+    },
+    SetTrackVoiceMode {
+        track_id: u64,
+        mode: VoiceMode,
+    },
+
+    // Sequencer
+    AddClip {
+        track_id: u64,
+        start_beat: f64,
+        steps: usize,
+        step_division: f64,
+    },
+    DuplicateClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    RemoveClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    SetClipTiming {
+        track_id: u64,
+        clip_idx: usize,
+        start_beat: f64,
+        step_division: f64,
+    },
+    ResizeClipSteps {
+        track_id: u64,
+        clip_idx: usize,
+        num_steps: usize,
+    },
+    ToggleStep {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+    },
+    SetStepNote {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        note: f64,
+    },
+    SetStepVelocity {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        velocity: f32,
+    },
+    SetStepGate {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        gate: f32,
+    },
+
+    // Devices
+    AddDevice {
+        target: DeviceTarget,
+        kind: String,
+    },
+    RemoveDevice {
+        target: DeviceTarget,
+        node_idx: usize,
+    },
+    MoveDevice {
+        target: DeviceTarget,
+        from_idx: usize,
+        to_idx: usize,
+    },
+    SetDeviceParam {
+        target: DeviceTarget,
+        node_idx: usize,
+        param: String,
+        value: f32,
+    },
+    RemoveDeviceParam {
+        target: DeviceTarget,
+        node_idx: usize,
+        param: String,
+    },
+
+    // Session
+    LoadProject {
+        project: Box<ProjectConfig>,
+        path: Option<PathBuf>,
+    },
+}
+
+impl Command {
+    /// Returns a coalescing key for continuous drag edits so dragging a slider
+    /// creates a single undo snapshot instead of one per frame.
+    pub fn coalesce_key(&self) -> Option<String> {
+        match self {
+            Command::SetBpm(_) => Some("transport.bpm".to_string()),
+            Command::SetMasterTrimDb(_) => Some("transport.trim".to_string()),
+            Command::SetMasterTuneCents(_) => Some("transport.tune".to_string()),
+            Command::SetTrackGain { track_id, .. } => Some(format!("track.{track_id}.gain")),
+            Command::SetTrackPan { track_id, .. } => Some(format!("track.{track_id}.pan")),
+            Command::SetStepNote {
+                track_id,
+                clip_idx,
+                step_idx,
+                ..
+            } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.note")),
+            Command::SetStepVelocity {
+                track_id,
+                clip_idx,
+                step_idx,
+                ..
+            } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.vel")),
+            Command::SetStepGate {
+                track_id,
+                clip_idx,
+                step_idx,
+                ..
+            } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.gate")),
+            Command::SetDeviceParam {
+                target,
+                node_idx,
+                param,
+                ..
+            } => Some(format!("dev.{}.{node_idx}.{param}", target.key())),
+            _ => None,
+        }
+    }
+}

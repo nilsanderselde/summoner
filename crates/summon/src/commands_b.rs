@@ -881,6 +881,9 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     "Project file '{}' not found. Creating default session...",
                     path_str
                 );
+                #[cfg(feature = "gui")]
+                let default_proj = summoner_ui::session::starter_project();
+                #[cfg(not(feature = "gui"))]
                 let default_proj = summoner_project::create_default_project("Default Session");
                 if let Ok(serialized) = serialize_project_toml(&default_proj) {
                     let _ = fs::write(path_str, serialized);
@@ -898,7 +901,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             let _ = (param_bus_arc, screenshot_tour_dir);
             #[cfg(feature = "gui")]
-            if let Err(err) = summoner_ui::launch(project) {
+            if let Err(err) = summoner_ui::launch(project, Some(std::path::PathBuf::from(path_str)))
+            {
                 eprintln!("GUI failed: {}", err);
                 process::exit(1);
             }

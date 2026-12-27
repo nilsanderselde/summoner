@@ -1,0 +1,400 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Devices view: horizontal left-to-right signal chain rack for tracks and Master bus.
+
+use crate::catalog;
+use crate::command::{Command, DeviceTarget};
+use crate::session::Session;
+use crate::theme;
+use egui::{RichText, Rounding, Stroke, Ui};
+use std::collections::HashMap;
+use summoner_project::schema::VoiceMode;
+
+/// Ephemeral UI state passed into the Devices view.
+pub struct DevicesState<'a> {
+    pub selected_track_id: Option<u64>,
+    pub target_master: &'a mut bool,
+    pub show_picker: &'a mut bool,
+    pub search: &'a mut String,
+    pub new_param_names: &'a mut HashMap<usize, String>,
+}
+
+const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
+
+/// Render the Devices signal-chain rack inside the central panel.
+pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
+    // Resolve active device chain target
+    let target = match state.selected_track_id {
+        Some(tid) if !*state.target_master => DeviceTarget::Track(tid),
+        _ => DeviceTarget::Master,
+    };
+
+    // Header bar: Track vs Master switcher + quick Track voice/tuning controls + Add Device
+    ui.horizontal_wrapped(|ui| {
+        if let Some(tid) = state.selected_track_id {
+            let tname = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .map(|t| t.name.as_str())
+                .unwrap_or("Track");
+            let active = !*state.target_master;
+            if ui
+                .selectable_label(active, RichText::new(format!("Track: {tname}")).strong())
+                .clicked()
+            {
+                *state.target_master = false;
+            }
+        }
+        if ui
+            .selectable_label(
+                *state.target_master || state.selected_track_id.is_none(),
+                RichText::new("Master Bus").strong(),
+            )
+            .clicked()
+        {
+            *state.target_master = true;
+        }
+
+        if let DeviceTarget::Track(tid) = target {
+            if let Some(track) = session.project.tracks.iter().find(|t| t.id == tid).cloned() {
+                ui.separator();
+                ui.label(RichText::new("Voice").small().color(theme::TEXT_MUTED));
+                egui::ComboBox::from_id_source("dev_voice_mode")
+                    .selected_text(format!("{:?}", track.voice_mode))
+                    .width(72.0)
+                    .show_ui(ui, |ui| {
+                        for mode in [VoiceMode::Poly, VoiceMode::Mono, VoiceMode::Legato] {
+                            if ui
+                                .selectable_label(track.voice_mode == mode, format!("{mode:?}"))
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackVoiceMode {
+                                    track_id: tid,
+                                    mode,
+                                });
+                            }
+                        }
+                    });
+
+                ui.label(RichText::new("EDO").small().color(theme::TEXT_MUTED));
+                let edo_now = track.tuning_edo.unwrap_or(12);
+                egui::ComboBox::from_id_source("dev_edo")
+                    .selected_text(format!("{edo_now}"))
+                    .width(54.0)
+                    .show_ui(ui, |ui| {
+                        for &e in EDO_CHOICES {
+                            if ui
+                                .selectable_label(edo_now == e, format!("{e}-EDO"))
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackTuning {
+                                    track_id: tid,
+                                    edo: if e == 12 { None } else { Some(e) },
+                                    root_hz: track.tuning_root_hz,
+                                });
+                            }
+                        }
+                    });
+
+                let mut root_hz = track.tuning_root_hz.unwrap_or(440.0);
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut root_hz)
+                            .range(100.0..=1000.0)
+                            .speed(0.5)
+                            .suffix(" Hz")
+                            .fixed_decimals(1),
+                    )
+                    .on_hover_text("Tuning reference A4 frequency")
+                    .changed()
+                {
+                    session.apply(Command::SetTrackTuning {
+                        track_id: tid,
+                        edo: track.tuning_edo,
+                        root_hz: Some(root_hz),
+                    });
+                }
+            }
+        }
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = if *state.show_picker {
+                "Close Picker"
+            } else {
+                "+ Add Device"
+            };
+            let btn = egui::Button::new(RichText::new(label).strong().color(theme::BG))
+                .fill(theme::ACCENT);
+            if ui.add(btn).clicked() {
+                *state.show_picker = !*state.show_picker;
+            }
+        });
+    });
+
+    // Optional collapsible device picker
+    if *state.show_picker {
+        ui.add_space(4.0);
+        egui::Frame::none()
+            .fill(theme::SURFACE)
+            .stroke(Stroke::new(1.0_f32, theme::BORDER))
+            .rounding(Rounding::same(8.0))
+            .inner_margin(egui::Margin::same(10.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Search").small().color(theme::TEXT_MUTED));
+                    ui.add(
+                        egui::TextEdit::singleline(state.search)
+                            .hint_text("Filter all registered instruments & effects...")
+                            .desired_width(280.0),
+                    );
+                    if !state.search.is_empty() && ui.button("Clear").clicked() {
+                        state.search.clear();
+                    }
+                });
+
+                let query = state.search.trim().to_ascii_lowercase();
+                if query.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("Instruments:")
+                                .small()
+                                .strong()
+                                .color(theme::ACCENT),
+                        );
+                        for p in catalog::QUICK_INSTRUMENTS {
+                            if ui.button(p.label).on_hover_text(p.kind).clicked() {
+                                session.apply(Command::AddDevice {
+                                    target,
+                                    kind: p.kind.to_string(),
+                                });
+                            }
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("Effects:")
+                                .small()
+                                .strong()
+                                .color(theme::PLAY_GREEN),
+                        );
+                        for p in catalog::QUICK_EFFECTS {
+                            if ui.button(p.label).on_hover_text(p.kind).clicked() {
+                                session.apply(Command::AddDevice {
+                                    target,
+                                    kind: p.kind.to_string(),
+                                });
+                            }
+                        }
+                    });
+                } else {
+                    let matches: Vec<&'static str> = catalog::all_device_kinds()
+                        .into_iter()
+                        .filter(|k| k.to_ascii_lowercase().contains(&query))
+                        .take(32)
+                        .collect();
+                    if matches.is_empty() {
+                        ui.label(RichText::new("No matching devices.").color(theme::TEXT_MUTED));
+                    } else {
+                        ui.horizontal_wrapped(|ui| {
+                            for kind in matches {
+                                if ui.button(kind).clicked() {
+                                    session.apply(Command::AddDevice {
+                                        target,
+                                        kind: kind.to_string(),
+                                    });
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+    }
+
+    ui.separator();
+
+    // Snapshot nodes to render cleanly without borrow conflicts
+    let nodes = match target {
+        DeviceTarget::Track(tid) => session
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == tid)
+            .map(|t| t.nodes.clone())
+            .unwrap_or_default(),
+        DeviceTarget::Master => session.project.master_nodes.clone(),
+    };
+
+    if nodes.is_empty() {
+        ui.centered_and_justified(|ui| {
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    RichText::new(
+                        "No devices yet — click + Add Device to insert a synth or effect.",
+                    )
+                    .color(theme::TEXT_MUTED),
+                );
+                if ui.button("+ Add Device").clicked() {
+                    *state.show_picker = true;
+                }
+            });
+        });
+        return;
+    }
+
+    let len = nodes.len();
+    egui::ScrollArea::horizontal()
+        .id_source("device_chain_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                for (i, node) in nodes.iter().enumerate() {
+                    if i > 0 {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(60.0);
+                            ui.label(RichText::new("→").size(18.0).color(theme::TEXT_MUTED));
+                        });
+                    }
+
+                    egui::Frame::none()
+                        .fill(theme::CARD)
+                        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                        .rounding(Rounding::same(8.0))
+                        .inner_margin(egui::Margin::same(10.0))
+                        .show(ui, |ui| {
+                            ui.set_width(240.0);
+                            // Card header: kind + reorder + remove
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&node.kind).strong().color(theme::TEXT),
+                                    )
+                                    .truncate(),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .small_button("×")
+                                            .on_hover_text("Remove device")
+                                            .clicked()
+                                        {
+                                            session.apply(Command::RemoveDevice {
+                                                target,
+                                                node_idx: i,
+                                            });
+                                        }
+                                        if ui
+                                            .add_enabled(
+                                                i + 1 < len,
+                                                egui::Button::new(">").small(),
+                                            )
+                                            .on_hover_text("Move right")
+                                            .clicked()
+                                        {
+                                            session.apply(Command::MoveDevice {
+                                                target,
+                                                from_idx: i,
+                                                to_idx: i + 1,
+                                            });
+                                        }
+                                        if ui
+                                            .add_enabled(i > 0, egui::Button::new("<").small())
+                                            .on_hover_text("Move left")
+                                            .clicked()
+                                        {
+                                            session.apply(Command::MoveDevice {
+                                                target,
+                                                from_idx: i,
+                                                to_idx: i - 1,
+                                            });
+                                        }
+                                    },
+                                );
+                            });
+                            ui.separator();
+
+                            // Sorted parameter sliders
+                            let mut keys: Vec<String> = node.params.keys().cloned().collect();
+                            keys.sort();
+                            if keys.is_empty() {
+                                ui.label(
+                                    RichText::new("Using default DSP settings.")
+                                        .small()
+                                        .color(theme::TEXT_MUTED),
+                                );
+                            }
+                            for k in keys {
+                                let Some(&val) = node.params.get(&k) else {
+                                    continue;
+                                };
+                                let spec = catalog::param_spec(&k);
+                                let min = spec.min.min(val);
+                                let max = spec.max.max(val);
+                                let mut cur = val;
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(&k).small().color(theme::TEXT_MUTED));
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui
+                                                .small_button("×")
+                                                .on_hover_text("Remove param")
+                                                .clicked()
+                                            {
+                                                session.apply(Command::RemoveDeviceParam {
+                                                    target,
+                                                    node_idx: i,
+                                                    param: k.clone(),
+                                                });
+                                            }
+                                        },
+                                    );
+                                });
+                                let slider = egui::Slider::new(&mut cur, min..=max)
+                                    .logarithmic(spec.logarithmic && min > 0.0)
+                                    .suffix(spec.unit);
+                                if ui.add(slider).changed() {
+                                    session.apply(Command::SetDeviceParam {
+                                        target,
+                                        node_idx: i,
+                                        param: k,
+                                        value: cur,
+                                    });
+                                }
+                            }
+
+                            ui.separator();
+                            // Inline + Param row
+                            let buf = state.new_param_names.entry(i).or_default();
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::TextEdit::singleline(buf)
+                                        .hint_text("param name")
+                                        .desired_width(148.0),
+                                );
+                                if ui.button("+ Param").clicked() && !buf.trim().is_empty() {
+                                    let p_name = buf.trim().to_string();
+                                    let spec = catalog::param_spec(&p_name);
+                                    let init = if spec.min >= 0.0 {
+                                        (spec.min + spec.max) * 0.25
+                                    } else {
+                                        0.0
+                                    };
+                                    session.apply(Command::SetDeviceParam {
+                                        target,
+                                        node_idx: i,
+                                        param: p_name,
+                                        value: init,
+                                    });
+                                    buf.clear();
+                                }
+                            });
+                        });
+                }
+            });
+        });
+}

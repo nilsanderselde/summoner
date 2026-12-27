@@ -2,29 +2,46 @@
 // Copyright (C) 2026 nilsanderselde
 // Licensed under AGPL-3.0-or-later.
 
-//! Summoner UI: a thin egui shell over `summoner_project`. The project is the
-//! only source of truth; the UI holds ephemeral state only.
+//! Summoner UI: a thin, intuitive egui shell over `summoner_project` with
+//! three main views: Sequencer, Mixer, and Devices.
+
+pub mod catalog;
+pub mod command;
+pub mod session;
 
 #[cfg(feature = "gui")]
 mod app;
 #[cfg(feature = "gui")]
+mod devices;
+#[cfg(feature = "gui")]
+mod file_dialog;
+#[cfg(feature = "gui")]
+mod mixer;
+#[cfg(feature = "gui")]
+mod sequencer;
+#[cfg(feature = "gui")]
 mod theme;
+#[cfg(feature = "gui")]
+mod transport;
 
 /// Open the UI window for `project` (blocks until closed).
 #[cfg(feature = "gui")]
-pub fn launch(project: summoner_project::schema::ProjectConfig) -> Result<(), String> {
+pub fn launch(
+    project: summoner_project::schema::ProjectConfig,
+    path: Option<std::path::PathBuf>,
+) -> Result<(), String> {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([900.0, 600.0]),
+            .with_inner_size([1360.0, 840.0])
+            .with_min_inner_size([960.0, 620.0]),
         ..Default::default()
     };
     eframe::run_native(
         "Summoner",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
-            Ok(Box::new(app::App::new(project)))
+            Ok(Box::new(app::App::new(project, path)))
         }),
     )
     .map_err(|e| e.to_string())

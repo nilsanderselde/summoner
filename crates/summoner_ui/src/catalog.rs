@@ -1,0 +1,436 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Curated device catalog, parameter ranges, and harmony/tuning helpers.
+
+use std::collections::HashMap;
+
+/// Category for quick-add device chips in the Devices view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceCategory {
+    Instrument,
+    Effect,
+}
+
+/// Curated device preset entry shown in the Devices quick-picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DevicePreset {
+    pub kind: &'static str,
+    pub label: &'static str,
+    pub category: DeviceCategory,
+}
+
+/// Curated playable synthesizers and instruments backed by `NodeFactory`.
+pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
+    DevicePreset {
+        kind: "AetherSynth",
+        label: "Aether Synth",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "PluckSynth",
+        label: "Pluck Synth",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "FmOperatorPair",
+        label: "FM Pair",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "AtmosphericPadSynth",
+        label: "Atmospheric Pad",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "CyberpunkSubSynth",
+        label: "Sub Bass",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "GlitchPercussionSynth",
+        label: "Glitch Perc",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "DrumMachineDevice",
+        label: "Drum Machine",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "ElectricPianoNode",
+        label: "Electric Piano",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "ConcertGrandPiano",
+        label: "Grand Piano",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "TonewheelOrganNode",
+        label: "Tonewheel Organ",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "BowedString",
+        label: "Bowed String",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Koto",
+        label: "Koto",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "GranularSynthNode",
+        label: "Granular Synth",
+        category: DeviceCategory::Instrument,
+    },
+];
+
+/// Curated audio effects backed by `NodeFactory`.
+pub const QUICK_EFFECTS: &[DevicePreset] = &[
+    DevicePreset {
+        kind: "FilterSVF",
+        label: "SVF Filter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "FilterLadder",
+        label: "Ladder Filter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "ParametricEqNode",
+        label: "Parametric EQ",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "EffectDelay",
+        label: "Delay",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "EffectReverb",
+        label: "Reverb",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "EffectChorus",
+        label: "Chorus",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "EffectPhaser",
+        label: "Phaser",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "CompressorNode",
+        label: "Compressor",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "LimiterNode",
+        label: "Limiter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "TapeSaturationNode",
+        label: "Tape Sat",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "TubeSaturationNode",
+        label: "Tube Sat",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "DistortionNode",
+        label: "Distortion",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "BitcrusherNode",
+        label: "Bitcrusher",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "WavefolderNode",
+        label: "Wavefolder",
+        category: DeviceCategory::Effect,
+    },
+];
+
+/// Return all registered canonical device kinds (excluding `PassthroughNode`), sorted alphabetically.
+pub fn all_device_kinds() -> Vec<&'static str> {
+    let mut kinds: Vec<&'static str> = summoner_engine::NodeFactory::registered_kinds()
+        .into_iter()
+        .filter(|&k| k != "PassthroughNode")
+        .collect();
+    kinds.sort_unstable();
+    kinds
+}
+
+/// Sensible, audible default parameters for a newly added device.
+pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
+    let mut m = HashMap::new();
+    match kind {
+        "AetherSynth"
+        | "PluckSynth"
+        | "FmOperatorPair"
+        | "AtmosphericPadSynth"
+        | "CyberpunkSubSynth"
+        | "OscSaw"
+        | "OscPulse"
+        | "OscSine"
+        | "OscTriangle"
+        | "OscWavetable" => {
+            m.insert("freq".to_string(), 220.0);
+        }
+        "FilterSVF" | "FilterLadder" => {
+            m.insert("cutoff".to_string(), 1800.0);
+            m.insert("resonance".to_string(), 0.35);
+        }
+        "EffectReverb" => {
+            m.insert("room_size".to_string(), 0.7);
+            m.insert("damp".to_string(), 0.4);
+            m.insert("mix".to_string(), 0.3);
+        }
+        "EffectDelay" => {
+            m.insert("delay_time".to_string(), 0.25);
+            m.insert("feedback".to_string(), 0.4);
+            m.insert("mix".to_string(), 0.3);
+        }
+        "EffectChorus" => {
+            m.insert("rate".to_string(), 0.8);
+            m.insert("depth".to_string(), 0.4);
+            m.insert("mix".to_string(), 0.35);
+        }
+        "EffectPhaser" => {
+            m.insert("rate".to_string(), 0.5);
+            m.insert("depth".to_string(), 0.6);
+            m.insert("mix".to_string(), 0.4);
+        }
+        "CompressorNode" => {
+            m.insert("threshold".to_string(), -14.0);
+            m.insert("ratio".to_string(), 4.0);
+            m.insert("attack".to_string(), 10.0);
+            m.insert("release".to_string(), 100.0);
+        }
+        "LimiterNode" => {
+            m.insert("threshold".to_string(), -1.0);
+            m.insert("release".to_string(), 50.0);
+        }
+        "TapeSaturationNode" | "TubeSaturationNode" => {
+            m.insert("drive".to_string(), 1.5);
+            m.insert("warmth".to_string(), 0.5);
+        }
+        "DistortionNode" => {
+            m.insert("drive".to_string(), 2.0);
+            m.insert("mix".to_string(), 0.5);
+        }
+        "BitcrusherNode" => {
+            m.insert("bits".to_string(), 8.0);
+            m.insert("downsample".to_string(), 4.0);
+            m.insert("mix".to_string(), 0.5);
+        }
+        "WavefolderNode" => {
+            m.insert("drive".to_string(), 2.0);
+            m.insert("mix".to_string(), 0.5);
+        }
+        "GainNode" => {
+            m.insert("gain".to_string(), 1.0);
+        }
+        _ => {}
+    }
+    m
+}
+
+/// Slider range and display metadata inferred from a parameter name.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParamSpec {
+    pub min: f32,
+    pub max: f32,
+    pub logarithmic: bool,
+    pub unit: &'static str,
+}
+
+/// Infer a clean UI slider range from a parameter name.
+pub fn param_spec(name: &str) -> ParamSpec {
+    let lower = name.to_ascii_lowercase();
+    if lower == "freq" || lower == "frequency" || lower == "cutoff" || lower.ends_with("_hz") {
+        ParamSpec {
+            min: 20.0,
+            max: 20_000.0,
+            logarithmic: true,
+            unit: "Hz",
+        }
+    } else if matches!(
+        lower.as_str(),
+        "mix"
+            | "dry_wet"
+            | "room_size"
+            | "damp"
+            | "damping"
+            | "feedback"
+            | "resonance"
+            | "depth"
+            | "pw"
+            | "morph"
+            | "warmth"
+            | "blend"
+    ) {
+        ParamSpec {
+            min: 0.0,
+            max: 1.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "drive" {
+        ParamSpec {
+            min: 0.0,
+            max: 10.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "gain" || lower == "output_gain" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "delay_time" || lower == "time" {
+        ParamSpec {
+            min: 0.001,
+            max: 2.0,
+            logarithmic: true,
+            unit: "s",
+        }
+    } else if lower == "rate" {
+        ParamSpec {
+            min: 0.05,
+            max: 20.0,
+            logarithmic: true,
+            unit: "Hz",
+        }
+    } else if lower.contains("db") || lower.starts_with("threshold") {
+        ParamSpec {
+            min: -60.0,
+            max: 12.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "ratio" {
+        ParamSpec {
+            min: 1.0,
+            max: 20.0,
+            logarithmic: false,
+            unit: ":1",
+        }
+    } else if lower == "attack" || lower == "release" {
+        ParamSpec {
+            min: 0.5,
+            max: 1000.0,
+            logarithmic: true,
+            unit: "ms",
+        }
+    } else if lower == "bits" {
+        ParamSpec {
+            min: 1.0,
+            max: 16.0,
+            logarithmic: false,
+            unit: "bit",
+        }
+    } else if lower == "downsample" {
+        ParamSpec {
+            min: 1.0,
+            max: 32.0,
+            logarithmic: false,
+            unit: "x",
+        }
+    } else {
+        ParamSpec {
+            min: -100.0,
+            max: 100.0,
+            logarithmic: false,
+            unit: "",
+        }
+    }
+}
+
+/// Chromatic pitch-class names.
+pub const NOTE_NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+
+/// Scale choices shown in the Sequencer and Devices harmony controls.
+pub const SCALE_TYPES: &[&str] = &[
+    "Major",
+    "Minor",
+    "Dorian",
+    "Phrygian",
+    "Lydian",
+    "Mixolydian",
+    "Pentatonic",
+    "WholeTone",
+    "Chromatic",
+];
+
+/// Format a MIDI note number (e.g. `60.0` -> `"C4"`, `60.5` -> `"C4+50c"`).
+pub fn midi_note_name(note: f64) -> String {
+    let nearest = note.round() as i32;
+    let cents = ((note - nearest as f64) * 100.0).round() as i32;
+    let pitch_class = nearest.rem_euclid(12) as usize;
+    let octave = nearest.div_euclid(12) - 1;
+    if cents == 0 {
+        format!("{}{}", NOTE_NAMES[pitch_class], octave)
+    } else {
+        format!("{}{}{:+}c", NOTE_NAMES[pitch_class], octave, cents)
+    }
+}
+
+fn scale_intervals(scale_type: &str) -> Option<&'static [i32]> {
+    match scale_type {
+        "Major" => Some(&[0, 2, 4, 5, 7, 9, 11]),
+        "Minor" => Some(&[0, 2, 3, 5, 7, 8, 10]),
+        "Dorian" => Some(&[0, 2, 3, 5, 7, 9, 10]),
+        "Phrygian" => Some(&[0, 1, 3, 5, 7, 8, 10]),
+        "Lydian" => Some(&[0, 2, 4, 6, 7, 9, 11]),
+        "Mixolydian" => Some(&[0, 2, 4, 5, 7, 9, 10]),
+        "Pentatonic" => Some(&[0, 2, 4, 7, 9]),
+        "WholeTone" => Some(&[0, 2, 4, 6, 8, 10]),
+        "Chromatic" => None,
+        _ => Some(&[0, 2, 4, 5, 7, 9, 11]),
+    }
+}
+
+/// Snap a MIDI note number to the nearest pitch class in the given scale and root.
+pub fn snap_note_to_scale(note: f64, root_note: u8, scale_type: &str) -> f64 {
+    let Some(intervals) = scale_intervals(scale_type) else {
+        return note;
+    };
+    let rounded = note.round() as i32;
+    let root = (root_note % 12) as i32;
+    let rel = (rounded - root).rem_euclid(12);
+    let mut best_interval = intervals[0];
+    let mut best_dist = 12;
+    for &iv in intervals {
+        let diff = (rel - iv).abs();
+        let dist = diff.min(12 - diff);
+        if dist < best_dist {
+            best_dist = dist;
+            best_interval = iv;
+        }
+    }
+    let mut delta = best_interval - rel;
+    if delta > 6 {
+        delta -= 12;
+    } else if delta < -6 {
+        delta += 12;
+    }
+    (rounded + delta).clamp(0, 127) as f64
+}

@@ -1,0 +1,217 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+use super::*;
+use std::sync::Arc;
+use summoner_core::node::ProcessContext;
+use summoner_core::param_bus::ParamBus;
+use summoner_engine::{render_project_to_wav, GraphRunner};
+use summoner_project::schema::VoiceMode;
+
+#[test]
+fn mixer_sequencer_devices_and_undo_redo() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(!s.dirty);
+    assert!(!s.can_undo());
+
+    // Mixer edits
+    assert!(s.apply(Command::SetTrackGain {
+        track_id: 1,
+        gain: 1.5
+    }));
+    assert!(s.dirty);
+    assert!((s.project.tracks[0].gain - 1.5).abs() < 1e-5);
+    assert!(s.apply(Command::ToggleTrackMute { track_id: 1 }));
+    assert!(s.project.tracks[0].muted);
+    assert!(s.apply(Command::ToggleTrackSolo { track_id: 2 }));
+    assert!(s.project.tracks[1].soloed);
+
+    // Harmony & scale lock snapping
+    assert!(s.apply(Command::SetTrackHarmony {
+        track_id: 1,
+        root_note: 0,
+        scale_type: "Major".to_string(),
+        scale_lock: true,
+    }));
+    assert!(s.apply(Command::SetStepNote {
+        track_id: 1,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 63.0, // D#4 snaps to D4 (62) or E4 (64) in C Major
+    }));
+    let snapped = s.project.tracks[0].clips[0].steps[0].note;
+    assert!(snapped == 62.0 || snapped == 64.0, "got {snapped}");
+
+    // Sequencer legacy `sequence` + `clips` indexing
+    s.project.tracks[0].sequence = Some(empty_clip(0.0, 4, 0.5, "Legacy"));
+    assert_eq!(track_clip_count(&s.project.tracks[0]), 2);
+    assert!(s.apply(Command::ToggleStep {
+        track_id: 1,
+        clip_idx: 0,
+        step_idx: 1,
+    }));
+    assert!(s.project.tracks[0].sequence.as_ref().unwrap().steps[1].active);
+
+    // Devices: add, move, set param, remove param on track and master
+    assert!(s.apply(Command::AddDevice {
+        target: DeviceTarget::Master,
+        kind: "LimiterNode".to_string(),
+    }));
+    assert_eq!(s.project.master_nodes.len(), 1);
+    assert!(s.apply(Command::SetDeviceParam {
+        target: DeviceTarget::Master,
+        node_idx: 0,
+        param: "threshold".to_string(),
+        value: -2.5,
+    }));
+    assert_eq!(
+        s.project.master_nodes[0].params.get("threshold"),
+        Some(&-2.5)
+    );
+    assert!(s.apply(Command::MoveDevice {
+        target: DeviceTarget::Track(1),
+        from_idx: 0,
+        to_idx: 1,
+    }));
+    assert_eq!(s.project.tracks[0].nodes[1].kind, "AetherSynth");
+    assert!(s.apply(Command::RemoveDeviceParam {
+        target: DeviceTarget::Master,
+        node_idx: 0,
+        param: "threshold".to_string(),
+    }));
+    assert!(!s.project.master_nodes[0].params.contains_key("threshold"));
+
+    // Transport & voice mode
+    assert!(s.apply(Command::SetBpm(140.0)));
+    assert_eq!(s.project.transport.bpm, 140.0);
+    assert!(s.apply(Command::SetTrackVoiceMode {
+        track_id: 1,
+        mode: VoiceMode::Legato,
+    }));
+    assert_eq!(s.project.tracks[0].voice_mode, VoiceMode::Legato);
+
+    // Undo / Redo roundtrip
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].voice_mode, VoiceMode::Poly);
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[0].voice_mode, VoiceMode::Legato);
+}
+
+#[test]
+fn continuous_edits_coalesce_until_end_gesture() {
+    let mut s = Session::new(starter_project(), None);
+    let rev0 = s.revision();
+    for g in [0.7, 0.65, 0.6, 0.55] {
+        assert!(s.apply(Command::SetTrackGain {
+            track_id: 1,
+            gain: g
+        }));
+    }
+    assert_eq!(s.undo_stack.len(), 1);
+    assert!(s.revision() > rev0);
+
+    s.end_gesture();
+    assert!(s.apply(Command::SetTrackGain {
+        track_id: 1,
+        gain: 0.4
+    }));
+    assert_eq!(s.undo_stack.len(), 2);
+
+    assert!(s.undo());
+    assert!((s.project.tracks[0].gain - 0.55).abs() < 1e-5);
+    assert!(s.undo());
+    assert!((s.project.tracks[0].gain - 0.75).abs() < 1e-5);
+}
+
+#[test]
+fn save_and_open_toml_roundtrip() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::SetBpm(128.0)));
+    assert!(s.apply(Command::AddTrack {
+        name: "Pad".to_string(),
+        instrument: "AtmosphericPadSynth".to_string(),
+    }));
+    let tmp =
+        std::env::temp_dir().join(format!("summoner_ui_roundtrip_{}.toml", std::process::id()));
+    let saved = s.save(Some(tmp.clone())).expect("save failed");
+    assert_eq!(saved, tmp);
+    assert!(!s.dirty);
+
+    let reopened = Session::open(&tmp).expect("open failed");
+    let _ = fs::remove_file(&tmp);
+    assert_eq!(reopened.project.transport.bpm, 128.0);
+    assert_eq!(reopened.project.tracks.len(), 3);
+    assert_eq!(reopened.project.tracks[2].name, "Pad");
+    assert!(!reopened.dirty);
+}
+
+#[test]
+fn live_graph_matches_offline_wav_render() {
+    let mut s = Session::new(starter_project(), None);
+    s.apply(Command::SetTrackGain {
+        track_id: 1,
+        gain: 0.65,
+    });
+    s.apply(Command::ToggleStep {
+        track_id: 1,
+        clip_idx: 0,
+        step_idx: 1,
+    });
+    s.apply(Command::AddDevice {
+        target: DeviceTarget::Track(2),
+        kind: "FilterSVF".to_string(),
+    });
+
+    let num_frames: usize = 24_000; // 0.5s at 48 kHz
+    let block_size: usize = 64;
+    let sr = s.project.transport.sample_rate;
+    let bpm = s.project.transport.bpm;
+
+    // Live path: GraphRunner::new(&project)
+    let mut runner = GraphRunner::new(&s.project);
+    let param_bus = Arc::new(ParamBus::new());
+    let mut live_l = vec![0.0f32; num_frames];
+    let mut live_r = vec![0.0f32; num_frames];
+    let mut done = 0usize;
+    while done < num_frames {
+        let n = (num_frames - done).min(block_size);
+        let mut ctx = ProcessContext::new(sr, bpm, done as u64);
+        ctx.is_playing = true;
+        ctx.param_bus = Some(Arc::clone(&param_bus));
+        let mut slices = [&mut live_l[done..done + n], &mut live_r[done..done + n]];
+        runner.process_block(n, &ctx, &mut slices);
+        done += n;
+    }
+
+    let peak = live_l
+        .iter()
+        .chain(live_r.iter())
+        .fold(0.0f32, |acc, &v| acc.max(v.abs()));
+    assert!(peak > 0.01, "expected audible starter session, got {peak}");
+
+    // Offline path: render_project_to_wav
+    let tmp_wav =
+        std::env::temp_dir().join(format!("summoner_ui_parity_{}.wav", std::process::id()));
+    let written = render_project_to_wav(&s.project, &tmp_wav, Some(num_frames), None)
+        .expect("offline render failed");
+    assert_eq!(written, num_frames);
+
+    let mut reader = hound::WavReader::open(&tmp_wav).expect("open wav failed");
+    let samples: Vec<f32> = reader
+        .samples::<i16>()
+        .map(|res| res.expect("bad sample") as f32 / i16::MAX as f32)
+        .collect();
+    let _ = fs::remove_file(&tmp_wav);
+
+    assert_eq!(samples.len(), num_frames * 2);
+    let mut max_diff = 0.0f32;
+    for i in 0..num_frames {
+        max_diff = max_diff.max((live_l[i] - samples[i * 2]).abs());
+        max_diff = max_diff.max((live_r[i] - samples[i * 2 + 1]).abs());
+    }
+    assert!(
+        max_diff < 2e-4,
+        "live and offline render diverged: max_diff={max_diff}"
+    );
+}
