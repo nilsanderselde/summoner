@@ -24,10 +24,12 @@ pub enum TransportAction {
     StopAndRewind,
     MetronomeToggle,
     AudioSettings,
+    Shortcuts,
     Open,
     Save,
     SaveAs,
     ExportWav,
+    ExportStems,
     NewSession,
     Undo,
     Redo,
@@ -78,6 +80,10 @@ pub fn show(
                 action = Some(TransportAction::ExportWav);
                 ui.close_menu();
             }
+            if ui.button("Export Stems...").clicked() {
+                action = Some(TransportAction::ExportStems);
+                ui.close_menu();
+            }
         });
 
         let undo_btn = ui.add_enabled(session.can_undo(), egui::Button::new("↶"));
@@ -124,8 +130,15 @@ pub fn show(
             }
         }
 
-        // Right: Audio settings, Stereo meter, Bar:Beat, BPM, Loop, Click, Play, Rewind
+        // Right: Shortcuts, Audio settings, Stereo meter, Bar:Beat, BPM, Loop, Click, Play, Rewind
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(egui::Button::new("?").min_size(egui::vec2(24.0, 26.0)))
+                .on_hover_text("Shortcuts & tips (F1)")
+                .clicked()
+            {
+                action = Some(TransportAction::Shortcuts);
+            }
             if ui
                 .add(egui::Button::new("⚙").min_size(egui::vec2(26.0, 26.0)))
                 .on_hover_text("Audio device & buffer settings")

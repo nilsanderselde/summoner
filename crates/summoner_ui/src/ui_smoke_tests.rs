@@ -35,6 +35,15 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         root_note: 0,
         quality: "min".to_string(),
     });
+    session.apply(crate::command::Command::AddMarker {
+        name: "Intro".to_string(),
+        beat: 0.0,
+    });
+    let mut show_shortcuts = true;
+    let out_help = ctx.run(raw_input_1280x800(), |ctx| {
+        crate::shortcuts_modal::show(ctx, &mut show_shortcuts);
+    });
+    assert!(!out_help.shapes.is_empty());
     let mut view = MainView::Sequencer;
     let mut selected_track_id = Some(1u64);
     let mut selected_clip_idx = 0usize;

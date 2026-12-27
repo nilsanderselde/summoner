@@ -6,7 +6,8 @@
 
 use crate::session::track_clip_mut;
 use summoner_project::schema::{
-    AutomationCurve, AutomationEventConfig, AutomationLaneConfig, ChordEventConfig, ProjectConfig,
+    AutomationCurve, AutomationEventConfig, AutomationLaneConfig, ChordEventConfig, MarkerConfig,
+    ProjectConfig,
 };
 
 pub fn set_step_probability(
@@ -235,5 +236,61 @@ pub fn remove_chord_event(project: &mut ProjectConfig, index: usize) -> bool {
         return false;
     }
     project.transport.chord_track.remove(index);
+    true
+}
+
+pub fn duplicate_track(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(pos) = project.tracks.iter().position(|t| t.id == track_id) else {
+        return false;
+    };
+    let mut dup = project.tracks[pos].clone();
+    dup.id = project.next_track_id();
+    dup.name = format!("{} (Copy)", dup.name);
+    project.tracks.insert(pos + 1, dup);
+    true
+}
+
+pub fn set_track_follow_chords(project: &mut ProjectConfig, track_id: u64, follow: bool) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.follow_chord_track == follow {
+        return false;
+    }
+    track.follow_chord_track = follow;
+    true
+}
+
+pub fn set_track_transpose(project: &mut ProjectConfig, track_id: u64, semitones: i8) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next = semitones.clamp(-24, 24);
+    if track.midi_transpose == next {
+        return false;
+    }
+    track.midi_transpose = next;
+    true
+}
+
+pub fn add_marker(project: &mut ProjectConfig, name: String, beat: f64) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || !beat.is_finite() {
+        return false;
+    }
+    project.markers.push(MarkerConfig {
+        name: trimmed.to_string(),
+        beat: beat.max(0.0),
+        ..Default::default()
+    });
+    project.markers.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    true
+}
+
+pub fn remove_marker(project: &mut ProjectConfig, index: usize) -> bool {
+    if index >= project.markers.len() {
+        return false;
+    }
+    project.markers.remove(index);
     true
 }

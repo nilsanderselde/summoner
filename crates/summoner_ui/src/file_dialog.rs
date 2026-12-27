@@ -31,3 +31,10 @@ pub fn export_wav(default_name: &str) -> Option<PathBuf> {
         .add_filter("WAV Audio", &["wav"])
         .save_file()
 }
+
+/// Prompt the user for a folder to export per-track WAV stems into.
+pub fn export_stems_dir() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export Stems Folder")
+        .pick_folder()
+}

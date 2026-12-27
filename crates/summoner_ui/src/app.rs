@@ -13,6 +13,7 @@ use crate::mixer::{self, MixerAction, MixerMeters};
 use crate::scope::ScopeBuffer;
 use crate::sequencer::{self, SeqEditMode, SequencerParams};
 use crate::session::{self, Session};
+use crate::shortcuts_modal;
 use crate::theme;
 use crate::transport::{self, MainView, TransportAction, TransportState};
 use egui::{Color32, Key, RichText, Rounding, Sense, Stroke};
@@ -23,8 +24,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use summoner_core::param_bus::ParamBus;
 use summoner_engine::{
-    render_project_to_wav, spawn_live_engine, spawn_live_engine_with_settings, AudioDeviceInfo,
-    AudioEngineSettings, LiveEngineHandle,
+    bounce_project_stems_to_wav, render_project_to_wav, spawn_live_engine,
+    spawn_live_engine_with_settings, AudioDeviceInfo, AudioEngineSettings, LiveEngineHandle,
+    StemBounceOptions,
 };
 use summoner_project::schema::{AutomationCurve, ProjectConfig};
 
@@ -44,6 +46,7 @@ pub struct App {
     auto_curve: AutomationCurve,
     metronome_enabled: bool,
     show_audio_settings: bool,
+    show_shortcuts: bool,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     device_search: String,
@@ -84,6 +87,7 @@ impl App {
             auto_curve: AutomationCurve::Linear,
             metronome_enabled: false,
             show_audio_settings: false,
+            show_shortcuts: false,
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
             device_search: String::new(),
@@ -169,6 +173,9 @@ impl App {
             TransportAction::AudioSettings => {
                 self.show_audio_settings = !self.show_audio_settings;
             }
+            TransportAction::Shortcuts => {
+                self.show_shortcuts = !self.show_shortcuts;
+            }
             TransportAction::NewSession => {
                 let proj = session::starter_project();
                 self.engine.set_playing(false);
@@ -236,6 +243,25 @@ impl App {
                     }
                 }
             }
+            TransportAction::ExportStems => {
+                if let Some(dir) = file_dialog::export_stems_dir() {
+                    let opts = StemBounceOptions {
+                        sample_rate: self.session.project.transport.sample_rate,
+                        filename_prefix: Some(sanitize_filename(&self.session.project.name)),
+                        ..Default::default()
+                    };
+                    match bounce_project_stems_to_wav(&self.session.project, &dir, &opts) {
+                        Ok(report) => {
+                            self.set_status(format!(
+                                "Exported {} stems to {}",
+                                report.stem_files.len(),
+                                dir.display()
+                            ));
+                        }
+                        Err(e) => self.set_status(format!("Stem export failed: {e}")),
+                    }
+                }
+            }
             TransportAction::Undo => {
                 self.session.undo();
                 self.ensure_valid_selection();
@@ -265,6 +291,9 @@ impl App {
             }
             if i.key_pressed(Key::Num3) {
                 new_view = Some(MainView::Devices);
+            }
+            if i.key_pressed(Key::F1) {
+                actions.push(TransportAction::Shortcuts);
             }
             if i.modifiers.command {
                 if i.key_pressed(Key::Z) {
@@ -452,6 +481,26 @@ impl App {
                                     },
                                 );
                             });
+                            // Compact live peak bar inside track sidebar card
+                            let peak = self
+                                .track_peaks
+                                .get(idx)
+                                .map(|(l, r)| l.max(*r))
+                                .unwrap_or(0.0)
+                                .clamp(0.0, 1.0);
+                            let (bar_rect, _) = ui.allocate_exact_size(
+                                egui::vec2(ui.available_width().max(40.0), 3.0),
+                                Sense::hover(),
+                            );
+                            let p = ui.painter();
+                            p.rect_filled(bar_rect, Rounding::same(1.0), theme::BG);
+                            if peak > 0.005 {
+                                let fill = egui::Rect::from_min_size(
+                                    bar_rect.min,
+                                    egui::vec2(bar_rect.width() * peak, bar_rect.height()),
+                                );
+                                p.rect_filled(fill, Rounding::same(1.0), t_col);
+                            }
                         });
                     ui.add_space(4.0);
                 }
@@ -472,9 +521,17 @@ impl App {
             });
             if let Some(tid) = self.selected_track_id {
                 if ui
+                    .button("Dup")
+                    .on_hover_text("Duplicate selected track")
+                    .clicked()
+                {
+                    self.session
+                        .apply(Command::DuplicateTrack { track_id: tid });
+                }
+                if ui
                     .add_enabled(
                         self.session.project.tracks.len() > 1,
-                        egui::Button::new("Delete"),
+                        egui::Button::new("Del"),
                     )
                     .clicked()
                 {
@@ -655,6 +712,8 @@ impl eframe::App for App {
             self.engine = fresh;
             self.set_status("Audio engine restarted with updated settings.");
         }
+
+        shortcuts_modal::show(ctx, &mut self.show_shortcuts);
 
         if ctx.input(|i| i.pointer.any_released()) {
             self.session.end_gesture();

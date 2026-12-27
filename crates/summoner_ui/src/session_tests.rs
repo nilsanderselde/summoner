@@ -413,3 +413,37 @@ fn stereo_width_phase_chords_and_master_fade() {
         "master fade-out should attenuate end: start={start_rms}, end={end_rms}"
     );
 }
+
+#[test]
+fn duplicate_track_follow_chords_transpose_and_markers() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::DuplicateTrack { track_id: 1 }));
+    assert_eq!(s.project.tracks.len(), 3);
+    assert_eq!(s.project.tracks[1].name, "Lead (Copy)");
+    assert_ne!(s.project.tracks[0].id, s.project.tracks[1].id);
+    assert_eq!(s.project.tracks[1].nodes.len(), 2);
+
+    assert!(s.apply(Command::SetTrackFollowChords {
+        track_id: 1,
+        follow: true,
+    }));
+    assert!(s.project.tracks[0].follow_chord_track);
+    assert!(s.apply(Command::SetTrackTranspose {
+        track_id: 1,
+        semitones: 30, // clamps to 24
+    }));
+    assert_eq!(s.project.tracks[0].midi_transpose, 24);
+
+    assert!(s.apply(Command::AddMarker {
+        name: "Drop".to_string(),
+        beat: 16.0,
+    }));
+    assert!(s.apply(Command::AddMarker {
+        name: "Intro".to_string(),
+        beat: 0.0,
+    }));
+    assert_eq!(s.project.markers.len(), 2);
+    assert_eq!(s.project.markers[0].name, "Intro");
+    assert!(s.apply(Command::RemoveMarker { index: 0 }));
+    assert_eq!(s.project.markers[0].name, "Drop");
+}

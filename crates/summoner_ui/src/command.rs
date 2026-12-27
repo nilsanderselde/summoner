@@ -41,6 +41,9 @@ pub enum Command {
         name: String,
         instrument: String,
     },
+    DuplicateTrack {
+        track_id: u64,
+    },
     RemoveTrack {
         track_id: u64,
     },
@@ -87,6 +90,21 @@ pub enum Command {
         root_note: u8,
         scale_type: String,
         scale_lock: bool,
+    },
+    SetTrackFollowChords {
+        track_id: u64,
+        follow: bool,
+    },
+    SetTrackTranspose {
+        track_id: u64,
+        semitones: i8,
+    },
+    AddMarker {
+        name: String,
+        beat: f64,
+    },
+    RemoveMarker {
+        index: usize,
     },
     SetTrackTuning {
         track_id: u64,

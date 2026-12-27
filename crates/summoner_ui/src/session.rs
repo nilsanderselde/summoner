@@ -382,6 +382,9 @@ impl Session {
                 });
                 true
             }
+            Command::DuplicateTrack { track_id } => {
+                crate::session_auto::duplicate_track(&mut self.project, track_id)
+            }
             Command::RemoveTrack { track_id } => {
                 let before = self.project.tracks.len();
                 self.project.tracks.retain(|t| t.id != track_id);
@@ -480,6 +483,19 @@ impl Session {
                 track.scale_type = scale_type;
                 track.scale_lock = scale_lock;
                 true
+            }
+            Command::SetTrackFollowChords { track_id, follow } => {
+                crate::session_auto::set_track_follow_chords(&mut self.project, track_id, follow)
+            }
+            Command::SetTrackTranspose {
+                track_id,
+                semitones,
+            } => crate::session_auto::set_track_transpose(&mut self.project, track_id, semitones),
+            Command::AddMarker { name, beat } => {
+                crate::session_auto::add_marker(&mut self.project, name, beat)
+            }
+            Command::RemoveMarker { index } => {
+                crate::session_auto::remove_marker(&mut self.project, index)
             }
             Command::SetTrackTuning {
                 track_id,

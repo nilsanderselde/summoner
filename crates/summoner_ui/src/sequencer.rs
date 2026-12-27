@@ -266,6 +266,8 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
     let mut root_note = track_ref.root_note;
     let mut scale_type = track_ref.scale_type.clone();
     let mut scale_lock = track_ref.scale_lock;
+    let mut follow_chords = track_ref.follow_chord_track;
+    let mut transpose = track_ref.midi_transpose;
     let edo_opt = track_ref.tuning_edo;
     let root_hz_opt = track_ref.tuning_root_hz;
 
@@ -314,6 +316,31 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 root_note,
                 scale_type: scale_type.clone(),
                 scale_lock,
+            });
+        }
+        if ui
+            .checkbox(&mut follow_chords, "Chords")
+            .on_hover_text("Transpose notes to follow Timeline chord track")
+            .changed()
+        {
+            session.apply(Command::SetTrackFollowChords {
+                track_id,
+                follow: follow_chords,
+            });
+        }
+        if ui
+            .add(
+                egui::DragValue::new(&mut transpose)
+                    .range(-24..=24)
+                    .prefix("Tr ")
+                    .suffix(" st"),
+            )
+            .on_hover_text("Track MIDI transpose (semitones)")
+            .changed()
+        {
+            session.apply(Command::SetTrackTranspose {
+                track_id,
+                semitones: transpose,
             });
         }
 

@@ -11,6 +11,7 @@ use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
 
 const CHORD_QUALITIES: &[&str] = &["Maj", "min", "min7", "dom7", "sus4"];
+const MARKER_NAMES: &[&str] = &["Intro", "Verse", "Drop", "Break", "Outro"];
 
 /// Ephemeral parameters for the timeline panel.
 pub struct TimelineParams<'a> {
@@ -82,6 +83,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 );
             }
         });
+        ui.menu_button("+ Mark ▾", |ui| {
+            let beat = (params.current_beat * 4.0).round() / 4.0;
+            for &label in MARKER_NAMES {
+                if ui.button(label).clicked() {
+                    session.apply(Command::AddMarker {
+                        name: label.to_string(),
+                        beat,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
         ui.separator();
         ui.label(RichText::new("Zoom").small().color(theme::TEXT_MUTED));
         ui.add(egui::Slider::new(params.px_per_beat, 24.0..=120.0).show_value(false));
@@ -112,6 +125,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     let chord_h = 22.0;
     let mut pending_move: Option<(u64, usize, f64, f64)> = None;
     let mut pending_remove_chord: Option<usize> = None;
+    let mut pending_remove_marker: Option<usize> = None;
 
     egui::ScrollArea::both()
         .id_source("timeline_scroll")
@@ -175,6 +189,39 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 if let Some(pos) = ruler_resp.interact_pointer_pos() {
                     let beat = ((pos.x - ruler_rect.left()) / px).max(0.0) as f64;
                     *params.seek_beat = Some((beat * 4.0).round() / 4.0);
+                }
+            }
+
+            // Section markers along the ruler
+            for (mi, marker) in session.project.markers.iter().enumerate() {
+                let mx = ruler_rect.left() + marker.beat as f32 * px;
+                let tag_rect = Rect::from_min_size(
+                    Pos2::new(mx, ruler_rect.top() + 1.0),
+                    egui::vec2((marker.name.len() as f32 * 6.5 + 10.0).max(34.0), 15.0),
+                );
+                let p = ui.painter();
+                p.line_segment(
+                    [
+                        Pos2::new(mx, ruler_rect.top()),
+                        Pos2::new(mx, ruler_rect.bottom()),
+                    ],
+                    Stroke::new(1.5_f32, theme::MUTE_AMBER),
+                );
+                p.rect_filled(tag_rect, Rounding::same(2.0), theme::MUTE_AMBER);
+                p.text(
+                    tag_rect.left_center() + egui::vec2(4.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    &marker.name,
+                    egui::FontId::proportional(9.5),
+                    theme::BG,
+                );
+                let m_resp = ui
+                    .interact(tag_rect, egui::Id::new(("tl_marker", mi)), Sense::click())
+                    .on_hover_text("Click to jump • Right-click to remove marker");
+                if m_resp.secondary_clicked() {
+                    pending_remove_marker = Some(mi);
+                } else if m_resp.clicked() {
+                    *params.seek_beat = Some(marker.beat);
                 }
             }
 
@@ -353,6 +400,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     }
     if let Some(index) = pending_remove_chord {
         session.apply(Command::RemoveChordEvent { index });
+    }
+    if let Some(index) = pending_remove_marker {
+        session.apply(Command::RemoveMarker { index });
     }
 }
 

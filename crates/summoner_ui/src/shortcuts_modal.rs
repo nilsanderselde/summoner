@@ -1,0 +1,54 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Compact keyboard shortcuts & quick-workflow reference modal.
+
+use crate::theme;
+use egui::{Context, RichText};
+
+const SHORTCUTS: &[(&str, &str)] = &[
+    ("Space", "Play / Stop transport"),
+    ("1 / 2 / 3", "Switch Sequencer / Mixer / Devices"),
+    ("Ctrl+Z", "Undo last edit"),
+    ("Ctrl+Y / Ctrl+Shift+Z", "Redo edit"),
+    ("Ctrl+S", "Save project (.toml)"),
+    ("Ctrl+O", "Open project (.toml)"),
+    ("F1", "Toggle this shortcuts guide"),
+    (
+        "Double-click slider",
+        "Reset fader, pan, width, or device param",
+    ),
+    ("Drag on Timeline ruler", "Seek playhead"),
+    ("Drag on Clip block", "Move clip horizontally"),
+    ("Drag on Step / Piano Roll", "Paint active notes"),
+    (
+        "Right-click Auto / Marker",
+        "Delete breakpoint or section marker",
+    ),
+];
+
+/// Render the Shortcuts reference window when `open` is true.
+pub fn show(ctx: &Context, open: &mut bool) {
+    if !*open {
+        return;
+    }
+    egui::Window::new("Shortcuts & Tips")
+        .open(open)
+        .resizable(false)
+        .collapsible(false)
+        .default_width(380.0)
+        .show(ctx, |ui| {
+            egui::Grid::new("shortcuts_grid")
+                .num_columns(2)
+                .spacing([18.0, 6.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for &(key, desc) in SHORTCUTS {
+                        ui.label(RichText::new(key).monospace().strong().color(theme::ACCENT));
+                        ui.label(RichText::new(desc).color(theme::TEXT));
+                        ui.end_row();
+                    }
+                });
+        });
+}

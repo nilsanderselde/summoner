@@ -30,6 +30,8 @@ mod scope;
 #[cfg(feature = "gui")]
 mod sequencer;
 #[cfg(feature = "gui")]
+mod shortcuts_modal;
+#[cfg(feature = "gui")]
 mod step_grid;
 #[cfg(feature = "gui")]
 mod theme;
