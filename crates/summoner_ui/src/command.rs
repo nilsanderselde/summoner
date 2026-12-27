@@ -455,6 +455,17 @@ pub enum Command {
         node_idx: usize,
         param: String,
     },
+    SetParamModulation {
+        dest_track_id: u64,
+        dest_node_idx: usize,
+        param_id: String,
+        source_track_id: Option<u64>,
+        min: f32,
+        max: f32,
+        depth: f32,
+        inverted: bool,
+        mode: summoner_project::schema::ModulationLinkMode,
+    },
 
     // Session
     LoadProject {
@@ -554,6 +565,12 @@ impl Command {
                 param,
                 ..
             } => Some(format!("dev.{}.{node_idx}.{param}", target.key())),
+            Command::SetParamModulation {
+                dest_track_id,
+                dest_node_idx,
+                param_id,
+                ..
+            } => Some(format!("mod.{dest_track_id}.{dest_node_idx}.{param_id}")),
             _ => None,
         }
     }

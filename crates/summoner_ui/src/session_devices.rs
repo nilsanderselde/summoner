@@ -85,6 +85,21 @@ pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx
         return false;
     }
     nodes.remove(node_idx);
+    if let DeviceTarget::Track(tid) = target {
+        project.modulation_links.retain_mut(|m| {
+            if m.dest_track_id != tid {
+                return true;
+            }
+            match m.dest_node_idx {
+                Some(idx) if idx == node_idx => false,
+                Some(idx) if idx > node_idx => {
+                    m.dest_node_idx = Some(idx - 1);
+                    true
+                }
+                _ => true,
+            }
+        });
+    }
     true
 }
 

@@ -360,6 +360,9 @@ impl Session {
                 self.project
                     .sidechain_routes
                     .retain(|r| r.source_track_id != track_id && r.dest_track_id != track_id);
+                self.project
+                    .modulation_links
+                    .retain(|m| m.source_track_id != track_id && m.dest_track_id != track_id);
                 for t in &mut self.project.tracks {
                     t.sends.retain(|s| s.target_track_id != track_id);
                     if let Some(ref bus_name) = removed_bus_name {
@@ -773,6 +776,28 @@ impl Session {
                 node_idx,
                 param,
             ),
+            Command::SetParamModulation {
+                dest_track_id,
+                dest_node_idx,
+                param_id,
+                source_track_id,
+                min,
+                max,
+                depth,
+                inverted,
+                mode,
+            } => crate::session_routing::set_param_modulation(
+                &mut self.project,
+                dest_track_id,
+                dest_node_idx,
+                param_id,
+                source_track_id,
+                min,
+                max,
+                depth,
+                inverted,
+                mode,
+            ),
             Command::SetStepActive {
                 track_id,
                 clip_idx,
@@ -989,3 +1014,7 @@ impl Session {
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_tests_ext.rs"]
+mod tests_ext;

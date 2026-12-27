@@ -7,7 +7,9 @@
 use crate::catalog;
 use crate::session_starter::TRACK_PALETTE;
 use summoner_project::audio_clip::AudioClipConfig;
-use summoner_project::schema::{NodeConfig, ProjectConfig, TrackConfig};
+use summoner_project::schema::{
+    ModulationLinkConfig, ModulationLinkMode, NodeConfig, ProjectConfig, TrackConfig,
+};
 
 /// Strip raw PCM freeze buffers from a cloned project (used before TOML saves and undo snapshots).
 pub fn strip_frozen_buffers(project: &mut ProjectConfig) {
@@ -292,5 +294,67 @@ pub fn toggle_reference_ab(project: &mut ProjectConfig) -> bool {
         return false;
     }
     project.reference_ab_active = !project.reference_ab_active;
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn set_param_modulation(
+    project: &mut ProjectConfig,
+    dest_track_id: u64,
+    dest_node_idx: usize,
+    param_id: String,
+    source_track_id: Option<u64>,
+    min: f32,
+    max: f32,
+    depth: f32,
+    inverted: bool,
+    mode: ModulationLinkMode,
+) -> bool {
+    let trimmed = param_id.trim();
+    if trimmed.is_empty() || !min.is_finite() || !max.is_finite() || !depth.is_finite() {
+        return false;
+    }
+    if !project.tracks.iter().any(|t| t.id == dest_track_id) {
+        return false;
+    }
+    let next_link = match source_track_id {
+        None => None,
+        Some(src_id) => {
+            if src_id == dest_track_id || !project.tracks.iter().any(|t| t.id == src_id) {
+                return false;
+            }
+            Some(ModulationLinkConfig {
+                source_track_id: src_id,
+                dest_track_id,
+                dest_node_idx: Some(dest_node_idx),
+                param_id: trimmed.to_string(),
+                min,
+                max,
+                attack_ms: 5.0,
+                release_ms: 80.0,
+                depth: depth.clamp(0.0, 2.0),
+                inverted,
+                mode,
+                enabled: true,
+            })
+        }
+    };
+    let mut next_links: Vec<ModulationLinkConfig> = project
+        .modulation_links
+        .iter()
+        .filter(|m| {
+            !(m.dest_track_id == dest_track_id
+                && m.dest_node_idx == Some(dest_node_idx)
+                && m.param_id == trimmed)
+        })
+        .cloned()
+        .collect();
+    if let Some(link) = next_link {
+        next_links.push(link);
+    }
+    if next_links == project.modulation_links {
+        return false;
+    }
+    project.modulation_links = next_links;
     true
 }

@@ -92,6 +92,17 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     });
     session.apply(crate::command::Command::SetReferenceTrack(Some(t1_id)));
     session.apply(crate::command::Command::ToggleReferenceAb);
+    session.apply(crate::command::Command::SetParamModulation {
+        dest_track_id: t1_id,
+        dest_node_idx: 0,
+        param_id: "gain".to_string(),
+        source_track_id: Some(t0_id),
+        min: 0.2,
+        max: 1.0,
+        depth: 0.9,
+        inverted: false,
+        mode: summoner_project::schema::ModulationLinkMode::EnvelopeFollower,
+    });
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {
