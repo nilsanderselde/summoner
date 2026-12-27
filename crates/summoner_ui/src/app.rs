@@ -26,7 +26,7 @@ use summoner_core::param_bus::ParamBus;
 use summoner_engine::{
     bounce_project_stems_to_wav, render_project_to_wav, spawn_live_engine,
     spawn_live_engine_with_settings, AudioDeviceInfo, AudioEngineSettings, LiveEngineHandle,
-    StemBounceOptions,
+    MidiPortInfo, StemBounceOptions,
 };
 use summoner_project::schema::{AutomationCurve, ProjectConfig};
 
@@ -49,6 +49,10 @@ pub struct App {
     show_shortcuts: bool,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
+    cached_midi_ports: Option<Vec<MidiPortInfo>>,
+    keys_mode: bool,
+    keys_octave: i32,
+    held_keys: Vec<(Key, u8)>,
     device_search: String,
     device_filter: catalog::DeviceBrowserFilter,
     show_device_picker: bool,
@@ -97,6 +101,10 @@ impl App {
             show_shortcuts: false,
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
+            cached_midi_ports: None,
+            keys_mode: false,
+            keys_octave: 4,
+            held_keys: Vec::new(),
             device_search: String::new(),
             device_filter: catalog::DeviceBrowserFilter::All,
             show_device_picker: false,
@@ -208,6 +216,19 @@ impl App {
                         self.session
                             .apply(Command::SetBpm((bpm * 10.0).round() / 10.0));
                     }
+                }
+            }
+            TransportAction::ToggleKeys => {
+                self.keys_mode = !self.keys_mode;
+                self.release_held_keys();
+                if self.keys_mode {
+                    self.set_status(format!(
+                        "Keys mode ON (C{}–C{}) — play A–K, Z/X octave",
+                        self.keys_octave,
+                        self.keys_octave + 1
+                    ));
+                } else {
+                    self.set_status("Keys mode OFF.");
                 }
             }
             TransportAction::AudioSettings => {
@@ -326,9 +347,91 @@ impl App {
         }
     }
 
+    fn release_held_keys(&mut self) {
+        if let Some(tid) = self.selected_track_id {
+            if let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) {
+                for (_, note) in self.held_keys.drain(..) {
+                    self.engine.audition_note(t_idx, note, 0.0, false);
+                }
+            }
+        }
+        self.held_keys.clear();
+    }
+
+    fn handle_keys_piano(&mut self, ctx: &egui::Context) {
+        const KEY_MAP: &[(Key, i32)] = &[
+            (Key::A, 0),
+            (Key::W, 1),
+            (Key::S, 2),
+            (Key::E, 3),
+            (Key::D, 4),
+            (Key::F, 5),
+            (Key::T, 6),
+            (Key::G, 7),
+            (Key::Y, 8),
+            (Key::H, 9),
+            (Key::U, 10),
+            (Key::J, 11),
+            (Key::K, 12),
+        ];
+        let Some(tid) = self.selected_track_id else {
+            return;
+        };
+        let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) else {
+            return;
+        };
+        let mut oct_delta = 0i32;
+        let mut pressed = Vec::new();
+        let mut released = Vec::new();
+        ctx.input(|i| {
+            if i.modifiers.command {
+                return;
+            }
+            if i.key_pressed(Key::Z) {
+                oct_delta -= 1;
+            }
+            if i.key_pressed(Key::X) {
+                oct_delta += 1;
+            }
+            for &(key, semi) in KEY_MAP {
+                if i.key_pressed(key) {
+                    let note = ((self.keys_octave + 1) * 12 + semi).clamp(0, 127) as u8;
+                    pressed.push((key, note));
+                }
+                if i.key_released(key) {
+                    released.push(key);
+                }
+            }
+        });
+        if oct_delta != 0 {
+            self.release_held_keys();
+            self.keys_octave = (self.keys_octave + oct_delta).clamp(1, 7);
+            self.set_status(format!(
+                "Keys octave: C{}–C{}",
+                self.keys_octave,
+                self.keys_octave + 1
+            ));
+        }
+        for key in released {
+            if let Some(pos) = self.held_keys.iter().position(|&(k, _)| k == key) {
+                let (_, note) = self.held_keys.remove(pos);
+                self.engine.audition_note(t_idx, note, 0.0, false);
+            }
+        }
+        for (key, note) in pressed {
+            if !self.held_keys.iter().any(|&(k, _)| k == key) {
+                self.engine.audition_note(t_idx, note, 0.85, true);
+                self.held_keys.push((key, note));
+            }
+        }
+    }
+
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.wants_keyboard_input() {
             return;
+        }
+        if self.keys_mode {
+            self.handle_keys_piano(ctx);
         }
         let mut actions = Vec::new();
         let mut new_view = None;
@@ -354,7 +457,7 @@ impl App {
             if i.key_pressed(Key::F1) {
                 actions.push(TransportAction::Shortcuts);
             }
-            if !i.modifiers.command {
+            if !i.modifiers.command && !self.keys_mode {
                 if i.key_pressed(Key::M) {
                     toggle_mute = true;
                 }
@@ -716,6 +819,7 @@ impl eframe::App for App {
                         master_lufs: self.master_lufs,
                         cpu_load_pct,
                         midi_active: self.engine.is_midi_active(),
+                        keys_mode: self.keys_mode,
                         renaming_project: &mut self.renaming_project,
                         project_name_buf: &mut self.project_name_buf,
                     },
@@ -871,9 +975,12 @@ impl eframe::App for App {
             &mut self.show_audio_settings,
             &mut self.audio_settings,
             &mut self.cached_audio_devices,
-            cpu_load_pct,
-            self.engine.xruns(),
-            self.engine.reconnects(),
+            &mut self.cached_midi_ports,
+            audio_settings::EngineStats {
+                cpu_load_pct,
+                xruns: self.engine.xruns(),
+                reconnects: self.engine.reconnects(),
+            },
         ) {
             let was_playing = self.engine.is_playing();
             let prev_frame = self.engine.frame_position.load(Ordering::Relaxed);

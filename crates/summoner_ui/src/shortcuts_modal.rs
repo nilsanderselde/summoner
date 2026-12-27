@@ -11,7 +11,11 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Space", "Play / Stop transport"),
     ("Home", "Stop and rewind to bar 1"),
     ("L", "Toggle transport loop"),
-    ("M / S", "Mute / Solo selected track"),
+    ("M / S", "Mute / Solo selected track (off in Keys mode)"),
+    (
+        "Keys (A–K / Z,X)",
+        "Play laptop keyboard piano / shift octave",
+    ),
     ("1 / 2 / 3", "Switch Sequencer / Mixer / Devices"),
     ("Ctrl+Z", "Undo last edit"),
     ("Ctrl+Y / Ctrl+Shift+Z", "Redo edit"),

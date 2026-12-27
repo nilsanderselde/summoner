@@ -20,6 +20,7 @@ pub struct StepGridCtx<'a> {
     pub playhead_step: Option<usize>,
     pub paint_state: &'a mut Option<bool>,
     pub show_expr: bool,
+    pub audition_note: &'a mut Option<u8>,
 }
 
 /// Render the horizontal step pad grid with drag-painting, pitch, velocity, and gate.
@@ -32,6 +33,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
         playhead_step,
         paint_state,
         show_expr,
+        audition_note,
     } = ctx;
     let pointer_down = ui.input(|i| i.pointer.primary_down());
 
@@ -115,6 +117,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         step_idx: si,
                                         active: target,
                                     });
+                                    if target {
+                                        *audition_note =
+                                            Some(step.note.round().clamp(0.0, 127.0) as u8);
+                                    }
                                 } else if pointer_down
                                     && pad_resp.hovered()
                                     && ui.rect_contains_pointer(pad_rect)

@@ -26,6 +26,7 @@ pub enum TransportAction {
     StopAndRewind,
     MetronomeToggle,
     TapTempo,
+    ToggleKeys,
     AudioSettings,
     Shortcuts,
     Open,
@@ -49,6 +50,7 @@ pub struct TransportState<'a> {
     pub master_lufs: f32,
     pub cpu_load_pct: f32,
     pub midi_active: bool,
+    pub keys_mode: bool,
     pub renaming_project: &'a mut bool,
     pub project_name_buf: &'a mut String,
 }
@@ -219,6 +221,25 @@ pub fn show(
                         .color(theme::PLAY_GREEN),
                 )
                 .on_hover_text("Hardware MIDI input active");
+            }
+            let keys_btn =
+                egui::Button::new(RichText::new("Keys").small().color(if state.keys_mode {
+                    theme::BG
+                } else {
+                    theme::TEXT
+                }))
+                .fill(if state.keys_mode {
+                    theme::ACCENT
+                } else {
+                    theme::SURFACE
+                })
+                .min_size(egui::vec2(40.0, 26.0));
+            if ui
+                .add(keys_btn)
+                .on_hover_text("Computer keyboard piano (A–K, Z/X octave)")
+                .clicked()
+            {
+                action = Some(TransportAction::ToggleKeys);
             }
 
             let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);

@@ -95,6 +95,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         master_lufs: -14.2,
                         cpu_load_pct: 4.5,
                         midi_active: true,
+                        keys_mode: true,
                         renaming_project: &mut renaming_project,
                         project_name_buf: &mut project_name_buf,
                     },

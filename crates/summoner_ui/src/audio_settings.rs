@@ -5,10 +5,19 @@
 //! Compact Audio Device & Buffer Settings modal window.
 
 use egui::{Context, RichText};
-use summoner_engine::{AudioDeviceInfo, AudioDeviceManager, AudioEngineSettings};
+use summoner_engine::{
+    AudioDeviceInfo, AudioDeviceManager, AudioEngineSettings, MidiDeviceManager, MidiPortInfo,
+};
 
 const BUFFER_SIZES: &[u32] = &[128, 256, 512, 1024, 2048];
 const SAMPLE_RATES: &[u32] = &[44_100, 48_000, 88_200, 96_000];
+
+/// Live engine diagnostics shown inside the Audio Settings window.
+pub struct EngineStats {
+    pub cpu_load_pct: f32,
+    pub xruns: u64,
+    pub reconnects: u32,
+}
 
 /// Render the Audio Settings window when `open` is true.
 /// Returns `true` when the user clicks "Apply & Restart Engine".
@@ -17,16 +26,23 @@ pub fn show(
     open: &mut bool,
     settings: &mut AudioEngineSettings,
     cached_devices: &mut Option<Vec<AudioDeviceInfo>>,
-    cpu_load_pct: f32,
-    xruns: u64,
-    reconnects: u32,
+    cached_midi_ports: &mut Option<Vec<MidiPortInfo>>,
+    stats: EngineStats,
 ) -> bool {
+    let EngineStats {
+        cpu_load_pct,
+        xruns,
+        reconnects,
+    } = stats;
     if !*open {
         return false;
     }
 
     let devices = cached_devices
         .get_or_insert_with(AudioDeviceManager::list_output_devices)
+        .clone();
+    let midi_ports = cached_midi_ports
+        .get_or_insert_with(MidiDeviceManager::list_input_ports)
         .clone();
     let mut refresh = false;
     let mut apply_now = false;
@@ -124,6 +140,31 @@ pub fn show(
                     });
             });
 
+            ui.horizontal(|ui| {
+                ui.label("MIDI Input:");
+                let midi_label = settings
+                    .midi_input_device_name
+                    .as_deref()
+                    .unwrap_or("Auto / First Port");
+                egui::ComboBox::from_id_source("audio_midi_in")
+                    .selected_text(midi_label)
+                    .width(210.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut settings.midi_input_device_name,
+                            None,
+                            "Auto / First Port",
+                        );
+                        for mp in midi_ports.iter() {
+                            ui.selectable_value(
+                                &mut settings.midi_input_device_name,
+                                Some(mp.name.clone()),
+                                &mp.name,
+                            );
+                        }
+                    });
+            });
+
             ui.separator();
             ui.label(
                 RichText::new(format!(
@@ -144,6 +185,7 @@ pub fn show(
 
     if refresh {
         *cached_devices = Some(AudioDeviceManager::list_output_devices());
+        *cached_midi_ports = Some(MidiDeviceManager::list_input_ports());
     }
     apply_now
 }

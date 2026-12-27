@@ -250,10 +250,24 @@ fn draw_channel_strip(
                     {
                         action = Some(MixerAction::OpenTrackDevices(track.id));
                     }
+                    let has_auto = session
+                        .project
+                        .automation_lanes
+                        .iter()
+                        .any(|l| l.track_id == track.id && !l.events.is_empty());
                     if ui
                         .add(
-                            egui::Button::new(RichText::new("Auto").small())
-                                .min_size(egui::vec2(40.0, 20.0)),
+                            egui::Button::new(RichText::new("Auto").small().color(if has_auto {
+                                theme::BG
+                            } else {
+                                theme::TEXT
+                            }))
+                            .fill(if has_auto {
+                                theme::ACCENT
+                            } else {
+                                theme::SURFACE
+                            })
+                            .min_size(egui::vec2(40.0, 20.0)),
                         )
                         .on_hover_text("Automate volume fade / curve")
                         .clicked()
@@ -550,10 +564,25 @@ fn draw_master_strip(
                 {
                     action = Some(MixerAction::OpenMasterDevices);
                 }
+                let has_master_auto = session.project.automation_lanes.iter().any(|l| {
+                    let (n, p) = l.resolved_target();
+                    n.is_none() && p.eq_ignore_ascii_case("master.gain") && !l.events.is_empty()
+                });
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("Master Fade / Auto").small())
-                            .min_size(egui::vec2(118.0, 20.0)),
+                        egui::Button::new(RichText::new("Master Fade / Auto").small().color(
+                            if has_master_auto {
+                                theme::BG
+                            } else {
+                                theme::TEXT
+                            },
+                        ))
+                        .fill(if has_master_auto {
+                            theme::ACCENT
+                        } else {
+                            theme::SURFACE
+                        })
+                        .min_size(egui::vec2(118.0, 20.0)),
                     )
                     .on_hover_text("Automate Master volume fade-in / fade-out")
                     .clicked()

@@ -570,6 +570,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 playhead_step,
                 paint_state: params.paint_state,
                 show_expr: *params.show_step_expr,
+                audition_note: params.audition_note,
             },
         ),
         SeqEditMode::PianoRoll => piano_roll::show(
