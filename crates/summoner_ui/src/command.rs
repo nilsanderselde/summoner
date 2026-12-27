@@ -257,6 +257,24 @@ pub enum Command {
         index: usize,
     },
     ClearMarkers,
+    UpsertKeyPoint {
+        beat: f64,
+        root_note: u8,
+        scale_type: String,
+    },
+    RemoveKeyPoint {
+        index: usize,
+    },
+    ClearKeyPoints,
+    UpsertTempoPoint {
+        beat: f64,
+        bpm: f64,
+        ramp_length_beats: f64,
+    },
+    RemoveTempoPoint {
+        index: usize,
+    },
+    ClearTempoPoints,
     SetTrackTuning {
         track_id: u64,
         edo: Option<u32>,

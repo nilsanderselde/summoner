@@ -127,6 +127,115 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 }
             }
         });
+        ui.menu_button("+ Key ▾", |ui| {
+            let beat = (params.current_beat * 4.0).round() / 4.0;
+            const KEY_SCALES: &[&str] = &[
+                "Major",
+                "Minor",
+                "Dorian",
+                "Phrygian",
+                "Lydian",
+                "Mixolydian",
+                "HarmonicMinor",
+                "PentatonicMinor",
+            ];
+            let kps = session.project.transport.key_points.clone();
+            if !kps.is_empty() {
+                for (ki, kp) in kps.iter().enumerate() {
+                    let rn = catalog::NOTE_NAMES[(kp.root_note % 12) as usize];
+                    ui.horizontal(|ui| {
+                        ui.label(format!("{:.1}b: {rn} {}", kp.beat, kp.scale_type));
+                        if ui.small_button("×").clicked() {
+                            session.apply(Command::RemoveKeyPoint { index: ki });
+                        }
+                    });
+                }
+                if ui.button("Clear All Keys").clicked() {
+                    session.apply(Command::ClearKeyPoints);
+                    ui.close_menu();
+                }
+                ui.separator();
+            }
+            for (r_idx, r_name) in catalog::NOTE_NAMES.iter().enumerate() {
+                ui.menu_button(*r_name, |ui| {
+                    for &sc in KEY_SCALES {
+                        if ui.button(format!("{r_name} {sc}")).clicked() {
+                            session.apply(Command::UpsertKeyPoint {
+                                beat,
+                                root_note: r_idx as u8,
+                                scale_type: sc.to_string(),
+                            });
+                            ui.close_menu();
+                        }
+                    }
+                });
+            }
+        });
+        ui.menu_button("+ Tempo ▾", |ui| {
+            let beat = (params.current_beat * 4.0).round() / 4.0;
+            let cur_bpm = session.project.transport.bpm;
+            let tps = session.project.transport.tempo_points.clone();
+            if !tps.is_empty() {
+                for (ti, tp) in tps.iter().enumerate() {
+                    let desc = if tp.curve.eq_ignore_ascii_case("ramp") {
+                        format!(
+                            "{:.1}b: {:.0}→{:.0} ({:.0}b)",
+                            tp.beat,
+                            tp.bpm,
+                            tp.target_bpm.unwrap_or(tp.bpm),
+                            tp.ramp_length_beats
+                        )
+                    } else {
+                        format!("{:.1}b: {:.0} BPM", tp.beat, tp.bpm)
+                    };
+                    ui.horizontal(|ui| {
+                        ui.label(desc);
+                        if ui.small_button("×").clicked() {
+                            session.apply(Command::RemoveTempoPoint { index: ti });
+                        }
+                    });
+                }
+                if ui.button("Clear Tempo Map").clicked() {
+                    session.apply(Command::ClearTempoPoints);
+                    ui.close_menu();
+                }
+                ui.separator();
+            }
+            let ramp_id = egui::Id::new("timeline_tempo_ramp_4b");
+            let mut ramp_4b = ui
+                .data_mut(|d| d.get_temp::<bool>(ramp_id))
+                .unwrap_or(false);
+            ui.checkbox(&mut ramp_4b, "Ramp 4b");
+            ui.data_mut(|d| d.insert_temp(ramp_id, ramp_4b));
+            let ramp_len = if ramp_4b { 4.0 } else { 0.0 };
+            for preset_bpm in [90.0, 110.0, 120.0, 128.0, 140.0, 160.0, 174.0] {
+                if ui.button(format!("{preset_bpm:.0} BPM")).clicked() {
+                    session.apply(Command::UpsertTempoPoint {
+                        beat,
+                        bpm: preset_bpm,
+                        ramp_length_beats: ramp_len,
+                    });
+                    ui.close_menu();
+                }
+            }
+            ui.separator();
+            if ui.button("Half-time").clicked() {
+                session.apply(Command::UpsertTempoPoint {
+                    beat,
+                    bpm: (cur_bpm * 0.5).clamp(20.0, 300.0),
+                    ramp_length_beats: ramp_len,
+                });
+                ui.close_menu();
+            }
+            if ui.button("Double-time").clicked() {
+                session.apply(Command::UpsertTempoPoint {
+                    beat,
+                    bpm: (cur_bpm * 2.0).clamp(20.0, 300.0),
+                    ramp_length_beats: ramp_len,
+                });
+                ui.close_menu();
+            }
+        });
         if !session.project.markers.is_empty() {
             for m in session.project.markers.iter().take(6) {
                 if ui
@@ -137,6 +246,68 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     *params.seek_beat = Some(m.beat);
                 }
             }
+        }
+        let mut rm_key: Option<usize> = None;
+        for (ki, kp) in session
+            .project
+            .transport
+            .key_points
+            .iter()
+            .take(4)
+            .enumerate()
+        {
+            let rn = catalog::NOTE_NAMES[(kp.root_note % 12) as usize];
+            let resp = ui
+                .small_button(
+                    RichText::new(format!("{rn} {}", kp.scale_type))
+                        .small()
+                        .color(pal.accent),
+                )
+                .on_hover_text(format!(
+                    "Key at beat {:.1} — click: jump • right-click: remove",
+                    kp.beat
+                ));
+            if resp.secondary_clicked() {
+                rm_key = Some(ki);
+            } else if resp.clicked() {
+                *params.seek_beat = Some(kp.beat);
+            }
+        }
+        if let Some(ki) = rm_key {
+            session.apply(Command::RemoveKeyPoint { index: ki });
+        }
+        let mut rm_tempo: Option<usize> = None;
+        for (ti, tp) in session
+            .project
+            .transport
+            .tempo_points
+            .iter()
+            .take(4)
+            .enumerate()
+        {
+            let lbl = if tp.curve.eq_ignore_ascii_case("ramp") {
+                format!("→{:.0}", tp.target_bpm.unwrap_or(tp.bpm))
+            } else {
+                format!("{:.0}", tp.bpm)
+            };
+            let resp = ui
+                .small_button(
+                    RichText::new(format!("{lbl}bpm"))
+                        .small()
+                        .color(pal.play_green),
+                )
+                .on_hover_text(format!(
+                    "Tempo at beat {:.1} — click: jump • right-click: remove",
+                    tp.beat
+                ));
+            if resp.secondary_clicked() {
+                rm_tempo = Some(ti);
+            } else if resp.clicked() {
+                *params.seek_beat = Some(tp.beat);
+            }
+        }
+        if let Some(ti) = rm_tempo {
+            session.apply(Command::RemoveTempoPoint { index: ti });
         }
         ui.separator();
         ui.label(RichText::new("Zoom").small().color(pal.text_muted));

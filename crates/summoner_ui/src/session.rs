@@ -430,6 +430,34 @@ impl Session {
                 crate::session_auto::remove_marker(&mut self.project, index)
             }
             Command::ClearMarkers => crate::session_auto::clear_markers(&mut self.project),
+            Command::UpsertKeyPoint {
+                beat,
+                root_note,
+                scale_type,
+            } => crate::session_auto::upsert_key_point(
+                &mut self.project,
+                beat,
+                root_note,
+                scale_type,
+            ),
+            Command::RemoveKeyPoint { index } => {
+                crate::session_auto::remove_key_point(&mut self.project, index)
+            }
+            Command::ClearKeyPoints => crate::session_auto::clear_key_points(&mut self.project),
+            Command::UpsertTempoPoint {
+                beat,
+                bpm,
+                ramp_length_beats,
+            } => crate::session_auto::upsert_tempo_point(
+                &mut self.project,
+                beat,
+                bpm,
+                ramp_length_beats,
+            ),
+            Command::RemoveTempoPoint { index } => {
+                crate::session_auto::remove_tempo_point(&mut self.project, index)
+            }
+            Command::ClearTempoPoints => crate::session_auto::clear_tempo_points(&mut self.project),
             Command::SetProjectMetadata {
                 genre,
                 key,

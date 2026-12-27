@@ -956,3 +956,132 @@ pub fn set_project_metadata(
     project.meta = next;
     true
 }
+
+pub fn upsert_key_point(
+    project: &mut ProjectConfig,
+    beat: f64,
+    root_note: u8,
+    scale_type: String,
+) -> bool {
+    if !beat.is_finite() {
+        return false;
+    }
+    let scale = scale_type.trim();
+    if scale.is_empty() {
+        return false;
+    }
+    let b = beat.max(0.0);
+    let r = root_note % 12;
+    let kp = summoner_project::schema::KeyPointConfig {
+        beat: b,
+        root_note: r,
+        scale_type: scale.to_string(),
+    };
+    if let Some(existing) = project
+        .transport
+        .key_points
+        .iter_mut()
+        .find(|p| (p.beat - b).abs() < 1e-4)
+    {
+        if *existing == kp {
+            return false;
+        }
+        *existing = kp;
+    } else {
+        project.transport.key_points.push(kp);
+    }
+    project
+        .transport
+        .key_points
+        .sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    true
+}
+
+pub fn remove_key_point(project: &mut ProjectConfig, index: usize) -> bool {
+    if index >= project.transport.key_points.len() {
+        return false;
+    }
+    project.transport.key_points.remove(index);
+    true
+}
+
+pub fn clear_key_points(project: &mut ProjectConfig) -> bool {
+    if project.transport.key_points.is_empty() {
+        return false;
+    }
+    project.transport.key_points.clear();
+    true
+}
+
+pub fn upsert_tempo_point(
+    project: &mut ProjectConfig,
+    beat: f64,
+    bpm: f64,
+    ramp_length_beats: f64,
+) -> bool {
+    if !beat.is_finite() || !bpm.is_finite() || !ramp_length_beats.is_finite() {
+        return false;
+    }
+    let b = beat.max(0.0);
+    let next_bpm = bpm.clamp(20.0, 300.0);
+    let ramp = ramp_length_beats.clamp(0.0, 64.0);
+    let tp = if ramp > 0.0 {
+        let start_bpm = project
+            .transport
+            .tempo_points
+            .iter()
+            .filter(|p| p.beat < b - 1e-4)
+            .max_by(|x, y| x.beat.total_cmp(&y.beat))
+            .map(|p| p.target_bpm.unwrap_or(p.bpm))
+            .unwrap_or(project.transport.bpm);
+        summoner_project::schema::TempoPointConfig {
+            beat: b,
+            bpm: start_bpm.clamp(20.0, 300.0),
+            curve: "ramp".to_string(),
+            target_bpm: Some(next_bpm),
+            ramp_length_beats: ramp,
+        }
+    } else {
+        summoner_project::schema::TempoPointConfig {
+            beat: b,
+            bpm: next_bpm,
+            curve: "jump".to_string(),
+            target_bpm: None,
+            ramp_length_beats: 0.0,
+        }
+    };
+    if let Some(existing) = project
+        .transport
+        .tempo_points
+        .iter_mut()
+        .find(|p| (p.beat - b).abs() < 1e-4)
+    {
+        if *existing == tp {
+            return false;
+        }
+        *existing = tp;
+    } else {
+        project.transport.tempo_points.push(tp);
+    }
+    project
+        .transport
+        .tempo_points
+        .sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    true
+}
+
+pub fn remove_tempo_point(project: &mut ProjectConfig, index: usize) -> bool {
+    if index >= project.transport.tempo_points.len() {
+        return false;
+    }
+    project.transport.tempo_points.remove(index);
+    true
+}
+
+pub fn clear_tempo_points(project: &mut ProjectConfig) -> bool {
+    if project.transport.tempo_points.is_empty() {
+        return false;
+    }
+    project.transport.tempo_points.clear();
+    true
+}

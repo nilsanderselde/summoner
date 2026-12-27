@@ -103,3 +103,66 @@ fn audio_clip_elastic_warp_and_formant() {
 
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn timeline_key_changes_and_tempo_map() {
+    let mut s = Session::new(starter_project(), None);
+    // Key points: unsorted insert + same-beat overwrite + sort order
+    assert!(s.apply(Command::UpsertKeyPoint {
+        beat: 8.0,
+        root_note: 5,
+        scale_type: "Lydian".to_string(),
+    }));
+    assert!(s.apply(Command::UpsertKeyPoint {
+        beat: 0.0,
+        root_note: 0,
+        scale_type: "Minor".to_string(),
+    }));
+    assert_eq!(s.project.transport.key_points.len(), 2);
+    assert_eq!(s.project.transport.key_points[0].beat, 0.0);
+    assert!(s.apply(Command::UpsertKeyPoint {
+        beat: 8.0,
+        root_note: 7,
+        scale_type: "Dorian".to_string(),
+    }));
+    assert_eq!(s.project.transport.key_points.len(), 2);
+    assert_eq!(s.project.transport.key_points[1].root_note, 7);
+
+    // Tempo points: clamping, jump & ramp, sort order
+    assert!(s.apply(Command::UpsertTempoPoint {
+        beat: 12.0,
+        bpm: 999.0, // clamped to 300.0
+        ramp_length_beats: 4.0,
+    }));
+    assert!(s.apply(Command::UpsertTempoPoint {
+        beat: 4.0,
+        bpm: 10.0, // clamped to 20.0
+        ramp_length_beats: 0.0,
+    }));
+    assert_eq!(s.project.transport.tempo_points.len(), 2);
+    assert_eq!(s.project.transport.tempo_points[0].curve, "jump");
+    assert!((s.project.transport.tempo_points[0].bpm - 20.0).abs() < 1e-4);
+    assert_eq!(s.project.transport.tempo_points[1].curve, "ramp");
+    assert_eq!(s.project.transport.tempo_points[1].target_bpm, Some(300.0));
+    assert!((s.project.transport.tempo_points[1].bpm - 120.0).abs() < 1e-4);
+
+    // Live GraphRunner schedules with both key_points & tempo_points
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    assert!(s.apply(Command::RemoveKeyPoint { index: 0 }));
+    assert_eq!(s.project.transport.key_points.len(), 1);
+    assert!(s.apply(Command::ClearKeyPoints));
+    assert!(s.project.transport.key_points.is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project.transport.key_points.len(), 1);
+
+    assert!(s.apply(Command::RemoveTempoPoint { index: 0 }));
+    assert_eq!(s.project.transport.tempo_points.len(), 1);
+    assert!(s.apply(Command::ClearTempoPoints));
+    assert!(s.project.transport.tempo_points.is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project.transport.tempo_points.len(), 1);
+}
