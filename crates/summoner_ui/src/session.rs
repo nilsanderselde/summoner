@@ -423,6 +423,22 @@ impl Session {
                 low_cut_hz,
                 high_cut_hz,
             ),
+            Command::SetTrackTrimDb {
+                track_id,
+                input_gain_db,
+                output_gain_db,
+            } => crate::session_routing::set_track_trim_db(
+                &mut self.project,
+                track_id,
+                input_gain_db,
+                output_gain_db,
+            ),
+            Command::SetTrackPanLaw { track_id, pan_law } => {
+                crate::session_routing::set_track_pan_law(&mut self.project, track_id, pan_law)
+            }
+            Command::SetTrackComments { track_id, comments } => {
+                crate::session_routing::set_track_comments(&mut self.project, track_id, comments)
+            }
             Command::CycleTrackColor { track_id } => {
                 crate::session_auto::cycle_track_color(&mut self.project, track_id)
             }

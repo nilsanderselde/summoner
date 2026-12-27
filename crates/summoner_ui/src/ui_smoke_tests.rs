@@ -54,6 +54,19 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         track_id: t0_id,
         bus_target: Some("Synth Bus".to_string()),
     });
+    session.apply(crate::command::Command::SetTrackTrimDb {
+        track_id: t0_id,
+        input_gain_db: 2.0,
+        output_gain_db: -1.5,
+    });
+    session.apply(crate::command::Command::SetTrackPanLaw {
+        track_id: t0_id,
+        pan_law: summoner_core::panner::PanLaw::EqualPower3dB,
+    });
+    session.apply(crate::command::Command::SetTrackComments {
+        track_id: t0_id,
+        comments: "Main lead line".to_string(),
+    });
     session.apply(crate::command::Command::ToggleTrackDcBlock { track_id: t0_id });
     session.apply(crate::command::Command::ToggleTrackSoloSafe { track_id: t1_id });
     session.apply(crate::command::Command::SetTrackSend {

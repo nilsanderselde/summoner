@@ -763,3 +763,39 @@ fn sub_bus_routing_freeze_and_audio_clips() {
     assert!(s.undo());
     assert_eq!(s.project.tracks[0].audio_clips.len(), 1);
 }
+
+#[test]
+fn track_trim_pan_law_and_notes() {
+    use summoner_core::panner::PanLaw;
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+
+    assert!(s.apply(Command::SetTrackTrimDb {
+        track_id: t0_id,
+        input_gain_db: 3.5,
+        output_gain_db: -2.0,
+    }));
+    assert!((s.project.tracks[0].input_gain_db - 3.5).abs() < 1e-4);
+    assert!((s.project.tracks[0].output_gain_db - (-2.0)).abs() < 1e-4);
+
+    assert!(s.apply(Command::SetTrackPanLaw {
+        track_id: t0_id,
+        pan_law: PanLaw::EqualPower3dB,
+    }));
+    assert_eq!(s.project.tracks[0].pan_law, PanLaw::EqualPower3dB);
+
+    assert!(s.apply(Command::SetTrackComments {
+        track_id: t0_id,
+        comments: "Warm sub bass anchor".to_string(),
+    }));
+    assert_eq!(s.project.tracks[0].comments, "Warm sub bass anchor");
+
+    // Verify GraphRunner builds cleanly with non-default trim & pan law
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    assert!(s.undo());
+    assert!(s.project.tracks[0].comments.is_empty());
+}

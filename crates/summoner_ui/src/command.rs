@@ -142,6 +142,19 @@ pub enum Command {
         low_cut_hz: Option<f32>,
         high_cut_hz: Option<f32>,
     },
+    SetTrackTrimDb {
+        track_id: u64,
+        input_gain_db: f32,
+        output_gain_db: f32,
+    },
+    SetTrackPanLaw {
+        track_id: u64,
+        pan_law: summoner_core::panner::PanLaw,
+    },
+    SetTrackComments {
+        track_id: u64,
+        comments: String,
+    },
     CycleTrackColor {
         track_id: u64,
     },
@@ -397,6 +410,8 @@ impl Command {
                 Some(format!("track.{track_id}.width"))
             }
             Command::SetTrackFilters { track_id, .. } => Some(format!("track.{track_id}.filters")),
+            Command::SetTrackTrimDb { track_id, .. } => Some(format!("track.{track_id}.trim_db")),
+            Command::SetTrackComments { track_id, .. } => Some(format!("track.{track_id}.notes")),
             Command::SetTrackSend {
                 source_track_id,
                 target_return_id,

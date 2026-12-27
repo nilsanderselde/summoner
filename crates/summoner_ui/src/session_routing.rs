@@ -176,3 +176,51 @@ pub fn set_audio_clip_props(
     clip.harmonize_to_project_scale = harmonize_to_project_scale;
     true
 }
+
+pub fn set_track_trim_db(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    input_gain_db: f32,
+    output_gain_db: f32,
+) -> bool {
+    if !input_gain_db.is_finite() || !output_gain_db.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let in_db = input_gain_db.clamp(-24.0, 24.0);
+    let out_db = output_gain_db.clamp(-24.0, 24.0);
+    if (track.input_gain_db - in_db).abs() < 1e-4 && (track.output_gain_db - out_db).abs() < 1e-4 {
+        return false;
+    }
+    track.input_gain_db = in_db;
+    track.output_gain_db = out_db;
+    true
+}
+
+pub fn set_track_pan_law(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    pan_law: summoner_core::panner::PanLaw,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.pan_law == pan_law {
+        return false;
+    }
+    track.pan_law = pan_law;
+    true
+}
+
+pub fn set_track_comments(project: &mut ProjectConfig, track_id: u64, comments: String) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.comments == comments {
+        return false;
+    }
+    track.comments = comments;
+    true
+}

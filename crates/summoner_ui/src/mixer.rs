@@ -460,6 +460,85 @@ fn draw_channel_strip(
                     }
                 });
 
+                // Gain staging trim (In/Out dB) & stereo Pan Law popover
+                let trim_modified = track.input_gain_db.abs() > 0.05
+                    || track.output_gain_db.abs() > 0.05
+                    || track.pan_law != summoner_core::panner::PanLaw::default();
+                let trim_label = if trim_modified {
+                    RichText::new("Trim* ▾").small().color(pal.accent)
+                } else {
+                    RichText::new("Trim ▾").small().color(pal.text_muted)
+                };
+                ui.menu_button(trim_label, |ui| {
+                    ui.set_min_width(168.0);
+                    let mut in_db = track.input_gain_db;
+                    let in_resp = ui
+                        .add(
+                            egui::Slider::new(&mut in_db, -24.0..=24.0)
+                                .fixed_decimals(1)
+                                .text("In")
+                                .suffix(" dB"),
+                        )
+                        .on_hover_text("Input trim before inserts (double-click resets)");
+                    if in_resp.double_clicked() {
+                        session.apply(Command::SetTrackTrimDb {
+                            track_id: track.id,
+                            input_gain_db: 0.0,
+                            output_gain_db: track.output_gain_db,
+                        });
+                    } else if in_resp.changed() {
+                        session.apply(Command::SetTrackTrimDb {
+                            track_id: track.id,
+                            input_gain_db: in_db,
+                            output_gain_db: track.output_gain_db,
+                        });
+                    }
+                    let mut out_db = track.output_gain_db;
+                    let out_resp = ui
+                        .add(
+                            egui::Slider::new(&mut out_db, -24.0..=24.0)
+                                .fixed_decimals(1)
+                                .text("Out")
+                                .suffix(" dB"),
+                        )
+                        .on_hover_text("Output trim after inserts (double-click resets)");
+                    if out_resp.double_clicked() {
+                        session.apply(Command::SetTrackTrimDb {
+                            track_id: track.id,
+                            input_gain_db: track.input_gain_db,
+                            output_gain_db: 0.0,
+                        });
+                    } else if out_resp.changed() {
+                        session.apply(Command::SetTrackTrimDb {
+                            track_id: track.id,
+                            input_gain_db: track.input_gain_db,
+                            output_gain_db: out_db,
+                        });
+                    }
+                    ui.separator();
+                    ui.label(RichText::new("Pan Law").small().color(pal.text_muted));
+                    ui.horizontal_wrapped(|ui| {
+                        use summoner_core::panner::PanLaw;
+                        for law in [
+                            PanLaw::Linear0dB,
+                            PanLaw::EqualPower3dB,
+                            PanLaw::Compensated3dB,
+                            PanLaw::EqualPower4_5dB,
+                            PanLaw::Linear6dB,
+                        ] {
+                            if ui
+                                .selectable_label(track.pan_law == law, law.label())
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackPanLaw {
+                                    track_id: track.id,
+                                    pan_law: law,
+                                });
+                            }
+                        }
+                    });
+                });
+
                 // Output bus routing selector (when sub-bus tracks exist)
                 if !track.is_bus_track && !track.is_return_track && !bus_names.is_empty() {
                     let cur_out = track.bus_target.as_deref().unwrap_or("Master");

@@ -103,6 +103,11 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     .truncate()
                                     .sense(Sense::click()),
                                 );
+                                let lbl = if !track.comments.trim().is_empty() {
+                                    lbl.on_hover_text(&track.comments)
+                                } else {
+                                    lbl
+                                };
                                 if lbl.double_clicked() {
                                     *state.renaming_track_id = Some(track.id);
                                     *state.rename_buf = track.name.clone();

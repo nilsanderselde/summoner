@@ -392,6 +392,29 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     }
                 }
             }
+
+            ui.separator();
+            ui.label(RichText::new("Note:").small().color(pal.text_muted));
+            let mut note_buf = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .map(|t| t.comments.clone())
+                .unwrap_or_default();
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut note_buf)
+                        .hint_text("Track notes (shown on hover in sidebar)")
+                        .desired_width(210.0),
+                )
+                .changed()
+            {
+                session.apply(Command::SetTrackComments {
+                    track_id: tid,
+                    comments: note_buf,
+                });
+            }
         });
     }
 
