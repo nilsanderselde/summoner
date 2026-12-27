@@ -108,6 +108,15 @@ pub enum Command {
         start_beat: f64,
         duration_beats: f64,
     },
+    SetAudioClipWarp {
+        track_id: u64,
+        clip_idx: usize,
+        warp_enabled: bool,
+        warp_mode: summoner_project::audio_clip::ClipWarpMode,
+        formant_shift_semitones: f32,
+        warp_grain_ms: f32,
+        warp_flux: f32,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -609,6 +618,9 @@ impl Command {
             Command::SetAudioClipTiming {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}.timing")),
+            Command::SetAudioClipWarp {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.warp")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

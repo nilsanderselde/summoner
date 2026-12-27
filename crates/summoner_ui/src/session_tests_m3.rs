@@ -55,3 +55,51 @@ fn master_chain_presets_and_duplicate_clip_to_next_bar() {
     assert!(s.redo());
     assert_eq!(s.project.tracks[0].clips.len(), 3);
 }
+
+#[test]
+fn audio_clip_elastic_warp_and_formant() {
+    use summoner_project::audio_clip::ClipWarpMode;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        name: "Loop".to_string(),
+        file_path: "test_loop.wav".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    }));
+    assert!(s.apply(Command::SetAudioClipWarp {
+        track_id: tid,
+        clip_idx: 0,
+        warp_enabled: true,
+        warp_mode: ClipWarpMode::SpectralIdm,
+        formant_shift_semitones: 25.0, // clamped to 12.0
+        warp_grain_ms: 400.0,          // clamped to 200.0
+        warp_flux: 2.0,                // clamped to 1.0
+    }));
+    let ac = &s.project.tracks[0].audio_clips[0];
+    assert!(ac.warp_enabled);
+    assert_eq!(ac.warp_mode, ClipWarpMode::SpectralIdm);
+    assert!((ac.formant_shift_semitones - 12.0).abs() < 1e-4);
+    assert!((ac.warp_grain_ms - 200.0).abs() < 1e-4);
+    assert!((ac.warp_flux - 1.0).abs() < 1e-4);
+
+    // Coalesces consecutive drags on the same clip
+    assert!(s.apply(Command::SetAudioClipWarp {
+        track_id: tid,
+        clip_idx: 0,
+        warp_enabled: true,
+        warp_mode: ClipWarpMode::Texture,
+        formant_shift_semitones: -3.5,
+        warp_grain_ms: 42.0,
+        warp_flux: 0.4,
+    }));
+    assert!(s.undo());
+    assert!(!s.project.tracks[0].audio_clips[0].warp_enabled);
+    assert!(s.redo());
+    let ac = &s.project.tracks[0].audio_clips[0];
+    assert_eq!(ac.warp_mode, ClipWarpMode::Texture);
+    assert!((ac.formant_shift_semitones + 3.5).abs() < 1e-4);
+
+    let _runner = GraphRunner::new(&s.project);
+}

@@ -191,6 +191,120 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                                     harmonize_to_project_scale: harm,
                                 });
                             }
+                            use summoner_project::audio_clip::ClipWarpMode;
+                            let mut warp_enabled = ac.warp_enabled;
+                            let mut warp_mode = ac.warp_mode;
+                            let mut formant = ac.formant_shift_semitones;
+                            let mut grain_ms = ac.warp_grain_ms;
+                            let mut flux = ac.warp_flux;
+                            let w_btn = egui::Button::new(RichText::new("Warp").small().color(
+                                if warp_enabled {
+                                    pal.on_accent
+                                } else {
+                                    pal.text_muted
+                                },
+                            ))
+                            .fill(if warp_enabled {
+                                pal.accent
+                            } else {
+                                pal.card
+                            });
+                            let w_clicked = ui
+                                .add(w_btn)
+                                .on_hover_text("Enable ElasticWarpEngine time/pitch warping")
+                                .clicked();
+                            if w_clicked {
+                                warp_enabled = !warp_enabled;
+                            }
+                            let mode_label = |m: ClipWarpMode| match m {
+                                ClipWarpMode::Beats => "Beats",
+                                ClipWarpMode::Tones => "Tones",
+                                ClipWarpMode::Texture => "Texture",
+                                ClipWarpMode::Complex => "Complex",
+                                ClipWarpMode::RePitch => "RePitch",
+                                ClipWarpMode::SpectralIdm => "Spectral IDM",
+                            };
+                            let mut mode_changed = false;
+                            egui::ComboBox::from_id_source(("audio_warp_mode", track_id, aci))
+                                .selected_text(mode_label(warp_mode))
+                                .width(92.0)
+                                .show_ui(ui, |ui| {
+                                    for m in [
+                                        ClipWarpMode::Beats,
+                                        ClipWarpMode::Tones,
+                                        ClipWarpMode::Texture,
+                                        ClipWarpMode::Complex,
+                                        ClipWarpMode::RePitch,
+                                        ClipWarpMode::SpectralIdm,
+                                    ] {
+                                        if ui
+                                            .selectable_value(&mut warp_mode, m, mode_label(m))
+                                            .changed()
+                                        {
+                                            mode_changed = true;
+                                        }
+                                    }
+                                });
+                            let f_resp = ui
+                                .add(
+                                    egui::DragValue::new(&mut formant)
+                                        .range(-12.0..=12.0)
+                                        .speed(0.1)
+                                        .fixed_decimals(1)
+                                        .prefix("Fmt ")
+                                        .suffix("st"),
+                                )
+                                .on_hover_text("Formant shift (semitones)");
+                            let mut grain_changed = false;
+                            let mut flux_changed = false;
+                            if matches!(
+                                warp_mode,
+                                ClipWarpMode::Texture | ClipWarpMode::SpectralIdm
+                            ) {
+                                grain_changed = ui
+                                    .add(
+                                        egui::DragValue::new(&mut grain_ms)
+                                            .range(5.0..=200.0)
+                                            .speed(1.0)
+                                            .fixed_decimals(0)
+                                            .prefix("Grn ")
+                                            .suffix("ms"),
+                                    )
+                                    .on_hover_text("Warp grain size (ms)")
+                                    .changed();
+                                let mut flux_pct = flux * 100.0;
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut flux_pct)
+                                            .range(0.0..=100.0)
+                                            .speed(1.0)
+                                            .fixed_decimals(0)
+                                            .prefix("Flx ")
+                                            .suffix("%"),
+                                    )
+                                    .on_hover_text("Spectral / texture flux")
+                                    .changed()
+                                {
+                                    flux = flux_pct / 100.0;
+                                    flux_changed = true;
+                                }
+                            }
+                            if w_clicked
+                                || mode_changed
+                                || f_resp.changed()
+                                || grain_changed
+                                || flux_changed
+                            {
+                                session.apply(Command::SetAudioClipWarp {
+                                    track_id,
+                                    clip_idx: aci,
+                                    warp_enabled,
+                                    warp_mode,
+                                    formant_shift_semitones: formant,
+                                    warp_grain_ms: grain_ms,
+                                    warp_flux: flux,
+                                });
+                            }
                             if ui
                                 .small_button("×")
                                 .on_hover_text("Remove audio clip")

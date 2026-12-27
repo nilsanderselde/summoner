@@ -207,6 +207,46 @@ pub fn set_audio_clip_timing(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn set_audio_clip_warp(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    warp_enabled: bool,
+    warp_mode: summoner_project::audio_clip::ClipWarpMode,
+    formant_shift_semitones: f32,
+    warp_grain_ms: f32,
+    warp_flux: f32,
+) -> bool {
+    if !formant_shift_semitones.is_finite() || !warp_grain_ms.is_finite() || !warp_flux.is_finite()
+    {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track.audio_clips.get_mut(clip_idx) else {
+        return false;
+    };
+    let next_formant = formant_shift_semitones.clamp(-12.0, 12.0);
+    let next_grain = warp_grain_ms.clamp(5.0, 200.0);
+    let next_flux = warp_flux.clamp(0.0, 1.0);
+    if clip.warp_enabled == warp_enabled
+        && clip.warp_mode == warp_mode
+        && (clip.formant_shift_semitones - next_formant).abs() < 1e-4
+        && (clip.warp_grain_ms - next_grain).abs() < 1e-4
+        && (clip.warp_flux - next_flux).abs() < 1e-4
+    {
+        return false;
+    }
+    clip.warp_enabled = warp_enabled;
+    clip.warp_mode = warp_mode;
+    clip.formant_shift_semitones = next_formant;
+    clip.warp_grain_ms = next_grain;
+    clip.warp_flux = next_flux;
+    true
+}
+
 pub fn set_track_trim_db(
     project: &mut ProjectConfig,
     track_id: u64,
