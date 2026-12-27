@@ -46,6 +46,8 @@ pub fn draw_channel_strip(
                 let name_color = if silenced { pal.text_muted } else { pal.text };
                 let mut strip_label = if track.is_frozen {
                     format!("❄ {}", track.name)
+                } else if track.is_vca {
+                    format!("{} [VCA{}]", track.name, track.vca_group.unwrap_or(1))
                 } else if track.is_bus_track {
                     format!("{} [BUS]", track.name)
                 } else if track.is_return_track {
@@ -53,6 +55,11 @@ pub fn draw_channel_strip(
                 } else {
                     track.name.clone()
                 };
+                if !track.is_vca {
+                    if let Some(vg) = track.vca_group {
+                        strip_label.push_str(&format!(" [V{vg}]"));
+                    }
+                }
                 if let Some(mg) = track.mute_group {
                     strip_label.push_str(&format!(" [G{mg}]"));
                 }
@@ -273,7 +280,9 @@ pub fn draw_channel_strip(
                 let trim_modified = track.input_gain_db.abs() > 0.05
                     || track.output_gain_db.abs() > 0.05
                     || track.pan_law != summoner_core::panner::PanLaw::default()
-                    || track.mute_group.is_some();
+                    || track.mute_group.is_some()
+                    || (!track.is_vca && track.vca_group.is_some())
+                    || track.solo_mode != summoner_project::schema::SoloMode::SoloInPlace;
                 let trim_label = if trim_modified {
                     RichText::new("Trim* ▾").small().color(pal.accent)
                 } else {
@@ -367,6 +376,48 @@ pub fn draw_channel_strip(
                                 session.apply(Command::SetTrackMuteGroup {
                                     track_id: track.id,
                                     group: Some(g),
+                                });
+                            }
+                        }
+                    });
+                    if !track.is_vca {
+                        ui.separator();
+                        ui.label(RichText::new("VCA Group").small().color(pal.text_muted));
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .selectable_label(track.vca_group.is_none(), "Off")
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackVcaGroup {
+                                    track_id: track.id,
+                                    group: None,
+                                });
+                            }
+                            for g in 1u32..=4 {
+                                if ui
+                                    .selectable_label(track.vca_group == Some(g), format!("V{g}"))
+                                    .clicked()
+                                {
+                                    session.apply(Command::SetTrackVcaGroup {
+                                        track_id: track.id,
+                                        group: Some(g),
+                                    });
+                                }
+                            }
+                        });
+                    }
+                    ui.separator();
+                    ui.label(RichText::new("Solo Mode").small().color(pal.text_muted));
+                    ui.horizontal(|ui| {
+                        use summoner_project::schema::SoloMode;
+                        for mode in [SoloMode::SoloInPlace, SoloMode::Pfl, SoloMode::Afl] {
+                            if ui
+                                .selectable_label(track.solo_mode == mode, mode.label())
+                                .clicked()
+                            {
+                                session.apply(Command::SetTrackSoloMode {
+                                    track_id: track.id,
+                                    mode,
                                 });
                             }
                         }

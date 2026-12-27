@@ -144,6 +144,38 @@ pub fn transpose_steps(
     }
 }
 
+/// Transpose every step by `degrees` steps inside the track's active scale (diatonic shift).
+pub fn transpose_steps_diatonic(
+    steps: &mut [TrackerStepConfig],
+    degrees: i32,
+    root_note: u8,
+    scale_type: &str,
+) {
+    if degrees == 0 {
+        return;
+    }
+    let scale_notes: Vec<i32> = (0..=127)
+        .filter(|&m| catalog::is_note_in_scale(m, root_note, scale_type))
+        .collect();
+    if scale_notes.is_empty() {
+        return;
+    }
+    let max_idx = (scale_notes.len() - 1) as isize;
+    for step in steps.iter_mut() {
+        let cur = step.note.round() as i32;
+        let (mut best_i, mut best_d) = (0usize, i32::MAX);
+        for (i, &m) in scale_notes.iter().enumerate() {
+            let d = (m - cur).abs();
+            if d < best_d {
+                best_d = d;
+                best_i = i;
+            }
+        }
+        let target_i = (best_i as isize + degrees as isize).clamp(0, max_idx) as usize;
+        step.note = scale_notes[target_i] as f64;
+    }
+}
+
 /// Deterministically generate an in-scale rhythmic/melodic variation from `seed`.
 pub fn randomize_steps(
     steps: &mut [TrackerStepConfig],

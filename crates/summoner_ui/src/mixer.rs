@@ -22,6 +22,7 @@ pub enum MixerAction {
     AddTrackTemplate { name: String, instrument: String },
     AddReturnTrack { name: String, effect_kind: String },
     AddBusTrack(String),
+    AddVcaTrack { name: String, group: u32 },
 }
 
 /// Live telemetry passed into the Mixer console each frame.
@@ -180,6 +181,22 @@ pub fn show(
                                                         action = Some(MixerAction::AddBusTrack(
                                                             bus_name.to_string(),
                                                         ));
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                                ui.separator();
+                                                ui.label(
+                                                    RichText::new("VCA Masters")
+                                                        .small()
+                                                        .color(pal.text_muted),
+                                                );
+                                                for g in 1u32..=2 {
+                                                    let vname = format!("VCA {g}");
+                                                    if ui.button(&vname).clicked() {
+                                                        action = Some(MixerAction::AddVcaTrack {
+                                                            name: vname,
+                                                            group: g,
+                                                        });
                                                         ui.close_menu();
                                                     }
                                                 }

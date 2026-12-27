@@ -778,6 +778,9 @@ impl eframe::App for App {
                         MixerAction::AddBusTrack(name) => {
                             self.session.apply(Command::AddBusTrack { name });
                         }
+                        MixerAction::AddVcaTrack { name, group } => {
+                            self.session.apply(Command::AddVcaTrack { name, group });
+                        }
                     }
                 }
             }

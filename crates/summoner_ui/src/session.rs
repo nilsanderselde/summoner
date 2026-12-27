@@ -165,6 +165,15 @@ impl Session {
             Command::AddBusTrack { name } => {
                 crate::session_routing::add_bus_track(&mut self.project, name)
             }
+            Command::AddVcaTrack { name, group } => {
+                crate::session_routing::add_vca_track(&mut self.project, name, group)
+            }
+            Command::SetTrackVcaGroup { track_id, group } => {
+                crate::session_routing::set_track_vca_group(&mut self.project, track_id, group)
+            }
+            Command::SetTrackSoloMode { track_id, mode } => {
+                crate::session_routing::set_track_solo_mode(&mut self.project, track_id, mode)
+            }
             Command::SetTrackBusTarget {
                 track_id,
                 bus_target,
@@ -720,6 +729,16 @@ impl Session {
                 track_id,
                 clip_idx,
                 semitones,
+            ),
+            Command::TransposeClipDiatonic {
+                track_id,
+                clip_idx,
+                degrees,
+            } => crate::session_clips::transpose_clip_diatonic(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                degrees,
             ),
             Command::RotateClipSteps {
                 track_id,

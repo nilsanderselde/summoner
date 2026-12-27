@@ -662,6 +662,28 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 semitones: 12,
             });
         }
+        if ui
+            .small_button("-1°")
+            .on_hover_text("Transpose down 1 scale degree (diatonic)")
+            .clicked()
+        {
+            session.apply(Command::TransposeClipDiatonic {
+                track_id,
+                clip_idx,
+                degrees: -1,
+            });
+        }
+        if ui
+            .small_button("+1°")
+            .on_hover_text("Transpose up 1 scale degree (diatonic)")
+            .clicked()
+        {
+            session.apply(Command::TransposeClipDiatonic {
+                track_id,
+                clip_idx,
+                degrees: 1,
+            });
+        }
         let cur_steps = session::track_clip(&session.project.tracks[t_idx], clip_idx)
             .map(|c| c.steps.len())
             .unwrap_or(0);

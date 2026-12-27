@@ -52,6 +52,18 @@ pub enum Command {
     AddBusTrack {
         name: String,
     },
+    AddVcaTrack {
+        name: String,
+        group: u32,
+    },
+    SetTrackVcaGroup {
+        track_id: u64,
+        group: Option<u32>,
+    },
+    SetTrackSoloMode {
+        track_id: u64,
+        mode: summoner_project::schema::SoloMode,
+    },
     SetTrackBusTarget {
         track_id: u64,
         bus_target: Option<String>,
@@ -316,6 +328,11 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
         semitones: i32,
+    },
+    TransposeClipDiatonic {
+        track_id: u64,
+        clip_idx: usize,
+        degrees: i32,
     },
     RotateClipSteps {
         track_id: u64,

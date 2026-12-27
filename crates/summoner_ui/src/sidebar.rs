@@ -128,6 +128,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                             } else {
                                 let display_name = if track.is_frozen {
                                     format!("❄ {}", track.name)
+                                } else if track.is_vca {
+                                    format!("{} [VCA{}]", track.name, track.vca_group.unwrap_or(1))
                                 } else if track.is_bus_track {
                                     format!("{} [BUS]", track.name)
                                 } else if track.is_return_track {

@@ -318,6 +318,27 @@ pub fn transpose_clip(
     true
 }
 
+pub fn transpose_clip_diatonic(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    degrees: i32,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() || degrees == 0 {
+        return false;
+    }
+    crate::patterns::transpose_steps_diatonic(&mut clip.steps, degrees, root, &scale);
+    true
+}
+
 pub fn rotate_clip_steps(
     project: &mut ProjectConfig,
     track_id: u64,

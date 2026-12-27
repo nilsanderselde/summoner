@@ -806,3 +806,56 @@ fn smf_midi_roundtrip_and_device_preset_roundtrip() {
     assert!(s.undo());
     assert_eq!(s.project.tracks[0].nodes.len(), before);
 }
+
+#[test]
+fn vca_groups_solo_mode_and_diatonic_transpose() {
+    use summoner_project::schema::SoloMode;
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddVcaTrack {
+        name: "VCA 1".to_string(),
+        group: 1,
+    }));
+    assert!(s.project.tracks.last().unwrap().is_vca);
+    assert!(s.apply(Command::SetTrackVcaGroup {
+        track_id: t0_id,
+        group: Some(1),
+    }));
+    assert!(s.apply(Command::SetTrackSoloMode {
+        track_id: t0_id,
+        mode: SoloMode::Pfl,
+    }));
+    assert_eq!(s.project.tracks[0].vca_group, Some(1));
+    assert_eq!(s.project.tracks[0].solo_mode, SoloMode::Pfl);
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+
+    // Diatonic transpose in C Minor: C4 (60) -> D4 (62) -> C4 (60)
+    assert!(s.apply(Command::SetTrackHarmony {
+        track_id: t0_id,
+        root_note: 0,
+        scale_type: "Minor".to_string(),
+        scale_lock: true,
+    }));
+    let _ = s.apply(Command::SetStepNote {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 60.0,
+    });
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].note, 60.0);
+    assert!(s.apply(Command::TransposeClipDiatonic {
+        track_id: t0_id,
+        clip_idx: 0,
+        degrees: 1,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].note, 62.0);
+    assert!(s.apply(Command::TransposeClipDiatonic {
+        track_id: t0_id,
+        clip_idx: 0,
+        degrees: -1,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps[0].note, 60.0);
+}

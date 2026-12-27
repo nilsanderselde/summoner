@@ -9,7 +9,7 @@ use crate::session_starter::TRACK_PALETTE;
 use summoner_project::audio_clip::AudioClipConfig;
 use summoner_project::schema::{
     MacroBindingConfig, MacroTargetConfig, ModulationLinkConfig, ModulationLinkMode, NodeConfig,
-    ProjectConfig, TrackConfig,
+    ProjectConfig, SoloMode, TrackConfig,
 };
 
 /// Strip raw PCM freeze buffers from a cloned project (used before TOML saves and undo snapshots).
@@ -433,6 +433,54 @@ pub fn import_smf_bytes(bytes: &[u8], name: &str) -> Result<ProjectConfig, Strin
 /// Export a `ProjectConfig` to Standard MIDI File (Format 1) bytes.
 pub fn export_smf_bytes(project: &ProjectConfig) -> Vec<u8> {
     summoner_project::smf::SmfData::from_project(project).to_bytes()
+}
+
+pub fn add_vca_track(project: &mut ProjectConfig, name: String, group: u32) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let grp = group.clamp(1, 4);
+    let id = project.next_track_id();
+    let color = TRACK_PALETTE[project.tracks.len() % TRACK_PALETTE.len()];
+    project.tracks.push(TrackConfig {
+        id,
+        name: trimmed.to_string(),
+        gain: 1.0,
+        color: Some(color),
+        is_vca: true,
+        vca_group: Some(grp),
+        send_to_master: false,
+        solo_safe: true,
+        ..Default::default()
+    });
+    true
+}
+
+pub fn set_track_vca_group(project: &mut ProjectConfig, track_id: u64, group: Option<u32>) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.is_vca {
+        return false;
+    }
+    let next = group.map(|g| g.clamp(1, 4));
+    if track.vca_group == next {
+        return false;
+    }
+    track.vca_group = next;
+    true
+}
+
+pub fn set_track_solo_mode(project: &mut ProjectConfig, track_id: u64, mode: SoloMode) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.solo_mode == mode {
+        return false;
+    }
+    track.solo_mode = mode;
+    true
 }
 
 pub fn remove_macro(project: &mut ProjectConfig, macro_idx: usize) -> bool {

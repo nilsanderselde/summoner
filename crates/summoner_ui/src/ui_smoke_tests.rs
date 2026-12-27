@@ -139,6 +139,18 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         track_id: t0_id,
         group: Some(1),
     });
+    session.apply(crate::command::Command::AddVcaTrack {
+        name: "VCA 1".to_string(),
+        group: 1,
+    });
+    session.apply(crate::command::Command::SetTrackVcaGroup {
+        track_id: t0_id,
+        group: Some(1),
+    });
+    session.apply(crate::command::Command::SetTrackSoloMode {
+        track_id: t0_id,
+        mode: summoner_project::schema::SoloMode::Pfl,
+    });
     session.apply(crate::command::Command::SetTrackSidechain {
         dest_track_id: t1_id,
         source_track_id: Some(t0_id),
