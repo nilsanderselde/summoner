@@ -7,6 +7,18 @@
 use std::path::PathBuf;
 use summoner_project::schema::{ProjectConfig, VoiceMode};
 
+/// Built-in LFO and rhythmic automation generators.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomationShape {
+    Sine1Bar,
+    Sine4Bar,
+    Triangle1Bar,
+    SawRise,
+    SawDrop,
+    SquareGate,
+    Random16th,
+}
+
 /// Destination device chain for rack edits (a track or the master bus).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceTarget {
@@ -572,6 +584,17 @@ pub enum Command {
         from_value: f32,
         to_value: f32,
         curve: summoner_project::schema::AutomationCurve,
+    },
+    ApplyAutomationShape {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        start_beat: f64,
+        end_beat: f64,
+        min: f32,
+        max: f32,
+        shape: AutomationShape,
+        seed: u64,
     },
 
     // Devices

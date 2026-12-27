@@ -354,6 +354,86 @@ pub fn apply_fade(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn apply_shape(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    node_idx: Option<usize>,
+    param_id: &str,
+    start_beat: f64,
+    end_beat: f64,
+    min: f32,
+    max: f32,
+    shape: crate::command::AutomationShape,
+    seed: u64,
+) -> bool {
+    use crate::command::AutomationShape;
+    if !start_beat.is_finite() || !end_beat.is_finite() || !min.is_finite() || !max.is_finite() {
+        return false;
+    }
+    let s = start_beat.max(0.0);
+    let e = end_beat.max(s + 0.25);
+    let lo = min.min(max);
+    let hi = min.max(max);
+    let span = hi - lo;
+    let step = match shape {
+        AutomationShape::Sine1Bar | AutomationShape::Random16th => 0.25,
+        AutomationShape::Sine4Bar
+        | AutomationShape::SawRise
+        | AutomationShape::SawDrop
+        | AutomationShape::SquareGate => 0.5,
+        AutomationShape::Triangle1Bar => 2.0,
+    };
+    let mut state = seed ^ 0x9e37_79b9_7f4a_7c15;
+    clear_lane(project, track_id, node_idx, param_id);
+    let mut beat = s;
+    let mut idx = 0usize;
+    while beat <= e + 1e-6 && idx < 256 {
+        let rel = (beat - s).max(0.0);
+        let (norm, curve) = match shape {
+            AutomationShape::Sine1Bar => (
+                (0.5 - 0.5 * (std::f64::consts::TAU * rel / 4.0).cos()) as f32,
+                AutomationCurve::Smooth,
+            ),
+            AutomationShape::Sine4Bar => (
+                (0.5 - 0.5 * (std::f64::consts::TAU * rel / 16.0).cos()) as f32,
+                AutomationCurve::Smooth,
+            ),
+            AutomationShape::Triangle1Bar => (
+                if idx.is_multiple_of(2) { 0.0 } else { 1.0 },
+                AutomationCurve::Linear,
+            ),
+            AutomationShape::SawRise => (((rel % 4.0) / 4.0) as f32, AutomationCurve::Linear),
+            AutomationShape::SawDrop => ((1.0 - (rel % 4.0) / 4.0) as f32, AutomationCurve::Linear),
+            AutomationShape::SquareGate => (
+                if idx.is_multiple_of(2) { 1.0 } else { 0.0 },
+                AutomationCurve::Hold,
+            ),
+            AutomationShape::Random16th => {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                (
+                    ((state >> 40) as f32) / ((1u64 << 24) as f32),
+                    AutomationCurve::Hold,
+                )
+            }
+        };
+        upsert_point(
+            project,
+            track_id,
+            node_idx,
+            param_id,
+            beat,
+            lo + norm.clamp(0.0, 1.0) * span,
+            curve,
+        );
+        beat += step;
+        idx += 1;
+    }
+    true
+}
+
 pub fn set_track_stereo_width(project: &mut ProjectConfig, track_id: u64, width: f32) -> bool {
     if !width.is_finite() {
         return false;

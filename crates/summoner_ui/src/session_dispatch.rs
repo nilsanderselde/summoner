@@ -485,6 +485,19 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             project, track_id, node_idx, &param_id, start_beat, end_beat, from_value, to_value,
             curve,
         ),
+        Command::ApplyAutomationShape {
+            track_id,
+            node_idx,
+            param_id,
+            start_beat,
+            end_beat,
+            min,
+            max,
+            shape,
+            seed,
+        } => crate::session_auto::apply_shape(
+            project, track_id, node_idx, &param_id, start_beat, end_beat, min, max, shape, seed,
+        ),
         Command::AddDevice { target, kind } => {
             crate::session_devices::add_device(project, target, kind)
         }

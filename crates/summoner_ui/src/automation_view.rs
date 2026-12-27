@@ -312,6 +312,37 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 max: active.max,
             });
         }
+        ui.menu_button("Shapes ▾", |ui| {
+            use crate::command::AutomationShape;
+            let seed_id = egui::Id::new("auto_shape_seed");
+            let mut seed = ui.data_mut(|d| d.get_temp::<u64>(seed_id)).unwrap_or(1_u64);
+            for (shape, label) in [
+                (AutomationShape::Sine1Bar, "Sine LFO (1 bar)"),
+                (AutomationShape::Sine4Bar, "Sine LFO (4 bars)"),
+                (AutomationShape::Triangle1Bar, "Triangle (1 bar)"),
+                (AutomationShape::SawRise, "Saw Rise"),
+                (AutomationShape::SawDrop, "Saw Drop"),
+                (AutomationShape::SquareGate, "Square Gate (1/8)"),
+                (AutomationShape::Random16th, "Random Steps (1/16)"),
+            ] {
+                if ui.button(label).clicked() {
+                    seed = seed.wrapping_add(1);
+                    ui.data_mut(|d| d.insert_temp(seed_id, seed));
+                    session.apply(Command::ApplyAutomationShape {
+                        track_id: active.target_track_id,
+                        node_idx: active.node_idx,
+                        param_id: active.param_id.clone(),
+                        start_beat: 0.0,
+                        end_beat: fade_end,
+                        min: active.min,
+                        max: active.max,
+                        shape,
+                        seed,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
         if ui
             .small_button("Clear")
             .on_hover_text("Remove all breakpoints on this lane")

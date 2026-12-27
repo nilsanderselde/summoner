@@ -627,6 +627,41 @@ fn macro_rename_remove_updates_midi_mappings() {
 }
 
 #[test]
+fn automation_lfo_and_rhythm_shapes() {
+    use crate::command::AutomationShape;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    for shape in [
+        AutomationShape::Sine1Bar,
+        AutomationShape::SquareGate,
+        AutomationShape::Random16th,
+    ] {
+        assert!(s.apply(Command::ApplyAutomationShape {
+            track_id: tid,
+            node_idx: None,
+            param_id: "track.gain".to_string(),
+            start_beat: 0.0,
+            end_beat: 4.0,
+            min: 0.2,
+            max: 0.9,
+            shape,
+            seed: 42,
+        }));
+        let lane = &s.project.automation_lanes[0];
+        assert!(lane.events.len() >= 8);
+        assert!(lane
+            .events
+            .iter()
+            .all(|ev| ev.value >= 0.2 - 1e-4 && ev.value <= 0.9 + 1e-4));
+    }
+    assert!(s.undo());
+    let mut runner = GraphRunner::new(&s.project);
+    let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    let ctx = ProcessContext::new(44_100, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
+}
+
+#[test]
 fn automation_bypass_and_clip_trim_window() {
     use summoner_project::schema::AutomationMode;
     let mut s = Session::new(starter_project(), None);
