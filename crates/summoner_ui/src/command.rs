@@ -181,6 +181,12 @@ pub enum Command {
     RemoveChordEvent {
         index: usize,
     },
+    ApplyChordProgression {
+        root_note: u8,
+        chords: Vec<(u8, String)>,
+        bar_beats: f64,
+    },
+    ClearChordTrack,
     SetTrackHarmony {
         track_id: u64,
         root_note: u8,
@@ -327,6 +333,12 @@ pub enum Command {
         clip_idx: usize,
         step_idx: usize,
         micro_shift: i32,
+    },
+    SetStepPitchOffset {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        pitch_offset: f32,
     },
     SetStepParamLock {
         track_id: u64,
@@ -496,6 +508,12 @@ impl Command {
                 step_idx,
                 ..
             } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.micro")),
+            Command::SetStepPitchOffset {
+                track_id,
+                clip_idx,
+                step_idx,
+                ..
+            } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.bend")),
             Command::SetStepParamLock {
                 track_id,
                 clip_idx,

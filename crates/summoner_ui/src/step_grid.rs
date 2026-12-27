@@ -320,6 +320,34 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                         });
                                     }
 
+                                    let mut bend = step.pitch_offset;
+                                    let b_resp = ui
+                                        .add(
+                                            egui::DragValue::new(&mut bend)
+                                                .range(-12.0..=12.0)
+                                                .speed(0.05)
+                                                .fixed_decimals(2)
+                                                .suffix("st"),
+                                        )
+                                        .on_hover_text(
+                                            "Microtonal step pitch offset in semitones (0.50 = quarter-tone, double-click resets)",
+                                        );
+                                    if b_resp.double_clicked() {
+                                        session.apply(Command::SetStepPitchOffset {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            pitch_offset: 0.0,
+                                        });
+                                    } else if b_resp.changed() {
+                                        session.apply(Command::SetStepPitchOffset {
+                                            track_id,
+                                            clip_idx,
+                                            step_idx: si,
+                                            pitch_offset: bend,
+                                        });
+                                    }
+
                                     if let Some(&locked_val) = step.param_locks.get(&active_plock) {
                                         let mut lv = locked_val;
                                         let lo = plock_min.min(lv);

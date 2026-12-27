@@ -469,6 +469,17 @@ impl Session {
             Command::RemoveChordEvent { index } => {
                 crate::session_auto::remove_chord_event(&mut self.project, index)
             }
+            Command::ApplyChordProgression {
+                root_note,
+                chords,
+                bar_beats,
+            } => crate::session_auto::apply_chord_progression(
+                &mut self.project,
+                root_note,
+                chords,
+                bar_beats,
+            ),
+            Command::ClearChordTrack => crate::session_auto::clear_chord_track(&mut self.project),
             Command::SetTrackHarmony {
                 track_id,
                 root_note,
@@ -812,6 +823,18 @@ impl Session {
                 clip_idx,
                 step_idx,
                 micro_shift,
+            ),
+            Command::SetStepPitchOffset {
+                track_id,
+                clip_idx,
+                step_idx,
+                pitch_offset,
+            } => crate::session_auto::set_step_pitch_offset(
+                &mut self.project,
+                track_id,
+                clip_idx,
+                step_idx,
+                pitch_offset,
             ),
             Command::SetStepParamLock {
                 track_id,

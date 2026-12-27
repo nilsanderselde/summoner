@@ -994,3 +994,44 @@ fn replace_device_nodes_preserves_custom_params() {
     assert!(s.redo());
     assert_eq!(s.project.tracks[1].nodes, copied);
 }
+
+#[test]
+fn chord_progressions_and_step_pitch_offset() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    let chords: Vec<(u8, String)> = catalog::QUICK_CHORD_PROGRESSIONS[0]
+        .chords
+        .iter()
+        .map(|(off, q)| (*off, (*q).to_string()))
+        .collect();
+    assert!(s.apply(Command::ApplyChordProgression {
+        root_note: 2, // D
+        chords,
+        bar_beats: 4.0,
+    }));
+    assert_eq!(s.project.transport.chord_track.len(), 4);
+    assert_eq!(s.project.transport.chord_track[0].root_note, 2);
+    assert_eq!(s.project.transport.chord_track[1].root_note, 10);
+    assert_eq!(s.project.transport.chord_track[1].beat, 4.0);
+    assert!(s.apply(Command::ClearChordTrack));
+    assert!(s.project.transport.chord_track.is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project.transport.chord_track.len(), 4);
+
+    // Quarter-tone microtonal step pitch offset + clamping
+    assert!(s.apply(Command::SetStepPitchOffset {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        pitch_offset: 0.5,
+    }));
+    assert!((s.project.tracks[0].clips[0].steps[0].pitch_offset - 0.5).abs() < 1e-4);
+    assert!(s.apply(Command::SetStepPitchOffset {
+        track_id: t0_id,
+        clip_idx: 0,
+        step_idx: 0,
+        pitch_offset: 99.0,
+    }));
+    assert!((s.project.tracks[0].clips[0].steps[0].pitch_offset - 12.0).abs() < 1e-4);
+    let _runner = GraphRunner::new(&s.project);
+}

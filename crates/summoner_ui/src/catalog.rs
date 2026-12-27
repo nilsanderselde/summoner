@@ -778,3 +778,37 @@ pub fn snap_note_to_scale(note: f64, root_note: u8, scale_type: &str) -> f64 {
     }
     (rounded + delta).clamp(0, 127) as f64
 }
+
+/// Curated 4-chord progression preset relative to the active key root.
+pub struct ChordProgressionPreset {
+    pub label: &'static str,
+    pub chords: &'static [(u8, &'static str)],
+}
+
+/// One-click chord progressions for the timeline Chord Track.
+pub const QUICK_CHORD_PROGRESSIONS: &[ChordProgressionPreset] = &[
+    ChordProgressionPreset {
+        label: "i – VI – III – VII (EDM)",
+        chords: &[(0, "min"), (8, "maj"), (3, "maj"), (10, "maj")],
+    },
+    ChordProgressionPreset {
+        label: "i – iv – v – i (Dark Minor)",
+        chords: &[(0, "min"), (5, "min"), (7, "min"), (0, "min")],
+    },
+    ChordProgressionPreset {
+        label: "i – VII – VI – V (Andalusian)",
+        chords: &[(0, "min"), (10, "maj"), (8, "maj"), (7, "maj")],
+    },
+    ChordProgressionPreset {
+        label: "I – V – vi – IV (Pop)",
+        chords: &[(0, "maj"), (7, "maj"), (9, "min"), (5, "maj")],
+    },
+    ChordProgressionPreset {
+        label: "ii – V – I – vi (Jazz)",
+        chords: &[(2, "min7"), (7, "dom7"), (0, "maj7"), (9, "min7")],
+    },
+    ChordProgressionPreset {
+        label: "i – III – VII – IV (Ambient)",
+        chords: &[(0, "min"), (3, "maj"), (10, "maj"), (5, "maj")],
+    },
+];

@@ -85,6 +85,65 @@ pub fn set_step_micro_shift(
     true
 }
 
+pub fn set_step_pitch_offset(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    pitch_offset: f32,
+) -> bool {
+    if !pitch_offset.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let Some(step) = clip.steps.get_mut(step_idx) else {
+        return false;
+    };
+    let next = pitch_offset.clamp(-12.0, 12.0);
+    if (step.pitch_offset - next).abs() < 1e-4 {
+        return false;
+    }
+    step.pitch_offset = next;
+    true
+}
+
+pub fn apply_chord_progression(
+    project: &mut ProjectConfig,
+    root_note: u8,
+    chords: Vec<(u8, String)>,
+    bar_beats: f64,
+) -> bool {
+    if chords.is_empty() || !bar_beats.is_finite() {
+        return false;
+    }
+    let dur = bar_beats.clamp(1.0, 16.0);
+    project.transport.chord_track = chords
+        .into_iter()
+        .enumerate()
+        .map(|(i, (offset, quality))| ChordEventConfig {
+            beat: i as f64 * dur,
+            duration_beats: dur,
+            root_note: (root_note % 12 + offset) % 12,
+            quality,
+            bass_note: None,
+        })
+        .collect();
+    true
+}
+
+pub fn clear_chord_track(project: &mut ProjectConfig) -> bool {
+    if project.transport.chord_track.is_empty() {
+        return false;
+    }
+    project.transport.chord_track.clear();
+    true
+}
+
 pub fn set_step_param_lock(
     project: &mut ProjectConfig,
     track_id: u64,

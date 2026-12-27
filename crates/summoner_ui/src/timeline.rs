@@ -61,6 +61,30 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 .and_then(|id| session.project.tracks.iter().find(|t| t.id == *id))
                 .map(|t| &t.root_note)
                 .unwrap_or(&0);
+            let bar_beats = catalog::beats_per_bar(&session.project.transport.time_signature);
+            ui.menu_button(RichText::new("Progressions ▸").strong(), |ui| {
+                for prog in catalog::QUICK_CHORD_PROGRESSIONS {
+                    if ui.button(prog.label).clicked() {
+                        session.apply(Command::ApplyChordProgression {
+                            root_note: active_root,
+                            chords: prog
+                                .chords
+                                .iter()
+                                .map(|(off, q)| (*off, (*q).to_string()))
+                                .collect(),
+                            bar_beats,
+                        });
+                        ui.close_menu();
+                    }
+                }
+            });
+            if !session.project.transport.chord_track.is_empty()
+                && ui.button("Clear Chord Track").clicked()
+            {
+                session.apply(Command::ClearChordTrack);
+                ui.close_menu();
+            }
+            ui.separator();
             for (r_idx, r_name) in catalog::NOTE_NAMES.iter().enumerate() {
                 ui.menu_button(
                     if r_idx as u8 == active_root {
@@ -99,6 +123,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
         ui.separator();
         ui.label(RichText::new("Zoom").small().color(pal.text_muted));
         ui.add(egui::Slider::new(params.px_per_beat, 24.0..=120.0).show_value(false));
+        if ui
+            .small_button("Fit")
+            .on_hover_text("Fit full song width into timeline view")
+            .clicked()
+        {
+            let tb = session.total_beats().max(16.0);
+            let avail_w = ui.available_width().max(320.0);
+            *params.px_per_beat = (avail_w / (tb + 2.0) as f32).clamp(24.0, 120.0);
+        }
         if session.project.loop_enabled {
             ui.separator();
             ui.label(RichText::new("Loop End").small().color(pal.text_muted));
