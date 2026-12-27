@@ -169,3 +169,263 @@ pub fn starter_project() -> ProjectConfig {
         ..Default::default()
     }
 }
+
+/// Built-in starter project templates accessible from `File -> New Template ▸`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionTemplate {
+    Starter,
+    ClubGroove,
+    MicrotonalAmbient,
+    Empty,
+}
+
+impl SessionTemplate {
+    pub const ALL: &'static [SessionTemplate] = &[
+        SessionTemplate::Starter,
+        SessionTemplate::ClubGroove,
+        SessionTemplate::MicrotonalAmbient,
+        SessionTemplate::Empty,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SessionTemplate::Starter => "Starter Session",
+            SessionTemplate::ClubGroove => "Club Groove (128 BPM)",
+            SessionTemplate::MicrotonalAmbient => "Microtonal Ambient (BP)",
+            SessionTemplate::Empty => "Empty Session",
+        }
+    }
+
+    pub fn build(self) -> ProjectConfig {
+        match self {
+            SessionTemplate::Starter => starter_project(),
+            SessionTemplate::ClubGroove => club_groove_project(),
+            SessionTemplate::MicrotonalAmbient => microtonal_ambient_project(),
+            SessionTemplate::Empty => empty_project(),
+        }
+    }
+}
+
+fn club_groove_project() -> ProjectConfig {
+    let mut proj = ProjectConfig {
+        name: "Club Groove".to_string(),
+        transport: TransportConfig {
+            bpm: 128.0,
+            sample_rate: 48_000,
+            time_signature: "4/4".to_string(),
+            ..Default::default()
+        },
+        loop_enabled: true,
+        loop_start_beat: 0.0,
+        loop_end_beat: 4.0,
+        tracks: vec![
+            TrackConfig {
+                id: 1,
+                name: "Drums".to_string(),
+                gain: 0.85,
+                color: Some(TRACK_PALETTE[3]),
+                nodes: vec![NodeConfig {
+                    kind: "DrumMachineDevice".to_string(),
+                    params: catalog::default_params_for_kind("DrumMachineDevice"),
+                    plugin_state: None,
+                }],
+                clips: vec![{
+                    let mut c = empty_clip(0.0, 16, 0.25, "Kick Pattern");
+                    crate::patterns::apply_pattern_preset(
+                        &mut c.steps,
+                        crate::patterns::PatternPreset::FourOnFloor,
+                        0,
+                        "Minor",
+                    );
+                    c
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "Bass".to_string(),
+                gain: 0.78,
+                color: Some(TRACK_PALETTE[1]),
+                root_note: 5,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "CyberpunkSubSynth".to_string(),
+                    params: catalog::default_params_for_kind("CyberpunkSubSynth"),
+                    plugin_state: None,
+                }],
+                clips: vec![{
+                    let mut c = empty_clip(0.0, 16, 0.25, "Sub Line");
+                    crate::patterns::apply_pattern_preset(
+                        &mut c.steps,
+                        crate::patterns::PatternPreset::Euclid5,
+                        5,
+                        "Minor",
+                    );
+                    c
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 3,
+                name: "Lead".to_string(),
+                gain: 0.65,
+                color: Some(TRACK_PALETTE[0]),
+                root_note: 5,
+                scale_type: "Minor".to_string(),
+                nodes: vec![
+                    NodeConfig {
+                        kind: "AetherSynth".to_string(),
+                        params: catalog::default_params_for_kind("AetherSynth"),
+                        plugin_state: None,
+                    },
+                    NodeConfig {
+                        kind: "FilterLadder".to_string(),
+                        params: catalog::default_params_for_kind("FilterLadder"),
+                        plugin_state: None,
+                    },
+                    NodeConfig {
+                        kind: "EffectDelay".to_string(),
+                        params: catalog::default_params_for_kind("EffectDelay"),
+                        plugin_state: None,
+                    },
+                ],
+                clips: vec![{
+                    let mut c = empty_clip(0.0, 16, 0.25, "Lead Hook");
+                    crate::patterns::apply_pattern_preset(
+                        &mut c.steps,
+                        crate::patterns::PatternPreset::ScaleArp,
+                        5,
+                        "Minor",
+                    );
+                    c
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let ret_id = proj.create_return_track("Reverb Ret");
+    if let Some(ret) = proj.tracks.iter_mut().find(|t| t.id == ret_id) {
+        ret.color = Some(TRACK_PALETTE[2]);
+        let mut p = catalog::default_params_for_kind("EffectReverb");
+        p.insert("mix".to_string(), 1.0);
+        ret.nodes.push(NodeConfig {
+            kind: "EffectReverb".to_string(),
+            params: p,
+            plugin_state: None,
+        });
+    }
+    proj.add_track_send(3, ret_id, 0.3, false);
+    proj
+}
+
+fn microtonal_ambient_project() -> ProjectConfig {
+    ProjectConfig {
+        name: "Microtonal Ambient".to_string(),
+        transport: TransportConfig {
+            bpm: 84.0,
+            sample_rate: 48_000,
+            time_signature: "3/4".to_string(),
+            ..Default::default()
+        },
+        loop_enabled: true,
+        loop_start_beat: 0.0,
+        loop_end_beat: 6.0,
+        tracks: vec![
+            TrackConfig {
+                id: 1,
+                name: "Tritave Lead".to_string(),
+                gain: 0.7,
+                pan: -0.2,
+                color: Some(TRACK_PALETTE[2]),
+                tuning_edo: Some(13),
+                tuning_scl_path: Some("preset:bohlen-pierce".to_string()),
+                nodes: vec![
+                    NodeConfig {
+                        kind: "AetherSynth".to_string(),
+                        params: catalog::default_params_for_kind("AetherSynth"),
+                        plugin_state: None,
+                    },
+                    NodeConfig {
+                        kind: "EffectReverb".to_string(),
+                        params: catalog::default_params_for_kind("EffectReverb"),
+                        plugin_state: None,
+                    },
+                ],
+                clips: vec![{
+                    let mut c = empty_clip(0.0, 12, 0.5, "BP Motif");
+                    crate::patterns::apply_pattern_preset(
+                        &mut c.steps,
+                        crate::patterns::PatternPreset::Euclid5,
+                        0,
+                        "WholeTone",
+                    );
+                    c
+                }],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "Pad Drone".to_string(),
+                gain: 0.65,
+                pan: 0.2,
+                color: Some(TRACK_PALETTE[5]),
+                tuning_edo: Some(13),
+                tuning_scl_path: Some("preset:bohlen-pierce".to_string()),
+                nodes: vec![
+                    NodeConfig {
+                        kind: "AtmosphericPadSynth".to_string(),
+                        params: catalog::default_params_for_kind("AtmosphericPadSynth"),
+                        plugin_state: None,
+                    },
+                    NodeConfig {
+                        kind: "EffectChorus".to_string(),
+                        params: catalog::default_params_for_kind("EffectChorus"),
+                        plugin_state: None,
+                    },
+                ],
+                clips: vec![{
+                    let mut c = empty_clip(0.0, 6, 1.0, "BP Pad");
+                    c.steps[0].active = true;
+                    c.steps[0].note = 48.0;
+                    c.steps[0].gate = 0.95;
+                    c.steps[3].active = true;
+                    c.steps[3].note = 55.0;
+                    c.steps[3].gate = 0.95;
+                    c
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+fn empty_project() -> ProjectConfig {
+    ProjectConfig {
+        name: "Empty Session".to_string(),
+        transport: TransportConfig {
+            bpm: 120.0,
+            sample_rate: 48_000,
+            time_signature: "4/4".to_string(),
+            ..Default::default()
+        },
+        loop_enabled: true,
+        loop_start_beat: 0.0,
+        loop_end_beat: 4.0,
+        tracks: vec![TrackConfig {
+            id: 1,
+            name: "Track 1".to_string(),
+            gain: 0.8,
+            color: Some(TRACK_PALETTE[0]),
+            nodes: vec![NodeConfig {
+                kind: "AetherSynth".to_string(),
+                params: catalog::default_params_for_kind("AetherSynth"),
+                plugin_state: None,
+            }],
+            clips: vec![empty_clip(0.0, 16, 0.25, "Clip 1")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}

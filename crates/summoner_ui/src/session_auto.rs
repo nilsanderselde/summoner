@@ -397,3 +397,89 @@ pub fn set_clip_swing(
     }
     changed
 }
+
+pub fn rename_project(project: &mut ProjectConfig, name: String) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || project.name == trimmed {
+        return false;
+    }
+    project.name = trimmed.to_string();
+    true
+}
+
+pub fn set_time_signature(project: &mut ProjectConfig, time_sig: String) -> bool {
+    let trimmed = time_sig.trim();
+    if trimmed.is_empty() || project.transport.time_signature == trimmed {
+        return false;
+    }
+    project.transport.time_signature = trimmed.to_string();
+    true
+}
+
+pub fn set_track_tuning_preset(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    edo: Option<u32>,
+    scl_path: Option<String>,
+    root_hz: Option<f32>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next_hz = root_hz
+        .filter(|h| h.is_finite())
+        .map(|h| h.clamp(20.0, 2000.0));
+    if track.tuning_edo == edo
+        && track.tuning_scl_path == scl_path
+        && track.tuning_root_hz == next_hz
+    {
+        return false;
+    }
+    track.tuning_edo = edo;
+    track.tuning_scl_path = scl_path;
+    track.tuning_root_hz = next_hz;
+    true
+}
+
+pub fn add_return_track(project: &mut ProjectConfig, name: String, effect_kind: String) -> bool {
+    let ret_id = project.create_return_track(&name);
+    let palette = crate::session_starter::TRACK_PALETTE;
+    let color = palette[project.tracks.len() % palette.len()];
+    if let Some(track) = project.tracks.iter_mut().find(|t| t.id == ret_id) {
+        track.color = Some(color);
+        track.gain = 0.85;
+        let mut params = crate::catalog::default_params_for_kind(&effect_kind);
+        if params.contains_key("mix") {
+            params.insert("mix".to_string(), 1.0);
+        }
+        track.nodes.push(summoner_project::schema::NodeConfig {
+            kind: effect_kind,
+            params,
+            plugin_state: None,
+        });
+    }
+    true
+}
+
+pub fn set_track_send(
+    project: &mut ProjectConfig,
+    source_track_id: u64,
+    target_return_id: u64,
+    amount: f32,
+) -> bool {
+    if !amount.is_finite() || source_track_id == target_return_id {
+        return false;
+    }
+    let clamped = amount.clamp(0.0, 1.0);
+    if clamped <= 0.001 {
+        let Some(track) = project.tracks.iter_mut().find(|t| t.id == source_track_id) else {
+            return false;
+        };
+        let before = track.sends.len();
+        track
+            .sends
+            .retain(|s| s.target_track_id != target_return_id);
+        return track.sends.len() != before;
+    }
+    project.add_track_send(source_track_id, target_return_id, clamped, false)
+}

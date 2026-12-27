@@ -144,6 +144,12 @@ impl Session {
     fn mutate(&mut self, cmd: Command) -> bool {
         match cmd {
             Command::LoadProject { .. } => false,
+            Command::RenameProject(name) => {
+                crate::session_auto::rename_project(&mut self.project, name)
+            }
+            Command::SetTimeSignature(sig) => {
+                crate::session_auto::set_time_signature(&mut self.project, sig)
+            }
             Command::SetBpm(bpm) => {
                 if !bpm.is_finite() {
                     return false;
@@ -223,6 +229,19 @@ impl Session {
                 });
                 true
             }
+            Command::AddReturnTrack { name, effect_kind } => {
+                crate::session_auto::add_return_track(&mut self.project, name, effect_kind)
+            }
+            Command::SetTrackSend {
+                source_track_id,
+                target_return_id,
+                amount,
+            } => crate::session_auto::set_track_send(
+                &mut self.project,
+                source_track_id,
+                target_return_id,
+                amount,
+            ),
             Command::DuplicateTrack { track_id } => {
                 crate::session_auto::duplicate_track(&mut self.project, track_id)
             }
@@ -369,6 +388,18 @@ impl Session {
                 track.tuning_root_hz = next_hz;
                 true
             }
+            Command::SetTrackTuningPreset {
+                track_id,
+                edo,
+                scl_path,
+                root_hz,
+            } => crate::session_auto::set_track_tuning_preset(
+                &mut self.project,
+                track_id,
+                edo,
+                scl_path,
+                root_hz,
+            ),
             Command::SetTrackVoiceMode { track_id, mode } => {
                 let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
                     return false;

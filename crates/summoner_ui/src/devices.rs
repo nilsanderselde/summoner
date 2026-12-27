@@ -22,8 +22,6 @@ pub struct DevicesState<'a> {
     pub new_param_names: &'a mut HashMap<usize, String>,
 }
 
-const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
-
 /// Cross-view actions emitted by the Devices view.
 pub enum DeviceAction {
     AutomateParam {
@@ -90,20 +88,23 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         }
                     });
 
-                ui.label(RichText::new("EDO").small().color(theme::TEXT_MUTED));
-                let edo_now = track.tuning_edo.unwrap_or(12);
-                egui::ComboBox::from_id_source("dev_edo")
-                    .selected_text(format!("{edo_now}"))
-                    .width(54.0)
+                ui.label(RichText::new("Tuning").small().color(theme::TEXT_MUTED));
+                let tuning_label = catalog::active_tuning_label(
+                    track.tuning_edo,
+                    track.tuning_scl_path.as_deref(),
+                );
+                egui::ComboBox::from_id_source("dev_tuning")
+                    .selected_text(tuning_label)
+                    .width(98.0)
                     .show_ui(ui, |ui| {
-                        for &e in EDO_CHOICES {
-                            if ui
-                                .selectable_label(edo_now == e, format!("{e}-EDO"))
-                                .clicked()
-                            {
-                                session.apply(Command::SetTrackTuning {
+                        for tc in catalog::TUNING_CHOICES {
+                            let active = track.tuning_edo == tc.edo
+                                && track.tuning_scl_path.as_deref() == tc.scl_preset;
+                            if ui.selectable_label(active, tc.label).clicked() {
+                                session.apply(Command::SetTrackTuningPreset {
                                     track_id: tid,
-                                    edo: if e == 12 { None } else { Some(e) },
+                                    edo: tc.edo,
+                                    scl_path: tc.scl_preset.map(|s| s.to_string()),
                                     root_hz: track.tuning_root_hz,
                                 });
                             }

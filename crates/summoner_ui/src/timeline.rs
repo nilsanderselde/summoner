@@ -155,10 +155,12 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 );
             }
 
-            let beats_int = (total_beats + 4.0).ceil() as usize;
+            let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
+            let beats_int = (total_beats + bpb).ceil() as usize;
+            let bar_step = bpb.round().max(1.0) as usize;
             for b in 0..=beats_int {
                 let x = ruler_rect.left() + b as f32 * px;
-                let is_bar = b % 4 == 0;
+                let is_bar = b % bar_step == 0;
                 let tick_h = if is_bar { ruler_h } else { 8.0 };
                 p.line_segment(
                     [
@@ -178,7 +180,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     p.text(
                         Pos2::new(x + 4.0, ruler_rect.top() + 3.0),
                         egui::Align2::LEFT_TOP,
-                        format!("{}", (b / 4) + 1),
+                        format!("{}", (b / bar_step) + 1),
                         egui::FontId::monospace(11.0),
                         theme::TEXT_MUTED,
                     );
@@ -284,7 +286,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 let p = ui.painter();
                 p.rect_filled(row_rect, Rounding::ZERO, row_bg);
 
-                for b in (0..=beats_int).step_by(4) {
+                for b in (0..=beats_int).step_by(bar_step) {
                     let x = row_rect.left() + b as f32 * px;
                     p.line_segment(
                         [

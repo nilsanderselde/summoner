@@ -19,6 +19,7 @@ pub enum MixerAction {
     AutomateTrackVolume(u64),
     AutomateMasterVolume,
     AddTrackTemplate { name: String, instrument: String },
+    AddReturnTrack { name: String, effect_kind: String },
 }
 
 /// Live telemetry passed into the Mixer console each frame.
@@ -52,6 +53,13 @@ pub fn show(
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.horizontal_top(|ui| {
+                            let return_tracks: Vec<(u64, String)> = session
+                                .project
+                                .tracks
+                                .iter()
+                                .filter(|t| t.is_return_track)
+                                .map(|t| (t.id, t.name.clone()))
+                                .collect();
                             let tracks_snapshot = session.project.tracks.clone();
                             for (idx, track) in tracks_snapshot.iter().enumerate() {
                                 let t_col = theme::track_color(track, idx);
@@ -60,7 +68,15 @@ pub fn show(
                                     meters.track_peaks.get(idx).copied().unwrap_or((0.0, 0.0));
                                 let silenced = track.muted || (any_solo && !track.soloed);
                                 if let Some(a) = draw_channel_strip(
-                                    ui, session, track, t_col, selected, silenced, peaks, strip_h,
+                                    ui,
+                                    session,
+                                    track,
+                                    &return_tracks,
+                                    t_col,
+                                    selected,
+                                    silenced,
+                                    peaks,
+                                    strip_h,
                                 ) {
                                     action = Some(a);
                                 }
@@ -86,6 +102,24 @@ pub fn show(
                                                             Some(MixerAction::AddTrackTemplate {
                                                                 name: tpl.default_name.to_string(),
                                                                 instrument: tpl
+                                                                    .instrument
+                                                                    .to_string(),
+                                                            });
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                                ui.separator();
+                                                ui.label(
+                                                    RichText::new("FX Returns")
+                                                        .small()
+                                                        .color(theme::TEXT_MUTED),
+                                                );
+                                                for tpl in catalog::QUICK_RETURN_TEMPLATES {
+                                                    if ui.button(tpl.label).clicked() {
+                                                        action =
+                                                            Some(MixerAction::AddReturnTrack {
+                                                                name: tpl.default_name.to_string(),
+                                                                effect_kind: tpl
                                                                     .instrument
                                                                     .to_string(),
                                                             });
@@ -122,6 +156,7 @@ fn draw_channel_strip(
     ui: &mut Ui,
     session: &mut Session,
     track: &summoner_project::schema::TrackConfig,
+    return_tracks: &[(u64, String)],
     color: Color32,
     selected: bool,
     silenced: bool,
@@ -152,9 +187,17 @@ fn draw_channel_strip(
                     theme::TEXT
                 };
                 let name_btn = ui.add(
-                    egui::Label::new(RichText::new(&track.name).strong().color(name_color))
-                        .truncate()
-                        .sense(Sense::click()),
+                    egui::Label::new(
+                        RichText::new(if track.is_return_track {
+                            format!("{} [RET]", track.name)
+                        } else {
+                            track.name.clone()
+                        })
+                        .strong()
+                        .color(name_color),
+                    )
+                    .truncate()
+                    .sense(Sense::click()),
                 );
                 if name_btn.double_clicked() {
                     action = Some(MixerAction::OpenTrackDevices(track.id));
@@ -333,6 +376,38 @@ fn draw_channel_strip(
                         });
                     }
                 });
+
+                // Aux send controls (when return tracks exist)
+                if !track.is_return_track && !return_tracks.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for (ri, (ret_id, ret_name)) in return_tracks.iter().take(3).enumerate() {
+                            let cur_amt = track
+                                .sends
+                                .iter()
+                                .find(|s| s.target_track_id == *ret_id)
+                                .map(|s| s.amount)
+                                .unwrap_or(0.0);
+                            let mut pct = cur_amt * 100.0;
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut pct)
+                                        .range(0.0..=100.0)
+                                        .speed(1.0)
+                                        .fixed_decimals(0)
+                                        .prefix(format!("S{} ", ri + 1)),
+                                )
+                                .on_hover_text(format!("Send to {ret_name} (%)"))
+                                .changed()
+                            {
+                                session.apply(Command::SetTrackSend {
+                                    source_track_id: track.id,
+                                    target_return_id: *ret_id,
+                                    amount: pct / 100.0,
+                                });
+                            }
+                        }
+                    });
+                }
 
                 ui.add_space(4.0);
 

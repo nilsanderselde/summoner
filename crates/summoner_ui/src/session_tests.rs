@@ -492,3 +492,59 @@ fn track_filters_color_cycle_and_clip_fx() {
     assert!(catalog::DeviceBrowserFilter::Filters.matches("FilterLadder"));
     assert!(catalog::DeviceBrowserFilter::Drive.matches("TubeSaturationNode"));
 }
+
+#[test]
+fn tuning_presets_time_sig_templates_and_return_sends() {
+    use crate::session_starter::SessionTemplate;
+
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::RenameProject("My Track".to_string())));
+    assert_eq!(s.project.name, "My Track");
+    assert!(s.apply(Command::SetTimeSignature("6/8".to_string())));
+    assert!((catalog::beats_per_bar("6/8") - 3.0).abs() < 1e-6);
+    assert!((catalog::beats_per_bar("5/4") - 5.0).abs() < 1e-6);
+
+    assert!(s.apply(Command::SetTrackTuningPreset {
+        track_id: 1,
+        edo: Some(13),
+        scl_path: Some("preset:bohlen-pierce".to_string()),
+        root_hz: Some(432.0),
+    }));
+    assert_eq!(
+        catalog::active_tuning_label(
+            s.project.tracks[0].tuning_edo,
+            s.project.tracks[0].tuning_scl_path.as_deref()
+        ),
+        "Bohlen-Pierce"
+    );
+
+    // Every session template builds a valid GraphRunner
+    for &tpl in SessionTemplate::ALL {
+        let proj = tpl.build();
+        assert!(!proj.tracks.is_empty());
+        let mut runner = GraphRunner::new(&proj);
+        let mut l = [0.0f32; 64];
+        let mut r = [0.0f32; 64];
+        let ctx = ProcessContext::new(proj.transport.sample_rate, proj.transport.bpm, 0);
+        runner.process_block(64, &ctx, &mut [&mut l, &mut r]);
+    }
+
+    // Add return track and send audio from track 1
+    assert!(s.apply(Command::AddReturnTrack {
+        name: "Reverb Ret".to_string(),
+        effect_kind: "EffectReverb".to_string(),
+    }));
+    let ret_id = s.project.tracks.last().unwrap().id;
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: 1,
+        target_return_id: ret_id,
+        amount: 0.6,
+    }));
+    assert_eq!(s.project.tracks[0].sends.len(), 1);
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: 1,
+        target_return_id: ret_id,
+        amount: 0.0,
+    }));
+    assert!(s.project.tracks[0].sends.is_empty());
+}

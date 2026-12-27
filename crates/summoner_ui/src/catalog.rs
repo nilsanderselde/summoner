@@ -633,6 +633,104 @@ pub const QUICK_MASTER_CHAINS: &[DeviceChainPreset] = &[
     },
 ];
 
+/// Starter FX return track templates shown in Mixer and Track sidebar menus.
+pub const QUICK_RETURN_TEMPLATES: &[TrackTemplate] = &[
+    TrackTemplate {
+        label: "Reverb Return",
+        default_name: "Reverb Ret",
+        instrument: "EffectReverb",
+    },
+    TrackTemplate {
+        label: "Delay Return",
+        default_name: "Delay Ret",
+        instrument: "EffectDelay",
+    },
+    TrackTemplate {
+        label: "Chorus Return",
+        default_name: "Chorus Ret",
+        instrument: "EffectChorus",
+    },
+];
+
+/// First-class tuning choices combining N-EDO and Scala preset scales.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TuningChoice {
+    pub label: &'static str,
+    pub edo: Option<u32>,
+    pub scl_preset: Option<&'static str>,
+}
+
+/// Curated tuning systems exposed in Sequencer and Devices.
+pub const TUNING_CHOICES: &[TuningChoice] = &[
+    TuningChoice {
+        label: "12-TET",
+        edo: None,
+        scl_preset: None,
+    },
+    TuningChoice {
+        label: "19-EDO",
+        edo: Some(19),
+        scl_preset: None,
+    },
+    TuningChoice {
+        label: "24-EDO",
+        edo: Some(24),
+        scl_preset: None,
+    },
+    TuningChoice {
+        label: "31-EDO",
+        edo: Some(31),
+        scl_preset: None,
+    },
+    TuningChoice {
+        label: "Bohlen-Pierce",
+        edo: Some(13),
+        scl_preset: Some("preset:bohlen-pierce"),
+    },
+    TuningChoice {
+        label: "5-Limit JI",
+        edo: None,
+        scl_preset: Some("preset:ji-5limit"),
+    },
+    TuningChoice {
+        label: "Carlos Alpha",
+        edo: None,
+        scl_preset: Some("preset:carlos-alpha"),
+    },
+];
+
+/// Return a compact display label for a track's active tuning configuration.
+pub fn active_tuning_label(edo: Option<u32>, scl_path: Option<&str>) -> String {
+    if let Some(choice) = TUNING_CHOICES
+        .iter()
+        .find(|c| c.edo == edo && c.scl_preset == scl_path)
+    {
+        return choice.label.to_string();
+    }
+    if let Some(p) = scl_path {
+        return p.strip_prefix("preset:").unwrap_or(p).to_string();
+    }
+    if let Some(e) = edo {
+        return format!("{e}-EDO");
+    }
+    "12-TET".to_string()
+}
+
+/// Supported time signatures shown in the top transport bar.
+pub const TIME_SIGNATURES: &[&str] = &["4/4", "3/4", "5/4", "6/8", "7/8"];
+
+/// Convert a `"N/D"` time signature into quarter-note beats per bar (defaults to `4.0`).
+pub fn beats_per_bar(time_sig: &str) -> f64 {
+    if let Some((num_s, den_s)) = time_sig.split_once('/') {
+        if let (Ok(num), Ok(den)) = (num_s.trim().parse::<u32>(), den_s.trim().parse::<u32>()) {
+            if num > 0 && den > 0 {
+                return num as f64 * (4.0 / den as f64);
+            }
+        }
+    }
+    4.0
+}
+
 /// Pitch classes (`0..12`) belonging to `scale_type` rooted at `root_note`.
 pub fn scale_pitch_classes(root_note: u8, scale_type: &str) -> Vec<u8> {
     let root = root_note % 12;

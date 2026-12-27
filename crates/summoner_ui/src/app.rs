@@ -62,6 +62,8 @@ pub struct App {
     last_reload_at: Instant,
     renaming_track_id: Option<u64>,
     rename_buf: String,
+    renaming_project: bool,
+    project_name_buf: String,
 }
 
 impl App {
@@ -104,6 +106,8 @@ impl App {
             last_reload_at: Instant::now(),
             renaming_track_id: None,
             rename_buf: String::new(),
+            renaming_project: false,
+            project_name_buf: String::new(),
         }
     }
 
@@ -190,6 +194,19 @@ impl App {
                 self.selected_clip_idx = 0;
                 self.device_target_master = false;
                 self.set_status("Created new starter session.");
+            }
+            TransportAction::NewTemplate(tpl) => {
+                let proj = tpl.build();
+                self.engine.set_playing(false);
+                self.engine.seek_frame(0);
+                self.session.apply(Command::LoadProject {
+                    project: Box::new(proj),
+                    path: None,
+                });
+                self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
+                self.selected_clip_idx = 0;
+                self.device_target_master = false;
+                self.set_status(format!("Loaded template: {}", tpl.label()));
             }
             TransportAction::Open => {
                 if let Some(path) = file_dialog::open_toml() {
@@ -527,6 +544,16 @@ impl App {
                         ui.close_menu();
                     }
                 }
+                ui.separator();
+                for tpl in catalog::QUICK_RETURN_TEMPLATES {
+                    if ui.button(tpl.label).clicked() {
+                        self.session.apply(Command::AddReturnTrack {
+                            name: tpl.default_name.to_string(),
+                            effect_kind: tpl.instrument.to_string(),
+                        });
+                        ui.close_menu();
+                    }
+                }
             });
             if let Some(tid) = self.selected_track_id {
                 if ui
@@ -575,6 +602,8 @@ impl eframe::App for App {
                         meter_r: self.master_peaks.1,
                         master_lufs: self.master_lufs,
                         cpu_load_pct,
+                        renaming_project: &mut self.renaming_project,
+                        project_name_buf: &mut self.project_name_buf,
                     },
                 )
             })
@@ -668,6 +697,10 @@ impl eframe::App for App {
                         }
                         MixerAction::AddTrackTemplate { name, instrument } => {
                             self.add_track_from_template(name, instrument);
+                        }
+                        MixerAction::AddReturnTrack { name, effect_kind } => {
+                            self.session
+                                .apply(Command::AddReturnTrack { name, effect_kind });
                         }
                     }
                 }

@@ -4,8 +4,10 @@
 
 //! Top transport bar with File menu, Undo/Redo, 3-view switcher, metronome, and stereo meters.
 
+use crate::catalog;
 use crate::command::Command;
 use crate::session::Session;
+use crate::session_starter::SessionTemplate;
 use crate::theme;
 use egui::{Color32, RichText, Rounding, Sense, Ui};
 
@@ -31,12 +33,13 @@ pub enum TransportAction {
     ExportWav,
     ExportStems,
     NewSession,
+    NewTemplate(SessionTemplate),
     Undo,
     Redo,
 }
 
 /// Telemetry & transport flags passed into the top bar each frame.
-pub struct TransportState {
+pub struct TransportState<'a> {
     pub is_playing: bool,
     pub metronome_enabled: bool,
     pub current_beat: f64,
@@ -44,6 +47,8 @@ pub struct TransportState {
     pub meter_r: f32,
     pub master_lufs: f32,
     pub cpu_load_pct: f32,
+    pub renaming_project: &'a mut bool,
+    pub project_name_buf: &'a mut String,
 }
 
 /// Render the top transport bar. Returns any triggered action.
@@ -51,7 +56,7 @@ pub fn show(
     ui: &mut Ui,
     session: &mut Session,
     view: &mut MainView,
-    state: TransportState,
+    state: TransportState<'_>,
 ) -> Option<TransportAction> {
     let mut action = None;
 
@@ -62,6 +67,14 @@ pub fn show(
                 action = Some(TransportAction::NewSession);
                 ui.close_menu();
             }
+            ui.menu_button("New Template ▸", |ui| {
+                for &tpl in SessionTemplate::ALL {
+                    if ui.button(tpl.label()).clicked() {
+                        action = Some(TransportAction::NewTemplate(tpl));
+                        ui.close_menu();
+                    }
+                }
+            });
             if ui.button("Open...  (Ctrl+O)").clicked() {
                 action = Some(TransportAction::Open);
                 ui.close_menu();
@@ -106,12 +119,36 @@ pub fn show(
         }
 
         ui.separator();
-        let title = if session.dirty {
-            format!("{} *", session.project.name)
+        if *state.renaming_project {
+            let resp = ui.add(
+                egui::TextEdit::singleline(state.project_name_buf)
+                    .desired_width(130.0)
+                    .hint_text("Project name"),
+            );
+            if resp.lost_focus() {
+                let name = state.project_name_buf.trim().to_string();
+                if !name.is_empty() {
+                    session.apply(Command::RenameProject(name));
+                }
+                *state.renaming_project = false;
+            }
         } else {
-            session.project.name.clone()
-        };
-        ui.label(RichText::new(title).strong().color(theme::TEXT));
+            let title = if session.dirty {
+                format!("{} *", session.project.name)
+            } else {
+                session.project.name.clone()
+            };
+            let title_resp = ui
+                .add(
+                    egui::Label::new(RichText::new(title).strong().color(theme::TEXT))
+                        .sense(Sense::click()),
+                )
+                .on_hover_text("Double-click to rename project");
+            if title_resp.double_clicked() {
+                *state.renaming_project = true;
+                *state.project_name_buf = session.project.name.clone();
+            }
+        }
 
         ui.separator();
 
@@ -173,14 +210,27 @@ pub fn show(
                 state.cpu_load_pct
             ));
 
-            let bar = (state.current_beat.floor() as i64 / 4) + 1;
-            let beat_in_bar = (state.current_beat.max(0.0) % 4.0) + 1.0;
+            let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
+            let bar = (state.current_beat.max(0.0) / bpb).floor() as i64 + 1;
+            let beat_in_bar = (state.current_beat.max(0.0) % bpb) + 1.0;
             ui.label(
                 RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
                     .monospace()
                     .strong()
                     .color(theme::TEXT),
             );
+
+            let sig_now = session.project.transport.time_signature.clone();
+            egui::ComboBox::from_id_source("transport_time_sig")
+                .selected_text(&sig_now)
+                .width(44.0)
+                .show_ui(ui, |ui| {
+                    for &sig in catalog::TIME_SIGNATURES {
+                        if ui.selectable_label(sig_now == sig, sig).clicked() {
+                            session.apply(Command::SetTimeSignature(sig.to_string()));
+                        }
+                    }
+                });
 
             let mut bpm = session.project.transport.bpm;
             let resp = ui.add(

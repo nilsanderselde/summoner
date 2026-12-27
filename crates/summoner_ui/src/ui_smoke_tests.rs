@@ -60,6 +60,8 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut scope = ScopeBuffer::new();
     scope.push_slice(&[0.0, 0.3, -0.4, 0.5, -0.2, 0.1]);
 
+    let mut renaming_project = false;
+    let mut project_name_buf = String::new();
     for mode in [
         SeqEditMode::StepGrid,
         SeqEditMode::PianoRoll,
@@ -80,6 +82,8 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         meter_r: 0.35,
                         master_lufs: -14.2,
                         cpu_load_pct: 4.5,
+                        renaming_project: &mut renaming_project,
+                        project_name_buf: &mut project_name_buf,
                     },
                 );
             });
@@ -171,4 +175,29 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         });
     });
     assert!(!out_min.shapes.is_empty());
+
+    // Render ClubGroove (return track + sends) and MicrotonalAmbient (3/4 + Bohlen-Pierce)
+    for tpl in [
+        crate::session_starter::SessionTemplate::ClubGroove,
+        crate::session_starter::SessionTemplate::MicrotonalAmbient,
+    ] {
+        let mut tpl_session = Session::new(tpl.build(), None);
+        let mut sel = tpl_session.project.tracks.first().map(|t| t.id);
+        let out_tpl = ctx.run(raw_input_1280x800(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let _ = mixer::show(
+                    ui,
+                    &mut tpl_session,
+                    &mut sel,
+                    MixerMeters {
+                        track_peaks: &[(0.5, 0.4), (0.3, 0.3), (0.4, 0.4), (0.2, 0.2)],
+                        master_peaks: (0.6, 0.6),
+                        master_lufs: -13.0,
+                        scope: &scope,
+                    },
+                );
+            });
+        });
+        assert!(!out_tpl.shapes.is_empty());
+    }
 }

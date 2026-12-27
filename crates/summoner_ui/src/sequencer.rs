@@ -47,8 +47,6 @@ const DIVISIONS: &[(&str, f64)] = &[
     ("1 bar", 4.0),
 ];
 
-const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
-
 /// Render the Sequencer view inside the central panel.
 pub fn show(ui: &mut Ui, session: &mut Session, mut params: SequencerParams<'_>) {
     let avail_h = ui.available_height();
@@ -338,6 +336,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
     let mut follow_chords = track_ref.follow_chord_track;
     let mut transpose = track_ref.midi_transpose;
     let edo_opt = track_ref.tuning_edo;
+    let scl_opt = track_ref.tuning_scl_path.clone();
     let root_hz_opt = track_ref.tuning_root_hz;
 
     ui.horizontal_wrapped(|ui| {
@@ -413,19 +412,19 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             });
         }
 
-        ui.label(RichText::new("EDO").small().color(theme::TEXT_MUTED));
-        egui::ComboBox::from_id_source("seq_edo")
-            .selected_text(format!("{}", edo_opt.unwrap_or(12)))
-            .width(50.0)
+        ui.label(RichText::new("Tuning").small().color(theme::TEXT_MUTED));
+        let tuning_label = catalog::active_tuning_label(edo_opt, scl_opt.as_deref());
+        egui::ComboBox::from_id_source("seq_tuning")
+            .selected_text(tuning_label)
+            .width(96.0)
             .show_ui(ui, |ui| {
-                for &e in EDO_CHOICES {
-                    if ui
-                        .selectable_label(edo_opt.unwrap_or(12) == e, format!("{e}-EDO"))
-                        .clicked()
-                    {
-                        session.apply(Command::SetTrackTuning {
+                for tc in catalog::TUNING_CHOICES {
+                    let active = edo_opt == tc.edo && scl_opt.as_deref() == tc.scl_preset;
+                    if ui.selectable_label(active, tc.label).clicked() {
+                        session.apply(Command::SetTrackTuningPreset {
                             track_id,
-                            edo: if e == 12 { None } else { Some(e) },
+                            edo: tc.edo,
+                            scl_path: tc.scl_preset.map(|s| s.to_string()),
                             root_hz: root_hz_opt,
                         });
                     }

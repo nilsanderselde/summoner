@@ -27,7 +27,9 @@ impl DeviceTarget {
 #[derive(Debug, Clone)]
 pub enum Command {
     // Transport
+    RenameProject(String),
     SetBpm(f64),
+    SetTimeSignature(String),
     SetLoopEnabled(bool),
     SetLoopRange {
         start: f64,
@@ -40,6 +42,15 @@ pub enum Command {
     AddTrack {
         name: String,
         instrument: String,
+    },
+    AddReturnTrack {
+        name: String,
+        effect_kind: String,
+    },
+    SetTrackSend {
+        source_track_id: u64,
+        target_return_id: u64,
+        amount: f32,
     },
     DuplicateTrack {
         track_id: u64,
@@ -117,6 +128,12 @@ pub enum Command {
     SetTrackTuning {
         track_id: u64,
         edo: Option<u32>,
+        root_hz: Option<f32>,
+    },
+    SetTrackTuningPreset {
+        track_id: u64,
+        edo: Option<u32>,
+        scl_path: Option<String>,
         root_hz: Option<f32>,
     },
     SetTrackVoiceMode {
@@ -310,6 +327,11 @@ impl Command {
                 Some(format!("track.{track_id}.width"))
             }
             Command::SetTrackFilters { track_id, .. } => Some(format!("track.{track_id}.filters")),
+            Command::SetTrackSend {
+                source_track_id,
+                target_return_id,
+                ..
+            } => Some(format!("send.{source_track_id}.{target_return_id}")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),
