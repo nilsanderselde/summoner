@@ -131,8 +131,42 @@ pub enum Command {
         step_idx: usize,
         gate: f32,
     },
+    SetStepActive {
+        track_id: u64,
+        clip_idx: usize,
+        step_idx: usize,
+        active: bool,
+    },
+    ClearClipSteps {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    TransposeClip {
+        track_id: u64,
+        clip_idx: usize,
+        semitones: i32,
+    },
+    RotateClipSteps {
+        track_id: u64,
+        clip_idx: usize,
+        delta: isize,
+    },
+    GeneratePattern {
+        track_id: u64,
+        clip_idx: usize,
+        preset: crate::patterns::PatternPreset,
+    },
+    RenameClip {
+        track_id: u64,
+        clip_idx: usize,
+        name: String,
+    },
 
     // Devices
+    ApplyDeviceChain {
+        target: DeviceTarget,
+        kinds: Vec<String>,
+    },
     AddDevice {
         target: DeviceTarget,
         kind: String,
@@ -193,6 +227,9 @@ impl Command {
                 step_idx,
                 ..
             } => Some(format!("step.{track_id}.{clip_idx}.{step_idx}.gate")),
+            Command::SetStepActive {
+                track_id, clip_idx, ..
+            } => Some(format!("paint.{track_id}.{clip_idx}")),
             Command::SetDeviceParam {
                 target,
                 node_idx,

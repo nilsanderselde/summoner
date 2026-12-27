@@ -7,6 +7,7 @@
 
 pub mod catalog;
 pub mod command;
+pub mod patterns;
 pub mod session;
 
 #[cfg(feature = "gui")]
@@ -18,7 +19,13 @@ mod file_dialog;
 #[cfg(feature = "gui")]
 mod mixer;
 #[cfg(feature = "gui")]
+mod piano_roll;
+#[cfg(feature = "gui")]
+mod scope;
+#[cfg(feature = "gui")]
 mod sequencer;
+#[cfg(feature = "gui")]
+mod step_grid;
 #[cfg(feature = "gui")]
 mod theme;
 #[cfg(feature = "gui")]

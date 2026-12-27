@@ -4,14 +4,16 @@
 
 //! Application shell: owns `Session`, `LiveEngineHandle`, and routes the 3 main views.
 
+use crate::catalog;
 use crate::command::Command;
 use crate::devices::{self, DevicesState};
 use crate::file_dialog;
-use crate::mixer::{self, MixerAction};
-use crate::sequencer::{self, SequencerParams};
+use crate::mixer::{self, MixerAction, MixerMeters};
+use crate::scope::ScopeBuffer;
+use crate::sequencer::{self, SeqEditMode, SequencerParams};
 use crate::session::{self, Session};
 use crate::theme;
-use crate::transport::{self, MainView, TransportAction};
+use crate::transport::{self, MainView, TransportAction, TransportState};
 use egui::{Color32, Key, RichText, Rounding, Sense, Stroke};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -32,10 +34,17 @@ pub struct App {
     selected_clip_idx: usize,
     device_target_master: bool,
     timeline_px_per_beat: f32,
+    seq_mode: SeqEditMode,
+    piano_roll_octave: i32,
+    step_paint_state: Option<bool>,
+    metronome_enabled: bool,
     device_search: String,
     show_device_picker: bool,
     new_param_names: HashMap<usize, String>,
-    meter_peak: f32,
+    master_peaks: (f32, f32),
+    master_lufs: f32,
+    track_peaks: Vec<(f32, f32)>,
+    scope: ScopeBuffer,
     status_message: Option<(String, Instant)>,
     last_synced_revision: u64,
     last_reload_at: Instant,
@@ -47,6 +56,7 @@ impl App {
     pub fn new(project: ProjectConfig, path: Option<PathBuf>) -> Self {
         let session = Session::new(project, path);
         let selected_track_id = session.project.tracks.first().map(|t| t.id);
+        let track_count = session.project.tracks.len();
         let param_bus = Arc::new(ParamBus::new());
         let engine = spawn_live_engine(&session.project, param_bus, false);
         let rev = session.revision();
@@ -58,10 +68,17 @@ impl App {
             selected_clip_idx: 0,
             device_target_master: false,
             timeline_px_per_beat: 56.0,
+            seq_mode: SeqEditMode::StepGrid,
+            piano_roll_octave: 3,
+            step_paint_state: None,
+            metronome_enabled: false,
             device_search: String::new(),
             show_device_picker: false,
             new_param_names: HashMap::new(),
-            meter_peak: 0.0,
+            master_peaks: (0.0, 0.0),
+            master_lufs: -70.0,
+            track_peaks: vec![(0.0, 0.0); track_count],
+            scope: ScopeBuffer::new(),
             status_message: None,
             last_synced_revision: rev,
             last_reload_at: Instant::now(),
@@ -100,13 +117,20 @@ impl App {
         }
     }
 
-    fn add_default_track(&mut self) {
+    fn add_track_from_template(&mut self, base_name: String, instrument: String) {
         let next_num = self.session.project.tracks.len() + 1;
-        let name = format!("Track {next_num}");
-        self.session.apply(Command::AddTrack {
-            name,
-            instrument: "AetherSynth".to_string(),
-        });
+        let name = if self
+            .session
+            .project
+            .tracks
+            .iter()
+            .any(|t| t.name == base_name)
+        {
+            format!("{base_name} {next_num}")
+        } else {
+            base_name
+        };
+        self.session.apply(Command::AddTrack { name, instrument });
         if let Some(last) = self.session.project.tracks.last() {
             self.selected_track_id = Some(last.id);
             self.selected_clip_idx = 0;
@@ -123,6 +147,10 @@ impl App {
             TransportAction::StopAndRewind => {
                 self.engine.set_playing(false);
                 self.engine.seek_frame(0);
+            }
+            TransportAction::MetronomeToggle => {
+                self.metronome_enabled = !self.metronome_enabled;
+                self.engine.set_metronome_enabled(self.metronome_enabled);
             }
             TransportAction::NewSession => {
                 let proj = session::starter_project();
@@ -262,19 +290,37 @@ impl App {
             self.last_reload_at = Instant::now();
         }
 
-        // Drain output ring buffer for peak meter
+        // Poll lock-free stereo master & per-track peak meters
+        let (ml, mr) = self.engine.take_master_peaks();
+        self.master_peaks.0 = (self.master_peaks.0 * 0.88).max(ml).clamp(0.0, 1.5);
+        self.master_peaks.1 = (self.master_peaks.1 * 0.88).max(mr).clamp(0.0, 1.5);
+        self.master_lufs = self.engine.master_lufs();
+
+        let track_len = self.session.project.tracks.len();
+        if self.track_peaks.len() != track_len {
+            self.track_peaks.resize(track_len, (0.0, 0.0));
+        }
+        let mut any_track_hot = false;
+        for (i, slot) in self.track_peaks.iter_mut().enumerate() {
+            let (tl, tr) = self.engine.take_track_peaks(i);
+            slot.0 = (slot.0 * 0.88).max(tl).clamp(0.0, 1.5);
+            slot.1 = (slot.1 * 0.88).max(tr).clamp(0.0, 1.5);
+            if slot.0 > 0.002 || slot.1 > 0.002 {
+                any_track_hot = true;
+            }
+        }
+
+        // Feed live waveform oscilloscope
         let mut buf = [0.0f32; 2048];
         let n = self.engine.read_output_samples(&mut buf);
         if n > 0 {
-            let block_peak = buf[..n].iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
-            self.meter_peak = self.meter_peak.max(block_peak);
+            self.scope.push_slice(&buf[..n]);
         } else {
-            self.meter_peak *= 0.88;
+            self.scope.decay();
         }
-        // Gentle decay when playing softly
-        self.meter_peak = (self.meter_peak * 0.94).clamp(0.0, 1.5);
 
-        if self.engine.is_playing() || self.meter_peak > 0.002 {
+        let master_hot = self.master_peaks.0 > 0.002 || self.master_peaks.1 > 0.002;
+        if self.engine.is_playing() || master_hot || any_track_hot {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
@@ -396,9 +442,17 @@ impl App {
 
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("+ Track").clicked() {
-                self.add_default_track();
-            }
+            ui.menu_button("+ Track ▾", |ui| {
+                for tpl in catalog::QUICK_TRACK_TEMPLATES {
+                    if ui.button(tpl.label).clicked() {
+                        self.add_track_from_template(
+                            tpl.default_name.to_string(),
+                            tpl.instrument.to_string(),
+                        );
+                        ui.close_menu();
+                    }
+                }
+            });
             if let Some(tid) = self.selected_track_id {
                 if ui
                     .add_enabled(
@@ -419,9 +473,9 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_shortcuts(ctx);
 
-        // Top transport bar
         let current_beat = self.current_beat();
         let is_playing = self.engine.is_playing();
+        let cpu_load_pct = self.engine.cpu_load_pct();
         let transport_action = egui::TopBottomPanel::top("transport")
             .exact_height(46.0)
             .show(ctx, |ui| {
@@ -430,9 +484,15 @@ impl eframe::App for App {
                     ui,
                     &mut self.session,
                     &mut self.view,
-                    is_playing,
-                    current_beat,
-                    self.meter_peak,
+                    TransportState {
+                        is_playing,
+                        metronome_enabled: self.metronome_enabled,
+                        current_beat,
+                        meter_l: self.master_peaks.0,
+                        meter_r: self.master_peaks.1,
+                        master_lufs: self.master_lufs,
+                        cpu_load_pct,
+                    },
                 )
             })
             .inner;
@@ -440,7 +500,6 @@ impl eframe::App for App {
             self.handle_action(a);
         }
 
-        // Optional status footer bar (only when message is recent)
         if let Some((ref msg, at)) = self.status_message {
             if at.elapsed() < Duration::from_secs(5) {
                 let text = msg.clone();
@@ -454,7 +513,6 @@ impl eframe::App for App {
             }
         }
 
-        // Shared Track Sidebar on Sequencer & Devices views (hidden in Mixer)
         if self.view != MainView::Mixer {
             egui::SidePanel::left("tracks")
                 .exact_width(196.0)
@@ -464,7 +522,6 @@ impl eframe::App for App {
                 });
         }
 
-        // Central Panel: one of the 3 main views
         egui::CentralPanel::default().show(ctx, |ui| match self.view {
             MainView::Sequencer => {
                 let mut seek_beat = None;
@@ -477,6 +534,9 @@ impl eframe::App for App {
                         px_per_beat: &mut self.timeline_px_per_beat,
                         current_beat,
                         seek_beat: &mut seek_beat,
+                        edit_mode: &mut self.seq_mode,
+                        piano_roll_octave: &mut self.piano_roll_octave,
+                        paint_state: &mut self.step_paint_state,
                     },
                 );
                 if let Some(beat) = seek_beat {
@@ -488,7 +548,12 @@ impl eframe::App for App {
                     ui,
                     &mut self.session,
                     &mut self.selected_track_id,
-                    self.meter_peak,
+                    MixerMeters {
+                        track_peaks: &self.track_peaks,
+                        master_peaks: self.master_peaks,
+                        master_lufs: self.master_lufs,
+                        scope: &self.scope,
+                    },
                 ) {
                     match action {
                         MixerAction::SelectTrack(tid) => {
@@ -504,7 +569,9 @@ impl eframe::App for App {
                             self.device_target_master = true;
                             self.view = MainView::Devices;
                         }
-                        MixerAction::AddTrack => self.add_default_track(),
+                        MixerAction::AddTrackTemplate { name, instrument } => {
+                            self.add_track_from_template(name, instrument);
+                        }
                     }
                 }
             }
@@ -523,9 +590,9 @@ impl eframe::App for App {
             }
         });
 
-        // End gesture coalescing on pointer release
         if ctx.input(|i| i.pointer.any_released()) {
             self.session.end_gesture();
+            self.step_paint_state = None;
         }
 
         self.sync_engine(ctx);

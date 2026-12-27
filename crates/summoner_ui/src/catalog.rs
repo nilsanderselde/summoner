@@ -408,6 +408,132 @@ fn scale_intervals(scale_type: &str) -> Option<&'static [i32]> {
     }
 }
 
+/// One-click track template entry for `+ Track ▾` menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackTemplate {
+    pub label: &'static str,
+    pub default_name: &'static str,
+    pub instrument: &'static str,
+}
+
+/// Starter track templates shown in Mixer and Track sidebar menus.
+pub const QUICK_TRACK_TEMPLATES: &[TrackTemplate] = &[
+    TrackTemplate {
+        label: "Synth Lead",
+        default_name: "Lead",
+        instrument: "AetherSynth",
+    },
+    TrackTemplate {
+        label: "Sub Bass",
+        default_name: "Bass",
+        instrument: "CyberpunkSubSynth",
+    },
+    TrackTemplate {
+        label: "Warm Pad",
+        default_name: "Pad",
+        instrument: "AtmosphericPadSynth",
+    },
+    TrackTemplate {
+        label: "Drums",
+        default_name: "Drums",
+        instrument: "DrumMachineDevice",
+    },
+    TrackTemplate {
+        label: "Electric Piano",
+        default_name: "Keys",
+        instrument: "ElectricPianoNode",
+    },
+    TrackTemplate {
+        label: "Pluck",
+        default_name: "Pluck",
+        instrument: "PluckSynth",
+    },
+    TrackTemplate {
+        label: "Empty Track",
+        default_name: "Track",
+        instrument: "",
+    },
+];
+
+/// One-click device signal chain preset for the Devices picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceChainPreset {
+    pub label: &'static str,
+    pub kinds: &'static [&'static str],
+}
+
+/// Starter instrument+FX chains for tracks.
+pub const QUICK_TRACK_CHAINS: &[DeviceChainPreset] = &[
+    DeviceChainPreset {
+        label: "Acid Lead",
+        kinds: &[
+            "AetherSynth",
+            "FilterLadder",
+            "DistortionNode",
+            "EffectDelay",
+        ],
+    },
+    DeviceChainPreset {
+        label: "Warm Pad",
+        kinds: &[
+            "AtmosphericPadSynth",
+            "FilterSVF",
+            "EffectChorus",
+            "EffectReverb",
+        ],
+    },
+    DeviceChainPreset {
+        label: "Sub Bass",
+        kinds: &["CyberpunkSubSynth", "TubeSaturationNode", "CompressorNode"],
+    },
+    DeviceChainPreset {
+        label: "Lo-Fi Keys",
+        kinds: &[
+            "ElectricPianoNode",
+            "BitcrusherNode",
+            "TapeSaturationNode",
+            "EffectReverb",
+        ],
+    },
+    DeviceChainPreset {
+        label: "Punchy Drums",
+        kinds: &["DrumMachineDevice", "CompressorNode", "TapeSaturationNode"],
+    },
+];
+
+/// Starter insert chains for the Master bus.
+pub const QUICK_MASTER_CHAINS: &[DeviceChainPreset] = &[
+    DeviceChainPreset {
+        label: "Master Glue",
+        kinds: &["ParametricEqNode", "CompressorNode", "LimiterNode"],
+    },
+    DeviceChainPreset {
+        label: "Tape Warmth",
+        kinds: &["TapeSaturationNode", "LimiterNode"],
+    },
+];
+
+/// Pitch classes (`0..12`) belonging to `scale_type` rooted at `root_note`.
+pub fn scale_pitch_classes(root_note: u8, scale_type: &str) -> Vec<u8> {
+    let root = root_note % 12;
+    let Some(intervals) = scale_intervals(scale_type) else {
+        return (0..12).collect();
+    };
+    intervals
+        .iter()
+        .map(|&iv| ((root as i32 + iv).rem_euclid(12)) as u8)
+        .collect()
+}
+
+/// Returns `true` when `midi_note` belongs to the given scale and root.
+pub fn is_note_in_scale(midi_note: i32, root_note: u8, scale_type: &str) -> bool {
+    let Some(intervals) = scale_intervals(scale_type) else {
+        return true;
+    };
+    let rel = (midi_note - (root_note % 12) as i32).rem_euclid(12);
+    intervals.contains(&rel)
+}
+
 /// Snap a MIDI note number to the nearest pitch class in the given scale and root.
 pub fn snap_note_to_scale(note: f64, root_note: u8, scale_type: &str) -> f64 {
     let Some(intervals) = scale_intervals(scale_type) else {

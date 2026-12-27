@@ -762,6 +762,142 @@ impl Session {
                 };
                 node.params.remove(&param).is_some()
             }
+            Command::SetStepActive {
+                track_id,
+                clip_idx,
+                step_idx,
+                active,
+            } => {
+                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
+                    return false;
+                };
+                let Some(clip) = track_clip_mut(track, clip_idx) else {
+                    return false;
+                };
+                let Some(step) = clip.steps.get_mut(step_idx) else {
+                    return false;
+                };
+                if step.active == active {
+                    return false;
+                }
+                step.active = active;
+                true
+            }
+            Command::ClearClipSteps { track_id, clip_idx } => {
+                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
+                    return false;
+                };
+                let Some(clip) = track_clip_mut(track, clip_idx) else {
+                    return false;
+                };
+                if clip.steps.iter().all(|s| !s.active) {
+                    return false;
+                }
+                for step in &mut clip.steps {
+                    step.active = false;
+                }
+                true
+            }
+            Command::TransposeClip {
+                track_id,
+                clip_idx,
+                semitones,
+            } => {
+                if semitones == 0 {
+                    return false;
+                }
+                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
+                    return false;
+                };
+                let root = track.root_note;
+                let scale = track.scale_type.clone();
+                let lock = track.scale_lock;
+                let Some(clip) = track_clip_mut(track, clip_idx) else {
+                    return false;
+                };
+                if clip.steps.is_empty() {
+                    return false;
+                }
+                crate::patterns::transpose_steps(&mut clip.steps, semitones, root, &scale, lock);
+                true
+            }
+            Command::RotateClipSteps {
+                track_id,
+                clip_idx,
+                delta,
+            } => {
+                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
+                    return false;
+                };
+                let Some(clip) = track_clip_mut(track, clip_idx) else {
+                    return false;
+                };
+                if clip.steps.len() <= 1 || delta == 0 {
+                    return false;
+                }
+                crate::patterns::rotate_steps(&mut clip.steps, delta);
+                true
+            }
+            Command::GeneratePattern {
+                track_id,
+                clip_idx,
+                preset,
+            } => {
+                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
+                    return false;
+                };
+                let root = track.root_note;
+                let scale = track.scale_type.clone();
+                let Some(clip) = track_clip_mut(track, clip_idx) else {
+                    return false;
+                };
+                if clip.steps.is_empty() {
+                    return false;
+                }
+                crate::patterns::apply_pattern_preset(&mut clip.steps, preset, root, &scale);
+                true
+            }
+            Command::RenameClip {
+                track_id,
+                clip_idx,
+                name,
+            } => {
+                let trimmed = name.trim();
+                if trimmed.is_empty() {
+                    return false;
+                }
+                let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == track_id) else {
+                    return false;
+                };
+                let Some(clip) = track_clip_mut(track, clip_idx) else {
+                    return false;
+                };
+                if clip.clip_name.as_deref() == Some(trimmed) && clip.name == trimmed {
+                    return false;
+                }
+                clip.clip_name = Some(trimmed.to_string());
+                clip.name = trimmed.to_string();
+                true
+            }
+            Command::ApplyDeviceChain { target, kinds } => {
+                let Some(nodes) = self.devices_mut(target) else {
+                    return false;
+                };
+                let next_nodes: Vec<NodeConfig> = kinds
+                    .into_iter()
+                    .filter(|k| !k.trim().is_empty())
+                    .map(|k| {
+                        let params = catalog::default_params_for_kind(&k);
+                        NodeConfig {
+                            kind: k,
+                            params,
+                            plugin_state: None,
+                        }
+                    })
+                    .collect();
+                *nodes = next_nodes;
+                true
+            }
         }
     }
 

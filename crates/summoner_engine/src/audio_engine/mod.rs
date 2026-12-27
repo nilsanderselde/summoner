@@ -14,7 +14,7 @@
 use crate::graph::GraphRunner;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::{Receiver, Sender};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
@@ -25,6 +25,81 @@ use summoner_core::node::ProcessContext;
 use summoner_core::param_bus::{ParamBus, ParamId};
 use summoner_core::transport::Transport;
 use summoner_project::schema::ProjectConfig;
+
+/// Maximum number of tracks exposed through [`LiveMeterBank`].
+pub const MAX_LIVE_METER_TRACKS: usize = 64;
+
+/// Lock-free, zero-allocation meter bank populated by the real-time audio callback.
+pub struct LiveMeterBank {
+    master_peak_l: AtomicU32,
+    master_peak_r: AtomicU32,
+    master_lufs_milli: AtomicI32,
+    track_peak_l: [AtomicU32; MAX_LIVE_METER_TRACKS],
+    track_peak_r: [AtomicU32; MAX_LIVE_METER_TRACKS],
+}
+
+impl Default for LiveMeterBank {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LiveMeterBank {
+    pub fn new() -> Self {
+        Self {
+            master_peak_l: AtomicU32::new(0),
+            master_peak_r: AtomicU32::new(0),
+            master_lufs_milli: AtomicI32::new(-70_000),
+            track_peak_l: std::array::from_fn(|_| AtomicU32::new(0)),
+            track_peak_r: std::array::from_fn(|_| AtomicU32::new(0)),
+        }
+    }
+
+    /// Record peak and loudness telemetry from `runner` without allocating or locking.
+    #[inline]
+    pub fn record_from_runner(&self, runner: &GraphRunner) {
+        let ml = (runner.telemetry.channels[0].peak.clamp(0.0, 4.0) * 10_000.0) as u32;
+        let mr = (runner.telemetry.channels[1].peak.clamp(0.0, 4.0) * 10_000.0) as u32;
+        self.master_peak_l.fetch_max(ml, Ordering::Relaxed);
+        self.master_peak_r.fetch_max(mr, Ordering::Relaxed);
+        let lufs = (runner.telemetry.momentary_lufs.clamp(-120.0, 24.0) * 1000.0) as i32;
+        self.master_lufs_milli.store(lufs, Ordering::Relaxed);
+
+        for (i, tm) in runner
+            .track_telemetry
+            .iter()
+            .enumerate()
+            .take(MAX_LIVE_METER_TRACKS)
+        {
+            let pl = (tm[0].peak.clamp(0.0, 4.0) * 10_000.0) as u32;
+            let pr = (tm[1].peak.clamp(0.0, 4.0) * 10_000.0) as u32;
+            self.track_peak_l[i].fetch_max(pl, Ordering::Relaxed);
+            self.track_peak_r[i].fetch_max(pr, Ordering::Relaxed);
+        }
+    }
+
+    /// Read and reset accumulated stereo master peaks since the last call.
+    pub fn take_master_peaks(&self) -> (f32, f32) {
+        let l = self.master_peak_l.swap(0, Ordering::Relaxed) as f32 / 10_000.0;
+        let r = self.master_peak_r.swap(0, Ordering::Relaxed) as f32 / 10_000.0;
+        (l, r)
+    }
+
+    /// Read the most recent momentary LUFS value.
+    pub fn master_lufs(&self) -> f32 {
+        self.master_lufs_milli.load(Ordering::Relaxed) as f32 / 1000.0
+    }
+
+    /// Read and reset accumulated stereo peaks for `track_idx`.
+    pub fn take_track_peaks(&self, track_idx: usize) -> (f32, f32) {
+        if track_idx >= MAX_LIVE_METER_TRACKS {
+            return (0.0, 0.0);
+        }
+        let l = self.track_peak_l[track_idx].swap(0, Ordering::Relaxed) as f32 / 10_000.0;
+        let r = self.track_peak_r[track_idx].swap(0, Ordering::Relaxed) as f32 / 10_000.0;
+        (l, r)
+    }
+}
 
 pub enum ParamUpdate {
     Set(ParamId, f32),
@@ -323,6 +398,7 @@ pub struct LiveEngineHandle {
     pub reconnect_count: Arc<AtomicU32>,
     pub input_ring_buffer: Arc<AudioRingBuffer>,
     pub output_ring_buffer: Arc<AudioRingBuffer>,
+    pub meters: Arc<LiveMeterBank>,
     pub midi_receiver: Option<Arc<crate::midi_engine::MidiInputReceiver>>,
     _stream: Option<cpal::Stream>,
     _input_stream: Option<cpal::Stream>,
@@ -414,6 +490,18 @@ impl LiveEngineHandle {
         self.output_ring_buffer.pop_slice(dest)
     }
 
+    pub fn take_master_peaks(&self) -> (f32, f32) {
+        self.meters.take_master_peaks()
+    }
+
+    pub fn master_lufs(&self) -> f32 {
+        self.meters.master_lufs()
+    }
+
+    pub fn take_track_peaks(&self, track_idx: usize) -> (f32, f32) {
+        self.meters.take_track_peaks(track_idx)
+    }
+
     pub fn is_midi_active(&self) -> bool {
         self.midi_receiver
             .as_ref()
@@ -478,6 +566,7 @@ pub fn spawn_live_engine_with_settings(
     let reconnect_count = Arc::new(AtomicU32::new(0));
     let input_ring_buffer = Arc::new(AudioRingBuffer::new(65536));
     let output_ring_buffer = Arc::new(AudioRingBuffer::new(65536));
+    let meters = Arc::new(LiveMeterBank::new());
 
     let (cmd_tx, cmd_rx): (Sender<EngineCommand>, Receiver<EngineCommand>) =
         crossbeam_channel::bounded(64);
@@ -636,6 +725,7 @@ pub fn spawn_live_engine_with_settings(
         let param_bus_audio = Arc::clone(&param_bus);
         let rb_consumer = Arc::clone(&input_ring_buffer);
         let out_rb_cb = Arc::clone(&output_ring_buffer);
+        let meters_cb = Arc::clone(&meters);
         let cpu_cb = Arc::clone(&cpu_load_milli_pct);
         let xrun_cb = Arc::clone(&xrun_count);
 
@@ -740,6 +830,7 @@ pub fn spawn_live_engine_with_settings(
 
                 let start_time = Instant::now();
                 runner.process_block_with_input(frames, &ctx, in_slices, &mut [buf_l, buf_r]);
+                meters_cb.record_from_runner(&runner);
 
                 if metronome.enabled || metronome.is_counting_in {
                     let mut transport = Transport::new(sample_rate, bpm);
@@ -807,6 +898,7 @@ pub fn spawn_live_engine_with_settings(
                 reconnect_count,
                 input_ring_buffer,
                 output_ring_buffer,
+                meters,
                 midi_receiver,
                 _stream: Some(stream),
                 _input_stream: in_stream,
@@ -830,6 +922,7 @@ pub fn spawn_live_engine_with_settings(
         reconnect_count,
         input_ring_buffer,
         output_ring_buffer,
+        meters,
         midi_receiver,
         _stream: None,
         _input_stream: in_stream,

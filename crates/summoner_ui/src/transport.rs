@@ -2,7 +2,7 @@
 // Copyright (C) 2026 nilsanderselde
 // Licensed under AGPL-3.0-or-later.
 
-//! Top transport bar with File menu, Undo/Redo, 3-view switcher, and live meters.
+//! Top transport bar with File menu, Undo/Redo, 3-view switcher, metronome, and stereo meters.
 
 use crate::command::Command;
 use crate::session::Session;
@@ -22,6 +22,7 @@ pub enum MainView {
 pub enum TransportAction {
     PlayToggle,
     StopAndRewind,
+    MetronomeToggle,
     Open,
     Save,
     SaveAs,
@@ -31,14 +32,23 @@ pub enum TransportAction {
     Redo,
 }
 
+/// Telemetry & transport flags passed into the top bar each frame.
+pub struct TransportState {
+    pub is_playing: bool,
+    pub metronome_enabled: bool,
+    pub current_beat: f64,
+    pub meter_l: f32,
+    pub meter_r: f32,
+    pub master_lufs: f32,
+    pub cpu_load_pct: f32,
+}
+
 /// Render the top transport bar. Returns any triggered action.
 pub fn show(
     ui: &mut Ui,
     session: &mut Session,
     view: &mut MainView,
-    is_playing: bool,
-    current_beat: f64,
-    meter_peak: f32,
+    state: TransportState,
 ) -> Option<TransportAction> {
     let mut action = None;
 
@@ -113,12 +123,27 @@ pub fn show(
             }
         }
 
-        // Right: Transport controls, BPM, Bar:Beat, Peak meter
+        // Right: Transport controls, Metronome, Loop, BPM, Bar:Beat, Stereo meter
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            draw_horizontal_meter(ui, meter_peak, 84.0, 14.0);
+            let peak_max = state.meter_l.max(state.meter_r);
+            let peak_db = if peak_max <= 0.0001 {
+                "-inf".to_string()
+            } else {
+                format!("{:+.1}", 20.0 * peak_max.log10())
+            };
+            let lufs_str = if state.master_lufs <= -69.5 {
+                "-inf".to_string()
+            } else {
+                format!("{:.1}", state.master_lufs)
+            };
+            let meter_resp = draw_stereo_meter(ui, state.meter_l, state.meter_r, 84.0, 16.0);
+            meter_resp.on_hover_text(format!(
+                "Peak: {peak_db} dB  |  {lufs_str} LUFS  |  CPU: {:.1}%",
+                state.cpu_load_pct
+            ));
 
-            let bar = (current_beat.floor() as i64 / 4) + 1;
-            let beat_in_bar = (current_beat.max(0.0) % 4.0) + 1.0;
+            let bar = (state.current_beat.floor() as i64 / 4) + 1;
+            let beat_in_bar = (state.current_beat.max(0.0) % 4.0) + 1.0;
             ui.label(
                 RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
                     .monospace()
@@ -153,13 +178,40 @@ pub fn show(
                 session.apply(Command::SetLoopEnabled(!loop_on));
             }
 
-            let play_label = if is_playing { "■ Stop" } else { "▶ Play" };
-            let play_fill = if is_playing {
+            let click_btn =
+                egui::Button::new(RichText::new("Click").color(if state.metronome_enabled {
+                    theme::BG
+                } else {
+                    theme::TEXT
+                }))
+                .fill(if state.metronome_enabled {
+                    theme::ACCENT
+                } else {
+                    theme::SURFACE
+                });
+            if ui
+                .add(click_btn)
+                .on_hover_text("Toggle metronome click")
+                .clicked()
+            {
+                action = Some(TransportAction::MetronomeToggle);
+            }
+
+            let play_label = if state.is_playing {
+                "■ Stop"
+            } else {
+                "▶ Play"
+            };
+            let play_fill = if state.is_playing {
                 theme::PLAY_GREEN
             } else {
                 theme::CARD
             };
-            let play_text = if is_playing { theme::BG } else { theme::TEXT };
+            let play_text = if state.is_playing {
+                theme::BG
+            } else {
+                theme::TEXT
+            };
             let play_btn = egui::Button::new(RichText::new(play_label).strong().color(play_text))
                 .fill(play_fill)
                 .min_size(egui::vec2(72.0, 26.0));
@@ -184,8 +236,14 @@ pub fn show(
     action
 }
 
-fn draw_horizontal_meter(ui: &mut Ui, peak: f32, width: f32, height: f32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+fn draw_stereo_meter(
+    ui: &mut Ui,
+    peak_l: f32,
+    peak_r: f32,
+    width: f32,
+    height: f32,
+) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(3.0), theme::BG);
     p.rect_stroke(
@@ -194,13 +252,16 @@ fn draw_horizontal_meter(ui: &mut Ui, peak: f32, width: f32, height: f32) {
         egui::Stroke::new(1.0_f32, theme::BORDER),
     );
 
-    let clamped = peak.clamp(0.0, 1.0);
-    if clamped > 0.001 {
-        let fill_w = (rect.width() - 2.0) * clamped;
-        let fill_rect = egui::Rect::from_min_size(
-            rect.min + egui::vec2(1.0, 1.0),
-            egui::vec2(fill_w, rect.height() - 2.0),
-        );
+    let bar_h = ((rect.height() - 5.0) * 0.5).max(3.0);
+    for (i, peak) in [peak_l, peak_r].into_iter().enumerate() {
+        let clamped = peak.clamp(0.0, 1.0);
+        if clamped <= 0.001 {
+            continue;
+        }
+        let y = rect.top() + 2.0 + i as f32 * (bar_h + 1.0);
+        let fill_w = (rect.width() - 4.0) * clamped;
+        let fill_rect =
+            egui::Rect::from_min_size(egui::pos2(rect.left() + 2.0, y), egui::vec2(fill_w, bar_h));
         let col = if clamped > 0.92 {
             theme::METER_RED
         } else if clamped > 0.72 {
@@ -208,14 +269,15 @@ fn draw_horizontal_meter(ui: &mut Ui, peak: f32, width: f32, height: f32) {
         } else {
             theme::METER_GREEN
         };
-        p.rect_filled(fill_rect, Rounding::same(2.0), col);
-    }
+        p.rect_filled(fill_rect, Rounding::same(1.5), col);
 
-    if peak >= 0.99 {
-        let clip_rect = egui::Rect::from_min_max(
-            egui::pos2(rect.right() - 5.0, rect.top() + 1.0),
-            egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
-        );
-        p.rect_filled(clip_rect, Rounding::same(1.0), Color32::WHITE);
+        if peak >= 0.99 {
+            let clip_rect = egui::Rect::from_min_max(
+                egui::pos2(rect.right() - 5.0, y),
+                egui::pos2(rect.right() - 2.0, y + bar_h),
+            );
+            p.rect_filled(clip_rect, Rounding::same(1.0), Color32::WHITE);
+        }
     }
+    resp
 }

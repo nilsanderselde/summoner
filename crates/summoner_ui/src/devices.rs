@@ -2,7 +2,7 @@
 // Copyright (C) 2026 nilsanderselde
 // Licensed under AGPL-3.0-or-later.
 
-//! Devices view: horizontal left-to-right signal chain rack for tracks and Master bus.
+//! Devices view: horizontal signal-chain rack with breadcrumbs and starter chains.
 
 use crate::catalog;
 use crate::command::{Command, DeviceTarget};
@@ -25,7 +25,6 @@ const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
 
 /// Render the Devices signal-chain rack inside the central panel.
 pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
-    // Resolve active device chain target
     let target = match state.selected_track_id {
         Some(tid) if !*state.target_master => DeviceTarget::Track(tid),
         _ => DeviceTarget::Master,
@@ -135,6 +134,40 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
         });
     });
 
+    // Snapshot nodes to render signal breadcrumb & rack cleanly
+    let nodes = match target {
+        DeviceTarget::Track(tid) => session
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == tid)
+            .map(|t| t.nodes.clone())
+            .unwrap_or_default(),
+        DeviceTarget::Master => session.project.master_nodes.clone(),
+    };
+
+    // Signal flow breadcrumb
+    let flow = match target {
+        DeviceTarget::Track(_) => {
+            let mut parts = vec!["Sequencer".to_string()];
+            for n in &nodes {
+                parts.push(n.kind.clone());
+            }
+            parts.push("Mixer".to_string());
+            parts.push("Master".to_string());
+            parts.join("  →  ")
+        }
+        DeviceTarget::Master => {
+            let mut parts = vec!["All Tracks".to_string()];
+            for n in &nodes {
+                parts.push(n.kind.clone());
+            }
+            parts.push("Output".to_string());
+            parts.join("  →  ")
+        }
+    };
+    ui.label(RichText::new(flow).small().color(theme::TEXT_MUTED));
+
     // Optional collapsible device picker
     if *state.show_picker {
         ui.add_space(4.0);
@@ -158,22 +191,48 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
 
                 let query = state.search.trim().to_ascii_lowercase();
                 if query.is_empty() {
+                    let chains = match target {
+                        DeviceTarget::Track(_) => catalog::QUICK_TRACK_CHAINS,
+                        DeviceTarget::Master => catalog::QUICK_MASTER_CHAINS,
+                    };
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("Instruments:")
+                            RichText::new("Starter Chains:")
                                 .small()
                                 .strong()
-                                .color(theme::ACCENT),
+                                .color(theme::MUTE_AMBER),
                         );
-                        for p in catalog::QUICK_INSTRUMENTS {
-                            if ui.button(p.label).on_hover_text(p.kind).clicked() {
-                                session.apply(Command::AddDevice {
+                        for ch in chains {
+                            if ui
+                                .button(ch.label)
+                                .on_hover_text(format!("Replace chain: {}", ch.kinds.join(" → ")))
+                                .clicked()
+                            {
+                                session.apply(Command::ApplyDeviceChain {
                                     target,
-                                    kind: p.kind.to_string(),
+                                    kinds: ch.kinds.iter().map(|s| s.to_string()).collect(),
                                 });
                             }
                         }
                     });
+                    if matches!(target, DeviceTarget::Track(_)) {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new("Instruments:")
+                                    .small()
+                                    .strong()
+                                    .color(theme::ACCENT),
+                            );
+                            for p in catalog::QUICK_INSTRUMENTS {
+                                if ui.button(p.label).on_hover_text(p.kind).clicked() {
+                                    session.apply(Command::AddDevice {
+                                        target,
+                                        kind: p.kind.to_string(),
+                                    });
+                                }
+                            }
+                        });
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             RichText::new("Effects:")
@@ -216,18 +275,6 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
 
     ui.separator();
 
-    // Snapshot nodes to render cleanly without borrow conflicts
-    let nodes = match target {
-        DeviceTarget::Track(tid) => session
-            .project
-            .tracks
-            .iter()
-            .find(|t| t.id == tid)
-            .map(|t| t.nodes.clone())
-            .unwrap_or_default(),
-        DeviceTarget::Master => session.project.master_nodes.clone(),
-    };
-
     if nodes.is_empty() {
         ui.centered_and_justified(|ui| {
             ui.vertical_centered(|ui| {
@@ -259,6 +306,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                         });
                     }
 
+                    let defaults = catalog::default_params_for_kind(&node.kind);
                     egui::Frame::none()
                         .fill(theme::CARD)
                         .stroke(Stroke::new(1.0_f32, theme::BORDER))
@@ -266,7 +314,6 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                         .inner_margin(egui::Margin::same(10.0))
                         .show(ui, |ui| {
                             ui.set_width(240.0);
-                            // Card header: kind + reorder + remove
                             ui.horizontal(|ui| {
                                 ui.add(
                                     egui::Label::new(
@@ -317,7 +364,6 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                             });
                             ui.separator();
 
-                            // Sorted parameter sliders
                             let mut keys: Vec<String> = node.params.keys().cloned().collect();
                             keys.sort();
                             if keys.is_empty() {
@@ -334,6 +380,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                                 let spec = catalog::param_spec(&k);
                                 let min = spec.min.min(val);
                                 let max = spec.max.max(val);
+                                let default_val = defaults.get(&k).copied().unwrap_or(0.0);
                                 let mut cur = val;
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new(&k).small().color(theme::TEXT_MUTED));
@@ -357,7 +404,17 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                                 let slider = egui::Slider::new(&mut cur, min..=max)
                                     .logarithmic(spec.logarithmic && min > 0.0)
                                     .suffix(spec.unit);
-                                if ui.add(slider).changed() {
+                                let resp = ui
+                                    .add(slider)
+                                    .on_hover_text("Double-click to reset to default");
+                                if resp.double_clicked() {
+                                    session.apply(Command::SetDeviceParam {
+                                        target,
+                                        node_idx: i,
+                                        param: k,
+                                        value: default_val,
+                                    });
+                                } else if resp.changed() {
                                     session.apply(Command::SetDeviceParam {
                                         target,
                                         node_idx: i,
@@ -368,7 +425,6 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) {
                             }
 
                             ui.separator();
-                            // Inline + Param row
                             let buf = state.new_param_names.entry(i).or_default();
                             ui.horizontal(|ui| {
                                 ui.add(

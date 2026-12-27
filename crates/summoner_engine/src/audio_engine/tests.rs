@@ -373,3 +373,48 @@ fn test_single_pass_stem_bounce_captures_returns_and_matches_master() {
     }
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn live_meter_bank_records_zero_alloc_and_resets() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = create_default_project("Meter Bank Test");
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".to_string(),
+        gain: 0.8,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+
+    let mut runner = crate::graph::GraphRunner::new(&project);
+    let meters = LiveMeterBank::new();
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let ctx = ProcessContext::new(48_000, 120.0, 0);
+
+    {
+        let _guard = AllocGuard::new();
+        runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+        meters.record_from_runner(&runner);
+    }
+
+    let (ml, mr) = meters.take_master_peaks();
+    let (tl, tr) = meters.take_track_peaks(0);
+    assert!(
+        ml > 0.1 && mr > 0.1,
+        "expected stereo master peak, got ({ml}, {mr})"
+    );
+    assert!(
+        tl > 0.1 && tr > 0.1,
+        "expected stereo track peak, got ({tl}, {tr})"
+    );
+    assert_eq!(meters.take_master_peaks(), (0.0, 0.0));
+    assert_eq!(meters.take_track_peaks(0), (0.0, 0.0));
+}

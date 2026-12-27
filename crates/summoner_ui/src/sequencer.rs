@@ -2,13 +2,23 @@
 // Copyright (C) 2026 nilsanderselde
 // Licensed under AGPL-3.0-or-later.
 
-//! Sequencer view: arrangement timeline overview on top, clickable step editor below.
+//! Sequencer view: arrangement timeline overview on top, Steps or Piano Roll editor below.
 
 use crate::catalog;
 use crate::command::Command;
+use crate::patterns::PatternPreset;
+use crate::piano_roll::{self, PianoRollCtx};
 use crate::session::{self, Session};
+use crate::step_grid;
 use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
+
+/// Active bottom-panel editing mode inside the Sequencer view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeqEditMode {
+    StepGrid,
+    PianoRoll,
+}
 
 /// Ephemeral view parameters for the Sequencer.
 pub struct SequencerParams<'a> {
@@ -17,6 +27,9 @@ pub struct SequencerParams<'a> {
     pub px_per_beat: &'a mut f32,
     pub current_beat: f64,
     pub seek_beat: &'a mut Option<f64>,
+    pub edit_mode: &'a mut SeqEditMode,
+    pub piano_roll_octave: &'a mut i32,
+    pub paint_state: &'a mut Option<bool>,
 }
 
 const DIVISIONS: &[(&str, f64)] = &[
@@ -32,9 +45,8 @@ const EDO_CHOICES: &[u32] = &[12, 19, 24, 31, 13];
 /// Render the Sequencer view inside the central panel.
 pub fn show(ui: &mut Ui, session: &mut Session, mut params: SequencerParams<'_>) {
     let avail_h = ui.available_height();
-    let timeline_h = (avail_h * 0.42).clamp(150.0, 320.0);
+    let timeline_h = (avail_h * 0.36).clamp(140.0, 280.0);
 
-    // Top half: Arrangement timeline
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), timeline_h),
         egui::Layout::top_down(egui::Align::LEFT),
@@ -45,8 +57,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, mut params: SequencerParams<'_>)
 
     ui.separator();
 
-    // Bottom half: Active clip step editor
-    show_step_editor(ui, session, params);
+    show_clip_editor(ui, session, params);
 }
 
 fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParams<'_>) {
@@ -99,12 +110,12 @@ fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParam
     let width = ((total_beats + 4.0) as f32 * px).max(ui.available_width());
     let row_h = 34.0;
     let ruler_h = 24.0;
+    let mut pending_move: Option<(u64, usize, f64, f64)> = None;
 
     egui::ScrollArea::both()
         .id_source("timeline_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            // Beat ruler (click/drag to seek)
             let (ruler_rect, ruler_resp) =
                 ui.allocate_exact_size(egui::vec2(width, ruler_h), Sense::click_and_drag());
             let p = ui.painter();
@@ -161,12 +172,10 @@ fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParam
             if (ruler_resp.clicked() || ruler_resp.dragged()) && px > 0.0 {
                 if let Some(pos) = ruler_resp.interact_pointer_pos() {
                     let beat = ((pos.x - ruler_rect.left()) / px).max(0.0) as f64;
-                    let snapped = (beat * 4.0).round() / 4.0;
-                    *params.seek_beat = Some(snapped);
+                    *params.seek_beat = Some((beat * 4.0).round() / 4.0);
                 }
             }
 
-            // Track clip rows
             let mut row_top = ruler_rect.bottom();
             for (t_idx, track) in session.project.tracks.iter().enumerate() {
                 let (row_rect, _) =
@@ -181,7 +190,6 @@ fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParam
                 let p = ui.painter();
                 p.rect_filled(row_rect, Rounding::ZERO, row_bg);
 
-                // Bar grid lines
                 for b in (0..=beats_int).step_by(4) {
                     let x = row_rect.left() + b as f32 * px;
                     p.line_segment(
@@ -226,7 +234,6 @@ fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParam
                         Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, t_col),
                     );
 
-                    // Mini pitch-dot preview of active steps
                     let n_steps = clip.steps.len().max(1);
                     for (si, step) in clip.steps.iter().enumerate() {
                         if !step.active || step.muted {
@@ -256,22 +263,29 @@ fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParam
                         theme::TEXT,
                     );
 
-                    if ui
+                    let clip_resp = ui
                         .interact(
                             crect,
                             egui::Id::new(("tl_clip", track.id, c_idx)),
-                            Sense::click(),
+                            Sense::click_and_drag(),
                         )
-                        .clicked()
-                    {
+                        .on_hover_text("Click to edit • Drag horizontally to move");
+                    if clip_resp.clicked() || clip_resp.drag_started() {
                         *params.selected_track_id = Some(track.id);
                         *params.selected_clip_idx = c_idx;
+                    }
+                    if clip_resp.dragged() && px > 0.0 {
+                        let delta_beats = clip_resp.drag_delta().x as f64 / px as f64;
+                        let new_start = ((clip.start_beat + delta_beats) * 2.0).round() / 2.0;
+                        if (new_start - clip.start_beat).abs() >= 0.49 {
+                            pending_move =
+                                Some((track.id, c_idx, new_start.max(0.0), clip.step_division));
+                        }
                     }
                 }
                 row_top = row_rect.bottom();
             }
 
-            // Playhead vertical line
             let ph_x = ruler_rect.left() + params.current_beat.max(0.0) as f32 * px;
             ui.painter().line_segment(
                 [
@@ -281,9 +295,18 @@ fn show_timeline(ui: &mut Ui, session: &mut Session, params: &mut SequencerParam
                 Stroke::new(2.0_f32, theme::PLAY_GREEN),
             );
         });
+
+    if let Some((track_id, clip_idx, start_beat, step_division)) = pending_move {
+        session.apply(Command::SetClipTiming {
+            track_id,
+            clip_idx,
+            start_beat,
+            step_division,
+        });
+    }
 }
 
-fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<'_>) {
+fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<'_>) {
     let Some(track_id) = *params.selected_track_id else {
         ui.centered_and_justified(|ui| {
             ui.label(
@@ -332,18 +355,34 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
     }
     let clip_idx = *params.selected_clip_idx;
 
-    // Header controls: Clip picker, timing, steps
+    // Header: mode switcher + clip controls
     ui.horizontal_wrapped(|ui| {
-        ui.label(
-            RichText::new(format!("{track_name} — Steps"))
-                .strong()
-                .color(t_col),
-        );
+        ui.label(RichText::new(&track_name).strong().color(t_col));
+
+        for (mode, label) in [
+            (SeqEditMode::StepGrid, "Steps"),
+            (SeqEditMode::PianoRoll, "Piano Roll"),
+        ] {
+            let active = *params.edit_mode == mode;
+            let btn = egui::Button::new(RichText::new(label).strong().color(if active {
+                theme::BG
+            } else {
+                theme::TEXT
+            }))
+            .fill(if active {
+                theme::ACCENT
+            } else {
+                theme::SURFACE
+            });
+            if ui.add(btn).clicked() {
+                *params.edit_mode = mode;
+            }
+        }
 
         if clip_count > 1 {
             egui::ComboBox::from_id_source("clip_picker")
                 .selected_text(format!("Clip {}", clip_idx + 1))
-                .width(84.0)
+                .width(80.0)
                 .show_ui(ui, |ui| {
                     for ci in 0..clip_count {
                         let name = session::track_clip(&session.project.tracks[t_idx], ci)
@@ -400,7 +439,7 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
             .unwrap_or("Custom");
         egui::ComboBox::from_id_source("step_div_combo")
             .selected_text(div_label)
-            .width(68.0)
+            .width(64.0)
             .show_ui(ui, |ui| {
                 for &(label, val) in DIVISIONS {
                     if ui
@@ -430,7 +469,7 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
         }
     });
 
-    // Harmony & microtonal tuning bar
+    // Harmony, tuning & 1-click pattern tools
     let track_ref = &session.project.tracks[t_idx];
     let mut root_note = track_ref.root_note;
     let mut scale_type = track_ref.scale_type.clone();
@@ -438,11 +477,11 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
     let edo_opt = track_ref.tuning_edo;
     let root_hz_opt = track_ref.tuning_root_hz;
 
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Key").small().color(theme::TEXT_MUTED));
         egui::ComboBox::from_id_source("seq_key_root")
             .selected_text(catalog::NOTE_NAMES[(root_note % 12) as usize])
-            .width(50.0)
+            .width(48.0)
             .show_ui(ui, |ui| {
                 for (i, name) in catalog::NOTE_NAMES.iter().enumerate() {
                     if ui
@@ -462,7 +501,7 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
 
         egui::ComboBox::from_id_source("seq_scale_type")
             .selected_text(&scale_type)
-            .width(96.0)
+            .width(92.0)
             .show_ui(ui, |ui| {
                 for &s in catalog::SCALE_TYPES {
                     if ui.selectable_label(scale_type == s, s).clicked() {
@@ -481,17 +520,15 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
             session.apply(Command::SetTrackHarmony {
                 track_id,
                 root_note,
-                scale_type,
+                scale_type: scale_type.clone(),
                 scale_lock,
             });
         }
 
-        ui.separator();
         ui.label(RichText::new("EDO").small().color(theme::TEXT_MUTED));
-        let edo_label = format!("{}", edo_opt.unwrap_or(12));
         egui::ComboBox::from_id_source("seq_edo")
-            .selected_text(edo_label)
-            .width(56.0)
+            .selected_text(format!("{}", edo_opt.unwrap_or(12)))
+            .width(50.0)
             .show_ui(ui, |ui| {
                 for &e in EDO_CHOICES {
                     if ui
@@ -506,9 +543,73 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
                     }
                 }
             });
+
+        ui.separator();
+        ui.menu_button("Fill ▾", |ui| {
+            for &preset in PatternPreset::ALL {
+                if ui.button(preset.label()).clicked() {
+                    session.apply(Command::GeneratePattern {
+                        track_id,
+                        clip_idx,
+                        preset,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
+        if ui
+            .small_button("←")
+            .on_hover_text("Rotate steps left")
+            .clicked()
+        {
+            session.apply(Command::RotateClipSteps {
+                track_id,
+                clip_idx,
+                delta: -1,
+            });
+        }
+        if ui
+            .small_button("→")
+            .on_hover_text("Rotate steps right")
+            .clicked()
+        {
+            session.apply(Command::RotateClipSteps {
+                track_id,
+                clip_idx,
+                delta: 1,
+            });
+        }
+        if ui
+            .small_button("-Oct")
+            .on_hover_text("Transpose down 1 octave")
+            .clicked()
+        {
+            session.apply(Command::TransposeClip {
+                track_id,
+                clip_idx,
+                semitones: -12,
+            });
+        }
+        if ui
+            .small_button("+Oct")
+            .on_hover_text("Transpose up 1 octave")
+            .clicked()
+        {
+            session.apply(Command::TransposeClip {
+                track_id,
+                clip_idx,
+                semitones: 12,
+            });
+        }
+        if ui
+            .small_button("Clear")
+            .on_hover_text("Clear all active steps")
+            .clicked()
+        {
+            session.apply(Command::ClearClipSteps { track_id, clip_idx });
+        }
     });
 
-    // Clickable step grid
     let Some(clip_snapshot) =
         session::track_clip(&session.project.tracks[t_idx], clip_idx).cloned()
     else {
@@ -525,147 +626,35 @@ fn show_step_editor(ui: &mut Ui, session: &mut Session, params: SequencerParams<
         }
     };
 
-    egui::ScrollArea::horizontal()
-        .id_source("steps_scroll")
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (si, step) in clip_snapshot.steps.iter().enumerate() {
-                    let is_playhead = playhead_step == Some(si);
-                    let group_bg = if (si / 4) % 2 == 0 {
-                        theme::PANEL
-                    } else {
-                        theme::SURFACE
-                    };
-                    egui::Frame::none()
-                        .fill(group_bg)
-                        .stroke(Stroke::new(
-                            if is_playhead { 1.5_f32 } else { 1.0_f32 },
-                            if is_playhead {
-                                theme::PLAY_GREEN
-                            } else {
-                                theme::BORDER
-                            },
-                        ))
-                        .rounding(Rounding::same(5.0))
-                        .inner_margin(egui::Margin::symmetric(4.0, 5.0))
-                        .show(ui, |ui| {
-                            ui.set_width(40.0);
-                            ui.vertical_centered(|ui| {
-                                ui.label(
-                                    RichText::new(format!("{}", si + 1))
-                                        .small()
-                                        .monospace()
-                                        .color(if is_playhead {
-                                            theme::PLAY_GREEN
-                                        } else {
-                                            theme::TEXT_MUTED
-                                        }),
-                                );
-
-                                let pad_fill = if step.active { t_col } else { theme::BG };
-                                let pad_stroke = Stroke::new(
-                                    1.0_f32,
-                                    if step.active { t_col } else { theme::BORDER },
-                                );
-                                let (pad_rect, pad_resp) =
-                                    ui.allocate_exact_size(egui::vec2(34.0, 42.0), Sense::click());
-                                let p = ui.painter();
-                                p.rect_filled(pad_rect, Rounding::same(4.0), pad_fill);
-                                p.rect_stroke(pad_rect, Rounding::same(4.0), pad_stroke);
-                                if step.active {
-                                    // Velocity fill bar inside pad
-                                    let vh =
-                                        (pad_rect.height() - 4.0) * step.velocity.clamp(0.0, 1.0);
-                                    let vrect = Rect::from_min_max(
-                                        Pos2::new(
-                                            pad_rect.left() + 2.0,
-                                            pad_rect.bottom() - 2.0 - vh,
-                                        ),
-                                        Pos2::new(pad_rect.right() - 2.0, pad_rect.bottom() - 2.0),
-                                    );
-                                    p.rect_filled(
-                                        vrect,
-                                        Rounding::same(2.0),
-                                        Color32::from_rgba_unmultiplied(255, 255, 255, 55),
-                                    );
-                                }
-                                if pad_resp.clicked() {
-                                    session.apply(Command::ToggleStep {
-                                        track_id,
-                                        clip_idx,
-                                        step_idx: si,
-                                    });
-                                }
-
-                                // Note pitch selector
-                                let mut note = step.note;
-                                let note_label = catalog::midi_note_name(note);
-                                let note_resp = ui
-                                    .add(
-                                        egui::DragValue::new(&mut note)
-                                            .range(0.0..=127.0)
-                                            .speed(0.25)
-                                            .custom_formatter(move |n, _| {
-                                                catalog::midi_note_name(n)
-                                            }),
-                                    )
-                                    .on_hover_text(format!(
-                                        "Pitch ({note_label}) — drag vertically"
-                                    ));
-                                if note_resp.changed() {
-                                    session.apply(Command::SetStepNote {
-                                        track_id,
-                                        clip_idx,
-                                        step_idx: si,
-                                        note,
-                                    });
-                                }
-
-                                // Velocity (%)
-                                let mut vel_pct = step.velocity * 100.0;
-                                if ui
-                                    .add(
-                                        egui::DragValue::new(&mut vel_pct)
-                                            .range(0.0..=100.0)
-                                            .speed(1.0)
-                                            .fixed_decimals(0)
-                                            .suffix("%"),
-                                    )
-                                    .on_hover_text("Velocity")
-                                    .changed()
-                                {
-                                    session.apply(Command::SetStepVelocity {
-                                        track_id,
-                                        clip_idx,
-                                        step_idx: si,
-                                        velocity: vel_pct / 100.0,
-                                    });
-                                }
-
-                                // Gate
-                                let mut gate = step.gate;
-                                if ui
-                                    .add(
-                                        egui::DragValue::new(&mut gate)
-                                            .range(0.05..=1.0)
-                                            .speed(0.02)
-                                            .fixed_decimals(2),
-                                    )
-                                    .on_hover_text("Gate length")
-                                    .changed()
-                                {
-                                    session.apply(Command::SetStepGate {
-                                        track_id,
-                                        clip_idx,
-                                        step_idx: si,
-                                        gate,
-                                    });
-                                }
-                            });
-                        });
-                }
-            });
-        });
+    match *params.edit_mode {
+        SeqEditMode::StepGrid => step_grid::show(
+            ui,
+            session,
+            step_grid::StepGridCtx {
+                track_id,
+                clip_idx,
+                clip_snapshot: &clip_snapshot,
+                track_color: t_col,
+                playhead_step,
+                paint_state: params.paint_state,
+            },
+        ),
+        SeqEditMode::PianoRoll => piano_roll::show(
+            ui,
+            session,
+            PianoRollCtx {
+                track_id,
+                clip_idx,
+                clip: &clip_snapshot,
+                track_color: t_col,
+                root_note,
+                scale_type: &scale_type,
+                playhead_step,
+                base_octave: params.piano_roll_octave,
+                paint_state: params.paint_state,
+            },
+        ),
+    }
 }
 
 fn next_free_beat(session: &Session, track_id: u64) -> f64 {

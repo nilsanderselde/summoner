@@ -215,3 +215,77 @@ fn live_graph_matches_offline_wav_render() {
         "live and offline render diverged: max_diff={max_diff}"
     );
 }
+
+#[test]
+fn patterns_paint_coalesce_and_device_chains() {
+    use crate::patterns::PatternPreset;
+
+    let mut s = Session::new(starter_project(), None);
+    // Clear clip and drag-paint multiple steps => 1 undo snapshot for paint gesture
+    assert!(s.apply(Command::ClearClipSteps {
+        track_id: 1,
+        clip_idx: 0
+    }));
+    assert!(s.project.tracks[0].clips[0]
+        .steps
+        .iter()
+        .all(|st| !st.active));
+    let before_paint = s.undo_stack.len();
+    for idx in [0, 2, 4, 6] {
+        assert!(s.apply(Command::SetStepActive {
+            track_id: 1,
+            clip_idx: 0,
+            step_idx: idx,
+            active: true,
+        }));
+    }
+    assert_eq!(s.undo_stack.len(), before_paint + 1);
+    s.end_gesture();
+
+    // Generate pattern, rotate, transpose with scale lock, rename clip
+    assert!(s.apply(Command::GeneratePattern {
+        track_id: 1,
+        clip_idx: 0,
+        preset: PatternPreset::FourOnFloor,
+    }));
+    assert!(s.project.tracks[0].clips[0].steps[0].active);
+    assert!(!s.project.tracks[0].clips[0].steps[1].active);
+    assert!(s.apply(Command::RotateClipSteps {
+        track_id: 1,
+        clip_idx: 0,
+        delta: 1,
+    }));
+    assert!(!s.project.tracks[0].clips[0].steps[0].active);
+    assert!(s.project.tracks[0].clips[0].steps[1].active);
+    assert!(s.apply(Command::SetTrackHarmony {
+        track_id: 1,
+        root_note: 0,
+        scale_type: "Major".to_string(),
+        scale_lock: true,
+    }));
+    assert!(s.apply(Command::TransposeClip {
+        track_id: 1,
+        clip_idx: 0,
+        semitones: 1,
+    }));
+    let transposed = s.project.tracks[0].clips[0].steps[1].note as i32;
+    assert!(catalog::is_note_in_scale(transposed, 0, "Major"));
+    assert!(s.apply(Command::RenameClip {
+        track_id: 1,
+        clip_idx: 0,
+        name: "Kick Hook".to_string(),
+    }));
+    assert_eq!(
+        s.project.tracks[0].clips[0].clip_name.as_deref(),
+        Some("Kick Hook")
+    );
+
+    // Apply device chain preset and undo
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Master,
+        kinds: vec!["CompressorNode".to_string(), "LimiterNode".to_string()],
+    }));
+    assert_eq!(s.project.master_nodes.len(), 2);
+    assert!(s.undo());
+    assert!(s.project.master_nodes.is_empty());
+}

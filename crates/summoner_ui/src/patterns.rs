@@ -1,0 +1,145 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Pure step-pattern presets and clip transform helpers (no egui dependency).
+
+use crate::catalog;
+use summoner_project::schema::TrackerStepConfig;
+
+/// Quick one-click pattern generators available in the Sequencer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatternPreset {
+    FourOnFloor,
+    Offbeat,
+    Euclid5,
+    ScaleArp,
+}
+
+impl PatternPreset {
+    pub const ALL: &'static [PatternPreset] = &[
+        PatternPreset::FourOnFloor,
+        PatternPreset::Offbeat,
+        PatternPreset::Euclid5,
+        PatternPreset::ScaleArp,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PatternPreset::FourOnFloor => "4/4 Kick",
+            PatternPreset::Offbeat => "Offbeat",
+            PatternPreset::Euclid5 => "Euclid 5",
+            PatternPreset::ScaleArp => "Scale Arp",
+        }
+    }
+}
+
+/// Replace step activations and musical pitches using a preset pattern.
+pub fn apply_pattern_preset(
+    steps: &mut [TrackerStepConfig],
+    preset: PatternPreset,
+    root_note: u8,
+    scale_type: &str,
+) {
+    let len = steps.len();
+    if len == 0 {
+        return;
+    }
+    let root = (root_note % 12) as f64;
+    let scale_pcs = catalog::scale_pitch_classes(root_note, scale_type);
+
+    match preset {
+        PatternPreset::FourOnFloor => {
+            for (i, step) in steps.iter_mut().enumerate() {
+                step.active = i % 4 == 0;
+                step.note = (36.0 + root).clamp(0.0, 127.0);
+                step.velocity = if step.active { 0.9 } else { 0.75 };
+                step.gate = 0.6;
+            }
+        }
+        PatternPreset::Offbeat => {
+            for (i, step) in steps.iter_mut().enumerate() {
+                step.active = i % 4 == 2;
+                step.note = (67.0 + root).clamp(0.0, 127.0);
+                step.velocity = if step.active { 0.72 } else { 0.65 };
+                step.gate = 0.35;
+            }
+        }
+        PatternPreset::Euclid5 => {
+            let mut hit_idx = 0usize;
+            for (i, step) in steps.iter_mut().enumerate() {
+                let hit = (i * 5) % len < 5;
+                step.active = hit;
+                if hit {
+                    let pc = scale_pcs[hit_idx % scale_pcs.len()] as f64;
+                    let octave_base = 48.0 + if hit_idx % 2 == 1 { 12.0 } else { 0.0 };
+                    step.note = (octave_base + pc).clamp(0.0, 127.0);
+                    step.velocity = if hit_idx == 0 { 0.92 } else { 0.78 };
+                    step.gate = 0.55;
+                    hit_idx += 1;
+                }
+            }
+        }
+        PatternPreset::ScaleArp => {
+            let stride = if len <= 8 { 1 } else { 2 };
+            let mut degree = 0usize;
+            for (i, step) in steps.iter_mut().enumerate() {
+                let active = i % stride == 0;
+                step.active = active;
+                if active {
+                    let cycle = scale_pcs.len().max(1);
+                    let up_down_len = if cycle > 1 { cycle * 2 - 2 } else { 1 };
+                    let pos = degree % up_down_len;
+                    let idx = if pos < cycle { pos } else { up_down_len - pos };
+                    let pc = scale_pcs[idx] as f64;
+                    let base = 60.0
+                        + if idx == 0 && degree >= cycle {
+                            12.0
+                        } else {
+                            0.0
+                        };
+                    let candidate = base + pc;
+                    let note = if pc < root {
+                        candidate + 12.0
+                    } else {
+                        candidate
+                    };
+                    step.note = note.clamp(0.0, 127.0);
+                    step.velocity = if i % 4 == 0 { 0.86 } else { 0.72 };
+                    step.gate = 0.75;
+                    degree += 1;
+                }
+            }
+        }
+    }
+}
+
+/// Rotate steps left (`delta < 0`) or right (`delta > 0`) wrapping around.
+pub fn rotate_steps(steps: &mut [TrackerStepConfig], delta: isize) {
+    let len = steps.len();
+    if len <= 1 || delta == 0 {
+        return;
+    }
+    let shift = delta.rem_euclid(len as isize) as usize;
+    if shift > 0 {
+        steps.rotate_right(shift);
+    }
+}
+
+/// Transpose every step note by `semitones`, optionally snapping to the active scale.
+pub fn transpose_steps(
+    steps: &mut [TrackerStepConfig],
+    semitones: i32,
+    root_note: u8,
+    scale_type: &str,
+    scale_lock: bool,
+) {
+    for step in steps.iter_mut() {
+        let raw = (step.note + semitones as f64).clamp(0.0, 127.0);
+        step.note = if scale_lock {
+            catalog::snap_note_to_scale(raw, root_note, scale_type)
+        } else {
+            raw
+        };
+    }
+}
