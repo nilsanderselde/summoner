@@ -72,8 +72,33 @@ impl App {
         }
         for (key, note) in pressed {
             if !self.held_keys.iter().any(|&(k, _)| k == key) {
-                self.engine.audition_note(t_idx, note, 0.85, true);
-                self.held_keys.push((key, note));
+                let played = {
+                    let tr = &self.session.project.tracks[t_idx];
+                    if tr.scale_lock {
+                        crate::catalog::snap_note_to_scale(
+                            note as f64,
+                            tr.root_note,
+                            &tr.scale_type,
+                        )
+                        .round()
+                        .clamp(0.0, 127.0) as u8
+                    } else {
+                        note
+                    }
+                };
+                self.engine.audition_note(t_idx, played, 0.85, true);
+                self.held_keys.push((key, played));
+                if self.record_armed && self.engine.is_playing() {
+                    let beat = self.current_beat();
+                    crate::session_clips::record_live_note_into_clip(
+                        &mut self.session,
+                        tid,
+                        self.selected_clip_idx,
+                        beat,
+                        played,
+                        0.85,
+                    );
+                }
             }
         }
     }
@@ -125,6 +150,9 @@ impl App {
                 }
                 if i.key_pressed(Key::L) {
                     toggle_loop = true;
+                }
+                if i.key_pressed(Key::R) {
+                    actions.push(TransportAction::ToggleRecord);
                 }
             }
             if i.modifiers.command {

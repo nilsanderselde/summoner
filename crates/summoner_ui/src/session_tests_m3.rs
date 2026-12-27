@@ -707,3 +707,24 @@ fn automation_bypass_and_clip_trim_window() {
     let ctx = ProcessContext::new(44_100, 120.0, 0);
     runner.process_block(64, &ctx, &mut [&mut l[..], &mut r[..]]);
 }
+
+#[test]
+fn live_note_overdub_recording_wraps_and_respects_scale_lock() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::SetTrackHarmony {
+        track_id: tid,
+        root_note: 0,
+        scale_type: "Major".to_string(),
+        scale_lock: true,
+    }));
+    // 16 steps * 0.25 beats = 4.0 beat clip; beat 4.5 wraps to step 2 (0.5 / 0.25 = 2).
+    // C#4 (61) snaps to C4 (60) or D4 (62) in C Major.
+    assert!(crate::session_clips::record_live_note_into_clip(
+        &mut s, tid, 0, 4.5, 61, 0.9,
+    ));
+    let step = &s.project.tracks[0].clips[0].steps[2];
+    assert!(step.active);
+    assert!(step.note == 60.0 || step.note == 62.0);
+    assert!((step.velocity - 0.9).abs() < 1e-4);
+}

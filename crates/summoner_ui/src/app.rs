@@ -36,7 +36,7 @@ pub struct App {
     pub(super) engine: LiveEngineHandle,
     pub(super) view: MainView,
     pub(super) selected_track_id: Option<u64>,
-    selected_clip_idx: usize,
+    pub(super) selected_clip_idx: usize,
     device_target_master: bool,
     timeline_px_per_beat: f32,
     seq_mode: SeqEditMode,
@@ -57,6 +57,7 @@ pub struct App {
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     cached_midi_ports: Option<Vec<MidiPortInfo>>,
     pub(super) keys_mode: bool,
+    pub(super) record_armed: bool,
     pub(super) keys_octave: i32,
     pub(super) held_keys: Vec<(Key, u8)>,
     device_search: String,
@@ -123,6 +124,7 @@ impl App {
             cached_audio_devices: None,
             cached_midi_ports: None,
             keys_mode: false,
+            record_armed: false,
             keys_octave: 4,
             held_keys: Vec::new(),
             device_search: String::new(),
@@ -186,7 +188,7 @@ impl App {
         }
     }
 
-    fn current_beat(&self) -> f64 {
+    pub(super) fn current_beat(&self) -> f64 {
         let sr = self.engine.sample_rate.max(1) as f64;
         let bpm = self.session.project.transport.bpm.max(1.0);
         let frames = self.engine.frame_position.load(Ordering::Relaxed) as f64;
@@ -297,6 +299,14 @@ impl App {
                     ));
                 } else {
                     self.set_status("Keys mode OFF.");
+                }
+            }
+            TransportAction::ToggleRecord => {
+                self.record_armed = !self.record_armed;
+                if self.record_armed {
+                    self.set_status("Recording armed — play Keys or MIDI while playing");
+                } else {
+                    self.set_status("Recording disarmed.");
                 }
             }
             TransportAction::AudioSettings => {
@@ -624,13 +634,27 @@ impl App {
                     )
                 })
         });
+        let live_beat = self.current_beat();
+        let is_playing = self.engine.is_playing();
         while let Some(ev) = self.engine.try_recv_midi() {
             match ev.event {
                 summoner_core::midi::MidiEvent::NoteOn(ch, note, vel) => {
                     if let Some((t_idx, ch_filter)) = active_midi_track {
                         if ch_filter.is_none_or(|f| ch + 1 == f) {
-                            self.engine
-                                .audition_note(t_idx, note, vel as f32 / 127.0, true);
+                            let vel_f = vel as f32 / 127.0;
+                            self.engine.audition_note(t_idx, note, vel_f, true);
+                            if vel > 0 && self.record_armed && is_playing {
+                                if let Some(tid) = self.selected_track_id {
+                                    crate::session_clips::record_live_note_into_clip(
+                                        &mut self.session,
+                                        tid,
+                                        self.selected_clip_idx,
+                                        live_beat,
+                                        note,
+                                        vel_f,
+                                    );
+                                }
+                            }
                         }
                     }
                 }
@@ -757,6 +781,7 @@ impl eframe::App for App {
                         cpu_load_pct,
                         midi_active: self.engine.is_midi_active(),
                         keys_mode: self.keys_mode,
+                        record_armed: self.record_armed,
                         renaming_project: &mut self.renaming_project,
                         project_name_buf: &mut self.project_name_buf,
                         recent_files: &self.recent_files,

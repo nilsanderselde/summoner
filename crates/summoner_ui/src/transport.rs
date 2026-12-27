@@ -30,6 +30,7 @@ pub enum TransportAction {
     ToggleTheme,
     TapTempo,
     ToggleKeys,
+    ToggleRecord,
     AudioSettings,
     Shortcuts,
     Open,
@@ -63,6 +64,7 @@ pub struct TransportState<'a> {
     pub cpu_load_pct: f32,
     pub midi_active: bool,
     pub keys_mode: bool,
+    pub record_armed: bool,
     pub renaming_project: &'a mut bool,
     pub project_name_buf: &'a mut String,
     pub recent_files: &'a [std::path::PathBuf],
@@ -445,6 +447,25 @@ pub fn show(
                 .clicked()
             {
                 action = Some(TransportAction::ToggleKeys);
+            }
+            let rec_btn =
+                egui::Button::new(RichText::new("● Rec").small().color(if state.record_armed {
+                    pal.on_accent
+                } else {
+                    pal.text
+                }))
+                .fill(if state.record_armed {
+                    Color32::from_rgb(0xef, 0x44, 0x44)
+                } else {
+                    pal.surface
+                })
+                .min_size(egui::vec2(46.0, 26.0));
+            if ui
+                .add(rec_btn)
+                .on_hover_text("Arm live overdub recording into selected clip (R)")
+                .clicked()
+            {
+                action = Some(TransportAction::ToggleRecord);
             }
 
             let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);

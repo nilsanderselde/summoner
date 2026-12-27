@@ -11,6 +11,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Space", "Play / Stop transport"),
     ("Home", "Stop and rewind to bar 1"),
     ("L", "Toggle transport loop"),
+    ("R", "Arm / disarm live overdub recording"),
     ("M / S", "Mute / Solo selected track (off in Keys mode)"),
     (
         "Keys (A–K / Z,X)",

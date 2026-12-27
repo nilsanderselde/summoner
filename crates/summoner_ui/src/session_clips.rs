@@ -688,3 +688,57 @@ pub fn set_clip_trim(
     clip.trim_end = next_end;
     true
 }
+
+/// Quantize and overdub a live MIDI or laptop-keyboard note into the selected clip.
+pub fn record_live_note_into_clip(
+    session: &mut crate::session::Session,
+    track_id: u64,
+    clip_idx: usize,
+    beat: f64,
+    midi_note: u8,
+    velocity: f32,
+) -> bool {
+    if !beat.is_finite() || !velocity.is_finite() {
+        return false;
+    }
+    let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() {
+        return false;
+    }
+    let stretch = if clip.time_stretch > 0.0 {
+        clip.time_stretch
+    } else {
+        1.0
+    };
+    let step_beats = (clip.step_division.max(0.0625)) * stretch;
+    let rel = beat - clip.start_beat;
+    let step_idx = ((rel / step_beats)
+        .round()
+        .rem_euclid(clip.steps.len() as f64)) as usize;
+    let vel = velocity.clamp(0.05, 1.0);
+    let mut changed = false;
+    changed |= session.apply(crate::command::Command::SetStepActive {
+        track_id,
+        clip_idx,
+        step_idx,
+        active: true,
+    });
+    changed |= session.apply(crate::command::Command::SetStepNote {
+        track_id,
+        clip_idx,
+        step_idx,
+        note: midi_note as f64,
+    });
+    changed |= session.apply(crate::command::Command::SetStepVelocity {
+        track_id,
+        clip_idx,
+        step_idx,
+        velocity: vel,
+    });
+    changed
+}
