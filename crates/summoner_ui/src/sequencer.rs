@@ -38,6 +38,7 @@ pub struct SequencerParams<'a> {
     pub auto_target_key: &'a mut String,
     pub auto_curve: &'a mut AutomationCurve,
     pub rng_seed: &'a mut u64,
+    pub clip_clipboard: &'a mut Option<Vec<summoner_project::schema::TrackerStepConfig>>,
 }
 
 const DIVISIONS: &[(&str, f64)] = &[
@@ -459,6 +460,29 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 clip_idx,
                 seed: *params.rng_seed,
             });
+        }
+        if ui
+            .small_button("Copy")
+            .on_hover_text("Copy clip steps to clipboard")
+            .clicked()
+        {
+            if let Some(c) = session::track_clip(&session.project.tracks[t_idx], clip_idx) {
+                *params.clip_clipboard = Some(c.steps.clone());
+            }
+        }
+        if let Some(ref saved) = *params.clip_clipboard {
+            if ui
+                .small_button("Paste")
+                .on_hover_text("Replace clip steps from clipboard")
+                .clicked()
+            {
+                let steps = saved.clone();
+                session.apply(Command::PasteClipSteps {
+                    track_id,
+                    clip_idx,
+                    steps,
+                });
+            }
         }
         if ui
             .small_button("←")

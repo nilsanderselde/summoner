@@ -526,3 +526,22 @@ pub fn randomize_clip(
     crate::patterns::randomize_steps(&mut clip.steps, seed, root, &scale);
     true
 }
+
+pub fn paste_clip_steps(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    steps: Vec<summoner_project::schema::TrackerStepConfig>,
+) -> bool {
+    if steps.is_empty() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    clip.steps = steps;
+    true
+}

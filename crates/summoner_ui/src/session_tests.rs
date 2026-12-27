@@ -579,4 +579,13 @@ fn randomize_clear_mutes_solos_and_duplicate_device() {
         s.project.tracks[0].nodes[0].kind,
         s.project.tracks[0].nodes[1].kind
     );
+
+    // Copy/Paste clip steps from track 1 to track 2
+    let copied = s.project.tracks[0].clips[0].steps.clone();
+    assert!(s.apply(Command::PasteClipSteps {
+        track_id: 2,
+        clip_idx: 0,
+        steps: copied.clone(),
+    }));
+    assert_eq!(s.project.tracks[1].clips[0].steps, copied);
 }

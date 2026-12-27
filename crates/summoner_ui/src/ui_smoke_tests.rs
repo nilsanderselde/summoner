@@ -39,6 +39,15 @@ fn all_main_views_render_cleanly_in_headless_egui() {
         name: "Intro".to_string(),
         beat: 0.0,
     });
+    session.project.tracks[0]
+        .audio_clips
+        .push(summoner_project::audio_clip::AudioClipConfig::new(
+            "a1",
+            "Stem Loop",
+            "asset1",
+            4.0,
+            4.0,
+        ));
     let mut show_shortcuts = true;
     let out_help = ctx.run(raw_input_1280x800(), |ctx| {
         crate::shortcuts_modal::show(ctx, &mut show_shortcuts);
@@ -54,6 +63,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     let mut auto_target_key = "master.gain".to_string();
     let mut auto_curve = AutomationCurve::Smooth;
     let mut rng_seed = 42u64;
+    let mut clip_clipboard = None;
     let mut show_picker = true;
     let mut search = String::new();
     let mut filter = crate::catalog::DeviceBrowserFilter::Space;
@@ -106,6 +116,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         auto_target_key: &mut auto_target_key,
                         auto_curve: &mut auto_curve,
                         rng_seed: &mut rng_seed,
+                        clip_clipboard: &mut clip_clipboard,
                     },
                 );
             });

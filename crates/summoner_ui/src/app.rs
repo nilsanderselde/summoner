@@ -66,6 +66,7 @@ pub struct App {
     project_name_buf: String,
     tap_times: Vec<Instant>,
     rng_seed: u64,
+    clip_clipboard: Option<Vec<summoner_project::schema::TrackerStepConfig>>,
 }
 
 impl App {
@@ -112,6 +113,7 @@ impl App {
             project_name_buf: String::new(),
             tap_times: Vec::new(),
             rng_seed: 0x517c_c1b7_2722_0a95,
+            clip_clipboard: None,
         }
     }
 
@@ -328,9 +330,15 @@ impl App {
         }
         let mut actions = Vec::new();
         let mut new_view = None;
+        let mut toggle_mute = false;
+        let mut toggle_solo = false;
+        let mut toggle_loop = false;
         ctx.input(|i| {
             if i.key_pressed(Key::Space) {
                 actions.push(TransportAction::PlayToggle);
+            }
+            if i.key_pressed(Key::Home) {
+                actions.push(TransportAction::StopAndRewind);
             }
             if i.key_pressed(Key::Num1) {
                 new_view = Some(MainView::Sequencer);
@@ -343,6 +351,17 @@ impl App {
             }
             if i.key_pressed(Key::F1) {
                 actions.push(TransportAction::Shortcuts);
+            }
+            if !i.modifiers.command {
+                if i.key_pressed(Key::M) {
+                    toggle_mute = true;
+                }
+                if i.key_pressed(Key::S) {
+                    toggle_solo = true;
+                }
+                if i.key_pressed(Key::L) {
+                    toggle_loop = true;
+                }
             }
             if i.modifiers.command {
                 if i.key_pressed(Key::Z) {
@@ -362,6 +381,20 @@ impl App {
         });
         if let Some(v) = new_view {
             self.view = v;
+        }
+        if toggle_loop {
+            let next = !self.session.project.loop_enabled;
+            self.session.apply(Command::SetLoopEnabled(next));
+        }
+        if let Some(tid) = self.selected_track_id {
+            if toggle_mute {
+                self.session
+                    .apply(Command::ToggleTrackMute { track_id: tid });
+            }
+            if toggle_solo {
+                self.session
+                    .apply(Command::ToggleTrackSolo { track_id: tid });
+            }
         }
         for a in actions {
             self.handle_action(a);
@@ -683,6 +716,7 @@ impl eframe::App for App {
                         auto_target_key: &mut self.auto_target_key,
                         auto_curve: &mut self.auto_curve,
                         rng_seed: &mut self.rng_seed,
+                        clip_clipboard: &mut self.clip_clipboard,
                     },
                 );
                 if let Some(beat) = seek_beat {

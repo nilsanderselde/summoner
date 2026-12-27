@@ -234,6 +234,11 @@ pub enum Command {
         clip_idx: usize,
         seed: u64,
     },
+    PasteClipSteps {
+        track_id: u64,
+        clip_idx: usize,
+        steps: Vec<summoner_project::schema::TrackerStepConfig>,
+    },
     RenameClip {
         track_id: u64,
         clip_idx: usize,

@@ -379,6 +379,36 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         }
                     }
                 }
+
+                // Render imported audio clips (read-only overview blocks)
+                for aclip in &track.audio_clips {
+                    let ax0 = row_rect.left() + aclip.start_beat as f32 * px;
+                    let aw = (aclip.duration_beats.max(0.25) as f32 * px).max(16.0);
+                    let arect = Rect::from_min_size(
+                        Pos2::new(ax0, row_rect.top() + 3.0),
+                        egui::vec2(aw, row_h - 6.0),
+                    );
+                    let p = ui.painter();
+                    let audio_col = theme::PLAY_GREEN;
+                    p.rect_filled(
+                        arect,
+                        Rounding::same(4.0),
+                        Color32::from_rgba_unmultiplied(
+                            audio_col.r(),
+                            audio_col.g(),
+                            audio_col.b(),
+                            0x42,
+                        ),
+                    );
+                    p.rect_stroke(arect, Rounding::same(4.0), Stroke::new(1.0_f32, audio_col));
+                    p.text(
+                        arect.left_center() + egui::vec2(5.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        format!("[WAV] {}", aclip.name),
+                        egui::FontId::proportional(10.0),
+                        theme::TEXT,
+                    );
+                }
                 row_top = row_rect.bottom();
             }
 

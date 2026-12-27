@@ -9,6 +9,9 @@ use egui::{Context, RichText};
 
 const SHORTCUTS: &[(&str, &str)] = &[
     ("Space", "Play / Stop transport"),
+    ("Home", "Stop and rewind to bar 1"),
+    ("L", "Toggle transport loop"),
+    ("M / S", "Mute / Solo selected track"),
     ("1 / 2 / 3", "Switch Sequencer / Mixer / Devices"),
     ("Ctrl+Z", "Undo last edit"),
     ("Ctrl+Y / Ctrl+Shift+Z", "Redo edit"),

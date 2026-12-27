@@ -143,6 +143,26 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             if ui.add(btn).clicked() {
                 *state.show_picker = !*state.show_picker;
             }
+            let has_nodes = match target {
+                DeviceTarget::Track(tid) => session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == tid)
+                    .is_some_and(|t| !t.nodes.is_empty()),
+                DeviceTarget::Master => !session.project.master_nodes.is_empty(),
+            };
+            if has_nodes
+                && ui
+                    .small_button("Clear")
+                    .on_hover_text("Remove all devices from this chain")
+                    .clicked()
+            {
+                session.apply(Command::ApplyDeviceChain {
+                    target,
+                    kinds: Vec::new(),
+                });
+            }
         });
     });
 

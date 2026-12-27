@@ -873,6 +873,13 @@ impl Session {
                 clip_idx,
                 seed,
             } => crate::session_auto::randomize_clip(&mut self.project, track_id, clip_idx, seed),
+            Command::PasteClipSteps {
+                track_id,
+                clip_idx,
+                steps,
+            } => {
+                crate::session_auto::paste_clip_steps(&mut self.project, track_id, clip_idx, steps)
+            }
             Command::RenameClip {
                 track_id,
                 clip_idx,
