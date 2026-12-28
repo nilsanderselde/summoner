@@ -655,38 +655,54 @@ fn draw_stereo_meter(
     let pal = theme::palette(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(3.0), pal.bg);
+    // Recessed dark LED trough
+    p.rect_filled(rect, Rounding::same(3.5), Color32::from_rgb(8, 11, 15));
     p.rect_stroke(
         rect,
-        Rounding::same(3.0),
-        egui::Stroke::new(1.0_f32, pal.border),
+        Rounding::same(3.5),
+        egui::Stroke::new(
+            1.0_f32,
+            if peak_l >= 0.99 || peak_r >= 0.99 {
+                pal.meter_red
+            } else {
+                pal.border
+            },
+        ),
     );
 
+    const SEGS: usize = 16;
+    let gap = 1.5_f32;
     let bar_h = ((rect.height() - 5.0) * 0.5).max(3.0);
-    for (i, peak) in [peak_l, peak_r].into_iter().enumerate() {
+    let seg_w = ((rect.width() - 4.0 - gap * (SEGS as f32 - 1.0)) / SEGS as f32).max(2.0);
+    for (ch, peak) in [peak_l, peak_r].into_iter().enumerate() {
         let clamped = peak.clamp(0.0, 1.0);
-        if clamped <= 0.001 {
-            continue;
-        }
-        let y = rect.top() + 2.0 + i as f32 * (bar_h + 1.0);
-        let fill_w = (rect.width() - 4.0) * clamped;
-        let fill_rect =
-            egui::Rect::from_min_size(egui::pos2(rect.left() + 2.0, y), egui::vec2(fill_w, bar_h));
-        let col = if clamped > 0.92 {
-            pal.meter_red
-        } else if clamped > 0.72 {
-            pal.meter_yellow
-        } else {
-            pal.meter_green
-        };
-        p.rect_filled(fill_rect, Rounding::same(1.5), col);
-
-        if peak >= 0.99 {
-            let clip_rect = egui::Rect::from_min_max(
-                egui::pos2(rect.right() - 5.0, y),
-                egui::pos2(rect.right() - 2.0, y + bar_h),
-            );
-            p.rect_filled(clip_rect, Rounding::same(1.0), Color32::WHITE);
+        let active = (clamped * SEGS as f32).ceil() as usize;
+        let y = rect.top() + 2.0 + ch as f32 * (bar_h + 1.0);
+        for s in 0..SEGS {
+            let x = rect.left() + 2.0 + s as f32 * (seg_w + gap);
+            let srect = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(seg_w, bar_h));
+            if s < active {
+                let frac = (s + 1) as f32 / SEGS as f32;
+                let col = if frac > 0.88 {
+                    pal.meter_red
+                } else if frac > 0.68 {
+                    pal.meter_yellow
+                } else {
+                    pal.meter_green
+                };
+                p.rect_filled(
+                    srect.expand(0.6),
+                    Rounding::same(1.5),
+                    Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 55),
+                );
+                p.rect_filled(srect, Rounding::same(1.0), col);
+            } else {
+                p.rect_filled(
+                    srect,
+                    Rounding::same(1.0),
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 16),
+                );
+            }
         }
     }
     resp
