@@ -83,28 +83,13 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                         println!("Schema version: {}", proj.version);
                         println!("Project name: {}", proj.name);
                         println!("Tracks count: {}", proj.tracks.len());
-                        for asset in &proj.assets {
-                            if !Path::new(&asset.path).exists() {
-                                println!("WARNING: Missing asset file: {}", asset.path);
-                                warnings += 1;
-                            }
+                        let project_dir =
+                            target_file.parent().filter(|p| !p.as_os_str().is_empty());
+                        let project_warnings = validate_project_warnings(&proj, project_dir);
+                        for warning in &project_warnings {
+                            println!("WARNING: {}", warning);
                         }
-                        for track in &proj.tracks {
-                            for node in &track.nodes {
-                                if summoner_engine::graph::NodeFactory::create_node_with_rate(
-                                    node,
-                                    proj.transport.sample_rate,
-                                )
-                                .is_none()
-                                {
-                                    println!(
-                                        "WARNING: Track {} contains unknown node kind: {}",
-                                        track.id, node.kind
-                                    );
-                                    warnings += 1;
-                                }
-                            }
-                        }
+                        warnings += project_warnings.len();
                     }
                     Err(e) => {
                         println!("ERROR: Invalid TOML schema: {}", e);
@@ -276,6 +261,9 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                         chosen_preset_name = val.clone();
                         preset_explicit = true;
                         idx += 1;
+                    } else {
+                        eprintln!("Error: --preset requires a preset name.");
+                        process::exit(1);
                     }
                 } else if args[idx].starts_with("--pattern=") {
                     custom_pattern = Some(args[idx].trim_start_matches("--pattern=").to_string());
@@ -327,15 +315,20 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 idx += 1;
             }
 
-            if !Path::new(path_str).exists() {
-                eprintln!("Error: Project file '{}' not found.", path_str);
+            let target_file = resolve_project_file_path(path_str);
+            if !target_file.exists() {
+                eprintln!("Error: Project file '{}' not found.", target_file.display());
                 process::exit(1);
             }
 
-            let content = match fs::read_to_string(path_str) {
+            let content = match fs::read_to_string(&target_file) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("Failed to read project file: {}", e);
+                    eprintln!(
+                        "Failed to read project file '{}': {}",
+                        target_file.display(),
+                        e
+                    );
                     process::exit(1);
                 }
             };
@@ -358,7 +351,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             if use_direct_wav_bounce {
                 let sr = explicit_sample_rate.unwrap_or(project.transport.sample_rate);
                 let bd = explicit_bit_depth.unwrap_or(24);
-                let prefix = Path::new(path_str)
+                let prefix = target_file
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .map(|s| s.to_string());
@@ -375,7 +368,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 println!(
                     "Bouncing {} stems from '{}' -> '{}' ({} Hz, {}-bit PCM, single-pass)...",
                     project.tracks.len(),
-                    path_str,
+                    target_file.display(),
                     out_dir,
                     sr,
                     bd
@@ -408,14 +401,19 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 return true;
             }
 
+            let mut preset = match resolve_export_stem_preset(&manager, &chosen_preset_name) {
+                Ok(p) => p,
+                Err(err) => {
+                    eprintln!("{}", err);
+                    process::exit(1);
+                }
+            };
             println!(
                 "Exporting stems from '{}' to '{}' using preset '{}'...",
-                path_str, out_dir, chosen_preset_name
+                target_file.display(),
+                out_dir,
+                preset.name
             );
-            let mut preset = manager
-                .get_preset(&chosen_preset_name)
-                .cloned()
-                .unwrap_or_default();
             if let Some(pat) = custom_pattern {
                 preset.naming_pattern = pat;
             }
@@ -1379,4 +1377,85 @@ pub(crate) fn humanize_project_sequences(
             }
         }
     }
+}
+
+fn path_exists_with_base(raw_path: &str, project_dir: Option<&Path>) -> bool {
+    let p = Path::new(raw_path);
+    p.exists() || (p.is_relative() && project_dir.is_some_and(|dir| dir.join(p).exists()))
+}
+
+/// Validate project assets, track/master node kinds, and audio clip file paths.
+pub(crate) fn validate_project_warnings(
+    proj: &summoner_project::ProjectConfig,
+    project_dir: Option<&Path>,
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for asset in &proj.assets {
+        if !path_exists_with_base(&asset.path, project_dir) {
+            warnings.push(format!("Missing asset file: {}", asset.path));
+        }
+    }
+    for track in &proj.tracks {
+        for node in &track.nodes {
+            if summoner_engine::graph::NodeFactory::create_node_with_rate(
+                node,
+                proj.transport.sample_rate,
+            )
+            .is_none()
+            {
+                warnings.push(format!(
+                    "Track {} contains unknown node kind: {}",
+                    track.id, node.kind
+                ));
+            }
+        }
+        for clip in &track.audio_clips {
+            if let Some(ref clip_path) = clip.file_path {
+                let trimmed = clip_path.trim();
+                if !trimmed.is_empty()
+                    && !trimmed.starts_with("pack://")
+                    && !trimmed.starts_with("summoner://")
+                    && !path_exists_with_base(trimmed, project_dir)
+                {
+                    warnings.push(format!(
+                        "Track {} audio clip '{}' references missing file: {}",
+                        track.id, clip.id, clip_path
+                    ));
+                }
+            }
+        }
+    }
+    for node in &proj.master_nodes {
+        if summoner_engine::graph::NodeFactory::create_node_with_rate(
+            node,
+            proj.transport.sample_rate,
+        )
+        .is_none()
+        {
+            warnings.push(format!(
+                "Master bus contains unknown node kind: {}",
+                node.kind
+            ));
+        }
+    }
+    warnings
+}
+
+/// Look up an export-stems preset by name or return an error listing all valid presets.
+pub(crate) fn resolve_export_stem_preset(
+    manager: &summoner_project::ExportPresetManager,
+    preset_name: &str,
+) -> Result<summoner_project::ExportPreset, String> {
+    manager.get_preset(preset_name).cloned().ok_or_else(|| {
+        let valid: Vec<&str> = manager
+            .list_presets()
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect();
+        format!(
+            "Error: Unknown export-stems preset '{}'. Valid presets: {}",
+            preset_name,
+            valid.join(", ")
+        )
+    })
 }

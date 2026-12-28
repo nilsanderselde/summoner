@@ -35,14 +35,92 @@ fn is_black_key(midi: i32) -> bool {
     matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum LaneMode {
+    #[default]
+    Velocity,
+    Gate,
+    Probability,
+}
+
+impl LaneMode {
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Velocity => "VEL",
+            Self::Gate => "GATE",
+            Self::Probability => "PROB",
+        }
+    }
+
+    fn button_label(self) -> &'static str {
+        match self {
+            Self::Velocity => "Vel",
+            Self::Gate => "Gate",
+            Self::Probability => "Prob",
+        }
+    }
+
+    fn step_value(self, step: &summoner_project::schema::TrackerStepConfig) -> f32 {
+        match self {
+            Self::Velocity => step.velocity.clamp(0.0, 1.0),
+            Self::Gate => step.gate.clamp(0.0, 1.0),
+            Self::Probability => step.probability.clamp(0.0, 1.0),
+        }
+    }
+
+    fn color(self, track_color: Color32, pal: &theme::Palette) -> Color32 {
+        match self {
+            Self::Velocity => track_color,
+            Self::Gate => pal.accent,
+            Self::Probability => pal.solo_cyan,
+        }
+    }
+}
+
+fn apply_lane_edit(
+    session: &mut Session,
+    lane_mode: LaneMode,
+    track_id: u64,
+    clip_idx: usize,
+    step_idx: usize,
+    norm: f32,
+) {
+    match lane_mode {
+        LaneMode::Velocity => {
+            session.apply(Command::SetStepVelocity {
+                track_id,
+                clip_idx,
+                step_idx,
+                velocity: norm.clamp(0.05, 1.0),
+            });
+        }
+        LaneMode::Gate => {
+            session.apply(Command::SetStepGate {
+                track_id,
+                clip_idx,
+                step_idx,
+                gate: norm.clamp(0.05, 1.0),
+            });
+        }
+        LaneMode::Probability => {
+            session.apply(Command::SetStepProbability {
+                track_id,
+                clip_idx,
+                step_idx,
+                probability: norm.clamp(0.0, 1.0),
+            });
+        }
+    }
+}
+
 /// Render a 2-octave interactive Piano Roll with scale highlighting and drag-painting.
 pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
     let pal = theme::palette(ui.ctx());
-    // Compact octave controls
-    ui.horizontal(|ui| {
+    // Compact octave & transpose controls
+    ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Octave").small().color(pal.text_muted));
         if ui
-            .small_button("−")
+            .small_button("-")
             .on_hover_text("Shift view down one octave")
             .clicked()
         {
@@ -52,7 +130,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         let high = (low + VISIBLE_SEMITONES - 1).min(127);
         ui.label(
             RichText::new(format!(
-                "{} – {}",
+                "{} - {}",
                 catalog::midi_note_name(low as f64),
                 catalog::midi_note_name(high as f64)
             ))
@@ -90,8 +168,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         ui.menu_button("Vel v", |ui| {
             use crate::patterns::VelocityShape;
             for (shape, label) in [
-                (VelocityShape::RampUp, "Ramp Up ↗"),
-                (VelocityShape::RampDown, "Ramp Down ↘"),
+                (VelocityShape::RampUp, "Ramp Up"),
+                (VelocityShape::RampDown, "Ramp Down"),
                 (VelocityShape::AccentDownbeats, "Accent Beats"),
                 (VelocityShape::Flat80, "Flat 80%"),
             ] {
@@ -106,11 +184,27 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             }
         });
         ui.separator();
+        ui.label(RichText::new("Transpose").small().color(pal.text_muted));
+        for (label, semitones, tip) in [
+            ("-1", -1, "Transpose clip down 1 semitone"),
+            ("+1", 1, "Transpose clip up 1 semitone"),
+            ("-Oct", -12, "Transpose clip down 1 octave"),
+            ("+Oct", 12, "Transpose clip up 1 octave"),
+        ] {
+            if ui.small_button(label).on_hover_text(tip).clicked() {
+                session.apply(Command::TransposeClip {
+                    track_id: ctx.track_id,
+                    clip_idx: ctx.clip_idx,
+                    semitones,
+                });
+            }
+        }
+        ui.separator();
         ui.label(
             RichText::new(if *ctx.scale_fold {
-                "Scale-folded view • Active notes always stay visible"
+                "Scale-folded view - Active notes always stay visible"
             } else {
-                "Click or drag to paint notes • Highlighted rows are in scale"
+                "Click or drag to paint notes - Highlighted rows are in scale"
             })
             .small()
             .color(pal.text_muted),
@@ -446,12 +540,49 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 }
             }
 
-            // Velocity / Gate lane directly beneath the note grid
-            ui.add_space(4.0);
-            let lane_id = egui::Id::new("piano_roll_lane_gate");
-            let mut gate_mode = ui
-                .data_mut(|d| d.get_temp::<bool>(lane_id))
-                .unwrap_or(false);
+            // Velocity / Gate / Probability lane directly beneath the note grid
+            ui.add_space(6.0);
+            let lane_id = egui::Id::new("piano_roll_lane_mode");
+            let mut lane_mode = ui
+                .data_mut(|d| d.get_temp::<LaneMode>(lane_id))
+                .unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Lane").small().color(pal.text_muted));
+                let modes = [
+                    (LaneMode::Velocity, "Edit step velocity (5% - 100%)"),
+                    (LaneMode::Gate, "Edit step gate length (5% - 100%)"),
+                    (LaneMode::Probability, "Edit step probability (0% - 100%)"),
+                ];
+                for (idx, (mode, tip)) in modes.into_iter().enumerate() {
+                    if idx > 0 {
+                        ui.label(RichText::new("|").small().color(pal.text_muted));
+                    }
+                    let active = lane_mode == mode;
+                    let fill = if active {
+                        mode.color(ctx.track_color, &pal)
+                    } else {
+                        pal.surface
+                    };
+                    let btn = egui::Button::new(
+                        RichText::new(mode.button_label())
+                            .small()
+                            .strong()
+                            .color(if active { pal.on_accent } else { pal.text }),
+                    )
+                    .small()
+                    .fill(fill);
+                    if ui.add(btn).on_hover_text(tip).clicked() {
+                        lane_mode = mode;
+                        ui.data_mut(|d| d.insert_temp(lane_id, lane_mode));
+                    }
+                }
+                ui.label(
+                    RichText::new("Click or drag bars to edit")
+                        .small()
+                        .color(pal.text_muted),
+                );
+            });
+
             let vel_h = 36.0;
             let (vel_rect, vel_resp) =
                 ui.allocate_exact_size(egui::vec2(grid_w, vel_h), Sense::click_and_drag());
@@ -465,22 +596,19 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             vp.text(
                 Pos2::new(vel_rect.left() + 6.0, vel_rect.center().y),
                 egui::Align2::LEFT_CENTER,
-                if gate_mode { "GATE" } else { "VEL" },
+                lane_mode.tag(),
                 egui::FontId::monospace(9.5),
-                if gate_mode {
-                    pal.accent
-                } else {
+                if lane_mode == LaneMode::Velocity {
                     pal.text_muted
+                } else {
+                    lane_mode.color(ctx.track_color, &pal)
                 },
             );
+            let max_bar_h = (vel_rect.height() - 6.0).max(1.0);
             for (si, step) in ctx.clip.steps.iter().enumerate() {
                 let x = vel_rect.left() + KEY_W + si as f32 * COL_W;
-                let norm = if gate_mode {
-                    step.gate.clamp(0.0, 1.0)
-                } else {
-                    step.velocity.clamp(0.0, 1.0)
-                };
-                let bar_h = (vel_rect.height() - 6.0) * norm;
+                let norm = lane_mode.step_value(step);
+                let bar_h = (max_bar_h * norm).max(if norm > 0.0 { 2.0 } else { 1.5 });
                 let brect = Rect::from_min_max(
                     Pos2::new(x + 6.0, vel_rect.bottom() - 3.0 - bar_h),
                     Pos2::new(x + COL_W - 6.0, vel_rect.bottom() - 3.0),
@@ -488,11 +616,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 let fill = if step.muted {
                     pal.mute_amber
                 } else if step.active {
-                    if gate_mode {
-                        pal.accent
-                    } else {
-                        ctx.track_color
-                    }
+                    lane_mode.color(ctx.track_color, &pal)
                 } else {
                     pal.surface
                 };
@@ -500,34 +624,90 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             }
             if vel_resp.clicked() || vel_resp.dragged() {
                 if let Some(pos) = vel_resp.interact_pointer_pos() {
-                    if pos.x < vel_rect.left() + KEY_W && vel_resp.clicked() {
-                        gate_mode = !gate_mode;
-                        ui.data_mut(|d| d.insert_temp(lane_id, gate_mode));
-                    } else if pos.x >= vel_rect.left() + KEY_W {
+                    if pos.x >= vel_rect.left() + KEY_W {
                         let si = ((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize;
                         if si >= 0 && (si as usize) < ctx.clip.steps.len() {
-                            let val = ((vel_rect.bottom() - 3.0 - pos.y)
-                                / (vel_rect.height() - 6.0).max(1.0))
-                            .clamp(0.05, 1.0);
-                            if gate_mode {
-                                session.apply(Command::SetStepGate {
-                                    track_id: ctx.track_id,
-                                    clip_idx: ctx.clip_idx,
-                                    step_idx: si as usize,
-                                    gate: val,
-                                });
-                            } else {
-                                session.apply(Command::SetStepVelocity {
-                                    track_id: ctx.track_id,
-                                    clip_idx: ctx.clip_idx,
-                                    step_idx: si as usize,
-                                    velocity: val,
-                                });
-                            }
+                            let val =
+                                ((vel_rect.bottom() - 3.0 - pos.y) / max_bar_h).clamp(0.0, 1.0);
+                            apply_lane_edit(
+                                session,
+                                lane_mode,
+                                ctx.track_id,
+                                ctx.clip_idx,
+                                si as usize,
+                                val,
+                            );
                         }
                     }
                 }
             }
-            vel_resp.on_hover_text("Click VEL/GATE label to switch lane • Drag bars to edit");
+            vel_resp.on_hover_text("Click or drag bars to edit the selected lane");
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::{starter_project, track_clip};
+
+    #[test]
+    fn lane_edit_updates_velocity_gate_and_probability() {
+        let mut session = Session::new(starter_project(), None);
+        let track_id = session.project.tracks[0].id;
+        apply_lane_edit(&mut session, LaneMode::Velocity, track_id, 0, 0, 0.55);
+        apply_lane_edit(&mut session, LaneMode::Gate, track_id, 0, 0, 0.42);
+        apply_lane_edit(&mut session, LaneMode::Probability, track_id, 0, 0, 0.0);
+
+        let step = &track_clip(&session.project.tracks[0], 0).unwrap().steps[0];
+        assert!((step.velocity - 0.55).abs() < 1e-4);
+        assert!((step.gate - 0.42).abs() < 1e-4);
+        assert!((step.probability - 0.0).abs() < 1e-4);
+
+        apply_lane_edit(&mut session, LaneMode::Probability, track_id, 0, 0, 0.75);
+        let step = &track_clip(&session.project.tracks[0], 0).unwrap().steps[0];
+        assert!((step.probability - 0.75).abs() < 1e-4);
+    }
+
+    #[test]
+    fn piano_roll_renders_toolbar_and_lane_selector_headless() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, theme::ThemeMode::Dark);
+        let mut session = Session::new(starter_project(), None);
+        let track = &session.project.tracks[0];
+        let track_id = track.id;
+        let clip = track_clip(track, 0).unwrap().clone();
+        let mut base_octave = 3;
+        let mut scale_fold = false;
+        let mut paint_state = None;
+        let mut audition_note = None;
+
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    show(
+                        ui,
+                        &mut session,
+                        PianoRollCtx {
+                            track_id,
+                            clip_idx: 0,
+                            clip: &clip,
+                            track_color: Color32::LIGHT_BLUE,
+                            root_note: 0,
+                            scale_type: "Minor",
+                            playhead_step: Some(0),
+                            base_octave: &mut base_octave,
+                            scale_fold: &mut scale_fold,
+                            paint_state: &mut paint_state,
+                            audition_note: &mut audition_note,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
 }

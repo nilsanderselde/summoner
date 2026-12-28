@@ -546,8 +546,8 @@ impl LiveEngineHandle {
 mod render;
 pub use render::{
     bounce_project_stems_to_wav, default_render_frames, freeze_track_in_place,
-    render_project_to_wav, render_project_track_stems, unfreeze_track, StemBounceOptions,
-    StemBounceReport,
+    render_project_to_wav, render_project_to_wav_with_options, render_project_track_stems,
+    unfreeze_track, StemBounceOptions, StemBounceReport, WavRenderOptions,
 };
 
 /// Start a non-blocking real-time CPAL audio stream for the given project and shared `ParamBus`.

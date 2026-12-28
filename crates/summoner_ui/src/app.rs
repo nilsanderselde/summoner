@@ -25,9 +25,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use summoner_core::param_bus::ParamBus;
 use summoner_engine::{
-    bounce_project_stems_to_wav, render_project_to_wav, spawn_live_engine,
+    bounce_project_stems_to_wav, render_project_to_wav_with_options, spawn_live_engine,
     spawn_live_engine_with_settings, AudioDeviceInfo, AudioEngineSettings, LiveEngineHandle,
-    MidiPortInfo,
+    MidiPortInfo, WavRenderOptions,
 };
 use summoner_project::schema::{AutomationCurve, ProjectConfig};
 
@@ -416,23 +416,19 @@ impl App {
                 );
                 if let Some(path) = file_dialog::export_wav(&default_name) {
                     let eo = self.export_options;
-                    let res = if eo.bit_depth == 16
-                        && eo.sample_rate_override.is_none()
-                        && eo.normalize_lufs.is_none()
-                        && eo.dither == summoner_project::export::DitherMode::None
-                    {
-                        render_project_to_wav(&self.session.project, &path, None, None)
-                    } else {
-                        let mut p_copy = self.session.project.clone();
-                        if let Some(sr) = eo.sample_rate_override {
-                            p_copy.transport.sample_rate = sr;
-                        }
-                        render_project_to_wav(&p_copy, &path, None, None)
+                    let wopts = WavRenderOptions {
+                        sample_rate: eo.sample_rate_override,
+                        bit_depth: eo.bit_depth,
+                        explicit_frames: None,
+                        target_lufs: eo.normalize_lufs,
+                        dither_mode: eo.dither,
+                        param_bus: None,
                     };
-                    match res {
+                    match render_project_to_wav_with_options(&self.session.project, &path, &wopts) {
                         Ok(frames) => {
                             self.set_status(format!(
-                                "Exported {frames} frames to {}",
+                                "Exported {frames} frames ({}-bit) to {}",
+                                eo.bit_depth,
                                 path.display()
                             ));
                         }
@@ -1018,6 +1014,8 @@ impl eframe::App for App {
                 cpu_load_pct,
                 xruns: self.engine.xruns(),
                 reconnects: self.engine.reconnects(),
+                project: &self.session.project,
+                project_path: self.session.path.as_deref(),
             },
         ) {
             let was_playing = self.engine.is_playing();

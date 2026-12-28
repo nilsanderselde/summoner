@@ -518,3 +518,73 @@ fn live_note_audition_sounds_while_stopped_zero_alloc() {
         "expected audible live audition while stopped, got {peak}"
     );
 }
+
+#[test]
+fn test_render_project_to_wav_with_options_24bit_lufs_dither() {
+    let project = create_default_project("WAV Options Test");
+    let pid = std::process::id();
+    let out_default = std::env::temp_dir().join(format!("summoner_opt_def_{pid}.wav"));
+    let out_legacy = std::env::temp_dir().join(format!("summoner_opt_leg_{pid}.wav"));
+    let out_24 = std::env::temp_dir().join(format!("summoner_opt_24_{pid}.wav"));
+
+    // 1. Default WavRenderOptions must be bit-exact with render_project_to_wav.
+    let f_def = render_project_to_wav_with_options(
+        &project,
+        &out_default,
+        &WavRenderOptions {
+            explicit_frames: Some(2048),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f_leg = render_project_to_wav(&project, &out_legacy, Some(2048), None).unwrap();
+    assert_eq!(f_def, 2048);
+    assert_eq!(f_leg, 2048);
+    assert_eq!(
+        std::fs::read(&out_default).unwrap(),
+        std::fs::read(&out_legacy).unwrap(),
+        "default WavRenderOptions must match legacy render_project_to_wav byte-for-byte"
+    );
+
+    // 2. 24-bit PCM + sample rate override + LUFS normalization + TPDF dither.
+    let opts_24 = WavRenderOptions {
+        sample_rate: Some(48_000),
+        bit_depth: 24,
+        explicit_frames: Some(4096),
+        target_lufs: Some(-14.0),
+        dither_mode: summoner_project::export::DitherMode::Tpdf,
+        param_bus: None,
+    };
+    let f_24 = render_project_to_wav_with_options(&project, &out_24, &opts_24).unwrap();
+    assert_eq!(f_24, 4096);
+
+    let mut reader = hound::WavReader::open(&out_24).unwrap();
+    let spec = reader.spec();
+    assert_eq!(spec.sample_rate, 48_000);
+    assert_eq!(spec.bits_per_sample, 24);
+    assert_eq!(spec.channels, 2);
+
+    let samples: Vec<f32> = reader
+        .samples::<i32>()
+        .map(|s| s.unwrap() as f32 / 8_388_607.0)
+        .collect();
+    assert_eq!(samples.len(), 4096 * 2);
+    assert!(samples.iter().any(|s| s.abs() > 0.05));
+    let lufs = summoner_project::export::measure_integrated_lufs(&samples);
+    assert!(
+        lufs > -22.0 && lufs <= -10.0,
+        "24-bit LUFS-normalized render should land near target -14 LUFS (ceiling-limited), got {lufs}"
+    );
+
+    // 3. Invalid bit depth returns Err.
+    let bad_opts = WavRenderOptions {
+        bit_depth: 32,
+        explicit_frames: Some(64),
+        ..Default::default()
+    };
+    assert!(render_project_to_wav_with_options(&project, &out_24, &bad_opts).is_err());
+
+    let _ = std::fs::remove_file(&out_default);
+    let _ = std::fs::remove_file(&out_legacy);
+    let _ = std::fs::remove_file(&out_24);
+}

@@ -460,7 +460,11 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&v) = config.params.get("depth") {
                 fx.depth = v.clamp(0.0, 1.0);
             }
-            if let Some(&v) = config.params.get("mix") {
+            if let Some(&v) = config
+                .params
+                .get("mix")
+                .or_else(|| config.params.get("dry_wet"))
+            {
                 fx.mix = v.clamp(0.0, 1.0);
             }
             Box::new(ProcessorNodeAdapter::new(fx))
@@ -480,7 +484,11 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&v) = config.params.get("feedback") {
                 fx.feedback = v.clamp(-0.95, 0.95);
             }
-            if let Some(&v) = config.params.get("mix") {
+            if let Some(&v) = config
+                .params
+                .get("mix")
+                .or_else(|| config.params.get("dry_wet"))
+            {
                 fx.mix = v.clamp(0.0, 1.0);
             }
             Box::new(ProcessorNodeAdapter::new(fx))
@@ -503,7 +511,11 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&v) = config.params.get("stages") {
                 fx.stages = v.round().clamp(1.0, 6.0) as u8;
             }
-            if let Some(&v) = config.params.get("mix") {
+            if let Some(&v) = config
+                .params
+                .get("mix")
+                .or_else(|| config.params.get("dry_wet"))
+            {
                 fx.mix = v.clamp(0.0, 1.0);
             }
             Box::new(ProcessorNodeAdapter::new(fx))
@@ -564,11 +576,17 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["DelayNode"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            let mut delay = EffectDelay::new(
-                *params.get("delay_time").unwrap_or(&0.3),
-                *params.get("feedback").unwrap_or(&0.4),
-                *params.get("mix").unwrap_or(&0.3),
-            );
+            let delay_time = *params
+                .get("delay_time")
+                .or_else(|| params.get("delay_time_sec"))
+                .or_else(|| params.get("time"))
+                .unwrap_or(&0.3);
+            let mix = *params
+                .get("mix")
+                .or_else(|| params.get("dry_wet"))
+                .unwrap_or(&0.3);
+            let mut delay =
+                EffectDelay::new(delay_time, *params.get("feedback").unwrap_or(&0.4), mix);
             if let Some(&d) = params.get("damp").or_else(|| params.get("damping")) {
                 delay.damp = d.clamp(0.0, 0.99);
             }
@@ -580,11 +598,15 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["ReverbNode"],
         create: |config, sample_rate| {
             let params = &config.params;
-            let mut rev = EffectReverb::new_with_rate(
-                *params.get("room_size").unwrap_or(&0.7),
-                *params.get("mix").unwrap_or(&0.3),
-                sample_rate,
-            );
+            let room_size = *params
+                .get("room_size")
+                .or_else(|| params.get("size"))
+                .unwrap_or(&0.7);
+            let mix = *params
+                .get("mix")
+                .or_else(|| params.get("dry_wet"))
+                .unwrap_or(&0.3);
+            let mut rev = EffectReverb::new_with_rate(room_size, mix, sample_rate);
             if let Some(&d) = params.get("damping").or_else(|| params.get("damp")) {
                 rev.damping = d.clamp(0.0, 0.99);
             }
@@ -601,7 +623,7 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 *params.get("folds").unwrap_or(&4.0) as u8,
                 *params.get("drive").unwrap_or(&2.0),
             );
-            if let Some(&mix) = params.get("mix") {
+            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
                 if mix.is_finite() {
                     node.mix = mix.clamp(0.0, 1.0);
                 }
@@ -665,8 +687,50 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "ParametricEqNode",
         aliases: &[],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(ParametricEqNode::new()))
+        create: |config, _sample_rate| {
+            const BAND_FREQ_KEYS: [&str; 8] = [
+                "band_0_freq",
+                "band_1_freq",
+                "band_2_freq",
+                "band_3_freq",
+                "band_4_freq",
+                "band_5_freq",
+                "band_6_freq",
+                "band_7_freq",
+            ];
+            const BAND_GAIN_KEYS: [&str; 8] = [
+                "band_0_gain",
+                "band_1_gain",
+                "band_2_gain",
+                "band_3_gain",
+                "band_4_gain",
+                "band_5_gain",
+                "band_6_gain",
+                "band_7_gain",
+            ];
+            let mut eq = ParametricEqNode::new();
+            for idx in 0..8 {
+                let mut changed = false;
+                let mut freq = eq.bands[idx].freq;
+                let mut gain = eq.bands[idx].gain_db;
+                if let Some(&f) = config.params.get(BAND_FREQ_KEYS[idx]) {
+                    if f.is_finite() {
+                        freq = f;
+                        changed = true;
+                    }
+                }
+                if let Some(&g) = config.params.get(BAND_GAIN_KEYS[idx]) {
+                    if g.is_finite() {
+                        gain = g;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    let band = eq.bands[idx];
+                    eq.set_band(idx, band.filter_type, freq, gain, band.q, band.enabled);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(eq))
         },
     },
     NodeRegistration {
@@ -751,17 +815,23 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "TapeSaturationNode",
         aliases: &["TapeSaturation"],
-        create: |config, _sample_rate| {
+        create: |config, sample_rate| {
             let params = &config.params;
-            let mut node = summoner_dsp::TapeSaturationNode::new(
-                *params.get("drive").unwrap_or(&2.0),
-                *params.get("saturation").unwrap_or(&0.5),
-            );
+            let drive = *params.get("drive").unwrap_or(&2.0);
+            let saturation = *params
+                .get("saturation")
+                .or_else(|| params.get("warmth"))
+                .unwrap_or(&0.5);
+            let mut node = summoner_dsp::TapeSaturationNode::new(drive, saturation);
             if let Some(&wf) = params.get("wow_flutter").or_else(|| params.get("flutter")) {
-                node.wow_flutter = wf.clamp(0.0, 1.0);
+                if wf.is_finite() {
+                    node.wow_flutter = wf.clamp(0.0, 1.0);
+                }
             }
             if let Some(&h) = params.get("hysteresis") {
-                node.hysteresis = h.clamp(0.0, 1.0);
+                if h.is_finite() {
+                    node.hysteresis = h.clamp(0.0, 1.0);
+                }
             }
             if let Some(&spd) = params.get("speed") {
                 if spd >= 25.0 {
@@ -773,17 +843,31 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 }
             }
             if let Some(&bias) = params.get("bias") {
-                node.bias = bias;
+                if bias.is_finite() {
+                    node.bias = bias.clamp(-1.0, 1.0);
+                }
             }
             if let Some(&hb) = params.get("head_bump") {
-                node.head_bump = hb;
+                if hb.is_finite() {
+                    node.head_bump = hb.clamp(0.0, 1.0);
+                }
             }
-            if let Some(&wf) = params.get("wow_flutter") {
-                node.wow_flutter = wf;
+            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
+                if mix.is_finite() {
+                    node.dry_wet = mix.clamp(0.0, 1.0);
+                }
             }
-            if let Some(&hys) = params.get("hysteresis") {
-                node.hysteresis = hys;
+            if let Some(&tone) = params.get("tone") {
+                if tone.is_finite() {
+                    node.tone = tone.clamp(0.0, 1.0);
+                }
             }
+            if let Some(&gain) = params.get("output_gain") {
+                if gain.is_finite() {
+                    node.output_gain = gain.clamp(0.0, 2.0);
+                }
+            }
+            node.set_sample_rate(sample_rate as f32);
             Box::new(ProcessorNodeAdapter::new(node))
         },
     },
@@ -821,6 +905,16 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&warmth) = params.get("warmth") {
                 node.warmth = warmth;
             }
+            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
+                if mix.is_finite() {
+                    node.dry_wet = mix.clamp(0.0, 1.0);
+                }
+            }
+            if let Some(&gain) = params.get("output_gain") {
+                if gain.is_finite() {
+                    node.output_gain = gain.clamp(0.0, 2.0);
+                }
+            }
             Box::new(ProcessorNodeAdapter::new(node))
         },
     },
@@ -852,10 +946,34 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(DistortionNode::new(
+            let mut node = DistortionNode::new(
                 DistortionType::SoftClipping,
                 *params.get("drive").unwrap_or(&2.0),
-            )))
+            );
+            if let Some(&v) = params.get("mix").or_else(|| params.get("dry_wet")) {
+                if v.is_finite() {
+                    node.mix = v.clamp(0.0, 1.0);
+                }
+            }
+            if let Some(&v) = params.get("tone") {
+                if v.is_finite() {
+                    node.tone = v.clamp(0.1, 1.0);
+                }
+            }
+            if let Some(&v) = params.get("bit_depth") {
+                if v.is_finite() {
+                    node.bit_depth = v.round().clamp(1.0, 16.0) as u8;
+                }
+            }
+            if let Some(&v) = params
+                .get("sample_reduction")
+                .or_else(|| params.get("sample_rate_reduction"))
+            {
+                if v.is_finite() {
+                    node.sample_reduction = v.round().clamp(1.0, 32.0) as u32;
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
@@ -865,10 +983,19 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             let params = &config.params;
             Box::new(ProcessorNodeAdapter::new(
                 summoner_dsp::NoiseGateNode::with_params(
-                    *params.get("threshold").unwrap_or(&-40.0),
+                    *params
+                        .get("threshold")
+                        .or_else(|| params.get("threshold_db"))
+                        .unwrap_or(&-40.0),
                     *params.get("ratio").unwrap_or(&4.0),
-                    *params.get("attack").unwrap_or(&5.0),
-                    *params.get("release").unwrap_or(&100.0),
+                    *params
+                        .get("attack")
+                        .or_else(|| params.get("attack_ms"))
+                        .unwrap_or(&5.0),
+                    *params
+                        .get("release")
+                        .or_else(|| params.get("release_ms"))
+                        .unwrap_or(&100.0),
                 ),
             ))
         },
@@ -884,7 +1011,10 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                     ds.frequency = v.clamp(1500.0, 16000.0);
                 }
             }
-            if let Some(&v) = params.get("threshold") {
+            if let Some(&v) = params
+                .get("threshold")
+                .or_else(|| params.get("threshold_db"))
+            {
                 if v.is_finite() {
                     ds.threshold_db = v.clamp(-60.0, 0.0);
                 }
@@ -894,12 +1024,12 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                     ds.ratio = v.clamp(1.0, 20.0);
                 }
             }
-            if let Some(&v) = params.get("attack") {
+            if let Some(&v) = params.get("attack").or_else(|| params.get("attack_ms")) {
                 if v.is_finite() {
                     ds.attack = (v * 0.001).max(0.0001);
                 }
             }
-            if let Some(&v) = params.get("release") {
+            if let Some(&v) = params.get("release").or_else(|| params.get("release_ms")) {
                 if v.is_finite() {
                     ds.release = (v * 0.001).max(0.001);
                 }
@@ -923,7 +1053,11 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                     ex.drive = v.clamp(0.1, 10.0);
                 }
             }
-            if let Some(&v) = params.get("blend").or_else(|| params.get("mix")) {
+            if let Some(&v) = params
+                .get("blend")
+                .or_else(|| params.get("mix"))
+                .or_else(|| params.get("dry_wet"))
+            {
                 if v.is_finite() {
                     ex.blend = v.clamp(0.0, 1.0);
                 }

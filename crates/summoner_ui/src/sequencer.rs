@@ -111,13 +111,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                     ))
                     .clicked()
                 {
-                    session.apply(Command::AddClip {
-                        track_id,
-                        start_beat: 0.0,
-                        steps: 16,
-                        step_division: 0.25,
-                    });
-                    *params.selected_clip_idx = 0;
+                    add_new_clip_and_select(session, t_idx, track_id, params.selected_clip_idx);
                 }
             });
         });
@@ -127,7 +121,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
     if *params.selected_clip_idx >= clip_count {
         *params.selected_clip_idx = clip_count - 1;
     }
-    let clip_idx = *params.selected_clip_idx;
+    let mut clip_idx = *params.selected_clip_idx;
 
     // Header: track name, mode switcher, clip picker, inline rename, timing & steps
     ui.horizontal_wrapped(|ui| {
@@ -197,6 +191,13 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         if ui.button("Del").on_hover_text("Delete clip").clicked() {
             session.apply(Command::RemoveClip { track_id, clip_idx });
             return;
+        }
+        if ui
+            .button("+ New")
+            .on_hover_text("Add a new 16-step clip after existing clips")
+            .clicked()
+        {
+            clip_idx = add_new_clip_and_select(session, t_idx, track_id, params.selected_clip_idx);
         }
 
         let Some(clip) = session::track_clip(&session.project.tracks[t_idx], clip_idx) else {
@@ -889,5 +890,60 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 current_beat: params.current_beat,
             },
         ),
+    }
+}
+
+fn add_new_clip_and_select(
+    session: &mut Session,
+    track_idx: usize,
+    track_id: u64,
+    selected_clip_idx: &mut usize,
+) -> usize {
+    let start_beat = session.project.tracks[track_idx]
+        .all_sequences()
+        .into_iter()
+        .map(|seq| seq.start_beat + seq.steps.len() as f64 * seq.step_division.max(0.0625))
+        .fold(0.0_f64, f64::max);
+    if session.apply(Command::AddClip {
+        track_id,
+        start_beat,
+        steps: 16,
+        step_division: 0.25,
+    }) {
+        let new_count = session::track_clip_count(&session.project.tracks[track_idx]);
+        *selected_clip_idx = new_count.saturating_sub(1);
+    }
+    *selected_clip_idx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::starter_project;
+
+    #[test]
+    fn add_new_clip_places_after_existing_and_selects_new_clip() {
+        let mut session = Session::new(starter_project(), None);
+        let track_id = session.project.tracks[0].id;
+        let initial_count = session::track_clip_count(&session.project.tracks[0]);
+        assert!(initial_count >= 1);
+
+        let expected_start = session.project.tracks[0]
+            .all_sequences()
+            .into_iter()
+            .map(|seq| seq.start_beat + seq.steps.len() as f64 * seq.step_division.max(0.0625))
+            .fold(0.0_f64, f64::max);
+
+        let mut selected_clip_idx = 0;
+        let new_idx = add_new_clip_and_select(&mut session, 0, track_id, &mut selected_clip_idx);
+        assert_eq!(new_idx, initial_count);
+        assert_eq!(selected_clip_idx, initial_count);
+        assert_eq!(
+            session::track_clip_count(&session.project.tracks[0]),
+            initial_count + 1
+        );
+        let new_clip = session::track_clip(&session.project.tracks[0], new_idx).unwrap();
+        assert!((new_clip.start_beat - expected_start).abs() < 1e-6);
+        assert_eq!(new_clip.steps.len(), 16);
     }
 }

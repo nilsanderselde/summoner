@@ -5,18 +5,23 @@
 //! Compact Audio Device & Buffer Settings modal window.
 
 use egui::{Context, RichText};
+use std::path::Path;
 use summoner_engine::{
     AudioDeviceInfo, AudioDeviceManager, AudioEngineSettings, MidiDeviceManager, MidiPortInfo,
+    NodeFactory,
 };
+use summoner_project::schema::ProjectConfig;
 
 const BUFFER_SIZES: &[u32] = &[128, 256, 512, 1024, 2048];
 const SAMPLE_RATES: &[u32] = &[44_100, 48_000, 88_200, 96_000];
 
-/// Live engine diagnostics shown inside the Audio Settings window.
-pub struct EngineStats {
+/// Live engine & project diagnostics shown inside the Audio Settings window.
+pub struct EngineStats<'a> {
     pub cpu_load_pct: f32,
     pub xruns: u64,
     pub reconnects: u32,
+    pub project: &'a ProjectConfig,
+    pub project_path: Option<&'a Path>,
 }
 
 /// Render the Audio Settings window when `open` is true.
@@ -27,12 +32,14 @@ pub fn show(
     settings: &mut AudioEngineSettings,
     cached_devices: &mut Option<Vec<AudioDeviceInfo>>,
     cached_midi_ports: &mut Option<Vec<MidiPortInfo>>,
-    stats: EngineStats,
+    stats: EngineStats<'_>,
 ) -> bool {
     let EngineStats {
         cpu_load_pct,
         xruns,
         reconnects,
+        project,
+        project_path,
     } = stats;
     if !*open {
         return false;
@@ -174,6 +181,44 @@ pub fn show(
                 .monospace(),
             );
 
+            ui.add_space(4.0);
+            ui.collapsing("Project Diagnostics", |ui| {
+                let warnings = validate_project_diagnostics(project, project_path);
+                let track_nodes: usize = project.tracks.iter().map(|t| t.nodes.len()).sum();
+                ui.label(
+                    RichText::new(format!(
+                        "Tracks: {}  |  Track Devices: {}  |  Master Devices: {}",
+                        project.tracks.len(),
+                        track_nodes,
+                        project.master_nodes.len()
+                    ))
+                    .small()
+                    .monospace(),
+                );
+                if warnings.is_empty() {
+                    ui.label(
+                        RichText::new("OK: all device kinds registered and clip files found.")
+                            .small()
+                            .color(egui::Color32::from_rgb(0x34, 0xd3, 0x99)),
+                    );
+                } else {
+                    for w in warnings.iter().take(6) {
+                        ui.label(
+                            RichText::new(format!("WARN: {w}"))
+                                .small()
+                                .color(egui::Color32::from_rgb(0xf5, 0x9e, 0x0b)),
+                        );
+                    }
+                    if warnings.len() > 6 {
+                        ui.label(
+                            RichText::new(format!("...and {} more warning(s)", warnings.len() - 6))
+                                .small()
+                                .weak(),
+                        );
+                    }
+                }
+            });
+
             ui.add_space(6.0);
             if ui
                 .button(RichText::new("Apply & Restart Engine").strong())
@@ -188,4 +233,47 @@ pub fn show(
         *cached_midi_ports = Some(MidiDeviceManager::list_input_ports());
     }
     apply_now
+}
+
+fn validate_project_diagnostics(
+    project: &ProjectConfig,
+    project_path: Option<&Path>,
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let known = NodeFactory::registered_kinds();
+    let base_dir = project_path.and_then(|p| p.parent());
+    for track in &project.tracks {
+        for (ni, node) in track.nodes.iter().enumerate() {
+            if !known.iter().any(|&k| k.eq_ignore_ascii_case(&node.kind)) {
+                warnings.push(format!(
+                    "Track '{}' node #{ni}: unknown device '{}'",
+                    track.name, node.kind
+                ));
+            }
+        }
+        for (ci, clip) in track.audio_clips.iter().enumerate() {
+            let raw = clip.file_path.as_deref().unwrap_or("").trim();
+            if raw.is_empty() || raw.starts_with("pack://") || raw.starts_with("summoner://") {
+                continue;
+            }
+            let p = Path::new(raw);
+            let exists = if p.is_absolute() {
+                p.exists()
+            } else {
+                base_dir.is_some_and(|d| d.join(p).exists()) || p.exists()
+            };
+            if !exists {
+                warnings.push(format!(
+                    "Track '{}' audio clip #{ci}: missing '{}'",
+                    track.name, raw
+                ));
+            }
+        }
+    }
+    for (ni, node) in project.master_nodes.iter().enumerate() {
+        if !known.iter().any(|&k| k.eq_ignore_ascii_case(&node.kind)) {
+            warnings.push(format!("Master node #{ni}: unknown device '{}'", node.kind));
+        }
+    }
+    warnings
 }

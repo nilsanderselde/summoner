@@ -835,3 +835,414 @@ fn test_node_config_params_wire_filter_bitcrusher_compressor_and_limiter() {
         "LimiterNode ceiling=0.15 must strongly limit peaks compared to default, peak_default={peak_default}, peak_ceil={peak_ceil}"
     );
 }
+
+#[test]
+fn test_factory_saturation_distortion_eq_and_aliases_wiring() {
+    use std::collections::HashMap;
+    use summoner_project::schema::{NodeConfig, ProjectConfig, TrackConfig};
+
+    let render_chain = |effect: NodeConfig| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![TrackConfig {
+            id: 1,
+            name: "FactoryWireTest".into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: true,
+            nodes: vec![
+                NodeConfig {
+                    kind: "OscSaw".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                },
+                effect,
+            ],
+            ..Default::default()
+        }];
+        let mut runner = GraphRunner::new(&project);
+        let mut out_l = vec![0.0f32; 2048];
+        let mut out_r = vec![0.0f32; 2048];
+        let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        runner.process_block(2048, &ctx, &mut [&mut out_l, &mut out_r]);
+        out_l
+    };
+
+    let max_diff = |a: &[f32], b: &[f32]| -> f32 {
+        a.iter()
+            .zip(b.iter())
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max)
+    };
+
+    // TapeSaturationNode: mix/dry_wet, tone, output_gain, warmth->saturation
+    let tape_dry = render_chain(NodeConfig {
+        kind: "TapeSaturationNode".into(),
+        params: [("mix".into(), 0.0)].into_iter().collect(),
+        plugin_state: None,
+    });
+    let tape_wet_low = render_chain(NodeConfig {
+        kind: "TapeSaturationNode".into(),
+        params: [
+            ("dry_wet".into(), 1.0),
+            ("tone".into(), 0.1),
+            ("output_gain".into(), 0.25),
+            ("warmth".into(), 0.95),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    let tape_wet_loud = render_chain(NodeConfig {
+        kind: "TapeSaturationNode".into(),
+        params: [
+            ("dry_wet".into(), 1.0),
+            ("tone".into(), 1.0),
+            ("output_gain".into(), 1.8),
+            ("warmth".into(), 0.1),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    assert!(max_diff(&tape_dry, &tape_wet_low) > 0.1);
+    assert!(max_diff(&tape_wet_low, &tape_wet_loud) > 0.1);
+
+    // TubeSaturationNode: mix/dry_wet and output_gain
+    let tube_dry = render_chain(NodeConfig {
+        kind: "TubeSaturationNode".into(),
+        params: [("mix".into(), 0.0)].into_iter().collect(),
+        plugin_state: None,
+    });
+    let tube_quiet = render_chain(NodeConfig {
+        kind: "TubeSaturationNode".into(),
+        params: [("dry_wet".into(), 1.0), ("output_gain".into(), 0.2)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let tube_loud = render_chain(NodeConfig {
+        kind: "TubeSaturationNode".into(),
+        params: [("dry_wet".into(), 1.0), ("output_gain".into(), 1.8)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    assert!(max_diff(&tube_dry, &tube_quiet) > 0.1);
+    assert!(max_diff(&tube_quiet, &tube_loud) > 0.1);
+
+    // DistortionNode: mix/dry_wet, tone, bit_depth, sample_reduction
+    let dist_dry = render_chain(NodeConfig {
+        kind: "DistortionNode".into(),
+        params: [("drive".into(), 6.0), ("mix".into(), 0.0)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let dist_dark = render_chain(NodeConfig {
+        kind: "DistortionNode".into(),
+        params: [
+            ("drive".into(), 6.0),
+            ("dry_wet".into(), 1.0),
+            ("tone".into(), 0.1),
+            ("bit_depth".into(), 4.0),
+            ("sample_reduction".into(), 8.0),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    let dist_bright = render_chain(NodeConfig {
+        kind: "DistortionNode".into(),
+        params: [
+            ("drive".into(), 6.0),
+            ("dry_wet".into(), 1.0),
+            ("tone".into(), 1.0),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    assert!(max_diff(&dist_dry, &dist_bright) > 0.05);
+    assert!(max_diff(&dist_dark, &dist_bright) > 0.05);
+
+    // ParametricEqNode: band_0..7_freq and band_0..7_gain
+    let eq_cut = render_chain(NodeConfig {
+        kind: "ParametricEqNode".into(),
+        params: [
+            ("band_0_freq".into(), 220.0),
+            ("band_0_gain".into(), -18.0),
+            ("band_3_freq".into(), 440.0),
+            ("band_3_gain".into(), -18.0),
+            ("band_7_freq".into(), 2000.0),
+            ("band_7_gain".into(), -12.0),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    let eq_boost = render_chain(NodeConfig {
+        kind: "ParametricEqNode".into(),
+        params: [
+            ("band_0_freq".into(), 220.0),
+            ("band_0_gain".into(), 18.0),
+            ("band_3_freq".into(), 440.0),
+            ("band_3_gain".into(), 18.0),
+            ("band_7_freq".into(), 2000.0),
+            ("band_7_gain".into(), 12.0),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    assert!(max_diff(&eq_cut, &eq_boost) > 0.2);
+
+    // Common dry_wet / size / delay_time_sec / time / threshold_db aliases
+    for (kind, alias_a, alias_b) in [
+        (
+            "EffectDelay",
+            vec![("delay_time_sec", 0.01), ("dry_wet", 1.0)],
+            vec![("time", 0.05), ("dry_wet", 0.0)],
+        ),
+        (
+            "EffectReverb",
+            vec![("size", 0.9), ("dry_wet", 1.0)],
+            vec![("size", 0.1), ("dry_wet", 0.0)],
+        ),
+        (
+            "EffectChorus",
+            vec![("dry_wet", 1.0)],
+            vec![("dry_wet", 0.0)],
+        ),
+        (
+            "EffectFlanger",
+            vec![("dry_wet", 1.0)],
+            vec![("dry_wet", 0.0)],
+        ),
+        (
+            "EffectPhaser",
+            vec![("dry_wet", 1.0)],
+            vec![("dry_wet", 0.0)],
+        ),
+        (
+            "WavefolderNode",
+            vec![("dry_wet", 1.0), ("drive", 4.0)],
+            vec![("dry_wet", 0.0), ("drive", 4.0)],
+        ),
+        (
+            "HarmonicExciterNode",
+            vec![("dry_wet", 1.0)],
+            vec![("dry_wet", 0.0)],
+        ),
+        (
+            "NoiseGateNode",
+            vec![
+                ("threshold_db", -60.0),
+                ("attack_ms", 1.0),
+                ("release_ms", 20.0),
+            ],
+            vec![
+                ("threshold_db", 0.0),
+                ("attack_ms", 50.0),
+                ("release_ms", 500.0),
+            ],
+        ),
+        (
+            "DeesserNode",
+            vec![
+                ("threshold_db", -45.0),
+                ("attack_ms", 1.0),
+                ("release_ms", 10.0),
+                ("ratio", 12.0),
+            ],
+            vec![
+                ("threshold_db", 0.0),
+                ("attack_ms", 20.0),
+                ("release_ms", 200.0),
+                ("ratio", 1.0),
+            ],
+        ),
+    ] {
+        let a = render_chain(NodeConfig {
+            kind: kind.into(),
+            params: alias_a
+                .into_iter()
+                .map(|(k, v)| (k.into(), v))
+                .collect::<HashMap<_, _>>(),
+            plugin_state: None,
+        });
+        let b = render_chain(NodeConfig {
+            kind: kind.into(),
+            params: alias_b
+                .into_iter()
+                .map(|(k, v)| (k.into(), v))
+                .collect::<HashMap<_, _>>(),
+            plugin_state: None,
+        });
+        assert!(
+            max_diff(&a, &b) > 0.01,
+            "{kind} aliases must audibly alter rendered output"
+        );
+    }
+}
+
+#[test]
+fn test_param_locks_routing_on_effect_delay_and_effect_reverb() {
+    use summoner_project::schema::{
+        NodeConfig, ProjectConfig, SequenceConfig, TrackConfig, TrackerStepConfig, TransportConfig,
+    };
+
+    let mut step0 = TrackerStepConfig {
+        note: 60.0,
+        velocity: 0.9,
+        gate: 0.5,
+        active: true,
+        ..Default::default()
+    };
+    step0.param_locks.insert("delay_time".into(), 0.02);
+    step0.param_locks.insert("mix".into(), 0.9);
+    step0.param_locks.insert("room_size".into(), 0.95);
+
+    let mut step1 = TrackerStepConfig {
+        note: 64.0,
+        velocity: 0.9,
+        gate: 0.5,
+        active: true,
+        ..Default::default()
+    };
+    step1.param_locks.insert("node.1.mix".into(), 0.15);
+    step1.param_locks.insert("node.2.room_size".into(), 0.25);
+
+    let tc = TrackConfig {
+        id: 1,
+        name: "FxLockTrack".into(),
+        channels: 2,
+        gain: 1.0,
+        send_to_master: true,
+        nodes: vec![
+            NodeConfig {
+                kind: "OscSine".into(),
+                params: Default::default(),
+                plugin_state: None,
+            },
+            NodeConfig {
+                kind: "EffectDelay".into(),
+                params: Default::default(),
+                plugin_state: None,
+            },
+            NodeConfig {
+                kind: "EffectReverb".into(),
+                params: Default::default(),
+                plugin_state: None,
+            },
+        ],
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![step0, step1],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let transport = TransportConfig {
+        sample_rate: 48_000,
+        bpm: 120.0,
+        ..Default::default()
+    };
+    let sched = build_schedule_with_transport(&tc, &[], &transport);
+
+    let step0_locks: Vec<(Option<usize>, u32, f32)> = sched
+        .iter()
+        .filter(|e| e.frame == 0)
+        .filter_map(|e| match e.event {
+            NodeEvent::SetParam { id, value } => Some((e.target_node, id, value)),
+            _ => None,
+        })
+        .collect();
+    assert!(step0_locks.contains(&(Some(1), 0, 0.02)));
+    assert!(step0_locks.contains(&(Some(1), 3, 0.9)));
+    assert!(step0_locks.contains(&(Some(2), 2, 0.9)));
+    assert!(step0_locks.contains(&(Some(2), 0, 0.95)));
+    assert!(
+        !step0_locks
+            .iter()
+            .any(|(t, _, _)| t.is_none() || *t == Some(0)),
+        "FX param_locks must not broadcast to OscSine: {step0_locks:?}"
+    );
+
+    let step1_locks: Vec<(Option<usize>, u32, f32)> = sched
+        .iter()
+        .filter(|e| e.frame == 24_000)
+        .filter_map(|e| match e.event {
+            NodeEvent::SetParam { id, value } => Some((e.target_node, id, value)),
+            _ => None,
+        })
+        .collect();
+    assert!(step1_locks.contains(&(Some(1), 3, 0.15)));
+    assert!(step1_locks.contains(&(Some(2), 0, 0.25)));
+
+    // Verify audible difference when routing param_locks to EffectReverb mix & room_size.
+    let render_with_reverb_mix = |mix_val: f32| {
+        let mut step = TrackerStepConfig {
+            note: 60.0,
+            velocity: 0.9,
+            gate: 1.0,
+            active: true,
+            ..Default::default()
+        };
+        step.param_locks.insert("mix".into(), mix_val);
+        let proj = ProjectConfig {
+            transport: transport.clone(),
+            tracks: vec![TrackConfig {
+                id: 1,
+                name: "RevLock".into(),
+                channels: 2,
+                gain: 1.0,
+                send_to_master: true,
+                nodes: vec![
+                    NodeConfig {
+                        kind: "OscSine".into(),
+                        params: Default::default(),
+                        plugin_state: None,
+                    },
+                    NodeConfig {
+                        kind: "EffectReverb".into(),
+                        params: [("room_size".into(), 0.9), ("mix".into(), 0.0)]
+                            .into_iter()
+                            .collect(),
+                        plugin_state: None,
+                    },
+                ],
+                sequence: Some(SequenceConfig {
+                    start_beat: 0.0,
+                    step_division: 1.0,
+                    steps: vec![step],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut runner = GraphRunner::new(&proj);
+        let mut out_l = vec![0.0f32; 4096];
+        let mut out_r = vec![0.0f32; 4096];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        runner.process_block(4096, &ctx, &mut [&mut out_l, &mut out_r]);
+        out_l
+    };
+
+    let rev_dry = render_with_reverb_mix(0.0);
+    let rev_wet = render_with_reverb_mix(1.0);
+    let diff = rev_dry
+        .iter()
+        .zip(rev_wet.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        diff > 0.1,
+        "param_locks mix on EffectReverb must route to id=2 and alter audio, diff={diff}"
+    );
+}

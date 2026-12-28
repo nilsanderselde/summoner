@@ -76,7 +76,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             }
         }
         "benchmark" | "--benchmark" => {
-            let mut proj_path = "summoner_session.toml".to_string();
+            let mut explicit_proj_path: Option<String> = None;
             let mut frames = 44100 * 5;
             let mut runs = 5;
             let mut specified_block_size: Option<usize> = None;
@@ -110,17 +110,17 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     }
                     idx += 1;
                 } else if !arg.starts_with('-') {
-                    proj_path = arg.clone();
+                    explicit_proj_path = Some(arg.clone());
                 }
                 idx += 1;
             }
 
-            let project = if Path::new(&proj_path).exists() {
-                let content = fs::read_to_string(&proj_path).unwrap_or_default();
-                parse_project_toml(&content)
-                    .unwrap_or_else(|_| create_default_project("Benchmark Session"))
-            } else {
-                create_default_project("Benchmark Session")
+            let project = match load_benchmark_project(explicit_proj_path.as_deref()) {
+                Ok(p) => p,
+                Err(err) => {
+                    eprintln!("{}", err);
+                    process::exit(1);
+                }
             };
 
             let block_sizes = match specified_block_size {
@@ -1166,4 +1166,44 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Load a project for `summon benchmark`, failing loudly when an explicit path is missing or invalid.
+pub(crate) fn load_benchmark_project(
+    explicit_proj_path: Option<&str>,
+) -> Result<summoner_project::ProjectConfig, String> {
+    if let Some(raw_path) = explicit_proj_path {
+        let resolved = resolve_project_file_path(raw_path);
+        if !resolved.exists() {
+            return Err(format!(
+                "Error: Project file '{}' not found.",
+                resolved.display()
+            ));
+        }
+        let content = fs::read_to_string(&resolved).map_err(|e| {
+            format!(
+                "Error: Failed to read project file '{}': {}",
+                resolved.display(),
+                e
+            )
+        })?;
+        parse_project_toml(&content).map_err(|e| {
+            format!(
+                "Error: Invalid project TOML '{}': {}",
+                resolved.display(),
+                e
+            )
+        })
+    } else {
+        let default_path = Path::new("summoner_session.toml");
+        if default_path.exists() {
+            let project = fs::read_to_string(default_path)
+                .ok()
+                .and_then(|c| parse_project_toml(&c).ok())
+                .unwrap_or_else(|| create_default_project("Benchmark Session"));
+            Ok(project)
+        } else {
+            Ok(create_default_project("Benchmark Session"))
+        }
+    }
 }

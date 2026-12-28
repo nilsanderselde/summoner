@@ -500,3 +500,125 @@ fn test_humanize_keeps_normalized_velocity_in_unit_range() {
         );
     }
 }
+
+#[test]
+fn test_validate_project_warnings_checks_master_nodes_and_audio_clips() {
+    let temp_dir = std::env::temp_dir().join("summon_validate_sprint3b_test");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    let samples_dir = temp_dir.join("samples");
+    std::fs::create_dir_all(&samples_dir).unwrap();
+    let existing_wav = samples_dir.join("present.wav");
+    std::fs::write(&existing_wav, b"RIFF").unwrap();
+
+    let mut proj = create_default_project("Validate Sprint 3B");
+    proj.master_nodes
+        .push(summoner_project::schema::NodeConfig {
+            kind: "GainNode".to_string(),
+            params: Default::default(),
+            plugin_state: None,
+        });
+    proj.master_nodes
+        .push(summoner_project::schema::NodeConfig {
+            kind: "UnknownMasterNodeKind".to_string(),
+            params: Default::default(),
+            plugin_state: None,
+        });
+
+    let mut clip_none =
+        summoner_project::audio_clip::AudioClipConfig::new("c_none", "None", "a1", 0.0, 1.0);
+    clip_none.file_path = None;
+
+    let mut clip_empty =
+        summoner_project::audio_clip::AudioClipConfig::new("c_empty", "Empty", "a2", 1.0, 1.0);
+    clip_empty.file_path = Some("   ".to_string());
+
+    let mut clip_pack =
+        summoner_project::audio_clip::AudioClipConfig::new("c_pack", "Pack", "a3", 2.0, 1.0);
+    clip_pack.file_path = Some("pack://demo/kick.wav".to_string());
+
+    let mut clip_rel_ok =
+        summoner_project::audio_clip::AudioClipConfig::new("c_ok", "Ok", "a4", 3.0, 1.0);
+    clip_rel_ok.file_path = Some("samples/present.wav".to_string());
+
+    let mut clip_missing =
+        summoner_project::audio_clip::AudioClipConfig::new("c_missing", "Missing", "a5", 4.0, 1.0);
+    clip_missing.file_path = Some("samples/missing.wav".to_string());
+
+    proj.tracks[0].audio_clips = vec![clip_none, clip_empty, clip_pack, clip_rel_ok, clip_missing];
+
+    let warnings = commands_b::validate_project_warnings(&proj, Some(&temp_dir));
+    assert_eq!(
+        warnings.len(),
+        2,
+        "expected 2 warnings, got: {:?}",
+        warnings
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("Master bus") && w.contains("UnknownMasterNodeKind")),
+        "expected master bus warning, got: {:?}",
+        warnings
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("c_missing") && w.contains("samples/missing.wav")),
+        "expected missing clip warning, got: {:?}",
+        warnings
+    );
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_resolve_export_stem_preset_rejects_unknown_with_valid_list() {
+    let manager = summoner_project::ExportPresetManager::new();
+
+    let ok_preset = commands_b::resolve_export_stem_preset(&manager, "studio master wav stems")
+        .expect("case-insensitive known preset should resolve");
+    assert_eq!(ok_preset.name, "Studio Master WAV Stems");
+
+    let err = commands_b::resolve_export_stem_preset(&manager, "TotallyBogusPreset")
+        .expect_err("unknown preset should error loudly");
+    assert!(err.contains("TotallyBogusPreset"));
+    assert!(err.contains("CD Quality WAV Stems"));
+    assert!(err.contains("Hi-Res FLAC Archive"));
+}
+
+#[test]
+fn test_load_benchmark_project_explicit_vs_default() {
+    let temp_dir = std::env::temp_dir().join("summon_benchmark_sprint3b_test");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    // Missing explicit path errors loudly
+    let missing_path = temp_dir.join("does_not_exist.toml");
+    let missing_err = commands_a::load_benchmark_project(Some(missing_path.to_str().unwrap()))
+        .expect_err("missing explicit path should fail");
+    assert!(missing_err.contains("not found"));
+
+    // Invalid TOML at explicit path errors loudly
+    let bad_toml_path = temp_dir.join("broken.toml");
+    std::fs::write(&bad_toml_path, "this is = [not valid toml").unwrap();
+    let bad_err = commands_a::load_benchmark_project(Some(bad_toml_path.to_str().unwrap()))
+        .expect_err("invalid TOML at explicit path should fail");
+    assert!(bad_err.contains("Invalid project TOML"));
+
+    // Directory explicit path resolves summoner_session.toml
+    let dir_proj_file = temp_dir.join("summoner_session.toml");
+    let proj = create_default_project("Resolved Benchmark Project");
+    let serialized = serialize_project_toml(&proj).unwrap();
+    std::fs::write(&dir_proj_file, serialized).unwrap();
+
+    let loaded_from_dir = commands_a::load_benchmark_project(Some(temp_dir.to_str().unwrap()))
+        .expect("directory path should resolve summoner_session.toml");
+    assert_eq!(loaded_from_dir.name, "Resolved Benchmark Project");
+
+    // Default fallback when no path argument is supplied
+    let default_loaded =
+        commands_a::load_benchmark_project(None).expect("default benchmark should succeed");
+    assert!(!default_loaded.name.is_empty());
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}

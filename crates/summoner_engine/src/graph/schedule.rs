@@ -120,238 +120,272 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
     }
 }
 
+/// Resolve a parameter name for a concrete node kind, returning `None` if no kind-specific mapping exists.
+fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> Option<u32> {
+    let canonical = super::factory::NodeFactory::resolve_canonical(kind).unwrap_or(kind);
+    let lower = clean_param.to_lowercase();
+    match canonical {
+        "OscSine" | "OscSaw" | "OscTriangle" | "OscWavetable" => match lower.as_str() {
+            "freq" | "frequency" | "pitch" => Some(0),
+            _ => None,
+        },
+        "OscPulse" => match lower.as_str() {
+            "freq" | "frequency" | "pitch" => Some(0),
+            "pw" | "pulse_width" => Some(1),
+            _ => None,
+        },
+        "EffectDelay" => match lower.as_str() {
+            "delay_time" | "delay_time_sec" | "time" => Some(0),
+            "feedback" => Some(1),
+            "damp" | "damping" => Some(2),
+            "mix" | "dry_wet" => Some(3),
+            _ => None,
+        },
+        "EffectReverb" => match lower.as_str() {
+            "room_size" | "size" => Some(0),
+            "damp" | "damping" => Some(1),
+            "mix" | "dry_wet" => Some(2),
+            _ => None,
+        },
+        "ConvolutionReverb" => match lower.as_str() {
+            "mix" | "dry_wet" => Some(0),
+            _ => None,
+        },
+        "EffectChorus" => match lower.as_str() {
+            "rate" | "rate_hz" => Some(0),
+            "depth" => Some(1),
+            "mix" | "dry_wet" => Some(2),
+            _ => None,
+        },
+        "EffectFlanger" => match lower.as_str() {
+            "rate" | "rate_hz" => Some(0),
+            "depth" => Some(1),
+            "feedback" => Some(2),
+            "mix" | "dry_wet" => Some(3),
+            _ => None,
+        },
+        "EffectPhaser" => match lower.as_str() {
+            "rate" | "rate_hz" => Some(0),
+            "depth" => Some(1),
+            "feedback" => Some(2),
+            "stages" => Some(3),
+            "mix" | "dry_wet" => Some(4),
+            _ => None,
+        },
+        "NoiseGateNode" => match lower.as_str() {
+            "threshold" | "threshold_db" => Some(0),
+            "ratio" => Some(1),
+            "attack" | "attack_ms" => Some(2),
+            "release" | "release_ms" => Some(3),
+            _ => None,
+        },
+        "DeesserNode" => match lower.as_str() {
+            "freq" | "frequency" => Some(0),
+            "threshold" | "threshold_db" => Some(1),
+            "ratio" => Some(2),
+            "attack" | "attack_ms" => Some(3),
+            "release" | "release_ms" => Some(4),
+            _ => None,
+        },
+        "HarmonicExciterNode" => match lower.as_str() {
+            "freq" | "frequency" => Some(0),
+            "drive" => Some(1),
+            "blend" | "mix" | "dry_wet" => Some(2),
+            _ => None,
+        },
+        "MultibandCompressorNode" => match lower.as_str() {
+            "low_mid_freq" => Some(0),
+            "mid_high_freq" => Some(1),
+            "low_threshold" => Some(2),
+            "mid_threshold" => Some(3),
+            "high_threshold" => Some(4),
+            _ => None,
+        },
+        "FilterBiquad" => match lower.as_str() {
+            "freq" | "frequency" | "cutoff" => Some(0),
+            "q" | "res" | "resonance" => Some(1),
+            "gain" | "gain_db" => Some(2),
+            "filter_type" | "type" => Some(3),
+            _ => None,
+        },
+        "FilterSVF" | "FilterLadder" => match lower.as_str() {
+            "cutoff" | "freq" | "frequency" => Some(0),
+            "res" | "resonance" | "q" => Some(1),
+            _ => None,
+        },
+        "CompressorNode" => match lower.as_str() {
+            "threshold" | "threshold_db" => Some(0),
+            "ratio" => Some(1),
+            "attack" | "attack_ms" => Some(2),
+            "release" | "release_ms" => Some(3),
+            "makeup_gain" | "makeup" => Some(4),
+            _ => None,
+        },
+        "LimiterNode" => match lower.as_str() {
+            "ceiling" | "ceiling_db" | "threshold" | "threshold_db" => Some(0),
+            "release" | "release_time" | "release_ms" => Some(1),
+            _ => None,
+        },
+        "MidSideNode" => match lower.as_str() {
+            "width" | "stereo_width" => Some(0),
+            _ => None,
+        },
+        "DistortionNode" => match lower.as_str() {
+            "drive" => Some(0),
+            "mix" | "dry_wet" => Some(1),
+            "tone" => Some(2),
+            "bit_depth" => Some(3),
+            "sample_reduction" | "sample_rate_reduction" => Some(4),
+            _ => None,
+        },
+        "BitcrusherNode" => match lower.as_str() {
+            "bit_depth" | "bits" => Some(0),
+            "sample_rate_reduction" | "sample_reduction" | "downsample" => Some(1),
+            "mix" | "dry_wet" => Some(2),
+            _ => None,
+        },
+        "WavefolderNode" => match lower.as_str() {
+            "drive" => Some(0),
+            "threshold" => Some(1),
+            "folds" => Some(2),
+            "mix" | "dry_wet" => Some(3),
+            _ => None,
+        },
+        "RingModulator" => match lower.as_str() {
+            "freq" | "frequency" => Some(0),
+            "waveform" => Some(1),
+            _ => None,
+        },
+        "FrequencyShifter" => match lower.as_str() {
+            "freq" | "frequency" => Some(0),
+            _ => None,
+        },
+        "PitchShifterNode" => match lower.as_str() {
+            "semitones" | "pitch" => Some(0),
+            "mix" | "dry_wet" => Some(1),
+            _ => None,
+        },
+        "GlitchGate" => match lower.as_str() {
+            "rate" | "rate_hz" => Some(0),
+            "pulse_width" | "pw" => Some(1),
+            _ => None,
+        },
+        "GlitchStutter" => match lower.as_str() {
+            "active" | "enabled" => Some(0),
+            "stutter_len_frames" | "length" => Some(1),
+            _ => None,
+        },
+        "GlitchShuffle" => match lower.as_str() {
+            "shuffle_amount" | "amount" => Some(0),
+            _ => None,
+        },
+        "TapeStop" => match lower.as_str() {
+            "active" | "stop" | "trigger" => Some(0),
+            "stop_time" | "stop_time_sec" => Some(1),
+            "start_time" | "start_time_sec" => Some(2),
+            _ => None,
+        },
+        "AudioReverse" => match lower.as_str() {
+            "block_size" => Some(0),
+            _ => None,
+        },
+        "ParametricEqNode" => lower.strip_prefix("band_").and_then(|rest| {
+            if let Some(n) = rest.strip_suffix("_gain") {
+                n.parse::<u32>().ok().filter(|&i| i < 8)
+            } else if let Some(n) = rest.strip_suffix("_freq") {
+                n.parse::<u32>().ok().filter(|&i| i < 8).map(|i| 10 + i)
+            } else {
+                None
+            }
+        }),
+        "MultiChannelSpectralEqualizerNode" => lower
+            .strip_prefix("band_")
+            .and_then(|rest| rest.strip_suffix("_gain"))
+            .and_then(|n| n.parse::<u32>().ok().filter(|&i| i < 128)),
+        "NamAmpNode" => match lower.as_str() {
+            "drive" => Some(0),
+            "output_gain" | "gain" => Some(1),
+            "gate_threshold" | "gate" => Some(2),
+            _ => None,
+        },
+        "RnnoiseNode" => match lower.as_str() {
+            "suppression_db" | "suppression" => Some(0),
+            _ => None,
+        },
+        "AiAutoGainNode" => match lower.as_str() {
+            "target_lufs" | "target" => Some(0),
+            _ => None,
+        },
+        "DdspTimbreTransferNode" => match lower.as_str() {
+            "noise_level" | "noise" => Some(0),
+            _ => None,
+        },
+        "SpectralNeuralResynthesizerNode" => match lower.as_str() {
+            "morph_amount" | "morph" => Some(0),
+            _ => None,
+        },
+        "VocalPitchFormantCorrectorNode" => match lower.as_str() {
+            "correction_speed" | "speed" => Some(0),
+            "formant_shift" | "formant" => Some(1),
+            _ => None,
+        },
+        "NeuralAudioRepairNode" => match lower.as_str() {
+            "click_threshold" | "threshold" => Some(0),
+            _ => None,
+        },
+        "NeuralHarmonicExciterNode" => match lower.as_str() {
+            "drive" => Some(0),
+            "mix" | "dry_wet" => Some(1),
+            _ => None,
+        },
+        "AutomatedDynamicEqNode" => match lower.as_str() {
+            "notch_frequency_hz" | "freq" | "frequency" => Some(0),
+            "max_cut_db" | "cut" => Some(1),
+            "sidechain_threshold" | "threshold" => Some(2),
+            _ => None,
+        },
+        "NeuralTransientShaperNode" => match lower.as_str() {
+            "attack_gain" | "attack" => Some(0),
+            "sustain_gain" | "sustain" => Some(1),
+            _ => None,
+        },
+        "NeuralBassGeneratorNode" => match lower.as_str() {
+            "sub_octave_mix" | "mix" => Some(0),
+            _ => None,
+        },
+        "TapeSaturationNode" => match lower.as_str() {
+            "drive" => Some(0),
+            "dry_wet" | "mix" => Some(1),
+            "tone" => Some(2),
+            "saturation" | "warmth" => Some(3),
+            "bias" => Some(4),
+            "head_bump" => Some(5),
+            "wow_flutter" | "flutter" => Some(6),
+            "hysteresis" => Some(7),
+            "output_gain" | "gain" => Some(8),
+            _ => None,
+        },
+        "TubeSaturationNode" => match lower.as_str() {
+            "drive" => Some(0),
+            "dry_wet" | "mix" => Some(1),
+            "warmth" => Some(2),
+            "sag_compression" | "sag" => Some(3),
+            "asymmetry" => Some(4),
+            "output_gain" | "gain" => Some(5),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Resolve a parameter name using node-kind-specific `SetParam` IDs when available,
 /// falling back to the global `resolve_param_id` map for all other nodes.
 pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &str) -> u32 {
     if let Some(kind) = node_kind {
-        let canonical = super::factory::NodeFactory::resolve_canonical(kind).unwrap_or(kind);
-        let lower = clean_param.to_lowercase();
-        if let Ok(num) = lower.parse::<u32>() {
+        if let Ok(num) = clean_param.trim().parse::<u32>() {
             return num;
         }
-        let mapped = match canonical {
-            "EffectDelay" => match lower.as_str() {
-                "delay_time" | "delay_time_sec" | "time" => Some(0),
-                "feedback" => Some(1),
-                "damp" | "damping" => Some(2),
-                "mix" | "dry_wet" => Some(3),
-                _ => None,
-            },
-            "EffectReverb" => match lower.as_str() {
-                "room_size" | "size" => Some(0),
-                "damp" | "damping" => Some(1),
-                "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "ConvolutionReverb" => match lower.as_str() {
-                "mix" | "dry_wet" => Some(0),
-                _ => None,
-            },
-            "EffectChorus" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "depth" => Some(1),
-                "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "EffectFlanger" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "depth" => Some(1),
-                "feedback" => Some(2),
-                "mix" | "dry_wet" => Some(3),
-                _ => None,
-            },
-            "EffectPhaser" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "depth" => Some(1),
-                "feedback" => Some(2),
-                "stages" => Some(3),
-                "mix" | "dry_wet" => Some(4),
-                _ => None,
-            },
-            "NoiseGateNode" => match lower.as_str() {
-                "threshold" | "threshold_db" => Some(0),
-                "ratio" => Some(1),
-                "attack" | "attack_ms" => Some(2),
-                "release" | "release_ms" => Some(3),
-                _ => None,
-            },
-            "DeesserNode" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                "threshold" | "threshold_db" => Some(1),
-                "ratio" => Some(2),
-                "attack" | "attack_ms" => Some(3),
-                "release" | "release_ms" => Some(4),
-                _ => None,
-            },
-            "HarmonicExciterNode" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                "drive" => Some(1),
-                "blend" | "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "MultibandCompressorNode" => match lower.as_str() {
-                "low_mid_freq" => Some(0),
-                "mid_high_freq" => Some(1),
-                "low_threshold" => Some(2),
-                "mid_threshold" => Some(3),
-                "high_threshold" => Some(4),
-                _ => None,
-            },
-            "FilterBiquad" => match lower.as_str() {
-                "freq" | "frequency" | "cutoff" => Some(0),
-                "q" | "res" | "resonance" => Some(1),
-                "gain" | "gain_db" => Some(2),
-                "filter_type" | "type" => Some(3),
-                _ => None,
-            },
-            "FilterSVF" | "FilterLadder" => match lower.as_str() {
-                "cutoff" | "freq" | "frequency" => Some(0),
-                "res" | "resonance" | "q" => Some(1),
-                _ => None,
-            },
-            "CompressorNode" => match lower.as_str() {
-                "threshold" | "threshold_db" => Some(0),
-                "ratio" => Some(1),
-                "attack" | "attack_ms" => Some(2),
-                "release" | "release_ms" => Some(3),
-                "makeup_gain" | "makeup" => Some(4),
-                _ => None,
-            },
-            "LimiterNode" => match lower.as_str() {
-                "ceiling" | "ceiling_db" | "threshold" | "threshold_db" => Some(0),
-                "release" | "release_time" | "release_ms" => Some(1),
-                _ => None,
-            },
-            "MidSideNode" => match lower.as_str() {
-                "width" | "stereo_width" => Some(0),
-                _ => None,
-            },
-            "DistortionNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "mix" | "dry_wet" => Some(1),
-                "tone" => Some(2),
-                "bit_depth" => Some(3),
-                "sample_reduction" | "sample_rate_reduction" => Some(4),
-                _ => None,
-            },
-            "BitcrusherNode" => match lower.as_str() {
-                "bit_depth" | "bits" => Some(0),
-                "sample_rate_reduction" | "sample_reduction" | "downsample" => Some(1),
-                "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "WavefolderNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "threshold" => Some(1),
-                "folds" => Some(2),
-                "mix" | "dry_wet" => Some(3),
-                _ => None,
-            },
-            "RingModulator" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                "waveform" => Some(1),
-                _ => None,
-            },
-            "FrequencyShifter" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                _ => None,
-            },
-            "PitchShifterNode" => match lower.as_str() {
-                "semitones" | "pitch" => Some(0),
-                "mix" | "dry_wet" => Some(1),
-                _ => None,
-            },
-            "GlitchGate" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "pulse_width" | "pw" => Some(1),
-                _ => None,
-            },
-            "GlitchStutter" => match lower.as_str() {
-                "active" | "enabled" => Some(0),
-                "stutter_len_frames" | "length" => Some(1),
-                _ => None,
-            },
-            "GlitchShuffle" => match lower.as_str() {
-                "shuffle_amount" | "amount" => Some(0),
-                _ => None,
-            },
-            "TapeStop" => match lower.as_str() {
-                "active" | "stop" | "trigger" => Some(0),
-                "stop_time" | "stop_time_sec" => Some(1),
-                "start_time" | "start_time_sec" => Some(2),
-                _ => None,
-            },
-            "AudioReverse" => match lower.as_str() {
-                "block_size" => Some(0),
-                _ => None,
-            },
-            "ParametricEqNode" => lower.strip_prefix("band_").and_then(|rest| {
-                if let Some(n) = rest.strip_suffix("_gain") {
-                    n.parse::<u32>().ok().filter(|&i| i < 8)
-                } else if let Some(n) = rest.strip_suffix("_freq") {
-                    n.parse::<u32>().ok().filter(|&i| i < 8).map(|i| 10 + i)
-                } else {
-                    None
-                }
-            }),
-            "MultiChannelSpectralEqualizerNode" => lower
-                .strip_prefix("band_")
-                .and_then(|rest| rest.strip_suffix("_gain"))
-                .and_then(|n| n.parse::<u32>().ok().filter(|&i| i < 128)),
-            "NamAmpNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "output_gain" | "gain" => Some(1),
-                "gate_threshold" | "gate" => Some(2),
-                _ => None,
-            },
-            "RnnoiseNode" => match lower.as_str() {
-                "suppression_db" | "suppression" => Some(0),
-                _ => None,
-            },
-            "AiAutoGainNode" => match lower.as_str() {
-                "target_lufs" | "target" => Some(0),
-                _ => None,
-            },
-            "DdspTimbreTransferNode" => match lower.as_str() {
-                "noise_level" | "noise" => Some(0),
-                _ => None,
-            },
-            "SpectralNeuralResynthesizerNode" => match lower.as_str() {
-                "morph_amount" | "morph" => Some(0),
-                _ => None,
-            },
-            "VocalPitchFormantCorrectorNode" => match lower.as_str() {
-                "correction_speed" | "speed" => Some(0),
-                "formant_shift" | "formant" => Some(1),
-                _ => None,
-            },
-            "NeuralAudioRepairNode" => match lower.as_str() {
-                "click_threshold" | "threshold" => Some(0),
-                _ => None,
-            },
-            "NeuralHarmonicExciterNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "mix" | "dry_wet" => Some(1),
-                _ => None,
-            },
-            "AutomatedDynamicEqNode" => match lower.as_str() {
-                "notch_frequency_hz" | "freq" | "frequency" => Some(0),
-                "max_cut_db" | "cut" => Some(1),
-                "sidechain_threshold" | "threshold" => Some(2),
-                _ => None,
-            },
-            "NeuralTransientShaperNode" => match lower.as_str() {
-                "attack_gain" | "attack" => Some(0),
-                "sustain_gain" | "sustain" => Some(1),
-                _ => None,
-            },
-            "NeuralBassGeneratorNode" => match lower.as_str() {
-                "sub_octave_mix" | "mix" => Some(0),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(id) = mapped {
+        if let Some(id) = resolve_kind_specific_param_id(kind, clean_param) {
             return id;
         }
     }
@@ -730,13 +764,47 @@ pub(super) fn build_schedule_with_transport(
                     if param_name.starts_with("fx.") {
                         continue;
                     }
-                    lock_events.push(ScheduledEvent::broadcast(
-                        on,
-                        NodeEvent::SetParam {
-                            id: resolve_param_id(param_name),
-                            value: param_val,
-                        },
-                    ));
+                    let (target_node, clean_param) =
+                        summoner_project::schema::AutomationLaneConfig::parse_node_param_prefix(
+                            param_name,
+                        );
+                    if let Some(node_idx) = target_node {
+                        let target_kind = tc.nodes.get(node_idx).map(|n| n.kind.as_str());
+                        lock_events.push(ScheduledEvent::for_node(
+                            on,
+                            node_idx,
+                            NodeEvent::SetParam {
+                                id: resolve_param_id_for_kind(target_kind, clean_param),
+                                value: param_val,
+                            },
+                        ));
+                    } else {
+                        let mut matched_kind_node = false;
+                        for (node_idx, node) in tc.nodes.iter().enumerate() {
+                            if let Some(id) =
+                                resolve_kind_specific_param_id(&node.kind, clean_param)
+                            {
+                                lock_events.push(ScheduledEvent::for_node(
+                                    on,
+                                    node_idx,
+                                    NodeEvent::SetParam {
+                                        id,
+                                        value: param_val,
+                                    },
+                                ));
+                                matched_kind_node = true;
+                            }
+                        }
+                        if !matched_kind_node {
+                            lock_events.push(ScheduledEvent::broadcast(
+                                on,
+                                NodeEvent::SetParam {
+                                    id: resolve_param_id(clean_param),
+                                    value: param_val,
+                                },
+                            ));
+                        }
+                    }
                 }
                 prev_note_hz = Some(base_hz);
                 pending_notes.push(PendingNote {
@@ -1208,5 +1276,63 @@ mod tests {
         );
         assert_eq!(resolve_param_id_for_kind(Some("LimiterNode"), "ceiling"), 0);
         assert_eq!(resolve_param_id_for_kind(Some("LimiterNode"), "release"), 1);
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "drive"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "mix"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "dry_wet"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "tone"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "saturation"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "warmth"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TapeSaturationNode"), "output_gain"),
+            8
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "drive"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "mix"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "dry_wet"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "warmth"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "sag_compression"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "asymmetry"),
+            4
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TubeSaturationNode"), "output_gain"),
+            5
+        );
     }
 }
