@@ -250,17 +250,38 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                 .unwrap_or(0.0)
                                 .clamp(0.0, 1.0);
                             let (bar_rect, _) = ui.allocate_exact_size(
-                                egui::vec2(ui.available_width().max(40.0), 3.0),
+                                egui::vec2(ui.available_width().max(40.0), 4.0),
                                 Sense::hover(),
                             );
                             let p = ui.painter();
-                            p.rect_filled(bar_rect, Rounding::same(1.0), pal.bg);
+                            p.rect_filled(
+                                bar_rect,
+                                Rounding::same(2.0),
+                                egui::Color32::from_rgb(8, 11, 15),
+                            );
                             if peak > 0.005 {
                                 let fill = egui::Rect::from_min_size(
                                     bar_rect.min,
                                     egui::vec2(bar_rect.width() * peak, bar_rect.height()),
                                 );
-                                p.rect_filled(fill, Rounding::same(1.0), t_col);
+                                let led_col = if peak > 0.90 {
+                                    pal.meter_red
+                                } else if peak > 0.70 {
+                                    pal.meter_yellow
+                                } else {
+                                    t_col
+                                };
+                                p.rect_filled(
+                                    fill.expand(0.6),
+                                    Rounding::same(2.0),
+                                    egui::Color32::from_rgba_unmultiplied(
+                                        led_col.r(),
+                                        led_col.g(),
+                                        led_col.b(),
+                                        55,
+                                    ),
+                                );
+                                p.rect_filled(fill, Rounding::same(2.0), led_col);
                             }
                         });
                 });
