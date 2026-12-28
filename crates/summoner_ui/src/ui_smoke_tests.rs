@@ -473,3 +473,39 @@ fn all_main_views_render_cleanly_in_headless_egui() {
     });
     assert!(!out_light.shapes.is_empty());
 }
+
+#[test]
+fn mini_keyboard_and_dsp_catalog_defaults_render_cleanly() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx, theme::ThemeMode::Dark);
+    let mut oct = 4_i32;
+    let held = [60_u8, 64, 67];
+    let out = ctx.run(raw_input_1280x800(), |ctx| {
+        egui::TopBottomPanel::bottom("mini_kb_test")
+            .exact_height(66.0)
+            .show(ctx, |ui| {
+                let _ = crate::mini_keyboard::show(ui, &mut oct, &held, 0, "Minor", true);
+            });
+    });
+    assert!(!out.shapes.is_empty());
+
+    // Verify expanded DSP catalog defaults populate real knobs immediately
+    for kind in [
+        "AetherSynth",
+        "AtmosphericPadSynth",
+        "CyberpunkSubSynth",
+        "OscPulse",
+        "OscWavetable",
+        "FilterComb",
+        "BiquadFilter",
+        "EffectFlanger",
+        "NoiseGateNode",
+        "DeesserNode",
+        "HarmonicExciterNode",
+    ] {
+        assert!(
+            !crate::catalog::default_params_for_kind(kind).is_empty(),
+            "expected non-empty default params for {kind}"
+        );
+    }
+}
