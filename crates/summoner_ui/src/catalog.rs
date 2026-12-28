@@ -267,19 +267,23 @@ pub fn all_device_kinds() -> Vec<&'static str> {
 pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
     let mut m = HashMap::new();
     match kind {
-        "AetherSynth"
-        | "PluckSynth"
-        | "FmOperatorPair"
-        | "AtmosphericPadSynth"
-        | "CyberpunkSubSynth"
-        | "OscSaw"
-        | "OscPulse"
-        | "OscSine"
-        | "OscTriangle"
-        | "OscWavetable" => {
+        "AetherSynth" | "AtmosphericPadSynth" | "CyberpunkSubSynth" => {
+            m.insert("freq".to_string(), 220.0);
+            m.insert("cutoff".to_string(), 2400.0);
+            m.insert("resonance".to_string(), 0.25);
+        }
+        "PluckSynth" | "FmOperatorPair" | "OscSaw" | "OscSine" | "OscTriangle" => {
             m.insert("freq".to_string(), 220.0);
         }
-        "FilterSVF" | "FilterLadder" => {
+        "OscPulse" => {
+            m.insert("freq".to_string(), 220.0);
+            m.insert("pw".to_string(), 0.5);
+        }
+        "OscWavetable" => {
+            m.insert("freq".to_string(), 220.0);
+            m.insert("morph".to_string(), 0.35);
+        }
+        "FilterSVF" | "FilterLadder" | "FilterComb" | "BiquadFilter" => {
             m.insert("cutoff".to_string(), 1800.0);
             m.insert("resonance".to_string(), 0.35);
         }
@@ -298,6 +302,12 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("depth".to_string(), 0.4);
             m.insert("mix".to_string(), 0.35);
         }
+        "EffectFlanger" => {
+            m.insert("rate".to_string(), 0.4);
+            m.insert("depth".to_string(), 0.5);
+            m.insert("feedback".to_string(), 0.35);
+            m.insert("mix".to_string(), 0.4);
+        }
         "EffectPhaser" => {
             m.insert("rate".to_string(), 0.5);
             m.insert("depth".to_string(), 0.6);
@@ -313,9 +323,25 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("threshold".to_string(), -1.0);
             m.insert("release".to_string(), 50.0);
         }
+        "NoiseGateNode" => {
+            m.insert("threshold".to_string(), -40.0);
+            m.insert("ratio".to_string(), 8.0);
+            m.insert("attack".to_string(), 5.0);
+            m.insert("release".to_string(), 80.0);
+        }
+        "DeesserNode" => {
+            m.insert("freq".to_string(), 6500.0);
+            m.insert("threshold".to_string(), -18.0);
+            m.insert("ratio".to_string(), 4.0);
+        }
         "TapeSaturationNode" | "TubeSaturationNode" => {
             m.insert("drive".to_string(), 1.5);
             m.insert("warmth".to_string(), 0.5);
+        }
+        "HarmonicExciterNode" => {
+            m.insert("freq".to_string(), 3200.0);
+            m.insert("drive".to_string(), 1.5);
+            m.insert("mix".to_string(), 0.35);
         }
         "DistortionNode" => {
             m.insert("drive".to_string(), 2.0);

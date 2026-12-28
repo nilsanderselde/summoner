@@ -483,12 +483,31 @@ pub fn show(
             let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
             let bar = (state.current_beat.max(0.0) / bpb).floor() as i64 + 1;
             let beat_in_bar = (state.current_beat.max(0.0) % bpb) + 1.0;
-            ui.label(
-                RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
-                    .monospace()
-                    .strong()
-                    .color(pal.text),
-            );
+            // Recessed hardware LCD/LED position readout
+            egui::Frame::none()
+                .fill(Color32::from_rgb(10, 14, 18))
+                .stroke(egui::Stroke::new(
+                    1.0_f32,
+                    if state.is_playing {
+                        pal.play_green
+                    } else {
+                        pal.border
+                    },
+                ))
+                .rounding(Rounding::same(4.0))
+                .inner_margin(egui::Margin::symmetric(8.0, 3.0))
+                .show(ui, |ui| {
+                    ui.label(
+                        RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
+                            .monospace()
+                            .strong()
+                            .color(if state.is_playing {
+                                pal.play_green
+                            } else {
+                                pal.solo_cyan
+                            }),
+                    );
+                });
 
             let sig_now = session.project.transport.time_signature.clone();
             egui::ComboBox::from_id_source("transport_time_sig")
