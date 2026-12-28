@@ -167,7 +167,7 @@ pub fn show(
                         }
 
                         let rev_btn =
-                            egui::Button::new(RichText::new("⇄").small().color(if is_reversed {
+                            egui::Button::new(RichText::new("Rev").small().color(if is_reversed {
                                 pal.on_accent
                             } else {
                                 pal.text_muted

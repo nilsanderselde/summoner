@@ -47,7 +47,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 });
             }
         }
-        ui.menu_button("+ Chord ▾", |ui| {
+        ui.menu_button("+ Chord v", |ui| {
             let insert_beat = session
                 .project
                 .transport
@@ -62,7 +62,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 .map(|t| &t.root_note)
                 .unwrap_or(&0);
             let bar_beats = catalog::beats_per_bar(&session.project.transport.time_signature);
-            ui.menu_button(RichText::new("Progressions ▸").strong(), |ui| {
+            ui.menu_button(RichText::new("Progressions >").strong(), |ui| {
                 for prog in catalog::QUICK_CHORD_PROGRESSIONS {
                     if ui.button(prog.label).clicked() {
                         session.apply(Command::ApplyChordProgression {
@@ -108,7 +108,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 );
             }
         });
-        ui.menu_button("+ Mark ▾", |ui| {
+        ui.menu_button("+ Mark v", |ui| {
             let beat = (params.current_beat * 4.0).round() / 4.0;
             for &label in MARKER_NAMES {
                 if ui.button(label).clicked() {
@@ -127,7 +127,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 }
             }
         });
-        ui.menu_button("+ Key ▾", |ui| {
+        ui.menu_button("+ Key v", |ui| {
             let beat = (params.current_beat * 4.0).round() / 4.0;
             const KEY_SCALES: &[&str] = &[
                 "Major",
@@ -171,7 +171,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 });
             }
         });
-        ui.menu_button("+ Tempo ▾", |ui| {
+        ui.menu_button("+ Tempo v", |ui| {
             let beat = (params.current_beat * 4.0).round() / 4.0;
             let cur_bpm = session.project.transport.bpm;
             let tps = session.project.transport.tempo_points.clone();
@@ -179,7 +179,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 for (ti, tp) in tps.iter().enumerate() {
                     let desc = if tp.curve.eq_ignore_ascii_case("ramp") {
                         format!(
-                            "{:.1}b: {:.0}→{:.0} ({:.0}b)",
+                            "{:.1}b: {:.0}>{:.0} ({:.0}b)",
                             tp.beat,
                             tp.bpm,
                             tp.target_bpm.unwrap_or(tp.bpm),
@@ -236,7 +236,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 ui.close_menu();
             }
         });
-        ui.menu_button("+ Meter ▾", |ui| {
+        ui.menu_button("+ Meter v", |ui| {
             let beat = (params.current_beat * 4.0).round() / 4.0;
             let mps = session.project.transport.meter_points.clone();
             if !mps.is_empty() {
@@ -346,7 +346,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             .enumerate()
         {
             let lbl = if tp.curve.eq_ignore_ascii_case("ramp") {
-                format!("→{:.0}", tp.target_bpm.unwrap_or(tp.bpm))
+                format!(">{:.0}", tp.target_bpm.unwrap_or(tp.bpm))
             } else {
                 format!("{:.0}", tp.bpm)
             };
@@ -865,7 +865,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         format!("[WAV] {}", aclip.name)
                     };
                     if aclip.is_reversed {
-                        label.push_str(" ⇄");
+                        label.push_str(" Rev");
                     }
                     p.text(
                         arect.left_center() + egui::vec2(5.0, 0.0),

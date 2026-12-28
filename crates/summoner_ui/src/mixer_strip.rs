@@ -64,7 +64,7 @@ pub fn draw_channel_strip(
 
                 let name_color = if silenced { pal.text_muted } else { pal.text };
                 let mut strip_label = if track.is_frozen {
-                    format!("❄ {}", track.name)
+                    format!("[F] {}", track.name)
                 } else if track.is_folder_track {
                     format!("{} [FLD]", track.name)
                 } else if track.is_vca {
@@ -99,9 +99,9 @@ pub fn draw_channel_strip(
                 }
                 if let Some(is_collapsed) = folder_collapsed {
                     let toggle_lbl = if is_collapsed {
-                        format!("▸ {child_count} trk")
+                        format!("> {child_count} trk")
                     } else {
-                        format!("▾ {child_count} trk")
+                        format!("v {child_count} trk")
                     };
                     if ui
                         .small_button(toggle_lbl)
@@ -214,7 +214,7 @@ pub fn draw_channel_strip(
                     }
 
                     let phase_btn =
-                        egui::Button::new(RichText::new("Ø").small().color(if track.phase_flip {
+                        egui::Button::new(RichText::new("Ph").small().color(if track.phase_flip {
                             pal.on_accent
                         } else {
                             pal.text_muted
@@ -338,9 +338,9 @@ pub fn draw_channel_strip(
                     || track.automation_mode == summoner_project::schema::AutomationMode::Off
                     || track.solo_mode != summoner_project::schema::SoloMode::SoloInPlace;
                 let trim_label = if trim_modified {
-                    RichText::new("Trim* ▾").small().color(pal.accent)
+                    RichText::new("Trim* v").small().color(pal.accent)
                 } else {
-                    RichText::new("Trim ▾").small().color(pal.text_muted)
+                    RichText::new("Trim v").small().color(pal.text_muted)
                 };
                 ui.menu_button(trim_label, |ui| {
                     ui.set_min_width(168.0);

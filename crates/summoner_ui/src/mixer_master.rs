@@ -47,11 +47,11 @@ pub fn draw_master_strip(
                 {
                     action = Some(MixerAction::OpenMasterDevices);
                 }
-                ui.menu_button(RichText::new("Chain ▾").small(), |ui| {
+                ui.menu_button(RichText::new("Chain v").small(), |ui| {
                     for preset in crate::catalog::QUICK_MASTER_CHAINS {
                         if ui
                             .button(preset.label)
-                            .on_hover_text(format!("Load chain: {}", preset.kinds.join(" → ")))
+                            .on_hover_text(format!("Load chain: {}", preset.kinds.join(" > ")))
                             .clicked()
                         {
                             session.apply(Command::ApplyDeviceChain {

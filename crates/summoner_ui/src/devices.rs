@@ -218,7 +218,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             }
             if let DeviceTarget::Track(tid) = target {
                 if ui
-                    .small_button("♪ Test")
+                    .small_button("Test")
                     .on_hover_text("Play a test note through this track's device chain")
                     .clicked()
                 {
@@ -231,13 +231,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     .find(|t| t.id == tid)
                     .is_some_and(|t| t.is_frozen);
                 let frz_btn = egui::Button::new(
-                    RichText::new(if is_frozen {
-                        "❄ Unfreeze"
-                    } else {
-                        "❄ Freeze"
-                    })
-                    .small()
-                    .color(if is_frozen { pal.on_accent } else { pal.text }),
+                    RichText::new(if is_frozen { "Unfreeze" } else { "Freeze" })
+                        .small()
+                        .color(if is_frozen { pal.on_accent } else { pal.text }),
                 )
                 .fill(if is_frozen {
                     pal.solo_cyan
@@ -296,7 +292,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             }
             parts.push("Mixer".to_string());
             parts.push("Master".to_string());
-            parts.join("  →  ")
+            parts.join("  >  ")
         }
         DeviceTarget::Master => {
             let mut parts = vec!["All Tracks".to_string()];
@@ -304,14 +300,14 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 parts.push(n.kind.clone());
             }
             parts.push("Output".to_string());
-            parts.join("  →  ")
+            parts.join("  >  ")
         }
     };
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(flow).small().color(pal.text_muted));
         if let Some(ref src_name) = sc_source_name {
             ui.label(
-                RichText::new(format!("SC ← {src_name}"))
+                RichText::new(format!("SC < {src_name}"))
                     .small()
                     .strong()
                     .color(pal.solo_cyan),
@@ -553,7 +549,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         for ch in chains {
                             if ui
                                 .button(ch.label)
-                                .on_hover_text(format!("Replace chain: {}", ch.kinds.join(" → ")))
+                                .on_hover_text(format!("Replace chain: {}", ch.kinds.join(" > ")))
                                 .clicked()
                             {
                                 session.apply(Command::ApplyDeviceChain {
@@ -653,7 +649,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     if i > 0 {
                         ui.vertical_centered(|ui| {
                             ui.add_space(60.0);
-                            ui.label(RichText::new("→").size(18.0).color(pal.text_muted));
+                            ui.label(RichText::new(">").size(18.0).color(pal.text_muted));
                         });
                     }
 
@@ -698,7 +694,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                             });
                                         }
                                         if ui
-                                            .small_button("⧉")
+                                            .small_button("Dup")
                                             .on_hover_text("Duplicate device")
                                             .clicked()
                                         {
@@ -708,7 +704,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                             });
                                         }
                                         if ui
-                                            .small_button("↺")
+                                            .small_button("Rst")
                                             .on_hover_text("Reset parameters to defaults")
                                             .clicked()
                                         {
@@ -718,7 +714,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                             });
                                         }
                                         let mut_resp = ui
-                                            .small_button("🎲")
+                                            .small_button("Mut")
                                             .on_hover_text("Click: mutate patch (35%) • Right-click: full random patch");
                                         if mut_resp.clicked() || mut_resp.secondary_clicked() {
                                             let seed_id = egui::Id::new(("dev_mut_seed", i));
@@ -739,7 +735,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                             });
                                         }
                                         if ui
-                                            .small_button("💾")
+                                            .small_button("Save")
                                             .on_hover_text("Save device preset (.toml)")
                                             .clicked()
                                         {
@@ -913,7 +909,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                     });
                                     buf.clear();
                                 }
-                                ui.menu_button("▾", |ui| {
+                                ui.menu_button("v", |ui| {
                                     for &pname in catalog::known_params_for_kind(&node.kind) {
                                         if node.params.contains_key(pname) {
                                             continue;

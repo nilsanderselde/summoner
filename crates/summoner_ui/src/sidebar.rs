@@ -121,9 +121,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                             ui.horizontal(|ui| {
                                 if track.is_folder_track {
                                     let arrow = if state.collapsed_folders.contains(&track.id) {
-                                        "▸"
+                                        ">"
                                     } else {
-                                        "▾"
+                                        "v"
                                     };
                                     if ui
                                         .small_button(arrow)
@@ -161,7 +161,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     }
                                 } else {
                                     let display_name = if track.is_frozen {
-                                        format!("❄ {}", track.name)
+                                        format!("[F] {}", track.name)
                                     } else if track.is_folder_track {
                                         format!("{} [FLD]", track.name)
                                     } else if track.is_vca {
@@ -291,7 +291,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
 
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button("+ Track ▾", |ui| {
+        ui.menu_button("+ Track v", |ui| {
             for tpl in catalog::QUICK_TRACK_TEMPLATES {
                 if ui.button(tpl.label).clicked() {
                     action = Some(SidebarAction::AddTrackTemplate {

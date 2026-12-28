@@ -18,7 +18,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
         "Play laptop keyboard piano / shift octave",
     ),
     ("1 / 2 / 3", "Switch Sequencer / Mixer / Devices"),
-    ("Tab", "Cycle Sequencer → Mixer → Devices"),
+    ("Tab", "Cycle Sequencer > Mixer > Devices"),
     ("Ctrl+N", "New session"),
     ("Ctrl+Z", "Undo last edit"),
     ("Ctrl+Y / Ctrl+Shift+Z", "Redo edit"),

@@ -274,7 +274,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 num_steps,
             });
         }
-        ui.menu_button("Len ▾", |ui| {
+        ui.menu_button("Len v", |ui| {
             for len in [5usize, 7, 9, 12, 16, 24, 32] {
                 if ui
                     .selectable_label(num_steps == len, format!("{len} steps"))
@@ -575,7 +575,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             });
 
         ui.separator();
-        ui.menu_button("Fill ▾", |ui| {
+        ui.menu_button("Fill v", |ui| {
             for &preset in PatternPreset::ALL {
                 if ui.button(preset.label()).clicked() {
                     session.apply(Command::GeneratePattern {
@@ -587,7 +587,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 }
             }
         });
-        ui.menu_button("Euclid ▾", |ui| {
+        ui.menu_button("Euclid v", |ui| {
             let cur_len = session::track_clip(&session.project.tracks[t_idx], clip_idx)
                 .map(|c| c.steps.len())
                 .unwrap_or(16);
@@ -649,7 +649,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             }
         }
         if ui
-            .small_button("←")
+            .small_button("<")
             .on_hover_text("Rotate steps left")
             .clicked()
         {
@@ -660,7 +660,7 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             });
         }
         if ui
-            .small_button("→")
+            .small_button(">")
             .on_hover_text("Rotate steps right")
             .clicked()
         {
@@ -732,21 +732,21 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             session.apply(Command::SplitClip { track_id, clip_idx });
         }
         if ui
-            .small_button("Dup →")
+            .small_button("Dup >")
             .on_hover_text("Duplicate clip onto the next bar")
             .clicked()
         {
             session.apply(Command::DuplicateClipToNextBar { track_id, clip_idx });
         }
         if ui
-            .small_button("⇄")
+            .small_button("Rev")
             .on_hover_text("Reverse step order")
             .clicked()
         {
             session.apply(Command::ReverseClip { track_id, clip_idx });
         }
         if ui
-            .small_button("↕")
+            .small_button("Inv")
             .on_hover_text("Invert melody pitches around clip center")
             .clicked()
         {

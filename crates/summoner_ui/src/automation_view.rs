@@ -312,7 +312,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 max: active.max,
             });
         }
-        ui.menu_button("Shapes ▾", |ui| {
+        ui.menu_button("Shapes v", |ui| {
             use crate::command::AutomationShape;
             let seed_id = egui::Id::new("auto_shape_seed");
             let mut seed = ui.data_mut(|d| d.get_temp::<u64>(seed_id)).unwrap_or(1_u64);

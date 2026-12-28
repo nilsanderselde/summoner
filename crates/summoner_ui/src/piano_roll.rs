@@ -87,7 +87,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         ui.separator();
         ui.toggle_value(ctx.scale_fold, "Fold")
             .on_hover_text("Hide out-of-scale rows for fast melody writing");
-        ui.menu_button("Vel ▾", |ui| {
+        ui.menu_button("Vel v", |ui| {
             use crate::patterns::VelocityShape;
             for (shape, label) in [
                 (VelocityShape::RampUp, "Ramp Up ↗"),

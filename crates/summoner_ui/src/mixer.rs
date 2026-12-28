@@ -217,78 +217,68 @@ pub fn show(
                                     ui.set_min_height(strip_h - 32.0);
                                     ui.vertical_centered(|ui| {
                                         ui.add_space((strip_h * 0.35).max(16.0));
-                                        ui.menu_button(
-                                            RichText::new("+ Track ▾").strong(),
-                                            |ui| {
-                                                for tpl in catalog::QUICK_TRACK_TEMPLATES {
-                                                    if ui.button(tpl.label).clicked() {
-                                                        action =
-                                                            Some(MixerAction::AddTrackTemplate {
-                                                                name: tpl.default_name.to_string(),
-                                                                instrument: tpl
-                                                                    .instrument
-                                                                    .to_string(),
-                                                            });
-                                                        ui.close_menu();
-                                                    }
+                                        ui.menu_button(RichText::new("+ Track v").strong(), |ui| {
+                                            for tpl in catalog::QUICK_TRACK_TEMPLATES {
+                                                if ui.button(tpl.label).clicked() {
+                                                    action = Some(MixerAction::AddTrackTemplate {
+                                                        name: tpl.default_name.to_string(),
+                                                        instrument: tpl.instrument.to_string(),
+                                                    });
+                                                    ui.close_menu();
                                                 }
-                                                ui.separator();
-                                                ui.label(
-                                                    RichText::new("FX Returns")
-                                                        .small()
-                                                        .color(pal.text_muted),
-                                                );
-                                                for tpl in catalog::QUICK_RETURN_TEMPLATES {
-                                                    if ui.button(tpl.label).clicked() {
-                                                        action =
-                                                            Some(MixerAction::AddReturnTrack {
-                                                                name: tpl.default_name.to_string(),
-                                                                effect_kind: tpl
-                                                                    .instrument
-                                                                    .to_string(),
-                                                            });
-                                                        ui.close_menu();
-                                                    }
+                                            }
+                                            ui.separator();
+                                            ui.label(
+                                                RichText::new("FX Returns")
+                                                    .small()
+                                                    .color(pal.text_muted),
+                                            );
+                                            for tpl in catalog::QUICK_RETURN_TEMPLATES {
+                                                if ui.button(tpl.label).clicked() {
+                                                    action = Some(MixerAction::AddReturnTrack {
+                                                        name: tpl.default_name.to_string(),
+                                                        effect_kind: tpl.instrument.to_string(),
+                                                    });
+                                                    ui.close_menu();
                                                 }
-                                                ui.separator();
-                                                ui.label(
-                                                    RichText::new("Sub-Buses")
-                                                        .small()
-                                                        .color(pal.text_muted),
-                                                );
-                                                for bus_name in ["Drum Bus", "Synth Bus", "Sub-Bus"]
-                                                {
-                                                    if ui.button(bus_name).clicked() {
-                                                        action = Some(MixerAction::AddBusTrack(
-                                                            bus_name.to_string(),
-                                                        ));
-                                                        ui.close_menu();
-                                                    }
-                                                }
-                                                if ui.button("Folder Track").clicked() {
-                                                    action = Some(MixerAction::AddFolderTrack(
-                                                        "Folder".to_string(),
+                                            }
+                                            ui.separator();
+                                            ui.label(
+                                                RichText::new("Sub-Buses")
+                                                    .small()
+                                                    .color(pal.text_muted),
+                                            );
+                                            for bus_name in ["Drum Bus", "Synth Bus", "Sub-Bus"] {
+                                                if ui.button(bus_name).clicked() {
+                                                    action = Some(MixerAction::AddBusTrack(
+                                                        bus_name.to_string(),
                                                     ));
                                                     ui.close_menu();
                                                 }
-                                                ui.separator();
-                                                ui.label(
-                                                    RichText::new("VCA Masters")
-                                                        .small()
-                                                        .color(pal.text_muted),
-                                                );
-                                                for g in 1u32..=2 {
-                                                    let vname = format!("VCA {g}");
-                                                    if ui.button(&vname).clicked() {
-                                                        action = Some(MixerAction::AddVcaTrack {
-                                                            name: vname,
-                                                            group: g,
-                                                        });
-                                                        ui.close_menu();
-                                                    }
+                                            }
+                                            if ui.button("Folder Track").clicked() {
+                                                action = Some(MixerAction::AddFolderTrack(
+                                                    "Folder".to_string(),
+                                                ));
+                                                ui.close_menu();
+                                            }
+                                            ui.separator();
+                                            ui.label(
+                                                RichText::new("VCA Masters")
+                                                    .small()
+                                                    .color(pal.text_muted),
+                                            );
+                                            for g in 1u32..=2 {
+                                                let vname = format!("VCA {g}");
+                                                if ui.button(&vname).clicked() {
+                                                    action = Some(MixerAction::AddVcaTrack {
+                                                        name: vname,
+                                                        group: g,
+                                                    });
+                                                    ui.close_menu();
                                                 }
-                                            },
-                                        );
+                                            }
+                                        });
                                     });
                                 });
                         });

@@ -558,6 +558,10 @@ impl App {
         else {
             return;
         };
+        // Don't wake the audio engine for empty tracks with no instrument nodes.
+        if self.session.project.tracks[track_idx].nodes.is_empty() {
+            return;
+        }
         if let Some((prev_idx, prev_note, _)) = self.pending_note_off.take() {
             self.engine.audition_note(prev_idx, prev_note, 0.0, false);
         }
@@ -761,9 +765,9 @@ impl eframe::App for App {
         let is_playing = self.engine.is_playing();
         let cpu_load_pct = self.engine.cpu_load_pct();
         let transport_action = egui::TopBottomPanel::top("transport")
-            .exact_height(46.0)
+            .exact_height(66.0)
             .show(ctx, |ui| {
-                ui.add_space(4.0);
+                ui.add_space(3.0);
                 transport::show(
                     ui,
                     &mut self.session,

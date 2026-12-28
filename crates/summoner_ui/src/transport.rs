@@ -87,7 +87,7 @@ pub fn show(
                 action = Some(TransportAction::NewSession);
                 ui.close_menu();
             }
-            ui.menu_button("New Template ▸", |ui| {
+            ui.menu_button("New Template >", |ui| {
                 for &tpl in SessionTemplate::ALL {
                     if ui.button(tpl.label()).clicked() {
                         action = Some(TransportAction::NewTemplate(tpl));
@@ -95,7 +95,7 @@ pub fn show(
                     }
                 }
             });
-            ui.menu_button("Factory Demos ▸", |ui| {
+            ui.menu_button("Factory Demos >", |ui| {
                 for &demo in FactoryDemo::ALL {
                     if ui.button(demo.label()).clicked() {
                         action = Some(TransportAction::LoadDemo(demo));
@@ -108,7 +108,7 @@ pub fn show(
                 ui.close_menu();
             }
             if !state.recent_files.is_empty() {
-                ui.menu_button("Recent ▸", |ui| {
+                ui.menu_button("Recent >", |ui| {
                     for (ri, path) in state.recent_files.iter().enumerate() {
                         let label = path
                             .file_name()
@@ -168,7 +168,7 @@ pub fn show(
             }
         });
 
-        let undo_btn = ui.add_enabled(session.can_undo(), egui::Button::new("↶"));
+        let undo_btn = ui.add_enabled(session.can_undo(), egui::Button::new("Undo"));
         let undo_tip = if session.can_undo() {
             format!("Undo (Ctrl+Z) — {} step(s)", session.undo_count())
         } else {
@@ -177,7 +177,7 @@ pub fn show(
         if undo_btn.on_hover_text(undo_tip).clicked() {
             action = Some(TransportAction::Undo);
         }
-        let redo_btn = ui.add_enabled(session.can_redo(), egui::Button::new("↷"));
+        let redo_btn = ui.add_enabled(session.can_redo(), egui::Button::new("Redo"));
         let redo_tip = if session.can_redo() {
             format!("Redo (Ctrl+Y) — {} step(s)", session.redo_count())
         } else {
@@ -218,156 +218,159 @@ pub fn show(
                 *state.project_name_buf = session.project.name.clone();
             }
         }
-        ui.menu_button(RichText::new("ℹ").small().color(pal.text_muted), |ui| {
-            let bpm = session.project.transport.bpm.max(1.0);
-            let total_secs = (session.total_beats() * 60.0 / bpm).round() as u64;
-            let mins = total_secs / 60;
-            let secs = total_secs % 60;
-            let total_tracks = session.project.tracks.len();
-            let buses = session
-                .project
-                .tracks
-                .iter()
-                .filter(|t| t.is_bus_track)
-                .count();
-            let returns = session
-                .project
-                .tracks
-                .iter()
-                .filter(|t| t.is_return_track)
-                .count();
-            let clips: usize = session
-                .project
-                .tracks
-                .iter()
-                .map(|t| t.all_sequences().len() + t.audio_clips.len())
-                .sum();
-            let devices: usize = session
-                .project
-                .tracks
-                .iter()
-                .map(|t| t.nodes.len())
-                .sum::<usize>()
-                + session.project.master_nodes.len();
-            ui.set_min_width(180.0);
-            ui.label(RichText::new(&session.project.name).strong());
-            ui.separator();
-            ui.label(format!(
-                "Duration: {mins:02}:{secs:02}  ({:.0} b)",
-                session.total_beats()
-            ));
-            ui.label(format!(
-                "Tracks: {total_tracks} ({buses} bus, {returns} ret)"
-            ));
-            ui.label(format!("Clips: {clips}  |  Devices: {devices}"));
-            ui.label(format!(
-                "Auto Lanes: {}  |  Macros: {}",
-                session.project.automation_lanes.len(),
-                session.project.macro_bindings.len()
-            ));
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Rate:").small().color(pal.text_muted));
-                for (sr, lbl) in [(44_100u32, "44.1k"), (48_000, "48k"), (96_000, "96k")] {
-                    if ui
-                        .selectable_label(session.project.transport.sample_rate == sr, lbl)
-                        .clicked()
-                    {
-                        session.apply(Command::SetSampleRate(sr));
-                    }
-                }
-                ui.label(
-                    RichText::new(format!("|  {}", session.project.transport.time_signature))
-                        .small()
-                        .color(pal.text_muted),
-                );
-            });
-            ui.separator();
-            ui.label(
-                RichText::new("Metadata")
-                    .small()
-                    .strong()
-                    .color(pal.text_muted),
-            );
-            let meta = session.project.meta.clone().unwrap_or_default();
-            let mut genre = meta.genre.clone().unwrap_or_default();
-            let mut key = meta.key.clone().unwrap_or_default();
-            let mut notes = meta.notes.clone().unwrap_or_default();
-            let mut tags = meta.tags.clone();
-            let mut meta_dirty = false;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Genre").small().color(pal.text_muted));
-                if ui
-                    .add(egui::TextEdit::singleline(&mut genre).desired_width(130.0))
-                    .changed()
-                {
-                    meta_dirty = true;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Key  ").small().color(pal.text_muted));
-                if ui
-                    .add(egui::TextEdit::singleline(&mut key).desired_width(130.0))
-                    .changed()
-                {
-                    meta_dirty = true;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Notes").small().color(pal.text_muted));
-                if ui
-                    .add(egui::TextEdit::singleline(&mut notes).desired_width(130.0))
-                    .changed()
-                {
-                    meta_dirty = true;
-                }
-            });
-            if !tags.is_empty() {
-                let mut remove_idx: Option<usize> = None;
-                ui.horizontal_wrapped(|ui| {
-                    for (idx, tag) in tags.iter().enumerate() {
+        ui.menu_button(
+            RichText::new("i").small().strong().color(pal.text_muted),
+            |ui| {
+                let bpm = session.project.transport.bpm.max(1.0);
+                let total_secs = (session.total_beats() * 60.0 / bpm).round() as u64;
+                let mins = total_secs / 60;
+                let secs = total_secs % 60;
+                let total_tracks = session.project.tracks.len();
+                let buses = session
+                    .project
+                    .tracks
+                    .iter()
+                    .filter(|t| t.is_bus_track)
+                    .count();
+                let returns = session
+                    .project
+                    .tracks
+                    .iter()
+                    .filter(|t| t.is_return_track)
+                    .count();
+                let clips: usize = session
+                    .project
+                    .tracks
+                    .iter()
+                    .map(|t| t.all_sequences().len() + t.audio_clips.len())
+                    .sum();
+                let devices: usize = session
+                    .project
+                    .tracks
+                    .iter()
+                    .map(|t| t.nodes.len())
+                    .sum::<usize>()
+                    + session.project.master_nodes.len();
+                ui.set_min_width(180.0);
+                ui.label(RichText::new(&session.project.name).strong());
+                ui.separator();
+                ui.label(format!(
+                    "Duration: {mins:02}:{secs:02}  ({:.0} b)",
+                    session.total_beats()
+                ));
+                ui.label(format!(
+                    "Tracks: {total_tracks} ({buses} bus, {returns} ret)"
+                ));
+                ui.label(format!("Clips: {clips}  |  Devices: {devices}"));
+                ui.label(format!(
+                    "Auto Lanes: {}  |  Macros: {}",
+                    session.project.automation_lanes.len(),
+                    session.project.macro_bindings.len()
+                ));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Rate:").small().color(pal.text_muted));
+                    for (sr, lbl) in [(44_100u32, "44.1k"), (48_000, "48k"), (96_000, "96k")] {
                         if ui
-                            .small_button(format!("{tag} ×"))
-                            .on_hover_text("Remove tag")
+                            .selectable_label(session.project.transport.sample_rate == sr, lbl)
                             .clicked()
                         {
-                            remove_idx = Some(idx);
+                            session.apply(Command::SetSampleRate(sr));
                         }
                     }
+                    ui.label(
+                        RichText::new(format!("|  {}", session.project.transport.time_signature))
+                            .small()
+                            .color(pal.text_muted),
+                    );
                 });
-                if let Some(idx) = remove_idx {
-                    tags.remove(idx);
-                    meta_dirty = true;
-                }
-            }
-            let tag_buf_id = egui::Id::new("project_meta_new_tag");
-            let mut tag_buf: String = ui
-                .data_mut(|d| d.get_temp::<String>(tag_buf_id))
-                .unwrap_or_default();
-            ui.horizontal(|ui| {
-                let te = ui.add(
-                    egui::TextEdit::singleline(&mut tag_buf)
-                        .desired_width(105.0)
-                        .hint_text("+ Tag"),
+                ui.separator();
+                ui.label(
+                    RichText::new("Metadata")
+                        .small()
+                        .strong()
+                        .color(pal.text_muted),
                 );
-                let enter_pressed =
-                    te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let add_clicked = ui.small_button("+").on_hover_text("Add tag").clicked();
-                if (enter_pressed || add_clicked) && !tag_buf.trim().is_empty() {
-                    tags.push(tag_buf.trim().to_string());
-                    tag_buf.clear();
-                    meta_dirty = true;
-                }
-            });
-            ui.data_mut(|d| d.insert_temp(tag_buf_id, tag_buf));
-            if meta_dirty {
-                session.apply(Command::SetProjectMetadata {
-                    genre: Some(genre),
-                    key: Some(key),
-                    tags,
-                    notes: Some(notes),
+                let meta = session.project.meta.clone().unwrap_or_default();
+                let mut genre = meta.genre.clone().unwrap_or_default();
+                let mut key = meta.key.clone().unwrap_or_default();
+                let mut notes = meta.notes.clone().unwrap_or_default();
+                let mut tags = meta.tags.clone();
+                let mut meta_dirty = false;
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Genre").small().color(pal.text_muted));
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut genre).desired_width(130.0))
+                        .changed()
+                    {
+                        meta_dirty = true;
+                    }
                 });
-            }
-        })
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Key  ").small().color(pal.text_muted));
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut key).desired_width(130.0))
+                        .changed()
+                    {
+                        meta_dirty = true;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Notes").small().color(pal.text_muted));
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut notes).desired_width(130.0))
+                        .changed()
+                    {
+                        meta_dirty = true;
+                    }
+                });
+                if !tags.is_empty() {
+                    let mut remove_idx: Option<usize> = None;
+                    ui.horizontal_wrapped(|ui| {
+                        for (idx, tag) in tags.iter().enumerate() {
+                            if ui
+                                .small_button(format!("{tag} ×"))
+                                .on_hover_text("Remove tag")
+                                .clicked()
+                            {
+                                remove_idx = Some(idx);
+                            }
+                        }
+                    });
+                    if let Some(idx) = remove_idx {
+                        tags.remove(idx);
+                        meta_dirty = true;
+                    }
+                }
+                let tag_buf_id = egui::Id::new("project_meta_new_tag");
+                let mut tag_buf: String = ui
+                    .data_mut(|d| d.get_temp::<String>(tag_buf_id))
+                    .unwrap_or_default();
+                ui.horizontal(|ui| {
+                    let te = ui.add(
+                        egui::TextEdit::singleline(&mut tag_buf)
+                            .desired_width(105.0)
+                            .hint_text("+ Tag"),
+                    );
+                    let enter_pressed =
+                        te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let add_clicked = ui.small_button("+").on_hover_text("Add tag").clicked();
+                    if (enter_pressed || add_clicked) && !tag_buf.trim().is_empty() {
+                        tags.push(tag_buf.trim().to_string());
+                        tag_buf.clear();
+                        meta_dirty = true;
+                    }
+                });
+                ui.data_mut(|d| d.insert_temp(tag_buf_id, tag_buf));
+                if meta_dirty {
+                    session.apply(Command::SetProjectMetadata {
+                        genre: Some(genre),
+                        key: Some(key),
+                        tags,
+                        notes: Some(notes),
+                    });
+                }
+            },
+        )
         .response
         .on_hover_text("Project info & stats");
 
@@ -394,33 +397,252 @@ pub fn show(
             }
         }
 
-        // Right: Shortcuts, Audio settings, Stereo meter, Bar:Beat, BPM, Loop, Click, Play, Rewind
+        // Right of Row 1: Theme, Shortcuts, Audio settings, MIDI badge
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let theme_icon = match state.theme_mode {
-                theme::ThemeMode::Dark => "☀",
-                theme::ThemeMode::Light => "☾",
+                theme::ThemeMode::Dark => "Light",
+                theme::ThemeMode::Light => "Dark",
             };
             if ui
-                .add(egui::Button::new(theme_icon).min_size(egui::vec2(24.0, 26.0)))
+                .add(
+                    egui::Button::new(RichText::new(theme_icon).small())
+                        .min_size(egui::vec2(40.0, 24.0)),
+                )
                 .on_hover_text("Toggle Dark / Light theme")
                 .clicked()
             {
                 action = Some(TransportAction::ToggleTheme);
             }
             if ui
-                .add(egui::Button::new("?").min_size(egui::vec2(24.0, 26.0)))
+                .add(egui::Button::new("?").min_size(egui::vec2(24.0, 24.0)))
                 .on_hover_text("Shortcuts & tips (F1)")
                 .clicked()
             {
                 action = Some(TransportAction::Shortcuts);
             }
             if ui
-                .add(egui::Button::new("⚙").min_size(egui::vec2(26.0, 26.0)))
+                .add(
+                    egui::Button::new(RichText::new("Audio").small())
+                        .min_size(egui::vec2(44.0, 24.0)),
+                )
                 .on_hover_text("Audio device & buffer settings")
                 .clicked()
             {
                 action = Some(TransportAction::AudioSettings);
             }
+            if state.midi_active {
+                ui.label(RichText::new("MIDI").small().strong().color(pal.play_green))
+                    .on_hover_text("Hardware MIDI input active");
+            }
+        });
+    });
+
+    ui.add_space(2.0);
+
+    // Row 2: Transport deck (Rewind, Play, Rec, Keys, Loop, Click, LCD Bar:Beat, BPM, Tap, Sig, LED Meter)
+    ui.horizontal(|ui| {
+        if ui
+            .add(egui::Button::new("|<").min_size(egui::vec2(28.0, 24.0)))
+            .on_hover_text("Stop and rewind")
+            .clicked()
+        {
+            action = Some(TransportAction::StopAndRewind);
+        }
+
+        let play_label = if state.is_playing { "Stop" } else { "Play" };
+        let play_fill = if state.is_playing {
+            pal.play_green
+        } else {
+            pal.card
+        };
+        let play_text = if state.is_playing {
+            pal.on_accent
+        } else {
+            pal.text
+        };
+        let play_btn = egui::Button::new(RichText::new(play_label).strong().color(play_text))
+            .fill(play_fill)
+            .min_size(egui::vec2(62.0, 24.0));
+        if ui
+            .add(play_btn)
+            .on_hover_text("Play / Stop (Space)")
+            .clicked()
+        {
+            action = Some(TransportAction::PlayToggle);
+        }
+
+        let rec_btn = egui::Button::new(RichText::new("Rec").small().strong().color(
+            if state.record_armed {
+                pal.on_accent
+            } else {
+                Color32::from_rgb(0xef, 0x44, 0x44)
+            },
+        ))
+        .fill(if state.record_armed {
+            Color32::from_rgb(0xef, 0x44, 0x44)
+        } else {
+            pal.surface
+        })
+        .min_size(egui::vec2(42.0, 24.0));
+        if ui
+            .add(rec_btn)
+            .on_hover_text("Arm live overdub recording into selected clip (R)")
+            .clicked()
+        {
+            action = Some(TransportAction::ToggleRecord);
+        }
+
+        let keys_btn = egui::Button::new(RichText::new("Keys").small().color(if state.keys_mode {
+            pal.on_accent
+        } else {
+            pal.text
+        }))
+        .fill(if state.keys_mode {
+            pal.accent
+        } else {
+            pal.surface
+        })
+        .min_size(egui::vec2(40.0, 24.0));
+        if ui
+            .add(keys_btn)
+            .on_hover_text("Computer keyboard piano (A-K, Z/X octave)")
+            .clicked()
+        {
+            action = Some(TransportAction::ToggleKeys);
+        }
+
+        ui.separator();
+
+        let loop_on = session.project.loop_enabled;
+        let loop_btn = egui::Button::new(RichText::new("Loop").color(if loop_on {
+            pal.on_accent
+        } else {
+            pal.text
+        }))
+        .fill(if loop_on { pal.accent } else { pal.surface });
+        if ui.add(loop_btn).clicked() {
+            session.apply(Command::SetLoopEnabled(!loop_on));
+        }
+
+        let click_label = match state.count_in_bars {
+            0 => "Click",
+            1 => "Click (1b)",
+            _ => "Click (2b)",
+        };
+        let click_btn = egui::Button::new(RichText::new(click_label).color(
+            if state.metronome_enabled {
+                pal.on_accent
+            } else {
+                pal.text
+            },
+        ))
+        .fill(if state.metronome_enabled {
+            pal.accent
+        } else {
+            pal.surface
+        });
+        if ui
+            .add(click_btn)
+            .on_hover_text("Toggle metronome click")
+            .clicked()
+        {
+            action = Some(TransportAction::MetronomeToggle);
+        }
+        ui.menu_button("v", |ui| {
+            ui.set_min_width(150.0);
+            let mut gain_pct = state.metronome_gain * 100.0;
+            if ui
+                .add(
+                    egui::Slider::new(&mut gain_pct, 0.0..=150.0)
+                        .fixed_decimals(0)
+                        .text("Gain")
+                        .suffix("%"),
+                )
+                .changed()
+            {
+                action = Some(TransportAction::SetMetronomeGain(gain_pct / 100.0));
+            }
+            ui.separator();
+            ui.label(RichText::new("Count-In (click preroll)").small());
+            ui.horizontal(|ui| {
+                for (bars, lbl) in [(0u32, "Off"), (1, "1b"), (2, "2b")] {
+                    if ui
+                        .selectable_label(state.count_in_bars == bars, lbl)
+                        .on_hover_text("Play N bars of click overlay when starting playback")
+                        .clicked()
+                    {
+                        action = Some(TransportAction::SetCountInBars(bars));
+                    }
+                }
+            });
+        })
+        .response
+        .on_hover_text("Metronome gain & count-in");
+
+        ui.separator();
+
+        let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
+        let bar = (state.current_beat.max(0.0) / bpb).floor() as i64 + 1;
+        let beat_in_bar = (state.current_beat.max(0.0) % bpb) + 1.0;
+        // Recessed hardware LCD/LED position readout
+        egui::Frame::none()
+            .fill(Color32::from_rgb(10, 14, 18))
+            .stroke(egui::Stroke::new(
+                1.0_f32,
+                if state.is_playing {
+                    pal.play_green
+                } else {
+                    pal.border
+                },
+            ))
+            .rounding(Rounding::same(4.0))
+            .inner_margin(egui::Margin::symmetric(8.0, 2.0))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
+                        .monospace()
+                        .strong()
+                        .color(if state.is_playing {
+                            pal.play_green
+                        } else {
+                            pal.solo_cyan
+                        }),
+                );
+            });
+
+        let mut bpm = session.project.transport.bpm;
+        let resp = ui.add(
+            egui::DragValue::new(&mut bpm)
+                .range(20.0..=300.0)
+                .speed(0.5)
+                .suffix(" BPM")
+                .fixed_decimals(1),
+        );
+        if resp.changed() {
+            session.apply(Command::SetBpm(bpm));
+        }
+        if ui
+            .small_button("Tap")
+            .on_hover_text("Tap tempo (click repeatedly)")
+            .clicked()
+        {
+            action = Some(TransportAction::TapTempo);
+        }
+
+        let sig_now = session.project.transport.time_signature.clone();
+        egui::ComboBox::from_id_source("transport_time_sig")
+            .selected_text(&sig_now)
+            .width(46.0)
+            .show_ui(ui, |ui| {
+                for &sig in catalog::TIME_SIGNATURES {
+                    if ui.selectable_label(sig_now == sig, sig).clicked() {
+                        session.apply(Command::SetTimeSignature(sig.to_string()));
+                    }
+                }
+            });
+
+        // Right-aligned live stereo LED meter
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let peak_max = state.meter_l.max(state.meter_r);
             let peak_db = if peak_max <= 0.0001 {
                 "-inf".to_string()
@@ -432,213 +654,11 @@ pub fn show(
             } else {
                 format!("{:.1}", state.master_lufs)
             };
-            let meter_resp = draw_stereo_meter(ui, state.meter_l, state.meter_r, 84.0, 16.0);
+            let meter_resp = draw_stereo_meter(ui, state.meter_l, state.meter_r, 128.0, 16.0);
             meter_resp.on_hover_text(format!(
                 "Peak: {peak_db} dB  |  {lufs_str} LUFS  |  CPU: {:.1}%",
                 state.cpu_load_pct
             ));
-            if state.midi_active {
-                ui.label(RichText::new("MIDI").small().strong().color(pal.play_green))
-                    .on_hover_text("Hardware MIDI input active");
-            }
-            let keys_btn =
-                egui::Button::new(RichText::new("Keys").small().color(if state.keys_mode {
-                    pal.on_accent
-                } else {
-                    pal.text
-                }))
-                .fill(if state.keys_mode {
-                    pal.accent
-                } else {
-                    pal.surface
-                })
-                .min_size(egui::vec2(40.0, 26.0));
-            if ui
-                .add(keys_btn)
-                .on_hover_text("Computer keyboard piano (A–K, Z/X octave)")
-                .clicked()
-            {
-                action = Some(TransportAction::ToggleKeys);
-            }
-            let rec_btn =
-                egui::Button::new(RichText::new("● Rec").small().color(if state.record_armed {
-                    pal.on_accent
-                } else {
-                    pal.text
-                }))
-                .fill(if state.record_armed {
-                    Color32::from_rgb(0xef, 0x44, 0x44)
-                } else {
-                    pal.surface
-                })
-                .min_size(egui::vec2(46.0, 26.0));
-            if ui
-                .add(rec_btn)
-                .on_hover_text("Arm live overdub recording into selected clip (R)")
-                .clicked()
-            {
-                action = Some(TransportAction::ToggleRecord);
-            }
-
-            let bpb = catalog::beats_per_bar(&session.project.transport.time_signature).max(0.5);
-            let bar = (state.current_beat.max(0.0) / bpb).floor() as i64 + 1;
-            let beat_in_bar = (state.current_beat.max(0.0) % bpb) + 1.0;
-            // Recessed hardware LCD/LED position readout
-            egui::Frame::none()
-                .fill(Color32::from_rgb(10, 14, 18))
-                .stroke(egui::Stroke::new(
-                    1.0_f32,
-                    if state.is_playing {
-                        pal.play_green
-                    } else {
-                        pal.border
-                    },
-                ))
-                .rounding(Rounding::same(4.0))
-                .inner_margin(egui::Margin::symmetric(8.0, 3.0))
-                .show(ui, |ui| {
-                    ui.label(
-                        RichText::new(format!("{bar:02}:{beat_in_bar:03.1}"))
-                            .monospace()
-                            .strong()
-                            .color(if state.is_playing {
-                                pal.play_green
-                            } else {
-                                pal.solo_cyan
-                            }),
-                    );
-                });
-
-            let sig_now = session.project.transport.time_signature.clone();
-            egui::ComboBox::from_id_source("transport_time_sig")
-                .selected_text(&sig_now)
-                .width(44.0)
-                .show_ui(ui, |ui| {
-                    for &sig in catalog::TIME_SIGNATURES {
-                        if ui.selectable_label(sig_now == sig, sig).clicked() {
-                            session.apply(Command::SetTimeSignature(sig.to_string()));
-                        }
-                    }
-                });
-
-            let mut bpm = session.project.transport.bpm;
-            let resp = ui.add(
-                egui::DragValue::new(&mut bpm)
-                    .range(20.0..=300.0)
-                    .speed(0.5)
-                    .suffix(" BPM")
-                    .fixed_decimals(1),
-            );
-            if resp.changed() {
-                session.apply(Command::SetBpm(bpm));
-            }
-            if ui
-                .small_button("Tap")
-                .on_hover_text("Tap tempo (click repeatedly)")
-                .clicked()
-            {
-                action = Some(TransportAction::TapTempo);
-            }
-
-            let loop_on = session.project.loop_enabled;
-            let loop_btn = egui::Button::new(RichText::new("Loop").color(if loop_on {
-                pal.on_accent
-            } else {
-                pal.text
-            }))
-            .fill(if loop_on { pal.accent } else { pal.surface });
-            if ui.add(loop_btn).clicked() {
-                session.apply(Command::SetLoopEnabled(!loop_on));
-            }
-
-            let click_label = match state.count_in_bars {
-                0 => "Click",
-                1 => "Click (1b)",
-                _ => "Click (2b)",
-            };
-            ui.menu_button("▾", |ui| {
-                ui.set_min_width(150.0);
-                let mut gain_pct = state.metronome_gain * 100.0;
-                if ui
-                    .add(
-                        egui::Slider::new(&mut gain_pct, 0.0..=150.0)
-                            .fixed_decimals(0)
-                            .text("Gain")
-                            .suffix("%"),
-                    )
-                    .changed()
-                {
-                    action = Some(TransportAction::SetMetronomeGain(gain_pct / 100.0));
-                }
-                ui.separator();
-                ui.label(RichText::new("Count-In (click preroll)").small());
-                ui.horizontal(|ui| {
-                    for (bars, lbl) in [(0u32, "Off"), (1, "1b"), (2, "2b")] {
-                        if ui
-                            .selectable_label(state.count_in_bars == bars, lbl)
-                            .on_hover_text("Play N bars of click overlay when starting playback")
-                            .clicked()
-                        {
-                            action = Some(TransportAction::SetCountInBars(bars));
-                        }
-                    }
-                });
-            })
-            .response
-            .on_hover_text("Metronome gain & count-in");
-            let click_btn = egui::Button::new(RichText::new(click_label).color(
-                if state.metronome_enabled {
-                    pal.on_accent
-                } else {
-                    pal.text
-                },
-            ))
-            .fill(if state.metronome_enabled {
-                pal.accent
-            } else {
-                pal.surface
-            });
-            if ui
-                .add(click_btn)
-                .on_hover_text("Toggle metronome click")
-                .clicked()
-            {
-                action = Some(TransportAction::MetronomeToggle);
-            }
-
-            let play_label = if state.is_playing {
-                "■ Stop"
-            } else {
-                "▶ Play"
-            };
-            let play_fill = if state.is_playing {
-                pal.play_green
-            } else {
-                pal.card
-            };
-            let play_text = if state.is_playing {
-                pal.on_accent
-            } else {
-                pal.text
-            };
-            let play_btn = egui::Button::new(RichText::new(play_label).strong().color(play_text))
-                .fill(play_fill)
-                .min_size(egui::vec2(72.0, 26.0));
-            if ui
-                .add(play_btn)
-                .on_hover_text("Play / Stop (Space)")
-                .clicked()
-            {
-                action = Some(TransportAction::PlayToggle);
-            }
-
-            if ui
-                .add(egui::Button::new("|<").min_size(egui::vec2(28.0, 26.0)))
-                .on_hover_text("Stop and rewind")
-                .clicked()
-            {
-                action = Some(TransportAction::StopAndRewind);
-            }
         });
     });
 

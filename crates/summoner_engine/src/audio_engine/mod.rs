@@ -794,7 +794,13 @@ pub fn spawn_live_engine_with_settings(
                             let mut actx = ProcessContext::new(sample_rate, bpm, current_frame);
                             actx.is_playing = false;
                             runner.send_live_note(track_idx, note, velocity, on, &actx);
-                            audition_tail_frames = (sample_rate as u64) * 3;
+                            if on {
+                                audition_tail_frames = (sample_rate as u64) * 3;
+                            } else {
+                                // Short release tail on NoteOff instead of extending to another 3s
+                                audition_tail_frames =
+                                    audition_tail_frames.min((sample_rate as u64) / 2);
+                            }
                         }
                     }
                 }
