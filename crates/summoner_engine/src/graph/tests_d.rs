@@ -823,3 +823,197 @@ fn test_fx_glide_and_arp_skip_non_pitch_physical_models() {
         );
     }
 }
+
+#[test]
+fn test_sidechain_ducking_honors_is_pre_fader_for_muted_and_fader_zero_sources() {
+    use summoner_project::schema::SidechainRouteConfig;
+
+    let render_dest_rms =
+        |src_muted: bool, src_gain: f32, is_pre_fader: bool, reverse_order: bool| {
+            let mut proj = ProjectConfig::default();
+            proj.transport.sample_rate = 48_000;
+            proj.transport.bpm = 120.0;
+
+            let src = TrackConfig {
+                id: 1,
+                name: "KeySrc".into(),
+                channels: 2,
+                gain: src_gain,
+                muted: src_muted,
+                send_to_master: false,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            };
+            let dest = TrackConfig {
+                id: 2,
+                name: "BassDest".into(),
+                channels: 2,
+                gain: 1.0,
+                send_to_master: true,
+                nodes: vec![NodeConfig {
+                    kind: "OscSine".into(),
+                    params: [("freq".into(), 440.0)].into_iter().collect(),
+                    plugin_state: None,
+                }],
+                ..Default::default()
+            };
+
+            proj.tracks = if reverse_order {
+                vec![dest, src]
+            } else {
+                vec![src, dest]
+            };
+            proj.sidechain_routes.push(SidechainRouteConfig {
+                source_track_id: 1,
+                dest_track_id: 2,
+                dest_node_idx: None,
+                send_gain: 1.0,
+                is_pre_fader,
+                hpf_hz: 0.0,
+                lpf_hz: 0.0,
+                threshold_db: -36.0,
+                ratio: 8.0,
+                attack_ms: 0.5,
+                release_ms: 50.0,
+                route_to_aux_input: false,
+                enabled: true,
+            });
+
+            let mut runner = GraphRunner::new(&proj);
+            let mut out_l = [0.0f32; 512];
+            let mut out_r = [0.0f32; 512];
+            let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+            ctx.is_playing = true;
+            let _guard = AllocGuard::new();
+            for b in 0..4 {
+                ctx.frame_position = b * 512;
+                runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+            }
+            drop(_guard);
+            (out_l.iter().map(|s| s * s).sum::<f32>() / out_l.len() as f32).sqrt()
+        };
+
+    for reverse_order in [false, true] {
+        // Unmuted fader-1 post-fader baseline MUST duck.
+        let unmuted_post_rms = render_dest_rms(false, 1.0, false, reverse_order);
+        let muted_post_rms = render_dest_rms(true, 1.0, false, reverse_order);
+        let fader0_post_rms = render_dest_rms(false, 0.0, false, reverse_order);
+        let muted_pre_rms = render_dest_rms(true, 1.0, true, reverse_order);
+        let fader0_pre_rms = render_dest_rms(false, 0.0, true, reverse_order);
+
+        assert!(
+            muted_post_rms > 0.6,
+            "muted source with is_pre_fader=false must NOT duck (rev={reverse_order}): {muted_post_rms}"
+        );
+        assert!(
+            fader0_post_rms > 0.6,
+            "fader-0 source with is_pre_fader=false must NOT duck (rev={reverse_order}): {fader0_post_rms}"
+        );
+        assert!(
+            unmuted_post_rms < muted_post_rms * 0.35,
+            "unmuted fader-1 source with is_pre_fader=false MUST duck (rev={reverse_order}): active={unmuted_post_rms}, muted={muted_post_rms}"
+        );
+        assert!(
+            muted_pre_rms < muted_post_rms * 0.35,
+            "muted source with is_pre_fader=true MUST duck (rev={reverse_order}): pre={muted_pre_rms}, post={muted_post_rms}"
+        );
+        assert!(
+            fader0_pre_rms < fader0_post_rms * 0.35,
+            "fader-0 source with is_pre_fader=true MUST duck (rev={reverse_order}): pre={fader0_pre_rms}, post={fader0_post_rms}"
+        );
+    }
+}
+
+#[test]
+fn test_aux_sidechain_route_preserves_bus_right_channel() {
+    use summoner_project::schema::SidechainRouteConfig;
+
+    let mut proj = ProjectConfig::default();
+    proj.transport.sample_rate = 48_000;
+    proj.transport.bpm = 120.0;
+    proj.tracks = vec![
+        // Track 1: hard-right stereo signal routed into BusTrack.
+        TrackConfig {
+            id: 1,
+            name: "RightSignal".into(),
+            channels: 2,
+            gain: 1.0,
+            pan: 1.0,
+            send_to_master: false,
+            bus_target: Some("StereoBus".into()),
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 440.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+        // Track 2: silent aux-input sidechain source targeting StereoBus.
+        TrackConfig {
+            id: 2,
+            name: "SilentAuxSrc".into(),
+            channels: 2,
+            gain: 0.0,
+            muted: true,
+            send_to_master: false,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 220.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+        // Track 3: passthrough bus track receiving stereo audio from stage 0 and aux route.
+        TrackConfig {
+            id: 3,
+            name: "StereoBus".into(),
+            channels: 2,
+            gain: 1.0,
+            is_bus_track: true,
+            send_to_master: true,
+            ..Default::default()
+        },
+    ];
+    proj.sidechain_routes.push(SidechainRouteConfig {
+        source_track_id: 2,
+        dest_track_id: 3,
+        dest_node_idx: None,
+        send_gain: 1.0,
+        is_pre_fader: false,
+        hpf_hz: 0.0,
+        lpf_hz: 0.0,
+        threshold_db: -18.0,
+        ratio: 4.0,
+        attack_ms: 1.0,
+        release_ms: 50.0,
+        route_to_aux_input: true,
+        enabled: true,
+    });
+
+    let mut runner = GraphRunner::new(&proj);
+    let mut out_l = [0.0f32; 512];
+    let mut out_r = [0.0f32; 512];
+    let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    ctx.is_playing = true;
+    let _guard = AllocGuard::new();
+    for b in 0..2 {
+        ctx.frame_position = b * 512;
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+    }
+    drop(_guard);
+
+    let rms_l = (out_l.iter().map(|s| s * s).sum::<f32>() / out_l.len() as f32).sqrt();
+    let rms_r = (out_r.iter().map(|s| s * s).sum::<f32>() / out_r.len() as f32).sqrt();
+    assert!(
+        rms_l < 1e-5,
+        "hard-right signal on bus must stay silent on L, got rms_l={rms_l}"
+    );
+    assert!(
+        rms_r > 0.5,
+        "aux-input sidechain route must NOT clobber bus R channel, got rms_r={rms_r}"
+    );
+}

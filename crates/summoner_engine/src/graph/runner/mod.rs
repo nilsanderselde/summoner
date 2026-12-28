@@ -411,6 +411,7 @@ impl GraphRunner {
         };
         let out_channels_cap = out_buffers.len().min(2);
         let parallel_enabled = self.parallel_execution;
+        let mut post_fader_ready = [false; MAX_FAST_MIX_TRACKS];
 
         for stage in 0..4 {
             let stage_len = self.scheduler.stage_slice(stage).len();
@@ -422,9 +423,10 @@ impl GraphRunner {
 
             // Inject audio-rate sidechain routes targeting this stage's aux input (e.g. Vocoder carrier)
             // before spawning Phase A workers, keeping per-track buffers strictly disjoint.
+            // `track_in_buffers` is cleared at the start of every block, so summing here avoids stale
+            // aux audio across blocks without clobbering stereo R-channel audio routed from earlier stages.
             {
                 let stage_tracks = self.scheduler.stage_slice(stage);
-                let mut aux_cleared = [false; MAX_FAST_MIX_TRACKS];
                 for route in &self.sidechain_routes {
                     if !route.route_to_aux_input
                         || route.source_idx >= self.track_buffers.len()
@@ -432,10 +434,6 @@ impl GraphRunner {
                         || !stage_tracks.contains(&route.dest_idx)
                     {
                         continue;
-                    }
-                    if route.dest_idx < MAX_FAST_MIX_TRACKS && !aux_cleared[route.dest_idx] {
-                        self.track_in_buffers[route.dest_idx][1][..block_size].fill(0.0);
-                        aux_cleared[route.dest_idx] = true;
                     }
                     let gain = route.send_gain;
                     for i in 0..block_size {
@@ -459,6 +457,7 @@ impl GraphRunner {
                 let track_meta = &self.track_meta;
                 let frozen_buffers = &self.frozen_buffers;
                 let track_audio_clips = &self.track_audio_clips;
+                let sidechain_routes = &self.sidechain_routes;
                 let worker_pool = &self.worker_pool;
 
                 let phase_a_work = || {
@@ -469,13 +468,18 @@ impl GraphRunner {
                         // `pdc_buffers`, `track_in_buffers`, and `track_buffers` are indexed solely
                         // at `track_idx` with no cross-track aliasing.
                         let track = unsafe { tracks_view.get_mut_disjoint(track_idx) };
+                        let is_pre_fader_sc_source = ref_ab_idx.is_none()
+                            && sidechain_routes.iter().any(|r| {
+                                !r.route_to_aux_input && r.is_pre_fader && r.source_idx == track_idx
+                            });
                         if !track_is_audible_in_stage(
                             track_idx,
                             track.muted,
                             track.soloed,
                             meta,
                             &mix_flags,
-                        ) {
+                        ) && !is_pre_fader_sc_source
+                        {
                             continue;
                         }
                         let frozen = frozen_buffers.get(track_idx).and_then(|f| f.as_deref());
@@ -491,6 +495,10 @@ impl GraphRunner {
                             .map(Vec::as_slice)
                             .unwrap_or(&[]);
 
+                        let saved_muted = track.muted;
+                        if is_pre_fader_sc_source && saved_muted {
+                            track.muted = false;
+                        }
                         process_single_track_dsp(
                             block_size,
                             out_channels_cap,
@@ -505,6 +513,7 @@ impl GraphRunner {
                             track_in,
                             track_out,
                         );
+                        track.muted = saved_muted;
                     }
                 };
 
@@ -587,10 +596,94 @@ impl GraphRunner {
                             1.0
                         };
                         let ratio = route.ratio.max(1.0);
-                        let src_l = &self.track_buffers[route.source_idx][0];
-                        let src_r = &self.track_buffers[route.source_idx][1];
+                        let (src_l, src_r, src_gain_l, src_gain_r, src_is_mono) = if route
+                            .is_pre_fader
+                        {
+                            (
+                                &self.track_buffers[route.source_idx][0],
+                                &self.track_buffers[route.source_idx][1],
+                                1.0f32,
+                                1.0f32,
+                                false,
+                            )
+                        } else if route.source_idx < MAX_FAST_MIX_TRACKS
+                            && post_fader_ready[route.source_idx]
+                            && route.source_idx < self.track_post_fader_buffers.len()
+                        {
+                            (
+                                &self.track_post_fader_buffers[route.source_idx][0],
+                                &self.track_post_fader_buffers[route.source_idx][1],
+                                1.0f32,
+                                1.0f32,
+                                false,
+                            )
+                        } else {
+                            let src_track = &self.tracks[route.source_idx];
+                            let src_meta = &self.track_meta[route.source_idx];
+                            if !track_is_audible_in_stage(
+                                route.source_idx,
+                                src_track.muted,
+                                src_track.soloed,
+                                src_meta,
+                                &mix_flags,
+                            ) {
+                                (
+                                    &self.track_buffers[route.source_idx][0],
+                                    &self.track_buffers[route.source_idx][1],
+                                    0.0f32,
+                                    0.0f32,
+                                    false,
+                                )
+                            } else {
+                                let mut src_gain = src_track.gain;
+                                let mut src_pan = src_track.pan;
+                                if src_meta.automation_enabled {
+                                    if let Some(lanes) =
+                                        self.track_mixer_lanes.get(route.source_idx)
+                                    {
+                                        for lane in lanes {
+                                            if let Some(val) = eval_sorted_events_at_frame(
+                                                &lane.events,
+                                                ctx.frame_position,
+                                            ) {
+                                                if lane.param_id.eq_ignore_ascii_case("track.gain")
+                                                {
+                                                    src_gain = val.clamp(0.0, 4.0);
+                                                } else if lane
+                                                    .param_id
+                                                    .eq_ignore_ascii_case("track.pan")
+                                                {
+                                                    src_pan = val.clamp(-1.0, 1.0);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                let src_strip_db =
+                                    src_track.input_gain_db + src_track.output_gain_db;
+                                let src_vca = if route.source_idx < MAX_FAST_MIX_TRACKS {
+                                    vca_gains[route.source_idx]
+                                } else {
+                                    1.0
+                                };
+                                let src_strip = 10.0f32.powf(src_strip_db / 20.0)
+                                    * if src_track.phase_flip { -1.0 } else { 1.0 }
+                                    * master_trim;
+                                let src_eff = src_gain * src_strip * src_vca;
+                                let (pl, pr) = src_meta.pan_law.gains(src_pan.clamp(-1.0, 1.0));
+                                (
+                                    &self.track_buffers[route.source_idx][0],
+                                    &self.track_buffers[route.source_idx][1],
+                                    src_eff * pl,
+                                    src_eff * pr,
+                                    src_track.channels <= 1,
+                                )
+                            }
+                        };
                         for i in 0..block_size {
-                            let raw = (src_l[i] + src_r[i]) * 0.5 * route.send_gain;
+                            let sl = src_l[i] * src_gain_l;
+                            let sr = if src_is_mono { src_l[i] } else { src_r[i] } * src_gain_r;
+                            let raw = (sl + sr) * 0.5 * route.send_gain;
                             let mut det_sig = raw;
                             if hpf_alpha > 0.0 {
                                 route.hpf_state += hpf_alpha * (det_sig - route.hpf_state);
@@ -731,6 +824,9 @@ impl GraphRunner {
                         max_r = max_r.max(sr.abs());
                         sum_sq_l += sl * sl;
                         sum_sq_r += sr * sr;
+                    }
+                    if track_idx < MAX_FAST_MIX_TRACKS {
+                        post_fader_ready[track_idx] = true;
                     }
                 }
                 if let Some(tm) = self.track_telemetry.get_mut(track_idx) {

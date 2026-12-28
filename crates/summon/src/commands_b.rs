@@ -177,13 +177,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .unwrap_or("summoner_session.toml");
             println!("Normalizing project TOML: '{}'...", path_str);
             let mut proj = crate::load_project_or_exit(path_str);
-            proj.tracks.sort_by_key(|t| t.id);
-            proj.automation_lanes.sort_by(|a, b| {
-                a.track_id
-                    .cmp(&b.track_id)
-                    .then_with(|| a.node_idx.cmp(&b.node_idx))
-                    .then_with(|| a.param_id.cmp(&b.param_id))
-            });
+            normalize_project_order(&mut proj);
             let serialized = crate::serialize_project_or_exit(&proj);
             crate::write_file_or_exit(Path::new(path_str), serialized, "project TOML");
             println!("Canonicalized TOML written back to '{}'.", path_str);
@@ -194,14 +188,32 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
             println!("Migrating project schema: '{}'...", path_str);
-            let mut proj = crate::load_project_or_exit(path_str);
-            let old_ver = proj.version.clone();
-            proj.version = "1.0".to_string();
+            let raw_toml = match fs::read_to_string(path_str) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Error: Failed to read project file '{}': {}", path_str, e);
+                    process::exit(1);
+                }
+            };
+            let old_ver = parse_project_toml(&raw_toml)
+                .map(|p| p.version)
+                .unwrap_or_else(|_| "legacy".to_string());
+            let proj = match migrate_project_toml(&raw_toml) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!(
+                        "Error: Failed to migrate project TOML '{}': {}",
+                        path_str, e
+                    );
+                    process::exit(1);
+                }
+            };
+            let new_ver = proj.version.clone();
             let serialized = crate::serialize_project_or_exit(&proj);
             crate::write_file_or_exit(Path::new(path_str), serialized, "project TOML");
             println!(
-                "Migrated schema from '{:?}' to '1.0' in '{}'.",
-                old_ver, path_str
+                "Migrated schema from '{:?}' to '{}' in '{}'.",
+                old_ver, new_ver, path_str
             );
         }
         "export-stems" => {
@@ -691,4 +703,277 @@ pub(crate) fn resolve_export_stem_preset(
             valid.join(", ")
         )
     })
+}
+
+fn cmp_opt_f64(a: Option<f64>, b: Option<f64>) -> std::cmp::Ordering {
+    match (a, b) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Less,
+        (Some(_), None) => std::cmp::Ordering::Greater,
+        (Some(x), Some(y)) => x.total_cmp(&y),
+    }
+}
+
+/// Deterministically sort tracks, clips, automation lanes, timeline points, and routing tables
+/// without altering semantic ordering.
+pub(crate) fn normalize_project_order(proj: &mut summoner_project::ProjectConfig) {
+    proj.tracks.sort_by_key(|t| t.id);
+    for track in &mut proj.tracks {
+        track.clips.sort_by(|a, b| {
+            a.start_beat
+                .total_cmp(&b.start_beat)
+                .then_with(|| a.clip_name.cmp(&b.clip_name))
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.step_division.total_cmp(&b.step_division))
+                .then_with(|| a.steps.len().cmp(&b.steps.len()))
+        });
+    }
+    proj.automation_lanes.sort_by(|a, b| {
+        a.track_id
+            .cmp(&b.track_id)
+            .then_with(|| a.node_idx.cmp(&b.node_idx))
+            .then_with(|| a.param_id.cmp(&b.param_id))
+    });
+    proj.markers.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| cmp_opt_f64(a.end_beat, b.end_beat))
+    });
+    proj.transport.tempo_points.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.bpm.total_cmp(&b.bpm))
+            .then_with(|| a.curve.cmp(&b.curve))
+            .then_with(|| cmp_opt_f64(a.target_bpm, b.target_bpm))
+            .then_with(|| a.ramp_length_beats.total_cmp(&b.ramp_length_beats))
+    });
+    proj.transport.meter_points.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.numerator.cmp(&b.numerator))
+            .then_with(|| a.denominator.cmp(&b.denominator))
+    });
+    proj.transport.key_points.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.root_note.cmp(&b.root_note))
+            .then_with(|| a.scale_type.cmp(&b.scale_type))
+    });
+    proj.sidechain_routes.sort_by(|a, b| {
+        a.source_track_id
+            .cmp(&b.source_track_id)
+            .then_with(|| a.dest_track_id.cmp(&b.dest_track_id))
+            .then_with(|| a.dest_node_idx.cmp(&b.dest_node_idx))
+            .then_with(|| a.route_to_aux_input.cmp(&b.route_to_aux_input))
+    });
+    proj.modulation_links.sort_by(|a, b| {
+        a.source_track_id
+            .cmp(&b.source_track_id)
+            .then_with(|| a.dest_track_id.cmp(&b.dest_track_id))
+            .then_with(|| a.dest_node_idx.cmp(&b.dest_node_idx))
+            .then_with(|| a.param_id.cmp(&b.param_id))
+    });
+    proj.midi_mappings.sort_by(|a, b| {
+        a.channel
+            .cmp(&b.channel)
+            .then_with(|| a.cc.cmp(&b.cc))
+            .then_with(|| a.track_id.cmp(&b.track_id))
+            .then_with(|| a.param_id.cmp(&b.param_id))
+            .then_with(|| a.device_name.cmp(&b.device_name))
+    });
+}
+
+/// Migrate a raw project TOML string via `ProjectConfig::migrate_schema`,
+/// upgrading `"1.0"` projects to `"1.1.0"` without downgrading newer versions.
+pub(crate) fn migrate_project_toml(raw: &str) -> Result<summoner_project::ProjectConfig, String> {
+    summoner_project::ProjectConfig::migrate_schema(raw)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use summoner_project::schema::{
+        ControllerMappingMode, KeyPointConfig, MarkerConfig, MeterPointConfig, MidiMappingConfig,
+        ModulationLinkConfig, ModulationLinkMode, SequenceConfig, SidechainRouteConfig,
+        TempoPointConfig,
+    };
+    use summoner_project::serialize_project_toml;
+
+    #[test]
+    fn migrate_upgrades_v1_0_and_preserves_v1_1_0() {
+        let mut v10 = create_default_project("Legacy");
+        v10.version = "1.0".to_string();
+        let raw_v10 = serialize_project_toml(&v10).expect("serialize v1.0");
+        let migrated_v10 = migrate_project_toml(&raw_v10).expect("migrate v1.0");
+        assert_eq!(migrated_v10.version, "1.1.0");
+
+        let raw_v11 = serialize_project_toml(&migrated_v10).expect("serialize v1.1.0");
+        let migrated_v11 = migrate_project_toml(&raw_v11).expect("migrate v1.1.0");
+        assert_eq!(migrated_v11.version, "1.1.0");
+
+        let mut v12 = create_default_project("Newer");
+        v12.version = "1.2.0".to_string();
+        let raw_v12 = serialize_project_toml(&v12).expect("serialize v1.2.0");
+        let migrated_v12 = migrate_project_toml(&raw_v12).expect("migrate v1.2.0");
+        assert_eq!(migrated_v12.version, "1.2.0");
+    }
+
+    #[test]
+    fn normalize_project_order_is_deterministic_across_input_permutations() {
+        let midi_a = MidiMappingConfig {
+            channel: 1,
+            cc: 10,
+            param_id: "gain".to_string(),
+            track_id: Some(1),
+            mode: ControllerMappingMode::Absolute,
+            min_val: 0.0,
+            max_val: 1.0,
+            soft_takeover: false,
+            device_name: Some("DevA".to_string()),
+        };
+        let midi_b = MidiMappingConfig {
+            channel: 1,
+            cc: 74,
+            param_id: "cutoff".to_string(),
+            track_id: Some(2),
+            mode: ControllerMappingMode::Absolute,
+            min_val: 0.0,
+            max_val: 1.0,
+            soft_takeover: false,
+            device_name: Some("DevB".to_string()),
+        };
+
+        let marker_a = MarkerConfig {
+            name: "Intro".to_string(),
+            beat: 0.0,
+            end_beat: Some(8.0),
+            ..Default::default()
+        };
+        let marker_b = MarkerConfig {
+            name: "Drop".to_string(),
+            beat: 16.0,
+            end_beat: Some(32.0),
+            ..Default::default()
+        };
+
+        let tempo_a = TempoPointConfig {
+            beat: 0.0,
+            bpm: 120.0,
+            curve: "Jump".to_string(),
+            target_bpm: None,
+            ramp_length_beats: 0.0,
+        };
+        let tempo_b = TempoPointConfig {
+            beat: 8.0,
+            bpm: 140.0,
+            curve: "Ramp".to_string(),
+            target_bpm: Some(160.0),
+            ramp_length_beats: 4.0,
+        };
+
+        let meter_a = MeterPointConfig {
+            beat: 0.0,
+            numerator: 4,
+            denominator: 4,
+        };
+        let meter_b = MeterPointConfig {
+            beat: 8.0,
+            numerator: 7,
+            denominator: 8,
+        };
+
+        let key_a = KeyPointConfig {
+            beat: 0.0,
+            root_note: 0,
+            scale_type: "Major".to_string(),
+        };
+        let key_b = KeyPointConfig {
+            beat: 16.0,
+            root_note: 9,
+            scale_type: "Minor".to_string(),
+        };
+
+        let sc_a = SidechainRouteConfig {
+            source_track_id: 1,
+            dest_track_id: 2,
+            dest_node_idx: Some(0),
+            ..Default::default()
+        };
+        let sc_b = SidechainRouteConfig {
+            source_track_id: 2,
+            dest_track_id: 1,
+            dest_node_idx: Some(1),
+            ..Default::default()
+        };
+
+        let mod_a = ModulationLinkConfig {
+            source_track_id: 1,
+            dest_track_id: 2,
+            dest_node_idx: Some(0),
+            param_id: "cutoff".to_string(),
+            min: 200.0,
+            max: 4000.0,
+            attack_ms: 5.0,
+            release_ms: 80.0,
+            depth: 1.0,
+            inverted: false,
+            mode: ModulationLinkMode::EnvelopeFollower,
+            enabled: true,
+        };
+        let mod_b = ModulationLinkConfig {
+            source_track_id: 1,
+            dest_track_id: 2,
+            dest_node_idx: Some(0),
+            param_id: "resonance".to_string(),
+            min: 0.1,
+            max: 0.9,
+            attack_ms: 5.0,
+            release_ms: 80.0,
+            depth: 1.0,
+            inverted: false,
+            mode: ModulationLinkMode::EnvelopeFollower,
+            enabled: true,
+        };
+
+        let clip_a = SequenceConfig {
+            start_beat: 0.0,
+            clip_name: Some("Alpha".to_string()),
+            name: "SeqA".to_string(),
+            ..Default::default()
+        };
+        let clip_b = SequenceConfig {
+            start_beat: 4.0,
+            clip_name: Some("Beta".to_string()),
+            name: "SeqB".to_string(),
+            ..Default::default()
+        };
+
+        let mut p1 = create_default_project("NormTest");
+        p1.midi_mappings = vec![midi_a.clone(), midi_b.clone()];
+        p1.markers = vec![marker_a.clone(), marker_b.clone()];
+        p1.transport.tempo_points = vec![tempo_a.clone(), tempo_b.clone()];
+        p1.transport.meter_points = vec![meter_a.clone(), meter_b.clone()];
+        p1.transport.key_points = vec![key_a.clone(), key_b.clone()];
+        p1.sidechain_routes = vec![sc_a.clone(), sc_b.clone()];
+        p1.modulation_links = vec![mod_a.clone(), mod_b.clone()];
+        p1.tracks[0].clips = vec![clip_a.clone(), clip_b.clone()];
+
+        let mut p2 = create_default_project("NormTest");
+        p2.midi_mappings = vec![midi_b, midi_a];
+        p2.markers = vec![marker_b, marker_a];
+        p2.transport.tempo_points = vec![tempo_b, tempo_a];
+        p2.transport.meter_points = vec![meter_b, meter_a];
+        p2.transport.key_points = vec![key_b, key_a];
+        p2.sidechain_routes = vec![sc_b, sc_a];
+        p2.modulation_links = vec![mod_b, mod_a];
+        p2.tracks[0].clips = vec![clip_b, clip_a];
+
+        normalize_project_order(&mut p1);
+        normalize_project_order(&mut p2);
+
+        let toml1 = serialize_project_toml(&p1).expect("serialize p1");
+        let toml2 = serialize_project_toml(&p2).expect("serialize p2");
+        assert_eq!(toml1, toml2);
+    }
 }

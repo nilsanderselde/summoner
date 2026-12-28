@@ -86,7 +86,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "high_threshold" => Some(4),
             _ => None,
         },
-        "FilterBiquad" => match lower.as_str() {
+        "BiquadFilter" => match lower.as_str() {
             "freq" | "frequency" | "cutoff" => Some(0),
             "q" | "res" | "resonance" => Some(1),
             "gain" | "gain_db" => Some(2),

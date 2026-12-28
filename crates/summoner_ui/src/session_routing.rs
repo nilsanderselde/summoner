@@ -871,6 +871,25 @@ pub fn remove_midi_mapping(project: &mut ProjectConfig, index: usize) -> bool {
     true
 }
 
+fn parse_master_node_param(param_id: &str) -> Option<(usize, &str)> {
+    let prefix_len = ["master.node.", "master."]
+        .iter()
+        .find(|p| {
+            param_id.len() > p.len()
+                && param_id
+                    .get(..p.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(p))
+        })?
+        .len();
+    let rest = &param_id[prefix_len..];
+    let (idx_str, param_name) = rest.split_once('.')?;
+    if idx_str.is_empty() || !idx_str.bytes().all(|b| b.is_ascii_digit()) || param_name.is_empty() {
+        return None;
+    }
+    let idx = idx_str.parse::<usize>().ok()?;
+    Some((idx, param_name))
+}
+
 /// Apply an incoming hardware MIDI CC event (`channel_0based` 0..=15, `cc` 0..=127, `value_7bit` 0..=127)
 /// to any matching `project.midi_mappings` entries.
 pub fn apply_midi_cc(
@@ -919,6 +938,51 @@ pub fn apply_midi_cc(
                     pan: val,
                 });
             }
+        } else if m.param_id == "track.send_level" {
+            if let Some(tid) = m.track_id {
+                let target_return_id = session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == tid)
+                    .and_then(|t| t.sends.first().map(|s| s.target_track_id))
+                    .or_else(|| {
+                        session
+                            .project
+                            .tracks
+                            .iter()
+                            .find(|t| t.is_return_track && t.id != tid)
+                            .map(|t| t.id)
+                    });
+                if let Some(ret_id) = target_return_id {
+                    any |= session.apply(crate::command::Command::SetTrackSend {
+                        source_track_id: tid,
+                        target_return_id: ret_id,
+                        amount: val,
+                    });
+                }
+            }
+        } else if m.param_id == "master.gain" {
+            // Accept either dB ranges (e.g. -24..=12 matching master_trim_db) or
+            // linear gain ranges (e.g. 0..=1.5 matching automation_view's master.gain).
+            let db = if m.min_val >= 0.0 && m.max_val >= 0.0 && m.min_val <= 2.0 && m.max_val <= 2.0
+            {
+                if val <= 1e-4 {
+                    -36.0
+                } else {
+                    20.0 * val.log10()
+                }
+            } else {
+                val
+            };
+            any |= session.apply(crate::command::Command::SetMasterTrimDb(db));
+        } else if let Some((node_idx, param_name)) = parse_master_node_param(&m.param_id) {
+            any |= session.apply(crate::command::Command::SetDeviceParam {
+                target: crate::command::DeviceTarget::Master,
+                node_idx,
+                param: param_name.to_string(),
+                value: val,
+            });
         } else if let Some(rest) = m.param_id.strip_prefix('n') {
             if let Some((idx_str, param_name)) = rest.split_once('.') {
                 if let Ok(node_idx) = idx_str.parse::<usize>() {

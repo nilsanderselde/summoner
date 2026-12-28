@@ -656,3 +656,16 @@ fn test_fx_glide_and_arp_route_pitch_param_id_by_node_kind() {
     let preset_params = collect_pitch_params(&build_track(&["EffectDelay"]), 1);
     assert!(preset_params.is_empty());
 }
+
+#[test]
+fn test_biquad_filter_canonical_and_alias_param_resolution() {
+    assert_eq!(
+        resolve_param_id_for_kind(Some("BiquadFilter"), "gain_db"),
+        2
+    );
+    assert_eq!(resolve_param_id_for_kind(Some("FilterBiquad"), "gain"), 2);
+    assert_eq!(
+        resolve_param_id_for_kind(Some("BiquadFilter"), "filter_type"),
+        3
+    );
+}
