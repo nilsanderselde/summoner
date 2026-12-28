@@ -158,36 +158,65 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 let is_root = midi.rem_euclid(12) == root_pc;
                 let black = is_black_key(midi);
 
-                // Left keyboard key
+                // Left keyboard key (skeuomorphic ivory/ebony piano key)
                 let key_rect = Rect::from_min_size(
                     Pos2::new(full_rect.left(), y),
                     egui::vec2(KEY_W - 1.0, ROW_H),
                 );
-                let key_fill = if is_root {
-                    Color32::from_rgba_unmultiplied(
-                        ctx.track_color.r(),
-                        ctx.track_color.g(),
-                        ctx.track_color.b(),
-                        0x66,
-                    )
-                } else if black {
-                    pal.bg
-                } else {
-                    pal.card
-                };
-                p.rect_filled(key_rect, Rounding::same(1.0), key_fill);
+                let ivory = Color32::from_rgb(224, 228, 235);
+                let ebony = Color32::from_rgb(24, 28, 36);
+                p.rect_filled(key_rect, Rounding::same(1.0), ivory);
+                if black {
+                    let black_rect = Rect::from_min_size(
+                        Pos2::new(full_rect.left(), y + 1.0),
+                        egui::vec2((KEY_W - 1.0) * 0.66, ROW_H - 2.0),
+                    );
+                    p.rect_filled(black_rect, Rounding::same(1.5), ebony);
+                    p.line_segment(
+                        [
+                            Pos2::new(black_rect.left() + 1.0, black_rect.top() + 1.0),
+                            Pos2::new(black_rect.right() - 1.0, black_rect.top() + 1.0),
+                        ],
+                        Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 45)),
+                    );
+                }
                 p.rect_stroke(
                     key_rect,
                     Rounding::same(1.0),
-                    Stroke::new(0.5_f32, pal.border),
+                    Stroke::new(0.5_f32, Color32::from_rgba_unmultiplied(0, 0, 0, 90)),
                 );
+                if is_root {
+                    p.circle_filled(
+                        Pos2::new(key_rect.right() - 5.0, key_rect.center().y),
+                        3.0,
+                        ctx.track_color,
+                    );
+                } else if in_scale {
+                    p.circle_filled(
+                        Pos2::new(key_rect.right() - 5.0, key_rect.center().y),
+                        1.8,
+                        Color32::from_rgba_unmultiplied(
+                            ctx.track_color.r(),
+                            ctx.track_color.g(),
+                            ctx.track_color.b(),
+                            130,
+                        ),
+                    );
+                }
                 if midi.rem_euclid(12) == 0 || is_root || *ctx.scale_fold {
+                    let lbl_col = if black {
+                        Color32::from_rgb(215, 220, 230)
+                    } else if is_root {
+                        Color32::from_rgb(16, 20, 28)
+                    } else {
+                        Color32::from_rgb(65, 72, 86)
+                    };
                     p.text(
-                        key_rect.left_center() + egui::vec2(4.0, 0.0),
+                        key_rect.left_center() + egui::vec2(3.5, 0.0),
                         egui::Align2::LEFT_CENTER,
                         catalog::midi_note_name(midi as f64),
-                        egui::FontId::monospace(9.5),
-                        if is_root { pal.text } else { pal.text_muted },
+                        egui::FontId::monospace(9.0),
+                        lbl_col,
                     );
                 }
 
@@ -259,14 +288,41 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             Pos2::new(x + 2.0, y + 1.5),
                             egui::vec2(COL_W - 4.0, ROW_H - 3.0),
                         );
-                        let alpha = (140.0 + step.velocity.clamp(0.0, 1.0) * 115.0) as u8;
+                        let alpha = (145.0 + step.velocity.clamp(0.0, 1.0) * 110.0) as u8;
                         let fill = Color32::from_rgba_unmultiplied(
                             ctx.track_color.r(),
                             ctx.track_color.g(),
                             ctx.track_color.b(),
                             alpha,
                         );
+                        if ctx.playhead_step == Some(si) {
+                            p.rect_filled(
+                                nrect.expand(1.5),
+                                Rounding::same(4.0),
+                                Color32::from_rgba_unmultiplied(
+                                    pal.play_green.r(),
+                                    pal.play_green.g(),
+                                    pal.play_green.b(),
+                                    90,
+                                ),
+                            );
+                        }
                         p.rect_filled(nrect, Rounding::same(3.0), fill);
+                        p.line_segment(
+                            [
+                                Pos2::new(nrect.left() + 2.0, nrect.top() + 1.0),
+                                Pos2::new(nrect.right() - 2.0, nrect.top() + 1.0),
+                            ],
+                            Stroke::new(
+                                1.0_f32,
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 75),
+                            ),
+                        );
+                        p.rect_stroke(
+                            nrect,
+                            Rounding::same(3.0),
+                            Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(0, 0, 0, 80)),
+                        );
                         p.text(
                             nrect.center(),
                             egui::Align2::CENTER_CENTER,
