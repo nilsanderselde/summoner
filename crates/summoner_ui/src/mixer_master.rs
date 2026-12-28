@@ -131,60 +131,87 @@ pub fn draw_master_strip(
                 });
 
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(format!(
-                        "Trim {:+.1} dB",
-                        session.project.transport.master_trim_db
+                // Recessed hardware LCD telemetry readout (Trim / Peak / LUFS / CLIP)
+                egui::Frame::none()
+                    .fill(Color32::from_rgb(10, 14, 18))
+                    .stroke(Stroke::new(
+                        1.0_f32,
+                        if peaks.0 >= 0.99 || peaks.1 >= 0.99 {
+                            Color32::from_rgb(0xef, 0x44, 0x44)
+                        } else {
+                            pal.border
+                        },
                     ))
-                    .monospace()
-                    .small()
-                    .color(pal.text),
-                );
-                let peak_max = peaks.0.max(peaks.1);
-                ui.label(
-                    RichText::new(format!("Peak {}", crate::mixer_strip::format_db(peak_max)))
-                        .monospace()
-                        .small()
-                        .color(pal.text_muted),
-                );
-                let lufs_txt = if master_lufs <= -69.5 {
-                    "-inf LUFS".to_string()
-                } else {
-                    format!("{master_lufs:.1} LUFS")
-                };
-                ui.label(
-                    RichText::new(lufs_txt)
-                        .monospace()
-                        .small()
-                        .color(pal.text_muted),
-                );
-                if peaks.0 >= 0.99 || peaks.1 >= 0.99 {
-                    ui.label(
-                        RichText::new("CLIP")
-                            .small()
-                            .strong()
-                            .color(Color32::from_rgb(0xef, 0x44, 0x44))
-                            .background_color(Color32::from_rgba_unmultiplied(
-                                0xef, 0x44, 0x44, 0x28,
-                            )),
-                    );
-                }
+                    .rounding(Rounding::same(4.0))
+                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                    .show(ui, |ui| {
+                        ui.set_min_width(108.0);
+                        ui.vertical_centered(|ui| {
+                            ui.label(
+                                RichText::new(format!(
+                                    "Trim {:+.1} dB",
+                                    session.project.transport.master_trim_db
+                                ))
+                                .monospace()
+                                .small()
+                                .color(pal.solo_cyan),
+                            );
+                            let peak_max = peaks.0.max(peaks.1);
+                            ui.label(
+                                RichText::new(format!(
+                                    "Peak {}",
+                                    crate::mixer_strip::format_db(peak_max)
+                                ))
+                                .monospace()
+                                .small()
+                                .color(pal.play_green),
+                            );
+                            let lufs_txt = if master_lufs <= -69.5 {
+                                "-inf LUFS".to_string()
+                            } else {
+                                format!("{master_lufs:.1} LUFS")
+                            };
+                            ui.label(
+                                RichText::new(lufs_txt)
+                                    .monospace()
+                                    .small()
+                                    .color(pal.text_muted),
+                            );
+                            if peaks.0 >= 0.99 || peaks.1 >= 0.99 {
+                                ui.label(
+                                    RichText::new("CLIP")
+                                        .small()
+                                        .strong()
+                                        .color(Color32::from_rgb(0xef, 0x44, 0x44))
+                                        .background_color(Color32::from_rgba_unmultiplied(
+                                            0xef, 0x44, 0x44, 0x28,
+                                        )),
+                                );
+                            }
+                        });
+                    });
 
                 ui.add_space(6.0);
                 let mut tune = session.project.transport.master_tune_cents;
-                let tune_resp = ui
-                    .add(
-                        egui::DragValue::new(&mut tune)
-                            .range(-50.0..=50.0)
-                            .speed(0.5)
-                            .prefix("Tune ")
-                            .suffix(" c")
-                            .fixed_decimals(1),
-                    )
-                    .on_hover_text("Master pitch tuning in cents (double-click resets)");
-                if tune_resp.double_clicked() {
+                let (tune_changed, tune_reset) = crate::knob::rotary_knob(
+                    ui,
+                    ui.id().with("mixer_master_tune_knob"),
+                    &mut tune,
+                    &crate::knob::KnobSpec {
+                        min: -50.0,
+                        max: 50.0,
+                        default: 0.0,
+                        bipolar: true,
+                        logarithmic: false,
+                        diameter: 28.0,
+                        accent: pal.accent,
+                        label: "Tune",
+                        unit: "c",
+                    },
+                );
+                if tune_reset {
                     session.apply(Command::SetMasterTuneCents(0.0));
-                } else if tune_resp.changed() {
+                } else if tune_changed {
                     session.apply(Command::SetMasterTuneCents(tune));
                 }
 
