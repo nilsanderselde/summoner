@@ -655,3 +655,171 @@ fn test_fx_glide_short_gate_legato_overlap_and_scale_tempo_map() {
         .collect();
     assert_eq!(notes, vec![60, 60, 61]);
 }
+
+#[test]
+fn test_sidechain_route_dest_node_offset_with_instrument_preset() {
+    use summoner_project::schema::SidechainRouteConfig;
+
+    let temp_dir = std::env::temp_dir().join("summoner_engine_sidechain_dest_offset_test");
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).unwrap();
+
+    let wav_path = temp_dir.join("tone.wav");
+    {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&wav_path, spec).unwrap();
+        for i in 0..4_800 {
+            let s = ((TAU * 440.0 * i as f32 / 48_000.0).sin() * 20_000.0) as i16;
+            w.write_sample(s).unwrap();
+        }
+        w.finalize().unwrap();
+    }
+    let sfz_path = temp_dir.join("tone.sfz");
+    fs::write(
+        &sfz_path,
+        "<region> sample=tone.wav lokey=0 hikey=127 pitch_keycenter=60 loop_mode=loop_continuous\n",
+    )
+    .unwrap();
+
+    let mut proj = ProjectConfig::default();
+    proj.transport.sample_rate = 48_000;
+    proj.transport.bpm = 120.0;
+    proj.tracks = vec![
+        TrackConfig {
+            id: 1,
+            name: "PresetWithComp".into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: true,
+            instrument_preset: Some(sfz_path.to_string_lossy().to_string()),
+            // Schema index 0 lives at runtime index 1 because instrument_preset occupies slot 0.
+            nodes: vec![NodeConfig {
+                kind: "CompressorNode".into(),
+                params: Default::default(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+        TrackConfig {
+            id: 2,
+            name: "KeySrc".into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: false,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 110.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        },
+    ];
+    proj.sidechain_routes.push(SidechainRouteConfig {
+        source_track_id: 2,
+        dest_track_id: 1,
+        dest_node_idx: Some(0),
+        send_gain: 1.0,
+        is_pre_fader: false,
+        hpf_hz: 0.0,
+        lpf_hz: 0.0,
+        threshold_db: -18.0,
+        ratio: 4.0,
+        attack_ms: 1.0,
+        release_ms: 50.0,
+        route_to_aux_input: true,
+        enabled: true,
+    });
+
+    let runner = GraphRunner::new(&proj);
+    assert_eq!(runner.tracks[0].nodes.len(), 2);
+    assert_eq!(
+        runner.sidechain_routes.len(),
+        1,
+        "expected compiled sidechain route"
+    );
+    assert_eq!(
+        runner.sidechain_routes[0].dest_node_idx,
+        Some(1),
+        "sidechain route dest_node_idx=0 must be offset to runtime node 1"
+    );
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_fx_glide_and_arp_skip_non_pitch_physical_models() {
+    use super::schedule::build_schedule_with_transport_and_offset;
+    use summoner_core::node::NodeEvent;
+    use summoner_project::schema::TransportConfig;
+
+    let transport = TransportConfig {
+        sample_rate: 48_000,
+        bpm: 120.0,
+        ..Default::default()
+    };
+
+    for kind in [
+        "PipeOrganNode",
+        "WaveguideBrassNode",
+        "VocalTractNode",
+        "ShakuhachiNode",
+        "HurdyGurdyNode",
+        "GlassArmonicaNode",
+        "FreeReedNode",
+        "Clavinet",
+        "Acid303Synth",
+    ] {
+        let mut step0 = TrackerStepConfig {
+            note: 69.0,
+            velocity: 0.9,
+            gate: 0.5,
+            active: true,
+            ..Default::default()
+        };
+        step0.param_locks.insert("fx.arp".into(), 0x37 as f32);
+
+        let mut step1 = TrackerStepConfig {
+            note: 81.0,
+            velocity: 0.9,
+            gate: 0.5,
+            active: true,
+            ..Default::default()
+        };
+        step1.param_locks.insert("fx.glide".into(), 100.0);
+
+        let tc = TrackConfig {
+            id: 1,
+            name: kind.into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: true,
+            nodes: vec![NodeConfig {
+                kind: kind.into(),
+                params: Default::default(),
+                plugin_state: None,
+            }],
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 1.0,
+                steps: vec![step0, step1],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let sched = build_schedule_with_transport_and_offset(&tc, &[], &transport, 0);
+        let pitch_events: Vec<_> = sched
+            .iter()
+            .filter(|e| matches!(e.event, NodeEvent::SetParam { id: 0, .. }))
+            .collect();
+        assert!(
+            pitch_events.is_empty(),
+            "{kind} must not receive fx.glide/fx.arp SetParam {{ id: 0, value: hz }}, got {pitch_events:?}"
+        );
+    }
+}

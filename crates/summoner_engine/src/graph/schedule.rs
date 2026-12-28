@@ -29,8 +29,8 @@ pub(super) fn build_schedule(
 pub(super) fn is_mixer_automation_param(param_id: &str) -> bool {
     param_id.eq_ignore_ascii_case("track.gain")
         || param_id.eq_ignore_ascii_case("track.pan")
-        || param_id.eq_ignore_ascii_case("send.0")
         || param_id.eq_ignore_ascii_case("track.send")
+        || (param_id.len() > 5 && param_id[..5].eq_ignore_ascii_case("send."))
 }
 
 fn is_track_scale_automation_param(param_id: &str) -> bool {
@@ -229,9 +229,9 @@ pub(super) fn build_schedule_with_transport(
 }
 
 /// Resolve `(target_node, param_id)` for tracker pitch modulation (`fx.glide` / `fx.arp`).
-/// Returns `None` when the target node is a known composite without a pitch `SetParam` arm
-/// (e.g. `AetherSynth`, where `id: 0` is `osc_mix`), or when a leading node (`node_offset > 0`,
-/// e.g. `instrument_preset`) occupies runtime slot `0`.
+/// Uses an explicit allowlist of known pitch-capable oscillators/synths where the resolved
+/// parameter ID genuinely controls pitch in Hz, returning `None` for all other nodes or when
+/// a leading node (`node_offset > 0`, e.g. `instrument_preset`) occupies runtime slot `0`.
 fn resolve_pitch_param_target(
     tc: &summoner_project::schema::TrackConfig,
     node_offset: usize,
@@ -245,21 +245,23 @@ fn resolve_pitch_param_target(
     let kind = first_node.kind.as_str();
     let canonical = super::factory::NodeFactory::resolve_canonical(kind).unwrap_or(kind);
     match canonical {
-        "AetherSynth"
-        | "GlitchAetherMachine"
-        | "DrumMachineDevice"
-        | "GranularSynthNode"
-        | "BowedString"
-        | "Koto"
-        | "ConcertGrandPiano"
-        | "SamplerDevice"
-        | "TonewheelOrganNode"
-        | "SitarNode"
-        | "ElectricPianoNode" => None,
-        _ => {
+        "OscSine"
+        | "OscSaw"
+        | "OscTriangle"
+        | "OscPulse"
+        | "OscWavetable"
+        | "OscLFO"
+        | "PluckSynth"
+        | "PluckedStringNode"
+        | "FmOperatorPair"
+        | "GlitchPercussionSynth"
+        | "SpringLattice"
+        | "CyberpunkSubSynth"
+        | "AtmosphericPadSynth" => {
             let param_id = resolve_param_id_for_kind(Some(kind), "freq");
             Some((Some(node_offset), param_id))
         }
+        _ => None,
     }
 }
 

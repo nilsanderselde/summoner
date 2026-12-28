@@ -588,3 +588,98 @@ fn test_render_project_to_wav_with_options_24bit_lufs_dither() {
     let _ = std::fs::remove_file(&out_legacy);
     let _ = std::fs::remove_file(&out_24);
 }
+
+#[test]
+fn test_freeze_track_in_place_does_not_double_apply_master_fx_or_trim() {
+    use summoner_project::schema::{
+        AutomationEventConfig, AutomationLaneConfig, NodeConfig, SequenceConfig, TrackConfig,
+        TrackerStepConfig,
+    };
+
+    let mut project = ProjectConfig::default();
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.transport.master_trim_db = -6.0;
+    project.master_nodes = vec![NodeConfig {
+        kind: "GainNode".to_string(),
+        params: [("gain".to_string(), 0.5)].into_iter().collect(),
+        plugin_state: None,
+    }];
+    project.tracks = vec![TrackConfig {
+        id: 10,
+        name: "Lead".to_string(),
+        channels: 2,
+        gain: 1.0,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![TrackerStepConfig {
+                note: 69.0,
+                velocity: 1.0,
+                gate: 1.0,
+                active: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
+    // Include a send.1 automation lane that should be stripped from the freeze render.
+    project.automation_lanes.push(AutomationLaneConfig {
+        track_id: 10,
+        node_idx: None,
+        param_id: "send.1".to_string(),
+        events: vec![AutomationEventConfig::at_frame(0, 0.5)],
+    });
+
+    let render = |proj: &ProjectConfig| -> Vec<f32> {
+        let mut runner = GraphRunner::new(proj);
+        const BLOCK: usize = 64;
+        let mut out_l = [0.0f32; BLOCK];
+        let mut out_r = [0.0f32; BLOCK];
+        let mut acc = Vec::with_capacity(512);
+        for b in 0..8 {
+            out_l.fill(0.0);
+            out_r.fill(0.0);
+            let mut ctx = ProcessContext::new(48_000, 120.0, (b * BLOCK) as u64);
+            ctx.is_playing = true;
+            runner.process_block(BLOCK, &ctx, &mut [&mut out_l, &mut out_r]);
+            acc.extend_from_slice(&out_l);
+        }
+        acc
+    };
+
+    let unfrozen = render(&project);
+    let unfrozen_rms = (unfrozen.iter().map(|s| s * s).sum::<f32>() / unfrozen.len() as f32).sqrt();
+    assert!(
+        unfrozen_rms > 0.05,
+        "unfrozen output must be audible, got rms={unfrozen_rms}"
+    );
+
+    let frames = freeze_track_in_place(&mut project, 10, Some(1024))
+        .expect("freeze_track_in_place should succeed");
+    assert_eq!(frames, 1024);
+
+    // Frozen buffer itself must be pre-master-FX/trim (near full-scale sine, not halved twice).
+    let frozen_buf = project.tracks[0].frozen_buffer.as_ref().unwrap();
+    let raw_l: Vec<f32> = frozen_buf.iter().step_by(2).take(512).copied().collect();
+    let raw_rms = (raw_l.iter().map(|s| s * s).sum::<f32>() / raw_l.len() as f32).sqrt();
+    assert!(
+        raw_rms > unfrozen_rms * 2.5,
+        "frozen buffer must be pre-master-FX/trim: raw_rms={raw_rms}, unfrozen_rms={unfrozen_rms}"
+    );
+
+    // Frozen playback goes through master_nodes and master_trim_db once, matching unfrozen render.
+    let frozen = render(&project);
+    let frozen_rms = (frozen.iter().map(|s| s * s).sum::<f32>() / frozen.len() as f32).sqrt();
+    assert!(
+        (frozen_rms - unfrozen_rms).abs() < 0.01,
+        "frozen playback RMS must match unfrozen without double attenuation: frozen={frozen_rms}, unfrozen={unfrozen_rms}"
+    );
+}

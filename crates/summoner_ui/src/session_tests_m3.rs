@@ -1269,3 +1269,172 @@ fn device_reorder_duplicate_remove_remaps_all_bindings() {
     assert_eq!(s.project.midi_mappings[2].track_id, Some(other_tid));
     assert_eq!(s.project.midi_mappings[2].param_id, "n0.gain");
 }
+
+#[test]
+fn master_device_ops_remap_automation_lanes() {
+    use summoner_project::schema::{AutomationEventConfig, AutomationLaneConfig};
+
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Master,
+        kinds: vec![
+            "GainNode".to_string(),
+            "BitcrusherNode".to_string(),
+            "WavefolderNode".to_string(),
+        ],
+    }));
+    // Structured node_idx, legacy master.node.<idx>.<param>, short master.<idx>.<param>,
+    // combined node_idx + prefix, and master.gain (untouched)
+    s.project.automation_lanes = vec![
+        AutomationLaneConfig {
+            track_id: 0,
+            node_idx: Some(0),
+            param_id: "gain".to_string(),
+            events: vec![AutomationEventConfig::at_beat(0.0, 0.8)],
+        },
+        AutomationLaneConfig {
+            track_id: 0,
+            node_idx: None,
+            param_id: "master.node.1.gain".to_string(),
+            events: vec![AutomationEventConfig::at_beat(0.0, 0.5)],
+        },
+        AutomationLaneConfig {
+            track_id: 0,
+            node_idx: None,
+            param_id: "master.2.drive".to_string(),
+            events: vec![AutomationEventConfig::at_beat(0.0, 2.0)],
+        },
+        AutomationLaneConfig {
+            track_id: 0,
+            node_idx: Some(2),
+            param_id: "master.node.2.folds".to_string(),
+            events: vec![AutomationEventConfig::at_beat(0.0, 3.0)],
+        },
+        AutomationLaneConfig {
+            track_id: 0,
+            node_idx: None,
+            param_id: "master.gain".to_string(),
+            events: vec![AutomationEventConfig::at_beat(0.0, 1.0)],
+        },
+    ];
+
+    // Move 2 -> 0: [Wavefolder(0), Gain(1), Bitcrusher(2)]
+    assert!(s.apply(Command::MoveDevice {
+        target: DeviceTarget::Master,
+        from_idx: 2,
+        to_idx: 0,
+    }));
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(1));
+    assert_eq!(s.project.automation_lanes[1].param_id, "master.node.2.gain");
+    assert_eq!(s.project.automation_lanes[2].param_id, "master.0.drive");
+    assert_eq!(s.project.automation_lanes[3].node_idx, Some(0));
+    assert_eq!(
+        s.project.automation_lanes[3].param_id,
+        "master.node.0.folds"
+    );
+    assert_eq!(s.project.automation_lanes[4].param_id, "master.gain");
+
+    // Duplicate 0: [Wavefolder(0), Wavefolder(1), Gain(2), Bitcrusher(3)]
+    assert!(s.apply(Command::DuplicateDevice {
+        target: DeviceTarget::Master,
+        node_idx: 0,
+    }));
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(2));
+    assert_eq!(s.project.automation_lanes[1].param_id, "master.node.3.gain");
+    assert_eq!(s.project.automation_lanes[2].param_id, "master.0.drive");
+    assert_eq!(s.project.automation_lanes[3].node_idx, Some(0));
+    assert_eq!(
+        s.project.automation_lanes[3].param_id,
+        "master.node.0.folds"
+    );
+    assert_eq!(s.project.automation_lanes[4].param_id, "master.gain");
+
+    // Remove 3 (Bitcrusher) -> drops legacy master.node.3.gain
+    assert!(s.apply(Command::RemoveDevice {
+        target: DeviceTarget::Master,
+        node_idx: 3,
+    }));
+    assert_eq!(s.project.automation_lanes.len(), 4);
+    assert!(s
+        .project
+        .automation_lanes
+        .iter()
+        .all(|l| !l.param_id.contains("master.node.3")));
+
+    // Remove 0 (Wavefolder) -> drops structured node_idx=0 and master.0.drive; shifts Gain 2 -> 1
+    assert!(s.apply(Command::RemoveDevice {
+        target: DeviceTarget::Master,
+        node_idx: 0,
+    }));
+    assert_eq!(s.project.automation_lanes.len(), 2);
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(1));
+    assert_eq!(s.project.automation_lanes[0].param_id, "gain");
+    assert_eq!(s.project.automation_lanes[1].param_id, "master.gain");
+}
+
+#[test]
+fn track_device_ops_remap_sidechain_routes() {
+    use summoner_project::schema::SidechainRouteConfig;
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let src_tid = s.project.tracks[1].id;
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Track(tid),
+        kinds: vec![
+            "GainNode".to_string(),
+            "CompressorNode".to_string(),
+            "FilterSVF".to_string(),
+        ],
+    }));
+    s.project.sidechain_routes = vec![
+        SidechainRouteConfig {
+            source_track_id: src_tid,
+            dest_track_id: tid,
+            dest_node_idx: Some(1),
+            ..Default::default()
+        },
+        SidechainRouteConfig {
+            source_track_id: src_tid,
+            dest_track_id: tid,
+            dest_node_idx: Some(2),
+            ..Default::default()
+        },
+        SidechainRouteConfig {
+            source_track_id: src_tid,
+            dest_track_id: tid,
+            dest_node_idx: None,
+            ..Default::default()
+        },
+        SidechainRouteConfig {
+            source_track_id: tid,
+            dest_track_id: src_tid,
+            dest_node_idx: Some(1),
+            ..Default::default()
+        },
+    ];
+
+    // Move 2 -> 0: [FilterSVF(0), Gain(1), Compressor(2)]
+    assert!(s.apply(Command::MoveDevice {
+        target: DeviceTarget::Track(tid),
+        from_idx: 2,
+        to_idx: 0,
+    }));
+    assert_eq!(s.project.sidechain_routes[0].dest_node_idx, Some(2));
+    assert_eq!(s.project.sidechain_routes[1].dest_node_idx, Some(0));
+    assert_eq!(s.project.sidechain_routes[2].dest_node_idx, None);
+    assert_eq!(s.project.sidechain_routes[3].dest_node_idx, Some(1));
+
+    // Remove 0 (FilterSVF): drops route targeting 0, shifts Compressor 2 -> 1
+    assert!(s.apply(Command::RemoveDevice {
+        target: DeviceTarget::Track(tid),
+        node_idx: 0,
+    }));
+    assert_eq!(s.project.sidechain_routes.len(), 3);
+    assert_eq!(s.project.sidechain_routes[0].dest_track_id, tid);
+    assert_eq!(s.project.sidechain_routes[0].dest_node_idx, Some(1));
+    assert_eq!(s.project.sidechain_routes[1].dest_track_id, tid);
+    assert_eq!(s.project.sidechain_routes[1].dest_node_idx, None);
+    assert_eq!(s.project.sidechain_routes[2].dest_track_id, src_tid);
+    assert_eq!(s.project.sidechain_routes[2].dest_node_idx, Some(1));
+}

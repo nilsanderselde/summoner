@@ -441,10 +441,11 @@ impl GraphRunner {
                 project.tracks.iter().position(|t| t.id == r.dest_track_id),
             ) {
                 if src_idx != dest_idx {
+                    let dest_offset = track_node_offsets.get(dest_idx).copied().unwrap_or(0);
                     sidechain_routes.push(CompiledSidechainRoute {
                         source_idx: src_idx,
                         dest_idx,
-                        dest_node_idx: r.dest_node_idx,
+                        dest_node_idx: r.dest_node_idx.map(|idx| idx + dest_offset),
                         send_gain: r.send_gain,
                         is_pre_fader: r.is_pre_fader,
                         hpf_hz: r.hpf_hz,

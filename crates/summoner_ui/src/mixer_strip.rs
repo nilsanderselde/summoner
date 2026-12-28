@@ -255,100 +255,107 @@ pub fn draw_channel_strip(
                 });
 
                 // Low-cut (HPF) & High-cut (LPF) rotary console filter pots
-                egui::Grid::new(("mixer_filters_grid", track.id))
-                    .num_columns(2)
-                    .min_col_width(64.0)
-                    .spacing([4.0, 2.0])
-                    .show(ui, |ui| {
-                        let mut lc = track.low_cut_hz.unwrap_or(20.0);
-                        let mut lc_changed = false;
-                        let mut lc_reset = false;
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(64.0, 0.0),
-                            egui::Layout::top_down(egui::Align::Center),
-                            |ui| {
-                                ui.set_width(64.0);
-                                (lc_changed, lc_reset) = crate::knob::rotary_knob(
-                                    ui,
-                                    ui.id().with(("mixer_hpf_knob", track.id)),
-                                    &mut lc,
-                                    &crate::knob::KnobSpec {
-                                        min: 20.0,
-                                        max: 2000.0,
-                                        default: 20.0,
-                                        bipolar: false,
-                                        logarithmic: true,
-                                        diameter: 24.0,
-                                        accent: if track.low_cut_hz.is_some() {
-                                            pal.play_green
-                                        } else {
-                                            pal.text_muted
+                ui.horizontal(|ui| {
+                    let grid_w = 64.0 * 2.0 + 4.0;
+                    let pad = ((ui.available_width() - grid_w) * 0.5).max(0.0);
+                    if pad > 0.0 {
+                        ui.add_space(pad);
+                    }
+                    egui::Grid::new(("mixer_filters_grid", track.id))
+                        .num_columns(2)
+                        .min_col_width(64.0)
+                        .spacing([4.0, 2.0])
+                        .show(ui, |ui| {
+                            let mut lc = track.low_cut_hz.unwrap_or(20.0);
+                            let mut lc_changed = false;
+                            let mut lc_reset = false;
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(64.0, 0.0),
+                                egui::Layout::top_down(egui::Align::Center),
+                                |ui| {
+                                    ui.set_width(64.0);
+                                    (lc_changed, lc_reset) = crate::knob::rotary_knob(
+                                        ui,
+                                        ui.id().with(("mixer_hpf_knob", track.id)),
+                                        &mut lc,
+                                        &crate::knob::KnobSpec {
+                                            min: 20.0,
+                                            max: 2000.0,
+                                            default: 20.0,
+                                            bipolar: false,
+                                            logarithmic: true,
+                                            diameter: 24.0,
+                                            accent: if track.low_cut_hz.is_some() {
+                                                pal.play_green
+                                            } else {
+                                                pal.text_muted
+                                            },
+                                            label: "HPF",
+                                            unit: "Hz",
                                         },
-                                        label: "HPF",
-                                        unit: "Hz",
-                                    },
-                                );
-                            },
-                        );
-                        if lc_reset {
-                            session.apply(Command::SetTrackFilters {
-                                track_id: track.id,
-                                low_cut_hz: None,
-                                high_cut_hz: track.high_cut_hz,
-                            });
-                        } else if lc_changed {
-                            session.apply(Command::SetTrackFilters {
-                                track_id: track.id,
-                                low_cut_hz: if lc <= 21.0 { None } else { Some(lc) },
-                                high_cut_hz: track.high_cut_hz,
-                            });
-                        }
+                                    );
+                                },
+                            );
+                            if lc_reset {
+                                session.apply(Command::SetTrackFilters {
+                                    track_id: track.id,
+                                    low_cut_hz: None,
+                                    high_cut_hz: track.high_cut_hz,
+                                });
+                            } else if lc_changed {
+                                session.apply(Command::SetTrackFilters {
+                                    track_id: track.id,
+                                    low_cut_hz: if lc <= 21.0 { None } else { Some(lc) },
+                                    high_cut_hz: track.high_cut_hz,
+                                });
+                            }
 
-                        let mut hc = track.high_cut_hz.unwrap_or(20_000.0);
-                        let mut hc_changed = false;
-                        let mut hc_reset = false;
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(64.0, 0.0),
-                            egui::Layout::top_down(egui::Align::Center),
-                            |ui| {
-                                ui.set_width(64.0);
-                                (hc_changed, hc_reset) = crate::knob::rotary_knob(
-                                    ui,
-                                    ui.id().with(("mixer_lpf_knob", track.id)),
-                                    &mut hc,
-                                    &crate::knob::KnobSpec {
-                                        min: 500.0,
-                                        max: 20_000.0,
-                                        default: 20_000.0,
-                                        bipolar: false,
-                                        logarithmic: true,
-                                        diameter: 24.0,
-                                        accent: if track.high_cut_hz.is_some() {
-                                            pal.play_green
-                                        } else {
-                                            pal.text_muted
+                            let mut hc = track.high_cut_hz.unwrap_or(20_000.0);
+                            let mut hc_changed = false;
+                            let mut hc_reset = false;
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(64.0, 0.0),
+                                egui::Layout::top_down(egui::Align::Center),
+                                |ui| {
+                                    ui.set_width(64.0);
+                                    (hc_changed, hc_reset) = crate::knob::rotary_knob(
+                                        ui,
+                                        ui.id().with(("mixer_lpf_knob", track.id)),
+                                        &mut hc,
+                                        &crate::knob::KnobSpec {
+                                            min: 500.0,
+                                            max: 20_000.0,
+                                            default: 20_000.0,
+                                            bipolar: false,
+                                            logarithmic: true,
+                                            diameter: 24.0,
+                                            accent: if track.high_cut_hz.is_some() {
+                                                pal.play_green
+                                            } else {
+                                                pal.text_muted
+                                            },
+                                            label: "LPF",
+                                            unit: "Hz",
                                         },
-                                        label: "LPF",
-                                        unit: "Hz",
-                                    },
-                                );
-                            },
-                        );
-                        if hc_reset {
-                            session.apply(Command::SetTrackFilters {
-                                track_id: track.id,
-                                low_cut_hz: track.low_cut_hz,
-                                high_cut_hz: None,
-                            });
-                        } else if hc_changed {
-                            session.apply(Command::SetTrackFilters {
-                                track_id: track.id,
-                                low_cut_hz: track.low_cut_hz,
-                                high_cut_hz: if hc >= 19_900.0 { None } else { Some(hc) },
-                            });
-                        }
-                        ui.end_row();
-                    });
+                                    );
+                                },
+                            );
+                            if hc_reset {
+                                session.apply(Command::SetTrackFilters {
+                                    track_id: track.id,
+                                    low_cut_hz: track.low_cut_hz,
+                                    high_cut_hz: None,
+                                });
+                            } else if hc_changed {
+                                session.apply(Command::SetTrackFilters {
+                                    track_id: track.id,
+                                    low_cut_hz: track.low_cut_hz,
+                                    high_cut_hz: if hc >= 19_900.0 { None } else { Some(hc) },
+                                });
+                            }
+                            ui.end_row();
+                        });
+                });
 
                 // Gain staging trim (In/Out dB) & stereo Pan Law popover
                 let trim_modified = track.input_gain_db.abs() > 0.05

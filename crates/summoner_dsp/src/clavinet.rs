@@ -1000,11 +1000,59 @@ impl AudioNode for Clavinet {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 self.note_on_with_freq(note, velocity, ctx.note_to_hz(note as i32));
             }
             NodeEvent::NoteOff { note } => self.note_off(note),
+            NodeEvent::SetParam { id: 0, value } => {
+                self.master_level = value.clamp(0.0, 2.0);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.anvil_hardness = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.yarn_damping = value.clamp(0.0, 1.0);
+                self.apply_voice_parameters();
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.pickup_blend = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.pickup_phase_deg = value.clamp(0.0, 180.0);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.pickup_mode = match value.round().clamp(0.0, 3.0) as u8 {
+                    0 => ClavinetPickupSelection::NeckOnly,
+                    1 => ClavinetPickupSelection::BridgeOnly,
+                    2 => ClavinetPickupSelection::ParallelInPhase,
+                    _ => ClavinetPickupSelection::ParallelOutOfPhase,
+                };
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.auto_wah.enabled = value >= 0.5;
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.auto_wah.sensitivity = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 8, value } => {
+                self.auto_wah.base_freq_hz = value.clamp(50.0, 4000.0);
+            }
+            NodeEvent::SetParam { id: 9, value } => {
+                self.auto_wah.resonance_q = value.clamp(0.5, 25.0);
+            }
+            NodeEvent::SetParam { id: 10, value } => {
+                self.auto_wah.mix = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 11, value } => {
+                self.tone_filters.switches =
+                    ClavinetToneSwitches::from_bitmask(value.round().clamp(0.0, 15.0) as u32);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -1114,5 +1162,69 @@ mod tests {
             side_rms > 1e-4,
             "Clavinet dual-coil output should carry nonzero stereo width, got {side_rms}"
         );
+    }
+
+    #[test]
+    fn test_clavinet_set_param_alters_audible_output() {
+        use summoner_core::node::NodeEvent;
+
+        let transport = Transport::new(48_000, 120.0);
+        let ctx = ProcessContext::from_transport(&transport);
+        let render = |params: &[(u32, f32)]| -> Vec<f32> {
+            let mut clav = Clavinet::new(48_000);
+            for &(id, value) in params {
+                AudioNode::handle_event(&mut clav, &NodeEvent::SetParam { id, value }, &ctx);
+            }
+            AudioNode::handle_event(
+                &mut clav,
+                &NodeEvent::NoteOn {
+                    note: 52,
+                    velocity: 0.9,
+                },
+                &ctx,
+            );
+            let mut out_l = [0.0f32; 512];
+            let mut out_r = [0.0f32; 512];
+            let mut acc = Vec::with_capacity(2048);
+            for _ in 0..4 {
+                clav.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+                acc.extend_from_slice(&out_l);
+            }
+            acc
+        };
+
+        let rms = |buf: &[f32]| -> f32 {
+            (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt()
+        };
+        let max_diff = |a: &[f32], b: &[f32]| -> f32 {
+            a.iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0f32, f32::max)
+        };
+
+        let base = render(&[]);
+        let base_rms = rms(&base);
+        assert!(base_rms > 1e-3, "base Clavinet output must be audible");
+
+        // Non-finite values must be ignored.
+        let nan_out = render(&[(0, f32::NAN)]);
+        assert!(max_diff(&base, &nan_out) < 1e-6);
+
+        // Master level (id: 0) scales output to zero and half.
+        let muted = render(&[(0, 0.0)]);
+        assert!(rms(&muted) < 1e-6);
+        let halved = render(&[(0, 0.45)]);
+        assert!((rms(&halved) - base_rms * 0.5).abs() < base_rms * 0.05);
+
+        // Pickup mode (id: 5) and tone switches (id: 11) produce audible changes.
+        let out_of_phase = render(&[(5, 3.0)]);
+        assert!(max_diff(&base, &out_of_phase) > 1e-2);
+        let soft_tone = render(&[(11, 8.0)]);
+        assert!(max_diff(&base, &soft_tone) > 1e-3);
+
+        // Auto-wah (id: 6, 8, 10) produces audible change.
+        let wah = render(&[(6, 1.0), (8, 800.0), (10, 1.0)]);
+        assert!(max_diff(&base, &wah) > 1e-3);
     }
 }

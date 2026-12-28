@@ -631,12 +631,18 @@ pub fn freeze_track_in_place(
     freeze_tc.sends.clear();
     freeze_tc.send_level = 0.0;
     single_proj.tracks = vec![freeze_tc];
+    single_proj.master_nodes.clear();
+    single_proj.macro_bindings.clear();
+    single_proj.sidechain_routes.clear();
+    single_proj.modulation_links.clear();
+    single_proj.transport.master_trim_db = 0.0;
     single_proj.automation_lanes.retain(|l| {
+        let lower = l.param_id.to_ascii_lowercase();
         l.track_id == track_id
-            && !l.param_id.eq_ignore_ascii_case("track.gain")
-            && !l.param_id.eq_ignore_ascii_case("track.pan")
-            && !l.param_id.eq_ignore_ascii_case("send.0")
-            && !l.param_id.eq_ignore_ascii_case("track.send")
+            && lower != "track.gain"
+            && lower != "track.pan"
+            && lower != "track.send"
+            && !lower.starts_with("send.")
     });
 
     let num_frames = explicit_frames.unwrap_or_else(|| default_render_frames(&single_proj));
