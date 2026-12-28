@@ -230,3 +230,159 @@ pub fn rotary_knob(
 
     (changed, reset)
 }
+
+/// Configuration for a skeuomorphic vertical console fader.
+pub struct FaderSpec {
+    pub min: f32,
+    pub max: f32,
+    pub default: f32,
+    pub unity: f32,
+    pub height: f32,
+    pub accent: Color32,
+}
+
+/// Draw a skeuomorphic vertical console fader with recessed slot, engraved scale ticks,
+/// unity marker, and beveled metallic fader cap. Returns `(changed, double_clicked)`.
+pub fn console_fader(ui: &mut Ui, id: egui::Id, value: &mut f32, spec: &FaderSpec) -> (bool, bool) {
+    let pal = theme::palette(ui.ctx());
+    let width = 34.0_f32;
+    let height = spec.height.max(64.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click_and_drag());
+    let resp = ui.interact(rect, id, Sense::click_and_drag());
+
+    let span = (spec.max - spec.min).max(1e-6);
+    let mut norm = ((*value - spec.min) / span).clamp(0.0, 1.0);
+    let mut changed = false;
+    let mut reset = false;
+
+    if resp.double_clicked() {
+        *value = spec.default.clamp(spec.min, spec.max);
+        norm = ((*value - spec.min) / span).clamp(0.0, 1.0);
+        reset = true;
+        changed = true;
+    } else if resp.dragged() {
+        let fine = ui.input(|i| i.modifiers.shift);
+        let travel = (height - 18.0).max(20.0);
+        let sens = if fine { 0.25 } else { 1.0 };
+        let delta = -resp.drag_delta().y / travel * sens;
+        if delta.abs() > 1e-6 {
+            norm = (norm + delta).clamp(0.0, 1.0);
+            *value = spec.min + norm * span;
+            changed = true;
+        }
+    } else if resp.hovered() {
+        let scroll_y = ui.input(|i| i.raw_scroll_delta.y);
+        if scroll_y.abs() > 0.1 {
+            let fine = ui.input(|i| i.modifiers.shift);
+            let step = if fine { 0.005 } else { 0.02 };
+            norm = (norm + scroll_y.signum() * step).clamp(0.0, 1.0);
+            *value = spec.min + norm * span;
+            changed = true;
+        }
+    }
+
+    let p = ui.painter();
+    let cx = rect.center().x;
+    let top_y = rect.top() + 9.0;
+    let bot_y = rect.bottom() - 9.0;
+    let travel = (bot_y - top_y).max(10.0);
+
+    // Engraved dB scale tick marks on both sides of the slot
+    for step_i in 0..=8 {
+        let t = step_i as f32 / 8.0;
+        let y = bot_y - t * travel;
+        let tick_w = if step_i % 2 == 0 { 5.0 } else { 3.0 };
+        p.line_segment(
+            [Pos2::new(cx - 12.0, y), Pos2::new(cx - 12.0 + tick_w, y)],
+            Stroke::new(1.0_f32, pal.border),
+        );
+        p.line_segment(
+            [Pos2::new(cx + 12.0 - tick_w, y), Pos2::new(cx + 12.0, y)],
+            Stroke::new(1.0_f32, pal.border),
+        );
+    }
+
+    // Highlighted 0 dB unity tick
+    let unity_norm = ((spec.unity - spec.min) / span).clamp(0.0, 1.0);
+    let unity_y = bot_y - unity_norm * travel;
+    p.line_segment(
+        [Pos2::new(cx - 14.0, unity_y), Pos2::new(cx - 6.0, unity_y)],
+        Stroke::new(1.4_f32, spec.accent),
+    );
+    p.line_segment(
+        [Pos2::new(cx + 6.0, unity_y), Pos2::new(cx + 14.0, unity_y)],
+        Stroke::new(1.4_f32, spec.accent),
+    );
+
+    // Recessed dark fader track slot
+    let slot_rect = egui::Rect::from_min_max(
+        Pos2::new(cx - 2.5, top_y - 2.0),
+        Pos2::new(cx + 2.5, bot_y + 2.0),
+    );
+    p.rect_filled(slot_rect, egui::Rounding::same(2.0), pal.bg);
+    p.rect_stroke(
+        slot_rect,
+        egui::Rounding::same(2.0),
+        Stroke::new(1.0_f32, pal.border),
+    );
+
+    // Subtle illuminated fill below cap
+    let cap_y = bot_y - norm * travel;
+    if cap_y < bot_y - 1.0 {
+        let fill_rect =
+            egui::Rect::from_min_max(Pos2::new(cx - 1.5, cap_y), Pos2::new(cx + 1.5, bot_y + 1.0));
+        p.rect_filled(
+            fill_rect,
+            egui::Rounding::same(1.0),
+            Color32::from_rgba_unmultiplied(spec.accent.r(), spec.accent.g(), spec.accent.b(), 150),
+        );
+    }
+
+    // Beveled metallic fader cap with drop shadow and center grip line
+    let cap_w = 24.0_f32;
+    let cap_h = 14.0_f32;
+    let cap_rect = egui::Rect::from_center_size(Pos2::new(cx, cap_y), Vec2::new(cap_w, cap_h));
+    let shadow_rect = cap_rect.translate(Vec2::new(0.0, 2.0));
+    p.rect_filled(
+        shadow_rect,
+        egui::Rounding::same(3.0),
+        Color32::from_rgba_unmultiplied(0, 0, 0, 85),
+    );
+    let cap_fill = if resp.dragged() || resp.hovered() {
+        pal.card
+    } else {
+        pal.surface
+    };
+    p.rect_filled(cap_rect, egui::Rounding::same(3.0), cap_fill);
+    p.rect_stroke(
+        cap_rect,
+        egui::Rounding::same(3.0),
+        Stroke::new(
+            1.2_f32,
+            if resp.dragged() {
+                spec.accent
+            } else {
+                pal.border
+            },
+        ),
+    );
+    // Top specular highlight bevel
+    p.line_segment(
+        [
+            Pos2::new(cap_rect.left() + 2.0, cap_rect.top() + 1.5),
+            Pos2::new(cap_rect.right() - 2.0, cap_rect.top() + 1.5),
+        ],
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 40)),
+    );
+    // Crisp center grip indicator line
+    p.line_segment(
+        [
+            Pos2::new(cap_rect.left() + 3.0, cap_y),
+            Pos2::new(cap_rect.right() - 3.0, cap_y),
+        ],
+        Stroke::new(2.0_f32, spec.accent),
+    );
+
+    resp.on_hover_text("Drag vertically (Shift = fine) • Double-click resets to unity");
+    (changed, reset)
+}

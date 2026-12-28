@@ -104,21 +104,28 @@ pub fn draw_master_strip(
 
                 let fader_h = (height - 280.0).clamp(96.0, 240.0);
                 ui.horizontal(|ui| {
-                    ui.add_space(20.0);
+                    ui.add_space(14.0);
                     crate::mixer_strip::draw_stereo_vertical_meter(
                         ui, peaks.0, peaks.1, 26.0, fader_h, 24,
                     );
-                    ui.add_space(16.0);
+                    ui.add_space(12.0);
                     let mut trim = session.project.transport.master_trim_db;
-                    ui.spacing_mut().slider_width = fader_h;
-                    let resp = ui.add(
-                        egui::Slider::new(&mut trim, -24.0..=6.0)
-                            .vertical()
-                            .show_value(false),
+                    let (changed, reset) = crate::knob::console_fader(
+                        ui,
+                        ui.id().with("mixer_master_fader"),
+                        &mut trim,
+                        &crate::knob::FaderSpec {
+                            min: -24.0,
+                            max: 6.0,
+                            default: 0.0,
+                            unity: 0.0,
+                            height: fader_h,
+                            accent: pal.accent,
+                        },
                     );
-                    if resp.double_clicked() {
+                    if reset {
                         session.apply(Command::SetMasterTrimDb(0.0));
-                    } else if resp.changed() {
+                    } else if changed {
                         session.apply(Command::SetMasterTrimDb(trim));
                     }
                 });

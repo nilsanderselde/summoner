@@ -169,24 +169,28 @@ pub fn show_macros_bar(
                         .response
                         .on_hover_text("Click to rename macro");
                         let mut pct = m.value * 100.0;
-                        let resp = ui
-                            .add(
-                                egui::DragValue::new(&mut pct)
-                                    .range(0.0..=100.0)
-                                    .speed(1.0)
-                                    .fixed_decimals(0)
-                                    .suffix("%"),
-                            )
-                            .on_hover_text(format!(
-                                "Macro value ({} target(s)) — double-click resets to 50%",
-                                m.targets.len()
-                            ));
-                        if resp.double_clicked() {
+                        let (changed, reset) = crate::knob::rotary_knob(
+                            ui,
+                            ui.id().with(("macro_knob", mi)),
+                            &mut pct,
+                            &crate::knob::KnobSpec {
+                                label: "",
+                                unit: "%",
+                                min: 0.0,
+                                max: 100.0,
+                                default: 50.0,
+                                logarithmic: false,
+                                bipolar: false,
+                                accent: pal.accent,
+                                diameter: 30.0,
+                            },
+                        );
+                        if reset {
                             session.apply(Command::SetMacroValue {
                                 macro_idx: mi,
                                 value: 0.5,
                             });
-                        } else if resp.changed() {
+                        } else if changed {
                             session.apply(Command::SetMacroValue {
                                 macro_idx: mi,
                                 value: pct / 100.0,

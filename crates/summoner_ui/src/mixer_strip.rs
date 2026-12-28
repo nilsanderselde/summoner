@@ -152,31 +152,30 @@ pub fn draw_channel_strip(
 
                 ui.add_space(6.0);
 
-                // Pan slider
+                // Skeuomorphic rotary Pan pot
                 let mut pan = track.pan;
-                let pan_label = if pan.abs() < 0.02 {
-                    "C".to_string()
-                } else if pan < 0.0 {
-                    format!("L{:.0}", -pan * 100.0)
-                } else {
-                    format!("R{:.0}", pan * 100.0)
-                };
-                ui.label(
-                    RichText::new(format!("Pan {pan_label}"))
-                        .small()
-                        .color(pal.text_muted),
+                let (pan_changed, pan_reset) = crate::knob::rotary_knob(
+                    ui,
+                    ui.id().with(("mixer_pan_knob", track.id)),
+                    &mut pan,
+                    &crate::knob::KnobSpec {
+                        label: "Pan",
+                        unit: "pan",
+                        min: -1.0,
+                        max: 1.0,
+                        default: 0.0,
+                        logarithmic: false,
+                        bipolar: true,
+                        accent: color,
+                        diameter: 32.0,
+                    },
                 );
-                let pan_resp = ui.add(
-                    egui::Slider::new(&mut pan, -1.0..=1.0)
-                        .show_value(false)
-                        .smart_aim(false),
-                );
-                if pan_resp.double_clicked() {
+                if pan_reset {
                     session.apply(Command::SetTrackPan {
                         track_id: track.id,
                         pan: 0.0,
                     });
-                } else if pan_resp.changed() {
+                } else if pan_changed {
                     session.apply(Command::SetTrackPan {
                         track_id: track.id,
                         pan,
@@ -659,26 +658,33 @@ pub fn draw_channel_strip(
 
                 ui.add_space(4.0);
 
-                // Stereo mini-meter + vertical Gain fader
-                let fader_h = (height - 266.0).clamp(90.0, 240.0);
+                // Stereo LED meter + skeuomorphic console fader
+                let fader_h = (height - 280.0).clamp(90.0, 240.0);
                 let shown_peaks = if silenced { (0.0, 0.0) } else { peaks };
                 ui.horizontal(|ui| {
-                    ui.add_space(16.0);
-                    draw_stereo_vertical_meter(ui, shown_peaks.0, shown_peaks.1, 16.0, fader_h, 20);
                     ui.add_space(12.0);
+                    draw_stereo_vertical_meter(ui, shown_peaks.0, shown_peaks.1, 16.0, fader_h, 20);
+                    ui.add_space(10.0);
                     let mut gain = track.gain;
-                    ui.spacing_mut().slider_width = fader_h;
-                    let gain_resp = ui.add(
-                        egui::Slider::new(&mut gain, 0.0..=1.5)
-                            .vertical()
-                            .show_value(false),
+                    let (changed, reset) = crate::knob::console_fader(
+                        ui,
+                        ui.id().with(("mixer_gain_fader", track.id)),
+                        &mut gain,
+                        &crate::knob::FaderSpec {
+                            min: 0.0,
+                            max: 1.5,
+                            default: 1.0,
+                            unity: 1.0,
+                            height: fader_h,
+                            accent: color,
+                        },
                     );
-                    if gain_resp.double_clicked() {
+                    if reset {
                         session.apply(Command::SetTrackGain {
                             track_id: track.id,
                             gain: 1.0,
                         });
-                    } else if gain_resp.changed() {
+                    } else if changed {
                         session.apply(Command::SetTrackGain {
                             track_id: track.id,
                             gain,
