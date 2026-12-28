@@ -803,8 +803,9 @@ pub(super) fn draw_stereo_vertical_meter(
     let pal = theme::palette(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(3.0), pal.bg);
-    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, pal.border));
+    // Recessed dark LED meter trough
+    p.rect_filled(rect, Rounding::same(3.5), Color32::from_rgb(8, 11, 15));
+    p.rect_stroke(rect, Rounding::same(3.5), Stroke::new(1.0_f32, pal.border));
 
     let gap = 2.0;
     let seg_h = ((rect.height() - 4.0 - gap * (segments as f32 - 1.0)) / segments as f32).max(1.5);
@@ -818,19 +819,28 @@ pub(super) fn draw_stereo_vertical_meter(
             let y_bot = rect.bottom() - 2.0 - i as f32 * (seg_h + gap);
             let seg_rect =
                 Rect::from_min_max(Pos2::new(x0, y_bot - seg_h), Pos2::new(x0 + col_w, y_bot));
-            let col = if i < active_count {
+            if i < active_count {
                 let frac = (i + 1) as f32 / segments as f32;
-                if frac > 0.88 {
+                let col = if frac > 0.88 {
                     pal.meter_red
                 } else if frac > 0.68 {
                     pal.meter_yellow
                 } else {
                     pal.meter_green
-                }
+                };
+                p.rect_filled(
+                    seg_rect.expand(0.7),
+                    Rounding::same(1.5),
+                    Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 55),
+                );
+                p.rect_filled(seg_rect, Rounding::same(1.0), col);
             } else {
-                pal.surface
-            };
-            p.rect_filled(seg_rect, Rounding::same(1.0), col);
+                p.rect_filled(
+                    seg_rect,
+                    Rounding::same(1.0),
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                );
+            }
         }
     }
 }
