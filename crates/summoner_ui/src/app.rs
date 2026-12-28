@@ -837,8 +837,9 @@ impl eframe::App for App {
 
         if self.view != MainView::Mixer {
             egui::SidePanel::left("tracks")
-                .exact_width(196.0)
+                .exact_width(228.0)
                 .resizable(false)
+                .frame(egui::Frame::side_top_panel(&ctx.style()).fill(pal.panel))
                 .show(ctx, |ui| {
                     self.show_track_sidebar(ui);
                 });

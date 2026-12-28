@@ -136,121 +136,122 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 }
             }
         }
+    });
 
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = if *state.show_picker {
-                "Close Picker"
-            } else {
-                "+ Add Device"
-            };
-            let btn = egui::Button::new(RichText::new(label).strong().color(pal.on_accent))
-                .fill(pal.accent);
-            if ui.add(btn).clicked() {
-                *state.show_picker = !*state.show_picker;
+    // Row 2 of header: Add Device + chain actions (never overlaps Row 1)
+    ui.horizontal_wrapped(|ui| {
+        let label = if *state.show_picker {
+            "Close Picker"
+        } else {
+            "+ Add Device"
+        };
+        let btn =
+            egui::Button::new(RichText::new(label).strong().color(pal.on_accent)).fill(pal.accent);
+        if ui.add(btn).clicked() {
+            *state.show_picker = !*state.show_picker;
+        }
+        let has_nodes = match target {
+            DeviceTarget::Track(tid) => session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .is_some_and(|t| !t.nodes.is_empty()),
+            DeviceTarget::Master => !session.project.master_nodes.is_empty(),
+        };
+        if has_nodes
+            && ui
+                .small_button("Clear")
+                .on_hover_text("Remove all devices from this chain")
+                .clicked()
+        {
+            session.apply(Command::ApplyDeviceChain {
+                target,
+                kinds: Vec::new(),
+            });
+        }
+        if ui
+            .small_button("Load Preset")
+            .on_hover_text("Append a saved device preset (.toml)")
+            .clicked()
+        {
+            if let Some(path) = crate::file_dialog::open_preset_toml() {
+                if let Ok(preset) = summoner_project::preset::DevicePreset::load_preset(&path) {
+                    session.apply(Command::InsertDeviceNode {
+                        target,
+                        node: summoner_project::schema::NodeConfig {
+                            kind: preset.device_kind,
+                            params: preset.params,
+                            plugin_state: None,
+                        },
+                    });
+                }
             }
-            let has_nodes = match target {
+        }
+        if ui
+            .add_enabled(
+                state.chain_clipboard.is_some(),
+                egui::Button::new("Paste").small(),
+            )
+            .on_hover_text("Replace this chain with copied devices & parameters")
+            .clicked()
+        {
+            if let Some(nodes) = state.chain_clipboard.clone() {
+                session.apply(Command::ReplaceDeviceNodes { target, nodes });
+            }
+        }
+        if has_nodes
+            && ui
+                .small_button("Copy")
+                .on_hover_text("Copy this device chain (with all parameter values)")
+                .clicked()
+        {
+            let copied = match target {
                 DeviceTarget::Track(tid) => session
                     .project
                     .tracks
                     .iter()
                     .find(|t| t.id == tid)
-                    .is_some_and(|t| !t.nodes.is_empty()),
-                DeviceTarget::Master => !session.project.master_nodes.is_empty(),
+                    .map(|t| t.nodes.clone())
+                    .unwrap_or_default(),
+                DeviceTarget::Master => session.project.master_nodes.clone(),
             };
-            if has_nodes
-                && ui
-                    .small_button("Clear")
-                    .on_hover_text("Remove all devices from this chain")
-                    .clicked()
-            {
-                session.apply(Command::ApplyDeviceChain {
-                    target,
-                    kinds: Vec::new(),
-                });
-            }
+            *state.chain_clipboard = Some(copied);
+        }
+        if let DeviceTarget::Track(tid) = target {
             if ui
-                .small_button("Load Preset")
-                .on_hover_text("Append a saved device preset (.toml)")
+                .small_button("Test")
+                .on_hover_text("Play a test note through this track's device chain")
                 .clicked()
             {
-                if let Some(path) = crate::file_dialog::open_preset_toml() {
-                    if let Ok(preset) = summoner_project::preset::DevicePreset::load_preset(&path) {
-                        session.apply(Command::InsertDeviceNode {
-                            target,
-                            node: summoner_project::schema::NodeConfig {
-                                kind: preset.device_kind,
-                                params: preset.params,
-                                plugin_state: None,
-                            },
-                        });
-                    }
-                }
+                action = Some(DeviceAction::AuditionTrack(tid));
             }
+            let is_frozen = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .is_some_and(|t| t.is_frozen);
+            let frz_btn = egui::Button::new(
+                RichText::new(if is_frozen { "Unfreeze" } else { "Freeze" })
+                    .small()
+                    .color(if is_frozen { pal.on_accent } else { pal.text }),
+            )
+            .fill(if is_frozen {
+                pal.solo_cyan
+            } else {
+                pal.surface
+            });
             if ui
-                .add_enabled(
-                    state.chain_clipboard.is_some(),
-                    egui::Button::new("Paste").small(),
+                .add(frz_btn)
+                .on_hover_text(
+                    "Freeze track DSP to audio buffer (saves CPU; channel strip stays live)",
                 )
-                .on_hover_text("Replace this chain with copied devices & parameters")
                 .clicked()
             {
-                if let Some(nodes) = state.chain_clipboard.clone() {
-                    session.apply(Command::ReplaceDeviceNodes { target, nodes });
-                }
+                session.apply(Command::ToggleTrackFreeze { track_id: tid });
             }
-            if has_nodes
-                && ui
-                    .small_button("Copy")
-                    .on_hover_text("Copy this device chain (with all parameter values)")
-                    .clicked()
-            {
-                let copied = match target {
-                    DeviceTarget::Track(tid) => session
-                        .project
-                        .tracks
-                        .iter()
-                        .find(|t| t.id == tid)
-                        .map(|t| t.nodes.clone())
-                        .unwrap_or_default(),
-                    DeviceTarget::Master => session.project.master_nodes.clone(),
-                };
-                *state.chain_clipboard = Some(copied);
-            }
-            if let DeviceTarget::Track(tid) = target {
-                if ui
-                    .small_button("Test")
-                    .on_hover_text("Play a test note through this track's device chain")
-                    .clicked()
-                {
-                    action = Some(DeviceAction::AuditionTrack(tid));
-                }
-                let is_frozen = session
-                    .project
-                    .tracks
-                    .iter()
-                    .find(|t| t.id == tid)
-                    .is_some_and(|t| t.is_frozen);
-                let frz_btn = egui::Button::new(
-                    RichText::new(if is_frozen { "Unfreeze" } else { "Freeze" })
-                        .small()
-                        .color(if is_frozen { pal.on_accent } else { pal.text }),
-                )
-                .fill(if is_frozen {
-                    pal.solo_cyan
-                } else {
-                    pal.surface
-                });
-                if ui
-                    .add(frz_btn)
-                    .on_hover_text(
-                        "Freeze track DSP to audio buffer (saves CPU; channel strip stays live)",
-                    )
-                    .clicked()
-                {
-                    session.apply(Command::ToggleTrackFreeze { track_id: tid });
-                }
-            }
-        });
+        }
     });
 
     // Snapshot nodes to render signal breadcrumb & rack cleanly
@@ -642,13 +643,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
     let len = nodes.len();
     egui::ScrollArea::horizontal()
         .id_source("device_chain_scroll")
-        .auto_shrink([false, false])
+        .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 for (i, node) in nodes.iter().enumerate() {
                     if i > 0 {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(60.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(90.0);
                             ui.label(RichText::new(">").size(18.0).color(pal.text_muted));
                         });
                     }
@@ -661,275 +662,273 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         .rounding(Rounding::same(8.0))
                         .inner_margin(egui::Margin::same(10.0))
                         .show(ui, |ui| {
-                            ui.set_width(240.0);
-                            // Brushed hardware faceplate accent strip
-                            let (strip_rect, _) = ui.allocate_exact_size(
-                                egui::vec2(240.0, 3.0),
-                                egui::Sense::hover(),
-                            );
-                            ui.painter().rect_filled(
-                                strip_rect,
-                                Rounding::same(1.5),
-                                card_accent,
-                            );
-                            ui.add_space(3.0);
-                            ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(246.0);
+                                // Brushed hardware faceplate accent strip
+                                let (strip_rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(246.0, 3.0),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter().rect_filled(
+                                    strip_rect,
+                                    Rounding::same(1.5),
+                                    card_accent,
+                                );
+                                ui.add_space(4.0);
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(&node.kind).strong().color(pal.text),
                                     )
                                     .truncate(),
                                 );
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui
-                                            .small_button("×")
-                                            .on_hover_text("Remove device")
-                                            .clicked()
-                                        {
-                                            session.apply(Command::RemoveDevice {
-                                                target,
-                                                node_idx: i,
-                                            });
-                                        }
-                                        if ui
-                                            .small_button("Dup")
-                                            .on_hover_text("Duplicate device")
-                                            .clicked()
-                                        {
-                                            session.apply(Command::DuplicateDevice {
-                                                target,
-                                                node_idx: i,
-                                            });
-                                        }
-                                        if ui
-                                            .small_button("Rst")
-                                            .on_hover_text("Reset parameters to defaults")
-                                            .clicked()
-                                        {
-                                            session.apply(Command::ResetDeviceParams {
-                                                target,
-                                                node_idx: i,
-                                            });
-                                        }
-                                        let mut_resp = ui
-                                            .small_button("Mut")
-                                            .on_hover_text("Click: mutate patch (35%) • Right-click: full random patch");
-                                        if mut_resp.clicked() || mut_resp.secondary_clicked() {
-                                            let seed_id = egui::Id::new(("dev_mut_seed", i));
-                                            let seed = ui
-                                                .data_mut(|d| d.get_temp::<u64>(seed_id))
-                                                .unwrap_or(1)
-                                                .wrapping_add(1);
-                                            ui.data_mut(|d| d.insert_temp(seed_id, seed));
-                                            session.apply(Command::RandomizeDeviceParams {
-                                                target,
-                                                node_idx: i,
-                                                amount: if mut_resp.secondary_clicked() {
-                                                    1.0
-                                                } else {
-                                                    0.35
-                                                },
-                                                seed,
-                                            });
-                                        }
-                                        if ui
-                                            .small_button("Save")
-                                            .on_hover_text("Save device preset (.toml)")
-                                            .clicked()
-                                        {
-                                            let def_name = format!("{}.preset.toml", node.kind);
-                                            if let Some(path) =
-                                                crate::file_dialog::save_preset_toml(&def_name)
-                                            {
-                                                let mut preset =
-                                                    summoner_project::preset::DevicePreset::new(
-                                                        &node.kind, &node.kind,
-                                                    );
-                                                preset.params = node.params.clone();
-                                                let _ = preset.save_preset(&path);
-                                            }
-                                        }
-                                        if ui
-                                            .add_enabled(
-                                                i + 1 < len,
-                                                egui::Button::new(">").small(),
-                                            )
-                                            .on_hover_text("Move right")
-                                            .clicked()
-                                        {
-                                            session.apply(Command::MoveDevice {
-                                                target,
-                                                from_idx: i,
-                                                to_idx: i + 1,
-                                            });
-                                        }
-                                        if ui
-                                            .add_enabled(i > 0, egui::Button::new("<").small())
-                                            .on_hover_text("Move left")
-                                            .clicked()
-                                        {
-                                            session.apply(Command::MoveDevice {
-                                                target,
-                                                from_idx: i,
-                                                to_idx: i - 1,
-                                            });
-                                        }
-                                    },
-                                );
-                            });
-                            ui.separator();
-
-                            let mut keys: Vec<String> = node.params.keys().cloned().collect();
-                            keys.sort();
-                            if keys.is_empty() {
-                                ui.label(
-                                    RichText::new("Using default DSP settings.")
-                                        .small()
-                                        .color(pal.text_muted),
-                                );
-                            }
-                            egui::Grid::new(("device_knobs_grid", i))
-                                .num_columns(3)
-                                .spacing([8.0, 8.0])
-                                .show(ui, |ui| {
-                                    for (ki, k) in keys.into_iter().enumerate() {
-                                        let Some(&val) = node.params.get(&k) else {
-                                            continue;
-                                        };
-                                        let spec = catalog::param_spec(&k);
-                                        let min = spec.min.min(val);
-                                        let max = spec.max.max(val);
-                                        let default_val = defaults.get(&k).copied().unwrap_or(0.0);
-                                        let bipolar = min < 0.0 && max > 0.0;
-                                        let mut cur = val;
-                                        ui.vertical_centered(|ui| {
-                                            ui.set_width(72.0);
-                                            let (changed, reset) = crate::knob::rotary_knob(
-                                                ui,
-                                                ui.id().with(("dev_knob", i, &k)),
-                                                &mut cur,
-                                                &crate::knob::KnobSpec {
-                                                    label: &k,
-                                                    unit: spec.unit,
-                                                    min,
-                                                    max,
-                                                    default: default_val,
-                                                    logarithmic: spec.logarithmic && min > 0.0,
-                                                    bipolar,
-                                                    accent: pal.accent,
-                                                    diameter: 42.0,
-                                                },
-                                            );
-                                            if reset {
-                                                session.apply(Command::SetDeviceParam {
-                                                    target,
-                                                    node_idx: i,
-                                                    param: k.clone(),
-                                                    value: default_val,
-                                                });
-                                            } else if changed {
-                                                session.apply(Command::SetDeviceParam {
-                                                    target,
-                                                    node_idx: i,
-                                                    param: k.clone(),
-                                                    value: cur,
-                                                });
-                                            }
-                                            ui.horizontal(|ui| {
-                                                if let DeviceTarget::Track(tid) = target {
-                                                    crate::device_mod::show_param_mod_menu(
-                                                        ui,
-                                                        session,
-                                                        pal,
-                                                        tid,
-                                                        i,
-                                                        &k,
-                                                        min,
-                                                        max,
-                                                        state.midi_learn_target,
-                                                    );
-                                                    if ui
-                                                        .small_button("⚡")
-                                                        .on_hover_text(
-                                                            "Automate parameter in Sequencer",
-                                                        )
-                                                        .clicked()
-                                                    {
-                                                        action = Some(DeviceAction::AutomateParam {
-                                                            track_id: tid,
-                                                            node_idx: i,
-                                                            param_id: k.clone(),
-                                                        });
-                                                    }
-                                                }
-                                                if ui
-                                                    .small_button("×")
-                                                    .on_hover_text("Remove param")
-                                                    .clicked()
-                                                {
-                                                    session.apply(Command::RemoveDeviceParam {
-                                                        target,
-                                                        node_idx: i,
-                                                        param: k,
-                                                    });
-                                                }
-                                            });
+                                ui.add_space(2.0);
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 3.0;
+                                    if ui
+                                        .add_enabled(i > 0, egui::Button::new("<").small())
+                                        .on_hover_text("Move left")
+                                        .clicked()
+                                    {
+                                        session.apply(Command::MoveDevice {
+                                            target,
+                                            from_idx: i,
+                                            to_idx: i - 1,
                                         });
-                                        if (ki + 1) % 3 == 0 {
-                                            ui.end_row();
+                                    }
+                                    if ui
+                                        .add_enabled(i + 1 < len, egui::Button::new(">").small())
+                                        .on_hover_text("Move right")
+                                        .clicked()
+                                    {
+                                        session.apply(Command::MoveDevice {
+                                            target,
+                                            from_idx: i,
+                                            to_idx: i + 1,
+                                        });
+                                    }
+                                    if ui
+                                        .small_button("Save")
+                                        .on_hover_text("Save device preset (.toml)")
+                                        .clicked()
+                                    {
+                                        let def_name = format!("{}.preset.toml", node.kind);
+                                        if let Some(path) =
+                                            crate::file_dialog::save_preset_toml(&def_name)
+                                        {
+                                            let mut preset =
+                                                summoner_project::preset::DevicePreset::new(
+                                                    &node.kind, &node.kind,
+                                                );
+                                            preset.params = node.params.clone();
+                                            let _ = preset.save_preset(&path);
                                         }
+                                    }
+                                    let mut_resp = ui.small_button("Mut").on_hover_text(
+                                    "Click: mutate patch (35%) • Right-click: full random patch",
+                                );
+                                    if mut_resp.clicked() || mut_resp.secondary_clicked() {
+                                        let seed_id = egui::Id::new(("dev_mut_seed", i));
+                                        let seed = ui
+                                            .data_mut(|d| d.get_temp::<u64>(seed_id))
+                                            .unwrap_or(1)
+                                            .wrapping_add(1);
+                                        ui.data_mut(|d| d.insert_temp(seed_id, seed));
+                                        session.apply(Command::RandomizeDeviceParams {
+                                            target,
+                                            node_idx: i,
+                                            amount: if mut_resp.secondary_clicked() {
+                                                1.0
+                                            } else {
+                                                0.35
+                                            },
+                                            seed,
+                                        });
+                                    }
+                                    if ui
+                                        .small_button("Rst")
+                                        .on_hover_text("Reset parameters to defaults")
+                                        .clicked()
+                                    {
+                                        session.apply(Command::ResetDeviceParams {
+                                            target,
+                                            node_idx: i,
+                                        });
+                                    }
+                                    if ui
+                                        .small_button("Dup")
+                                        .on_hover_text("Duplicate device")
+                                        .clicked()
+                                    {
+                                        session.apply(Command::DuplicateDevice {
+                                            target,
+                                            node_idx: i,
+                                        });
+                                    }
+                                    if ui
+                                        .small_button("×")
+                                        .on_hover_text("Remove device")
+                                        .clicked()
+                                    {
+                                        session.apply(Command::RemoveDevice {
+                                            target,
+                                            node_idx: i,
+                                        });
                                     }
                                 });
+                                ui.separator();
 
-                            ui.separator();
-                            let buf = state.new_param_names.entry(i).or_default();
-                            ui.horizontal(|ui| {
-                                ui.add(
-                                    egui::TextEdit::singleline(buf)
-                                        .hint_text("param name")
-                                        .desired_width(116.0),
-                                );
-                                if ui.button("+").on_hover_text("Add typed param").clicked()
-                                    && !buf.trim().is_empty()
-                                {
-                                    let p_name = buf.trim().to_string();
-                                    let spec = catalog::param_spec(&p_name);
-                                    let init = if spec.min >= 0.0 {
-                                        (spec.min + spec.max) * 0.25
-                                    } else {
-                                        0.0
-                                    };
-                                    session.apply(Command::SetDeviceParam {
-                                        target,
-                                        node_idx: i,
-                                        param: p_name,
-                                        value: init,
-                                    });
-                                    buf.clear();
+                                let mut keys: Vec<String> = node.params.keys().cloned().collect();
+                                keys.sort();
+                                if keys.is_empty() {
+                                    ui.label(
+                                        RichText::new("Using default DSP settings.")
+                                            .small()
+                                            .color(pal.text_muted),
+                                    );
                                 }
-                                ui.menu_button("v", |ui| {
-                                    for &pname in catalog::known_params_for_kind(&node.kind) {
-                                        if node.params.contains_key(pname) {
-                                            continue;
-                                        }
-                                        if ui.button(pname).clicked() {
-                                            let spec = catalog::param_spec(pname);
-                                            let init = if spec.min >= 0.0 {
-                                                (spec.min + spec.max) * 0.25
-                                            } else {
-                                                0.0
+                                egui::Grid::new(("device_knobs_grid", i))
+                                    .num_columns(3)
+                                    .spacing([8.0, 8.0])
+                                    .show(ui, |ui| {
+                                        for (ki, k) in keys.into_iter().enumerate() {
+                                            let Some(&val) = node.params.get(&k) else {
+                                                continue;
                                             };
-                                            session.apply(Command::SetDeviceParam {
-                                                target,
-                                                node_idx: i,
-                                                param: pname.to_string(),
-                                                value: init,
+                                            let spec = catalog::param_spec(&k);
+                                            let min = spec.min.min(val);
+                                            let max = spec.max.max(val);
+                                            let default_val =
+                                                defaults.get(&k).copied().unwrap_or(0.0);
+                                            let bipolar = min < 0.0 && max > 0.0;
+                                            let mut cur = val;
+                                            ui.vertical_centered(|ui| {
+                                                ui.set_width(72.0);
+                                                let (changed, reset) = crate::knob::rotary_knob(
+                                                    ui,
+                                                    ui.id().with(("dev_knob", i, &k)),
+                                                    &mut cur,
+                                                    &crate::knob::KnobSpec {
+                                                        label: &k,
+                                                        unit: spec.unit,
+                                                        min,
+                                                        max,
+                                                        default: default_val,
+                                                        logarithmic: spec.logarithmic && min > 0.0,
+                                                        bipolar,
+                                                        accent: pal.accent,
+                                                        diameter: 42.0,
+                                                    },
+                                                );
+                                                if reset {
+                                                    session.apply(Command::SetDeviceParam {
+                                                        target,
+                                                        node_idx: i,
+                                                        param: k.clone(),
+                                                        value: default_val,
+                                                    });
+                                                } else if changed {
+                                                    session.apply(Command::SetDeviceParam {
+                                                        target,
+                                                        node_idx: i,
+                                                        param: k.clone(),
+                                                        value: cur,
+                                                    });
+                                                }
+                                                ui.horizontal(|ui| {
+                                                    if let DeviceTarget::Track(tid) = target {
+                                                        crate::device_mod::show_param_mod_menu(
+                                                            ui,
+                                                            session,
+                                                            pal,
+                                                            tid,
+                                                            i,
+                                                            &k,
+                                                            min,
+                                                            max,
+                                                            state.midi_learn_target,
+                                                        );
+                                                        if ui
+                                                            .small_button("A")
+                                                            .on_hover_text(
+                                                                "Automate parameter in Sequencer",
+                                                            )
+                                                            .clicked()
+                                                        {
+                                                            action =
+                                                                Some(DeviceAction::AutomateParam {
+                                                                    track_id: tid,
+                                                                    node_idx: i,
+                                                                    param_id: k.clone(),
+                                                                });
+                                                        }
+                                                    }
+                                                    if ui
+                                                        .small_button("×")
+                                                        .on_hover_text("Remove param")
+                                                        .clicked()
+                                                    {
+                                                        session.apply(Command::RemoveDeviceParam {
+                                                            target,
+                                                            node_idx: i,
+                                                            param: k,
+                                                        });
+                                                    }
+                                                });
                                             });
-                                            ui.close_menu();
+                                            if (ki + 1) % 3 == 0 {
+                                                ui.end_row();
+                                            }
                                         }
+                                    });
+
+                                ui.separator();
+                                let buf = state.new_param_names.entry(i).or_default();
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(buf)
+                                            .hint_text("param name")
+                                            .desired_width(116.0),
+                                    );
+                                    if ui.button("+").on_hover_text("Add typed param").clicked()
+                                        && !buf.trim().is_empty()
+                                    {
+                                        let p_name = buf.trim().to_string();
+                                        let spec = catalog::param_spec(&p_name);
+                                        let init = if spec.min >= 0.0 {
+                                            (spec.min + spec.max) * 0.25
+                                        } else {
+                                            0.0
+                                        };
+                                        session.apply(Command::SetDeviceParam {
+                                            target,
+                                            node_idx: i,
+                                            param: p_name,
+                                            value: init,
+                                        });
+                                        buf.clear();
                                     }
+                                    ui.menu_button("v", |ui| {
+                                        for &pname in catalog::known_params_for_kind(&node.kind) {
+                                            if node.params.contains_key(pname) {
+                                                continue;
+                                            }
+                                            if ui.button(pname).clicked() {
+                                                let spec = catalog::param_spec(pname);
+                                                let init = if spec.min >= 0.0 {
+                                                    (spec.min + spec.max) * 0.25
+                                                } else {
+                                                    0.0
+                                                };
+                                                session.apply(Command::SetDeviceParam {
+                                                    target,
+                                                    node_idx: i,
+                                                    param: pname.to_string(),
+                                                    value: init,
+                                                });
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    });
                                 });
                             });
                         });

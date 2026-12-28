@@ -36,6 +36,7 @@ pub struct SidebarState<'a> {
 pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Option<SidebarAction> {
     let pal = theme::palette(ui.ctx());
     let mut action = None;
+    ui.set_max_width(214.0);
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("TRACKS")
@@ -43,27 +44,26 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                 .strong()
                 .color(pal.text_muted),
         );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let m_btn = egui::Button::new(RichText::new("Master").small().color(
-                if *state.device_target_master {
-                    pal.on_accent
-                } else {
-                    pal.text_muted
-                },
-            ))
-            .fill(if *state.device_target_master {
-                pal.accent
+        ui.add_space((ui.available_width() - 56.0).max(4.0));
+        let m_btn = egui::Button::new(RichText::new("Master").small().color(
+            if *state.device_target_master {
+                pal.on_accent
             } else {
-                pal.surface
-            });
-            if ui
-                .add(m_btn)
-                .on_hover_text("Open Master Chain in Devices")
-                .clicked()
-            {
-                action = Some(SidebarAction::OpenMasterDevices);
-            }
+                pal.text_muted
+            },
+        ))
+        .fill(if *state.device_target_master {
+            pal.accent
+        } else {
+            pal.surface
         });
+        if ui
+            .add(m_btn)
+            .on_hover_text("Open Master Chain in Devices")
+            .clicked()
+        {
+            action = Some(SidebarAction::OpenMasterDevices);
+        }
     });
     ui.horizontal(|ui| {
         ui.add(
@@ -112,12 +112,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                     if indent > 0.0 {
                         ui.add_space(indent);
                     }
+                    let card_w = (ui.available_width() - indent - 2.0).max(120.0);
                     egui::Frame::none()
                         .fill(frame_fill)
                         .stroke(frame_stroke)
                         .rounding(Rounding::same(6.0))
                         .inner_margin(egui::Margin::symmetric(6.0, 5.0))
                         .show(ui, |ui| {
+                            ui.set_width((card_w - 12.0).max(108.0));
+                            ui.set_max_width((card_w - 12.0).max(108.0));
                             ui.horizontal(|ui| {
                                 if track.is_folder_track {
                                     let arrow = if state.collapsed_folders.contains(&track.id) {
@@ -144,10 +147,11 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     session.apply(Command::CycleTrackColor { track_id: track.id });
                                 }
 
+                                let name_budget = (card_w - 94.0).clamp(36.0, 112.0);
                                 if *state.renaming_track_id == Some(track.id) {
                                     let resp = ui.add(
                                         egui::TextEdit::singleline(state.rename_buf)
-                                            .desired_width(96.0),
+                                            .desired_width(name_budget),
                                     );
                                     if resp.lost_focus() {
                                         let trimmed = state.rename_buf.trim().to_string();
@@ -177,7 +181,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     } else {
                                         track.name.clone()
                                     };
-                                    let lbl = ui.add(
+                                    let lbl = ui.add_sized(
+                                        egui::vec2(name_budget, 20.0),
                                         egui::Label::new(
                                             RichText::new(display_name).strong().color(pal.text),
                                         )
@@ -199,48 +204,39 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     }
                                 }
 
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        let s_btn = egui::Button::new(
-                                            RichText::new("S").small().color(if track.soloed {
-                                                pal.on_accent
-                                            } else {
-                                                pal.text_muted
-                                            }),
-                                        )
-                                        .fill(if track.soloed {
-                                            pal.solo_cyan
-                                        } else {
-                                            Color32::TRANSPARENT
-                                        })
-                                        .min_size(egui::vec2(20.0, 18.0));
-                                        if ui.add(s_btn).clicked() {
-                                            session.apply(Command::ToggleTrackSolo {
-                                                track_id: track.id,
-                                            });
-                                        }
-
-                                        let m_btn = egui::Button::new(
-                                            RichText::new("M").small().color(if track.muted {
-                                                pal.on_accent
-                                            } else {
-                                                pal.text_muted
-                                            }),
-                                        )
-                                        .fill(if track.muted {
-                                            pal.mute_amber
-                                        } else {
-                                            Color32::TRANSPARENT
-                                        })
-                                        .min_size(egui::vec2(20.0, 18.0));
-                                        if ui.add(m_btn).clicked() {
-                                            session.apply(Command::ToggleTrackMute {
-                                                track_id: track.id,
-                                            });
-                                        }
+                                ui.add_space(2.0);
+                                let s_btn = egui::Button::new(RichText::new("S").small().color(
+                                    if track.soloed {
+                                        pal.on_accent
+                                    } else {
+                                        pal.text_muted
                                     },
-                                );
+                                ))
+                                .fill(if track.soloed {
+                                    pal.solo_cyan
+                                } else {
+                                    Color32::TRANSPARENT
+                                })
+                                .min_size(egui::vec2(20.0, 18.0));
+                                let m_btn = egui::Button::new(RichText::new("M").small().color(
+                                    if track.muted {
+                                        pal.on_accent
+                                    } else {
+                                        pal.text_muted
+                                    },
+                                ))
+                                .fill(if track.muted {
+                                    pal.mute_amber
+                                } else {
+                                    Color32::TRANSPARENT
+                                })
+                                .min_size(egui::vec2(20.0, 18.0));
+                                if ui.add(m_btn).clicked() {
+                                    session.apply(Command::ToggleTrackMute { track_id: track.id });
+                                }
+                                if ui.add(s_btn).clicked() {
+                                    session.apply(Command::ToggleTrackSolo { track_id: track.id });
+                                }
                             });
 
                             let peak = state
@@ -290,8 +286,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
         });
 
     ui.separator();
-    ui.horizontal_wrapped(|ui| {
-        ui.menu_button("+ Track v", |ui| {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.menu_button("+ Trk", |ui| {
             for tpl in catalog::QUICK_TRACK_TEMPLATES {
                 if ui.button(tpl.label).clicked() {
                     action = Some(SidebarAction::AddTrackTemplate {
@@ -320,7 +317,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
         if let Some(tid) = *state.selected_track_id {
             if let Some(idx) = session.project.tracks.iter().position(|t| t.id == tid) {
                 if ui
-                    .add_enabled(idx > 0, egui::Button::new("↑").small())
+                    .add_enabled(idx > 0, egui::Button::new("^").small())
                     .on_hover_text("Move track up")
                     .clicked()
                 {
@@ -330,7 +327,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                     });
                 }
                 if ui
-                    .add_enabled(idx + 1 < total, egui::Button::new("↓").small())
+                    .add_enabled(idx + 1 < total, egui::Button::new("v").small())
                     .on_hover_text("Move track down")
                     .clicked()
                 {

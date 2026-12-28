@@ -82,7 +82,7 @@ pub fn show(
 
     ui.horizontal(|ui| {
         // Left: File menu + Undo/Redo + Project name
-        ui.menu_button(RichText::new("File").strong(), |ui| {
+        ui.menu_button(RichText::new("File").strong().color(pal.text), |ui| {
             if ui.button("New Session").clicked() {
                 action = Some(TransportAction::NewSession);
                 ui.close_menu();
