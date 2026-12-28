@@ -87,6 +87,8 @@ impl GraphRunner {
     pub fn new(project: &ProjectConfig) -> Self {
         type DecodedStereoPair = (std::sync::Arc<Vec<f32>>, std::sync::Arc<Vec<f32>>);
         let library_resolver = summoner_project::library::LibraryResolver::for_project(project);
+        let tempo_map =
+            (!project.transport.tempo_points.is_empty()).then(|| project.transport.to_tempo_map());
         let expanded_lanes = expand_macro_automation_lanes(project);
         let mut tracks = Vec::new();
         let mut track_meta = Vec::new();
@@ -268,20 +270,23 @@ impl GraphRunner {
             } else {
                 None
             });
-            let mut mixer_lanes: Vec<summoner_project::schema::AutomationLaneConfig> = project
-                .automation_lanes
-                .iter()
-                .filter(|l| {
-                    let (target_node, clean_param) = l.resolved_target();
-                    l.track_id == tc.id
-                        && target_node.is_none()
-                        && is_mixer_automation_param(clean_param)
-                })
-                .cloned()
-                .collect();
+            let mut mixer_lanes: Vec<summoner_project::schema::AutomationLaneConfig> =
+                expanded_lanes
+                    .iter()
+                    .filter(|l| {
+                        let (target_node, clean_param) = l.resolved_target();
+                        l.track_id == tc.id
+                            && target_node.is_none()
+                            && is_mixer_automation_param(clean_param)
+                    })
+                    .cloned()
+                    .collect();
             for lane in &mut mixer_lanes {
-                lane.events = lane
-                    .resolved_sorted_events(project.transport.sample_rate, project.transport.bpm);
+                lane.events = resolve_lane_events_with_transport(
+                    lane,
+                    &project.transport,
+                    tempo_map.as_ref(),
+                );
             }
             track_mixer_lanes.push(mixer_lanes);
 
@@ -498,8 +503,6 @@ impl GraphRunner {
             }
         }
 
-        let tempo_map =
-            (!project.transport.tempo_points.is_empty()).then(|| project.transport.to_tempo_map());
         let mut master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig> =
             expanded_lanes
                 .iter()

@@ -408,41 +408,24 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             let mut project = crate::load_project_or_exit(proj_path);
 
-            if let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) {
-                use summoner_sequencer::generative::GenerativeEngine;
-                if let Some(ref mut seq) = track.sequence {
-                    match algo {
-                        "markov2" => {
-                            let notes: Vec<u8> = seq.steps.iter().map(|s| s.note as u8).collect();
-                            let gen_notes = GenerativeEngine::mutate_sequence_markov2(
-                                &notes,
-                                seq.steps.len(),
-                                42,
-                            );
-                            for (idx, &n) in gen_notes.iter().enumerate() {
-                                if idx < seq.steps.len() {
-                                    seq.steps[idx].note = n as f64;
-                                }
-                            }
-                            println!(
+            match algo {
+                "markov2" | "cellular_automata" => {
+                    if generate_pattern_on_track(&mut project, track_id, algo, rule, generations) {
+                        match algo {
+                            "markov2" => println!(
                                 "Generated pattern on track {} using markov2 algorithm",
                                 track_id
-                            );
-                        }
-                        "cellular_automata" => {
-                            let init: Vec<bool> = seq.steps.iter().map(|s| s.gate > 0.0).collect();
-                            let ca_rhythm = GenerativeEngine::cellular_automata_multi_gen(
-                                &init,
-                                rule,
-                                generations,
-                            );
-                            GenerativeEngine::apply_rhythm_to_sequence(&ca_rhythm, &mut seq.steps);
-                            println!("Generated pattern on track {} using cellular_automata rule {} ({} generations)", track_id, rule, generations);
-                        }
-                        _ => {
-                            println!("Unknown algorithm '{}', defaulting to markov2", algo);
+                            ),
+                            "cellular_automata" => println!(
+                                "Generated pattern on track {} using cellular_automata rule {} ({} generations)",
+                                track_id, rule, generations
+                            ),
+                            _ => {}
                         }
                     }
+                }
+                _ => {
+                    println!("Unknown algorithm '{}', defaulting to markov2", algo);
                 }
             }
 
@@ -855,4 +838,46 @@ pub(crate) fn extract_project_pitch_classes(project: &ProjectConfig) -> Vec<u8> 
     } else {
         notes
     }
+}
+
+/// Mutate sequences (`track.sequence` and `track.clips`) on `track_id` using the requested generative algorithm.
+pub(crate) fn generate_pattern_on_track(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    algo: &str,
+    rule: u8,
+    generations: usize,
+) -> bool {
+    use summoner_sequencer::generative::GenerativeEngine;
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let mut mutated_any = false;
+    for seq in track.all_sequences_mut() {
+        if seq.steps.is_empty() {
+            continue;
+        }
+        match algo {
+            "markov2" => {
+                let notes: Vec<u8> = seq.steps.iter().map(|s| s.note as u8).collect();
+                let gen_notes =
+                    GenerativeEngine::mutate_sequence_markov2(&notes, seq.steps.len(), 42);
+                for (idx, &n) in gen_notes.iter().enumerate() {
+                    if idx < seq.steps.len() {
+                        seq.steps[idx].note = n as f64;
+                    }
+                }
+                mutated_any = true;
+            }
+            "cellular_automata" => {
+                let init: Vec<bool> = seq.steps.iter().map(|s| s.gate > 0.0).collect();
+                let ca_rhythm =
+                    GenerativeEngine::cellular_automata_multi_gen(&init, rule, generations);
+                GenerativeEngine::apply_rhythm_to_sequence(&ca_rhythm, &mut seq.steps);
+                mutated_any = true;
+            }
+            _ => {}
+        }
+    }
+    mutated_any
 }

@@ -378,6 +378,60 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "freq" | "frequency" | "pitch" => Some(0),
             _ => None,
         },
+        "AetherSynth" => match lower.as_str() {
+            "osc_mix" | "mix" | "dry_wet" => Some(0),
+            "cutoff" | "filter_cutoff" => Some(1),
+            "resonance" | "res" | "q" => Some(2),
+            "lfo_freq" | "lfo_frequency" | "lfo_rate" | "rate" | "rate_hz" => Some(3),
+            _ => None,
+        },
+        "PluckSynth" => match lower.as_str() {
+            "freq" | "frequency" | "pitch" => Some(0),
+            "feedback" => Some(1),
+            "cutoff" | "filter_cutoff" | "damping" | "damp" => Some(2),
+            _ => None,
+        },
+        "CyberpunkSubSynth" => match lower.as_str() {
+            "cutoff" | "filter_cutoff" | "freq" | "frequency" => Some(0),
+            "lfo_freq" | "lfo_frequency" | "lfo_rate" | "rate" | "rate_hz" | "wobble_rate" => {
+                Some(1)
+            }
+            _ => None,
+        },
+        "AtmosphericPadSynth" => match lower.as_str() {
+            "cutoff" | "filter_cutoff" | "freq" | "frequency" => Some(0),
+            "lfo_freq" | "lfo_frequency" | "lfo_rate" | "rate" | "rate_hz" => Some(1),
+            _ => None,
+        },
+        "FmOperatorPair" => match lower.as_str() {
+            "freq" | "frequency" | "carrier_freq" | "pitch" => Some(0),
+            "ratio" | "mod_ratio" => Some(1),
+            _ => None,
+        },
+        "GranularSynthNode" => match lower.as_str() {
+            "grain_size_ms" | "grain_duration_ms" | "grain_size" => Some(0),
+            "density" => Some(1),
+            "spray" => Some(2),
+            _ => None,
+        },
+        "BowedString" => match lower.as_str() {
+            "bow_force" | "force" => Some(0),
+            "bow_position" | "position" => Some(1),
+            "vibrato_depth" | "vibrato" => Some(2),
+            _ => None,
+        },
+        "Koto" => match lower.as_str() {
+            "oshi_ite" => Some(0),
+            "hiki_iro" => Some(1),
+            "bridge_offset" => Some(2),
+            _ => None,
+        },
+        "ConcertGrandPiano" => match lower.as_str() {
+            "sustain_pedal" | "sustain" => Some(0),
+            "una_corda_pedal" | "una_corda" | "soft_pedal" => Some(1),
+            "sostenuto_pedal" | "sostenuto" => Some(2),
+            _ => None,
+        },
         _ => None,
     }
 }

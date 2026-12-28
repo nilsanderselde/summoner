@@ -252,35 +252,33 @@ pub(super) fn build_schedule_with_transport_and_offset(
                 continue;
             }
             if clean_param.eq_ignore_ascii_case("track.root_note") && !lane.events.is_empty() {
-                track_root_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
+                track_root_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             } else if clean_param.eq_ignore_ascii_case("track.scale") && !lane.events.is_empty() {
-                track_scale_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
+                track_scale_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             } else if clean_param.eq_ignore_ascii_case("track.tuning_edo")
                 && !lane.events.is_empty()
             {
-                let mut evs = lane.resolved_sorted_events(sample_rate, bpm);
-                if let Some(ref map) = tempo_map {
-                    for ev in &mut evs {
-                        if let Some(b) = ev.beat {
-                            ev.frame = map.beat_to_frame(b.max(0.0));
-                        }
-                    }
-                    evs.sort_by_key(|ev| ev.frame);
-                }
-                track_edo_lane = Some(evs);
+                track_edo_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             } else if clean_param.eq_ignore_ascii_case("track.tuning_root_hz")
                 && !lane.events.is_empty()
             {
-                let mut evs = lane.resolved_sorted_events(sample_rate, bpm);
-                if let Some(ref map) = tempo_map {
-                    for ev in &mut evs {
-                        if let Some(b) = ev.beat {
-                            ev.frame = map.beat_to_frame(b.max(0.0));
-                        }
-                    }
-                    evs.sort_by_key(|ev| ev.frame);
-                }
-                track_root_hz_lane = Some(evs);
+                track_root_hz_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             }
         }
     }
@@ -420,7 +418,7 @@ pub(super) fn build_schedule_with_transport_and_offset(
                 );
                 let mut pitch_events = Vec::new();
                 let mut lock_events = Vec::new();
-                let base_hz = if let Some(ref scl) = track_scl {
+                let mut base_hz = if let Some(ref scl) = track_scl {
                     summoner_harmony::note_to_freq_scl(
                         scl,
                         pitched.round() as i32,
@@ -432,7 +430,14 @@ pub(super) fn build_schedule_with_transport_and_offset(
                         summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
                     mpe_tuning.note_to_freq(pitched)
                 };
-                if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() || has_tuning_auto
+                let has_master_tune = transport.master_tune_cents.abs() > 1e-6;
+                if has_master_tune {
+                    base_hz *= 2.0f64.powf(transport.master_tune_cents as f64 / 1200.0);
+                }
+                if !actual_step.mpe_pitch_curve.is_empty()
+                    || track_scl.is_some()
+                    || has_tuning_auto
+                    || has_master_tune
                 {
                     if !actual_step.mpe_pitch_curve.is_empty() {
                         let gate_end = off.max(on + 1);
@@ -475,24 +480,37 @@ pub(super) fn build_schedule_with_transport_and_offset(
                     (actual_step.param_locks.get("fx.glide"), prev_note_hz)
                 {
                     if glide_ms > 0.5 && (start_hz - base_hz).abs() > 0.01 {
+                        let gate_end = off.max(on + 1);
+                        let last_active_offset = gate_end.saturating_sub(on).saturating_sub(1);
                         let glide_frames = ((glide_ms as f64 * 0.001) * sample_rate as f64)
                             .round()
-                            .max(64.0) as u64;
-                        let max_frames = off.saturating_sub(on).max(64).min(glide_frames);
-                        const GLIDE_STEP: u64 = 64;
-                        let mut offset = 0u64;
-                        loop {
-                            let t = (offset as f64 / max_frames as f64).clamp(0.0, 1.0);
-                            let hz = (start_hz * (base_hz / start_hz).powf(t)).clamp(16.0, 20_000.0)
-                                as f32;
+                            .max(1.0) as u64;
+                        let max_frames = last_active_offset.min(glide_frames);
+                        if max_frames == 0 {
                             pitch_events.push(ScheduledEvent::broadcast(
-                                on + offset,
-                                NodeEvent::SetParam { id: 0, value: hz },
+                                on,
+                                NodeEvent::SetParam {
+                                    id: 0,
+                                    value: base_hz.clamp(16.0, 20_000.0) as f32,
+                                },
                             ));
-                            if offset >= max_frames {
-                                break;
+                        } else {
+                            const GLIDE_STEP: u64 = 64;
+                            let mut offset = 0u64;
+                            loop {
+                                let t = (offset as f64 / max_frames as f64).clamp(0.0, 1.0);
+                                let hz = (start_hz * (base_hz / start_hz).powf(t))
+                                    .clamp(16.0, 20_000.0)
+                                    as f32;
+                                pitch_events.push(ScheduledEvent::broadcast(
+                                    on + offset,
+                                    NodeEvent::SetParam { id: 0, value: hz },
+                                ));
+                                if offset >= max_frames {
+                                    break;
+                                }
+                                offset = (offset + GLIDE_STEP).min(max_frames);
                             }
-                            offset = (offset + GLIDE_STEP).min(max_frames);
                         }
                     }
                 }
@@ -641,8 +659,23 @@ pub(super) fn build_schedule_with_transport_and_offset(
                 }
             }
             VoiceMode::Legato => {
+                let len = pending_notes.len();
                 let mut active: Option<(u8, u64)> = None;
-                for pn in pending_notes {
+                for i in 0..len {
+                    let next_on = pending_notes.get(i + 1).map(|n| n.on);
+                    let pn = &pending_notes[i];
+                    let pitch_end = next_on.map_or(pn.off, |nxt| pn.off.min(nxt.max(pn.on)));
+                    let filtered_pitch = pn.pitch_events.iter().copied().filter(|e| {
+                        if let Some(nxt) = next_on {
+                            if nxt > pn.on {
+                                e.frame < nxt
+                            } else {
+                                e.frame <= pitch_end
+                            }
+                        } else {
+                            e.frame <= pitch_end
+                        }
+                    });
                     if let Some((active_note, active_end)) = active {
                         if pn.on < active_end {
                             // Overlapping legato note: retune without retriggering NoteOn/NoteOff.
@@ -659,8 +692,8 @@ pub(super) fn build_schedule_with_transport_and_offset(
                                     },
                                 ));
                             }
-                            events.extend(pn.pitch_events);
-                            events.extend(pn.lock_events);
+                            events.extend(filtered_pitch);
+                            events.extend(pn.lock_events.iter().copied());
                             active = Some((active_note, active_end.max(pn.off)));
                             continue;
                         }
@@ -676,8 +709,8 @@ pub(super) fn build_schedule_with_transport_and_offset(
                             velocity: pn.vel,
                         },
                     ));
-                    events.extend(pn.pitch_events);
-                    events.extend(pn.lock_events);
+                    events.extend(filtered_pitch);
+                    events.extend(pn.lock_events.iter().copied());
                     active = Some((pn.note, pn.off));
                 }
                 if let Some((active_note, active_end)) = active {
@@ -700,7 +733,8 @@ pub(super) fn build_schedule_with_transport_and_offset(
             if target_node.is_none()
                 && (is_mixer_automation_param(clean_param)
                     || is_track_scale_automation_param(clean_param)
-                    || clean_param.eq_ignore_ascii_case("master.gain"))
+                    || clean_param.eq_ignore_ascii_case("master.gain")
+                    || (clean_param.len() > 6 && clean_param[..6].eq_ignore_ascii_case("macro.")))
             {
                 continue;
             }
@@ -1349,6 +1383,91 @@ mod tests {
         assert_eq!(
             resolve_param_id_for_kind(Some("GlitchPercussionSynth"), "freq"),
             0
+        );
+    }
+
+    #[test]
+    fn test_quick_instruments_param_id_resolution() {
+        assert_eq!(resolve_param_id_for_kind(Some("AetherSynth"), "osc_mix"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("AetherSynth"), "cutoff"), 1);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AetherSynth"), "resonance"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AetherSynth"), "lfo_freq"),
+            3
+        );
+
+        assert_eq!(resolve_param_id_for_kind(Some("PluckSynth"), "freq"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("PluckSynth"), "feedback"), 1);
+        assert_eq!(resolve_param_id_for_kind(Some("PluckSynth"), "cutoff"), 2);
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("CyberpunkSubSynth"), "cutoff"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("CyberpunkSubSynth"), "lfo_freq"),
+            1
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AtmosphericPadSynth"), "cutoff"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AtmosphericPadSynth"), "rate"),
+            1
+        );
+
+        assert_eq!(resolve_param_id_for_kind(Some("FmOperatorPair"), "freq"), 0);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("FmOperatorPair"), "ratio"),
+            1
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("GranularSynthNode"), "grain_size_ms"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("GranularSynthNode"), "density"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("GranularSynthNode"), "spray"),
+            2
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("BowedString"), "bow_force"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("BowedStringNode"), "bow_position"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("BowedString"), "vibrato_depth"),
+            2
+        );
+
+        assert_eq!(resolve_param_id_for_kind(Some("Koto"), "oshi_ite"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("KotoNode"), "hiki_iro"), 1);
+        assert_eq!(resolve_param_id_for_kind(Some("Koto"), "bridge_offset"), 2);
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("ConcertGrandPiano"), "sustain_pedal"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("ConcertGrandPianoNode"), "una_corda_pedal"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("GrandPiano"), "sostenuto_pedal"),
+            2
         );
     }
 }

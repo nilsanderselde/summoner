@@ -9,7 +9,9 @@ use crate::command::Command;
 use crate::session::Session;
 use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
-use summoner_project::schema::{interpolate_automation_segment, AutomationCurve};
+use summoner_project::schema::{
+    interpolate_automation_segment, AutomationCurve, AutomationLaneConfig, NodeConfig,
+};
 
 /// Ephemeral UI state for the Automation editor.
 pub struct AutoViewState<'a> {
@@ -61,6 +63,106 @@ fn format_auto_value(param_id: &str, value: f32) -> String {
     } else {
         format!("{value:.3}")
     }
+}
+
+fn push_device_targets(
+    out: &mut Vec<AutoTarget>,
+    nodes: &[NodeConfig],
+    target_track_id: u64,
+    is_master: bool,
+) {
+    for (ni, node) in nodes.iter().enumerate() {
+        let mut keys: Vec<String> = node.params.keys().cloned().collect();
+        let fallback = keys
+            .is_empty()
+            .then(|| catalog::default_params_for_kind(&node.kind));
+        if let Some(ref defaults) = fallback {
+            keys = defaults.keys().cloned().collect();
+        }
+        keys.sort();
+        for k in keys {
+            let spec = catalog::param_spec(&k);
+            let val = node
+                .params
+                .get(&k)
+                .or_else(|| fallback.as_ref().and_then(|d| d.get(&k)))
+                .copied()
+                .unwrap_or(spec.min);
+            let (key, label) = if is_master {
+                (
+                    format!("master.node.{ni}.{k}"),
+                    format!("Master · {} · {k}", node.kind),
+                )
+            } else {
+                (
+                    format!("node.{ni}.{k}"),
+                    format!("{} #{}: {k}", node.kind, ni + 1),
+                )
+            };
+            out.push(AutoTarget {
+                key,
+                label,
+                target_track_id,
+                node_idx: Some(ni),
+                param_id: k,
+                min: spec.min.min(val),
+                max: spec.max.max(val).max(spec.min + 0.01),
+                default_val: val,
+            });
+        }
+    }
+}
+
+fn parse_master_node_param(param_id: &str) -> Option<(usize, &str)> {
+    let rest = if param_id.len() > 12 && param_id[..12].eq_ignore_ascii_case("master.node.") {
+        &param_id[12..]
+    } else if param_id.len() > 7 && param_id[..7].eq_ignore_ascii_case("master.") {
+        &param_id[7..]
+    } else {
+        return None;
+    };
+    let (idx_str, param) = rest.split_once('.')?;
+    if param.is_empty() {
+        return None;
+    }
+    let idx = idx_str.parse::<usize>().ok()?;
+    Some((idx, param))
+}
+
+fn resolve_lane_target(
+    lanes: &[AutomationLaneConfig],
+    target: &AutoTarget,
+) -> (Option<usize>, String) {
+    if target.target_track_id == 0 {
+        if let Some(ni) = target.node_idx {
+            let has_direct = lanes
+                .iter()
+                .any(|l| l.matches_target(target.target_track_id, Some(ni), &target.param_id));
+            if !has_direct {
+                if let Some(legacy) = lanes.iter().find(|l| {
+                    l.track_id == 0
+                        && l.node_idx.is_none()
+                        && parse_master_node_param(&l.param_id).is_some_and(|(idx, param)| {
+                            idx == ni && param.eq_ignore_ascii_case(&target.param_id)
+                        })
+                }) {
+                    return (None, legacy.param_id.clone());
+                }
+            }
+        }
+    }
+    (target.node_idx, target.param_id.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn collect_target_infos(
+    session: &Session,
+    track_id: u64,
+) -> Vec<(String, String, u64, Option<usize>, String)> {
+    collect_targets(session, track_id)
+        .into_iter()
+        .map(|t| (t.key, t.label, t.target_track_id, t.node_idx, t.param_id))
+        .collect()
 }
 
 fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
@@ -156,25 +258,9 @@ fn collect_targets(session: &Session, track_id: u64) -> Vec<AutoTarget> {
         });
     }
     if let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) {
-        for (ni, node) in track.nodes.iter().enumerate() {
-            let mut keys: Vec<&String> = node.params.keys().collect();
-            keys.sort();
-            for k in keys {
-                let spec = catalog::param_spec(k);
-                let val = node.params.get(k).copied().unwrap_or(spec.min);
-                out.push(AutoTarget {
-                    key: format!("node.{ni}.{k}"),
-                    label: format!("{} #{}: {k}", node.kind, ni + 1),
-                    target_track_id: track_id,
-                    node_idx: Some(ni),
-                    param_id: k.clone(),
-                    min: spec.min.min(val),
-                    max: spec.max.max(val).max(spec.min + 0.01),
-                    default_val: val,
-                });
-            }
-        }
+        push_device_targets(&mut out, &track.nodes, track_id, false);
     }
+    push_device_targets(&mut out, &session.project.master_nodes, 0, true);
     out
 }
 
@@ -190,6 +276,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         .find(|t| t.key == *state.target_key)
         .cloned()
         .unwrap_or_else(|| targets[0].clone());
+    let (lane_node_idx, lane_param_id) =
+        resolve_lane_target(&session.project.automation_lanes, &active);
 
     let total_beats = session.total_beats().max(4.0);
     let fade_end = if session.project.loop_enabled {
@@ -270,8 +358,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         {
             session.apply(Command::ApplyAutomationFade {
                 track_id: active.target_track_id,
-                node_idx: active.node_idx,
-                param_id: active.param_id.clone(),
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
                 start_beat: 0.0,
                 end_beat: fade_end,
                 from_value: active.min,
@@ -286,8 +374,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         {
             session.apply(Command::ApplyAutomationFade {
                 track_id: active.target_track_id,
-                node_idx: active.node_idx,
-                param_id: active.param_id.clone(),
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
                 start_beat: 0.0,
                 end_beat: fade_end,
                 from_value: active.default_val.clamp(active.min, active.max),
@@ -296,7 +384,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             });
         }
         let has_points = session.project.automation_lanes.iter().any(|l| {
-            l.matches_target(active.target_track_id, active.node_idx, &active.param_id)
+            l.matches_target(active.target_track_id, lane_node_idx, &lane_param_id)
                 && !l.events.is_empty()
         });
         if ui
@@ -306,8 +394,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         {
             session.apply(Command::InvertAutomationLane {
                 track_id: active.target_track_id,
-                node_idx: active.node_idx,
-                param_id: active.param_id.clone(),
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
                 min: active.min,
                 max: active.max,
             });
@@ -330,8 +418,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                     ui.data_mut(|d| d.insert_temp(seed_id, seed));
                     session.apply(Command::ApplyAutomationShape {
                         track_id: active.target_track_id,
-                        node_idx: active.node_idx,
-                        param_id: active.param_id.clone(),
+                        node_idx: lane_node_idx,
+                        param_id: lane_param_id.clone(),
                         start_beat: 0.0,
                         end_beat: fade_end,
                         min: active.min,
@@ -350,8 +438,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         {
             session.apply(Command::ThinAutomationLane {
                 track_id: active.target_track_id,
-                node_idx: active.node_idx,
-                param_id: active.param_id.clone(),
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
                 tolerance: 1e-4,
             });
         }
@@ -362,8 +450,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         {
             session.apply(Command::ClearAutomationLane {
                 track_id: active.target_track_id,
-                node_idx: active.node_idx,
-                param_id: active.param_id.clone(),
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
             });
         }
         ui.label(
@@ -379,7 +467,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         .project
         .automation_lanes
         .iter()
-        .find(|l| l.matches_target(active.target_track_id, active.node_idx, &active.param_id))
+        .find(|l| l.matches_target(active.target_track_id, lane_node_idx, &lane_param_id))
         .map(|l| l.events.clone())
         .unwrap_or_default();
 
@@ -575,8 +663,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 if ev_pos.distance(pos) <= 14.0 {
                     session.apply(Command::RemoveAutomationPoint {
                         track_id: active.target_track_id,
-                        node_idx: active.node_idx,
-                        param_id: active.param_id,
+                        node_idx: lane_node_idx,
+                        param_id: lane_param_id.clone(),
                         event_idx: idx,
                     });
                     return;
@@ -591,8 +679,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             let (beat, value) = from_screen(pos);
             session.apply(Command::UpsertAutomationPoint {
                 track_id: active.target_track_id,
-                node_idx: active.node_idx,
-                param_id: active.param_id,
+                node_idx: lane_node_idx,
+                param_id: lane_param_id,
                 beat,
                 value,
                 curve: *state.curve_shape,

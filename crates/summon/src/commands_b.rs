@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::process;
 use summoner_core::node::ProcessContext;
-use summoner_project::{create_default_project, parse_project_toml, serialize_project_toml};
+use summoner_project::{create_default_project, parse_project_toml};
 
 #[allow(unused_imports)]
 pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
@@ -110,33 +110,29 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .get(2)
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
-            let content = fs::read_to_string(path_str).unwrap_or_default();
-            if let Ok(proj) = parse_project_toml(&content) {
-                let start = std::time::Instant::now();
-                let mut runner = graph::GraphRunner::new(&proj);
-                let mut out_l = vec![0.0f32; 512];
-                let mut out_r = vec![0.0f32; 512];
-                let ctx = ProcessContext::new(proj.transport.sample_rate, proj.transport.bpm, 0);
-                let block_start = std::time::Instant::now();
-                runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
-                let block_duration = block_start.elapsed();
-                let total_duration = start.elapsed();
+            let proj = crate::load_project_or_exit(path_str);
+            let start = std::time::Instant::now();
+            let mut runner = graph::GraphRunner::new(&proj);
+            let mut out_l = vec![0.0f32; 512];
+            let mut out_r = vec![0.0f32; 512];
+            let ctx = ProcessContext::new(proj.transport.sample_rate, proj.transport.bpm, 0);
+            let block_start = std::time::Instant::now();
+            runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+            let block_duration = block_start.elapsed();
+            let total_duration = start.elapsed();
 
-                println!("{{");
-                println!("  \"project\": {:?},", proj.name);
-                println!("  \"total_tracks\": {},", proj.tracks.len());
-                println!(
-                    "  \"single_block_ms\": {:.4},",
-                    block_duration.as_secs_f64() * 1000.0
-                );
-                println!(
-                    "  \"setup_and_render_ms\": {:.4}",
-                    total_duration.as_secs_f64() * 1000.0
-                );
-                println!("}}");
-            } else {
-                eprintln!("Failed to read/parse project for profiling.");
-            }
+            println!("{{");
+            println!("  \"project\": {:?},", proj.name);
+            println!("  \"total_tracks\": {},", proj.tracks.len());
+            println!(
+                "  \"single_block_ms\": {:.4},",
+                block_duration.as_secs_f64() * 1000.0
+            );
+            println!(
+                "  \"setup_and_render_ms\": {:.4}",
+                total_duration.as_secs_f64() * 1000.0
+            );
+            println!("}}");
         }
         "bake-presets" => {
             let preset_dir_str = args.get(2).map(|s| s.as_str()).unwrap_or("local/presets");
@@ -180,21 +176,17 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
             println!("Normalizing project TOML: '{}'...", path_str);
-            if let Ok(content) = fs::read_to_string(path_str) {
-                if let Ok(mut proj) = parse_project_toml(&content) {
-                    proj.tracks.sort_by_key(|t| t.id);
-                    proj.automation_lanes.sort_by(|a, b| {
-                        a.track_id
-                            .cmp(&b.track_id)
-                            .then_with(|| a.node_idx.cmp(&b.node_idx))
-                            .then_with(|| a.param_id.cmp(&b.param_id))
-                    });
-                    if let Ok(serialized) = serialize_project_toml(&proj) {
-                        let _ = fs::write(path_str, serialized);
-                        println!("Canonicalized TOML written back to '{}'.", path_str);
-                    }
-                }
-            }
+            let mut proj = crate::load_project_or_exit(path_str);
+            proj.tracks.sort_by_key(|t| t.id);
+            proj.automation_lanes.sort_by(|a, b| {
+                a.track_id
+                    .cmp(&b.track_id)
+                    .then_with(|| a.node_idx.cmp(&b.node_idx))
+                    .then_with(|| a.param_id.cmp(&b.param_id))
+            });
+            let serialized = crate::serialize_project_or_exit(&proj);
+            crate::write_file_or_exit(Path::new(path_str), serialized, "project TOML");
+            println!("Canonicalized TOML written back to '{}'.", path_str);
         }
         "migrate" => {
             let path_str = args
@@ -202,19 +194,15 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
             println!("Migrating project schema: '{}'...", path_str);
-            if let Ok(content) = fs::read_to_string(path_str) {
-                if let Ok(mut proj) = parse_project_toml(&content) {
-                    let old_ver = proj.version.clone();
-                    proj.version = "1.0".to_string();
-                    if let Ok(serialized) = serialize_project_toml(&proj) {
-                        let _ = fs::write(path_str, serialized);
-                        println!(
-                            "Migrated schema from '{:?}' to '1.0' in '{}'.",
-                            old_ver, path_str
-                        );
-                    }
-                }
-            }
+            let mut proj = crate::load_project_or_exit(path_str);
+            let old_ver = proj.version.clone();
+            proj.version = "1.0".to_string();
+            let serialized = crate::serialize_project_or_exit(&proj);
+            crate::write_file_or_exit(Path::new(path_str), serialized, "project TOML");
+            println!(
+                "Migrated schema from '{:?}' to '1.0' in '{}'.",
+                old_ver, path_str
+            );
         }
         "export-stems" => {
             let manager = summoner_project::ExportPresetManager::new();
@@ -460,18 +448,14 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 "Humanizing sequence timing & velocity in '{}'...",
                 target_file.display()
             );
-            if let Ok(content) = fs::read_to_string(&target_file) {
-                if let Ok(mut proj) = parse_project_toml(&content) {
-                    humanize_project_sequences(&mut proj, track_filter);
-                    if let Ok(serialized) = serialize_project_toml(&proj) {
-                        let _ = fs::write(&target_file, serialized);
-                        println!(
-                            "Humanized track sequence saved back to '{}'.",
-                            target_file.display()
-                        );
-                    }
-                }
-            }
+            let mut proj = crate::load_project_or_exit(&target_file.to_string_lossy());
+            humanize_project_sequences(&mut proj, track_filter);
+            let serialized = crate::serialize_project_or_exit(&proj);
+            crate::write_file_or_exit(&target_file, serialized, "project TOML");
+            println!(
+                "Humanized track sequence saved back to '{}'.",
+                target_file.display()
+            );
         }
         "thin-automation" => {
             let path_str = args
@@ -483,47 +467,43 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 "Thinning redundant automation points in '{}'...",
                 target_file.display()
             );
-            if let Ok(content) = fs::read_to_string(&target_file) {
-                if let Ok(mut proj) = parse_project_toml(&content) {
-                    let mut removed_total = 0;
-                    for lane in &mut proj.automation_lanes {
-                        let orig_len = lane.events.len();
-                        if orig_len > 2 {
-                            let mut thinned = Vec::with_capacity(orig_len);
-                            thinned.push(lane.events[0]);
-                            for i in 1..orig_len {
-                                let prev = *thinned.last().unwrap();
-                                let curr = lane.events[i];
-                                let next_val = if i + 1 < orig_len {
-                                    Some(lane.events[i + 1].value)
-                                } else {
-                                    None
-                                };
-                                if prev.is_plain_linear() && curr.is_plain_linear() {
-                                    if let Some(next) = next_val {
-                                        if (curr.value - prev.value).abs() < 1e-4
-                                            && (next - curr.value).abs() < 1e-4
-                                        {
-                                            continue;
-                                        }
-                                    }
+            let mut proj = crate::load_project_or_exit(&target_file.to_string_lossy());
+            let mut removed_total = 0;
+            for lane in &mut proj.automation_lanes {
+                let orig_len = lane.events.len();
+                if orig_len > 2 {
+                    let mut thinned = Vec::with_capacity(orig_len);
+                    thinned.push(lane.events[0]);
+                    for i in 1..orig_len {
+                        let prev = *thinned.last().unwrap();
+                        let curr = lane.events[i];
+                        let next_val = if i + 1 < orig_len {
+                            Some(lane.events[i + 1].value)
+                        } else {
+                            None
+                        };
+                        if prev.is_plain_linear() && curr.is_plain_linear() {
+                            if let Some(next) = next_val {
+                                if (curr.value - prev.value).abs() < 1e-4
+                                    && (next - curr.value).abs() < 1e-4
+                                {
+                                    continue;
                                 }
-                                thinned.push(curr);
                             }
-                            removed_total += orig_len - thinned.len();
-                            lane.events = thinned;
                         }
+                        thinned.push(curr);
                     }
-                    if let Ok(serialized) = serialize_project_toml(&proj) {
-                        let _ = fs::write(&target_file, serialized);
-                        println!(
-                            "Thinned {} redundant automation points in '{}'.",
-                            removed_total,
-                            target_file.display()
-                        );
-                    }
+                    removed_total += orig_len - thinned.len();
+                    lane.events = thinned;
                 }
             }
+            let serialized = crate::serialize_project_or_exit(&proj);
+            crate::write_file_or_exit(&target_file, serialized, "project TOML");
+            println!(
+                "Thinned {} redundant automation points in '{}'.",
+                removed_total,
+                target_file.display()
+            );
         }
         "list-devices" => {
             println!("Available Audio Devices (via CPAL):");
@@ -551,34 +531,58 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
             println!("Auto-detecting tempo map for '{}'...", path_str);
-            if let Ok(content) = fs::read_to_string(path_str) {
-                if let Ok(proj) = parse_project_toml(&content) {
-                    let bpm = proj.transport.bpm;
-                    println!("Detected Project Transport BPM: {:.2}", bpm);
-                    println!("Estimated Tempo Map: Constant {:.2} BPM", bpm);
-                }
-            } else if Path::new(path_str).exists() {
-                if let Ok(buf) = summoner_dsp::sampler::load_sample_file(Path::new(path_str)) {
-                    let slicer = summoner_dsp::slicer::AutoSlicer::new(
-                        0.15,
-                        summoner_dsp::slicer::SliceAlgorithm::SpectralFlux,
-                    );
-                    let slices = slicer.detect_slices(&buf);
-                    let estimated_bpm: f64 = if slices.len() > 1 {
-                        let avg_samples = (slices.last().unwrap().start_sample
-                            - slices.first().unwrap().start_sample)
-                            as f64
-                            / (slices.len() - 1) as f64;
-                        let avg_sec = avg_samples / buf.sample_rate as f64;
-                        if avg_sec > 0.0 {
-                            (60.0 / avg_sec).clamp(60.0, 200.0)
-                        } else {
-                            120.0
+            match fs::read_to_string(path_str) {
+                Ok(content) => match parse_project_toml(&content) {
+                    Ok(proj) => {
+                        let bpm = proj.transport.bpm;
+                        println!("Detected Project Transport BPM: {:.2}", bpm);
+                        println!("Estimated Tempo Map: Constant {:.2} BPM", bpm);
+                    }
+                    Err(e) => {
+                        eprintln!("Error: Invalid project TOML '{}': {}", path_str, e);
+                        process::exit(1);
+                    }
+                },
+                Err(read_err) => {
+                    if Path::new(path_str).exists() {
+                        match summoner_dsp::sampler::load_sample_file(Path::new(path_str)) {
+                            Ok(buf) => {
+                                let slicer = summoner_dsp::slicer::AutoSlicer::new(
+                                    0.15,
+                                    summoner_dsp::slicer::SliceAlgorithm::SpectralFlux,
+                                );
+                                let slices = slicer.detect_slices(&buf);
+                                let estimated_bpm: f64 = if slices.len() > 1 {
+                                    let avg_samples = (slices.last().unwrap().start_sample
+                                        - slices.first().unwrap().start_sample)
+                                        as f64
+                                        / (slices.len() - 1) as f64;
+                                    let avg_sec = avg_samples / buf.sample_rate as f64;
+                                    if avg_sec > 0.0 {
+                                        (60.0 / avg_sec).clamp(60.0, 200.0)
+                                    } else {
+                                        120.0
+                                    }
+                                } else {
+                                    120.0
+                                };
+                                println!(
+                                    "Audio Onset Analysis Estimated BPM: {:.2}",
+                                    estimated_bpm
+                                );
+                            }
+                            Err(e) => {
+                                eprintln!(
+                                    "Error: Failed to parse '{}' as project TOML or audio sample: {}",
+                                    path_str, e
+                                );
+                                process::exit(1);
+                            }
                         }
                     } else {
-                        120.0
-                    };
-                    println!("Audio Onset Analysis Estimated BPM: {:.2}", estimated_bpm);
+                        eprintln!("Error: Failed to read '{}': {}", path_str, read_err);
+                        process::exit(1);
+                    }
                 }
             }
         }
@@ -595,7 +599,7 @@ pub(crate) fn humanize_project_sequences(
     let mut rng_state = 12345u64;
     for track in &mut proj.tracks {
         if track_filter.is_none_or(|f| f == "all" || f == track.id.to_string()) {
-            if let Some(ref mut seq) = track.sequence {
+            for seq in track.all_sequences_mut() {
                 for step in &mut seq.steps {
                     rng_state = rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
                     let shift = ((rng_state % 9) as i32) - 4;

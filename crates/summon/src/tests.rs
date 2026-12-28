@@ -779,3 +779,110 @@ fn test_run_project_script_tests_real_scripts_and_fallback() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_humanize_project_sequences_mutates_clips_and_clamps_velocity() {
+    use summoner_project::schema::{SequenceConfig, TrackerStepConfig};
+
+    let mut proj = create_default_project("Humanize Clips Test");
+    let initial_velocities = [0.01_f32, 0.5, 0.99, 1.0];
+    proj.tracks[0].sequence = None;
+    proj.tracks[0].clips.push(SequenceConfig {
+        steps: initial_velocities
+            .iter()
+            .map(|&v| TrackerStepConfig {
+                velocity: v,
+                micro_shift: 0,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+
+    commands_b::humanize_project_sequences(&mut proj, None);
+
+    let clip = &proj.tracks[0].clips[0];
+    assert_eq!(clip.steps.len(), initial_velocities.len());
+    for step in &clip.steps {
+        assert!(
+            (0.0..=1.0).contains(&step.velocity),
+            "humanized clip step velocity must remain normalized in 0.0..=1.0, got {}",
+            step.velocity
+        );
+        assert!(
+            step.velocity >= 0.05,
+            "humanized clip step velocity should clamp to >= 0.05, got {}",
+            step.velocity
+        );
+    }
+    assert!(
+        clip.steps
+            .iter()
+            .zip(initial_velocities.iter())
+            .any(|(s, &orig)| s.micro_shift != 0 || (s.velocity - orig).abs() > f32::EPSILON),
+        "expected humanize_project_sequences to mutate track.clips steps"
+    );
+}
+
+#[test]
+fn test_generate_pattern_on_track_mutates_clips_when_sequence_empty() {
+    use summoner_project::schema::{SequenceConfig, TrackerStepConfig};
+
+    let mut proj = create_default_project("Generate Pattern Clips Test");
+    let track_id = proj.tracks[0].id;
+    let initial_notes = [60.0, 64.0, 60.0, 67.0, 60.0, 64.0, 69.0, 60.0];
+    let initial_gates = [1.0_f32, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0];
+
+    proj.tracks[0].sequence = None;
+    proj.tracks[0].clips.push(SequenceConfig {
+        steps: initial_notes
+            .iter()
+            .zip(initial_gates.iter())
+            .map(|(&note, &gate)| TrackerStepConfig {
+                note,
+                gate,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+
+    assert!(commands_c::generate_pattern_on_track(
+        &mut proj, track_id, "markov2", 30, 4
+    ));
+    let notes_after: Vec<f64> = proj.tracks[0].clips[0]
+        .steps
+        .iter()
+        .map(|s| s.note)
+        .collect();
+    assert_ne!(
+        notes_after,
+        initial_notes.to_vec(),
+        "markov2 should mutate track.clips notes when track.sequence is None"
+    );
+
+    assert!(commands_c::generate_pattern_on_track(
+        &mut proj,
+        track_id,
+        "cellular_automata",
+        30,
+        4
+    ));
+    let gates_after: Vec<f32> = proj.tracks[0].clips[0]
+        .steps
+        .iter()
+        .map(|s| s.gate)
+        .collect();
+    assert_ne!(
+        gates_after,
+        initial_gates.to_vec(),
+        "cellular_automata should mutate track.clips gates when track.sequence is None"
+    );
+    assert!(!commands_c::generate_pattern_on_track(
+        &mut proj,
+        track_id + 9999,
+        "markov2",
+        30,
+        4
+    ));
+}

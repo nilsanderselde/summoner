@@ -525,3 +525,165 @@ fn mini_keyboard_and_dsp_catalog_defaults_render_cleanly() {
         );
     }
 }
+
+#[test]
+fn master_insert_automation_targets_and_view_render_cleanly() {
+    use crate::command::{AutomationShape, Command, DeviceTarget};
+    use summoner_project::schema::{AutomationEventConfig, AutomationLaneConfig};
+
+    let mut session = Session::new(starter_project(), None);
+    let track_id = session.project.tracks[0].id;
+    assert!(session.apply(Command::AddDevice {
+        target: DeviceTarget::Master,
+        kind: "FilterSVF".to_string(),
+    }));
+    assert!(session.apply(Command::AddDevice {
+        target: DeviceTarget::Master,
+        kind: "GainNode".to_string(),
+    }));
+
+    let infos = crate::automation_view::collect_target_infos(&session, track_id);
+    assert!(infos.iter().any(|(k, _, tid, nidx, pid)| {
+        k == "track.gain" && *tid == track_id && nidx.is_none() && pid == "track.gain"
+    }));
+    assert!(infos.iter().any(|(k, _, tid, nidx, pid)| {
+        k == "track.pan" && *tid == track_id && nidx.is_none() && pid == "track.pan"
+    }));
+    assert!(infos.iter().any(|(k, _, tid, nidx, pid)| {
+        k == "master.gain" && *tid == 0 && nidx.is_none() && pid == "master.gain"
+    }));
+    assert!(infos
+        .iter()
+        .any(|(k, _, tid, nidx, _)| k.starts_with("node.0.")
+            && *tid == track_id
+            && *nidx == Some(0)));
+
+    assert!(infos.iter().any(|(k, label, tid, nidx, pid)| {
+        k == "master.node.0.cutoff"
+            && label == "Master · FilterSVF · cutoff"
+            && *tid == 0
+            && *nidx == Some(0)
+            && pid == "cutoff"
+    }));
+    assert!(infos.iter().any(|(k, label, tid, nidx, pid)| {
+        k == "master.node.1.gain"
+            && label == "Master · GainNode · gain"
+            && *tid == 0
+            && *nidx == Some(1)
+            && pid == "gain"
+    }));
+
+    let ctx = egui::Context::default();
+    theme::apply(&ctx, theme::ThemeMode::Dark);
+    let mut target_key = "master.node.0.cutoff".to_string();
+    let mut curve_shape = AutomationCurve::Linear;
+
+    let mut render_auto = |session: &mut Session, key: &mut String| {
+        ctx.run(raw_input_1280x800(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                crate::automation_view::show(
+                    ui,
+                    session,
+                    crate::automation_view::AutoViewState {
+                        track_id,
+                        track_color: egui::Color32::from_rgb(100, 180, 255),
+                        target_key: key,
+                        curve_shape: &mut curve_shape,
+                        current_beat: 1.0,
+                    },
+                );
+            });
+        })
+    };
+
+    // Empty master insert lane renders cleanly and preserves selected key
+    let out_empty = render_auto(&mut session, &mut target_key);
+    assert!(!out_empty.shapes.is_empty());
+    assert_eq!(target_key, "master.node.0.cutoff");
+
+    // Exercise Fade, Shape, Invert, Thin, Upsert/Remove, and Clear on target_track_id: 0
+    assert!(session.apply(Command::ApplyAutomationFade {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        start_beat: 0.0,
+        end_beat: 4.0,
+        from_value: 200.0,
+        to_value: 2000.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(session.apply(Command::InvertAutomationLane {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        min: 20.0,
+        max: 20000.0,
+    }));
+    assert!(session.apply(Command::UpsertAutomationPoint {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        beat: 1.0,
+        value: 5000.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(session.apply(Command::UpsertAutomationPoint {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        beat: 2.0,
+        value: 5000.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(session.apply(Command::UpsertAutomationPoint {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        beat: 3.0,
+        value: 5000.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(session.apply(Command::ThinAutomationLane {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        tolerance: 1e-4,
+    }));
+    assert!(session.apply(Command::ApplyAutomationShape {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+        start_beat: 0.0,
+        end_beat: 4.0,
+        min: 200.0,
+        max: 4000.0,
+        shape: AutomationShape::Sine1Bar,
+        seed: 7,
+    }));
+    let out_populated = render_auto(&mut session, &mut target_key);
+    assert!(!out_populated.shapes.is_empty());
+
+    // GraphRunner compiles master_nodes automation cleanly
+    let _runner = summoner_engine::GraphRunner::new(&session.project);
+
+    assert!(session.apply(Command::ClearAutomationLane {
+        track_id: 0,
+        node_idx: Some(0),
+        param_id: "cutoff".to_string(),
+    }));
+
+    // Legacy prefix-form `"master.node.1.gain"` also renders cleanly
+    session.project.automation_lanes.push(AutomationLaneConfig {
+        param_id: "master.node.1.gain".to_string(),
+        track_id: 0,
+        node_idx: None,
+        events: vec![
+            AutomationEventConfig::at_beat(0.0, 0.5),
+            AutomationEventConfig::at_beat(4.0, 1.0),
+        ],
+    });
+    let mut legacy_key = "master.node.1.gain".to_string();
+    let out_legacy = render_auto(&mut session, &mut legacy_key);
+    assert!(!out_legacy.shapes.is_empty());
+    assert_eq!(legacy_key, "master.node.1.gain");
+}

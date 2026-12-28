@@ -291,3 +291,367 @@ fn test_master_nodes_automation_and_macro_alter_audio_zero_alloc() {
         "master_nodes[1] macro gain=0.25 must scale output to 25%: base={baseline_rms}, macro={macro_rms}"
     );
 }
+
+#[test]
+fn test_macro_binding_targeting_track_gain_with_tempo_map_alters_audio() {
+    use summoner_project::schema::{AutomationCurve, TempoPointConfig};
+
+    let build_proj = |macro_val: f32, automated_macro: bool| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.transport.tempo_points = vec![
+            TempoPointConfig {
+                beat: 0.0,
+                bpm: 60.0,
+                curve: "jump".into(),
+                target_bpm: None,
+                ramp_length_beats: 0.0,
+            },
+            TempoPointConfig {
+                beat: 1.0,
+                bpm: 60.0,
+                curve: "jump".into(),
+                target_bpm: None,
+                ramp_length_beats: 0.0,
+            },
+        ];
+        project.tracks = vec![TrackConfig {
+            id: 1,
+            name: "GainMacroTrack".into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: true,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 440.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            ..Default::default()
+        }];
+        project.macro_bindings.push(MacroBindingConfig {
+            name: "track_vol".into(),
+            value: macro_val,
+            targets: vec![MacroTargetConfig {
+                track_id: 1,
+                node_idx: None,
+                param_id: "track.gain".into(),
+                min: 0.0,
+                max: 1.0,
+                inverted: false,
+            }],
+        });
+        if automated_macro {
+            // Beat 1.0 at 60 BPM = frame 48_000 (whereas constant 120 BPM would be 24_000).
+            project.automation_lanes.push(AutomationLaneConfig {
+                track_id: 1,
+                node_idx: None,
+                param_id: "macro.track_vol".into(),
+                events: vec![
+                    AutomationEventConfig::at_beat(0.0, 1.0).with_curve(AutomationCurve::Hold),
+                    AutomationEventConfig::at_beat(1.0, 0.25).with_curve(AutomationCurve::Hold),
+                ],
+            });
+        }
+        project
+    };
+
+    let render_block_rms = |proj: &ProjectConfig, frame: u64| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = [0.0f32; 512];
+        let mut out_r = [0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, frame);
+        ctx.is_playing = true;
+        let _guard = AllocGuard::new();
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        drop(_guard);
+        (out_l.iter().map(|s| s * s).sum::<f32>() / out_l.len() as f32).sqrt()
+    };
+
+    let full_rms = render_block_rms(&build_proj(1.0, false), 0);
+    let half_rms = render_block_rms(&build_proj(0.5, false), 0);
+    assert!(full_rms > 0.4, "full gain must be audible, got {full_rms}");
+    assert!(
+        (half_rms - full_rms * 0.5).abs() < 0.02,
+        "macro targeting track.gain=0.5 must halve RMS: full={full_rms}, half={half_rms}"
+    );
+
+    // Tempo-map accuracy: beat 1.0 at 60 BPM is frame 48_000, NOT 24_000.
+    let auto_proj = build_proj(1.0, true);
+    let at_24k = render_block_rms(&auto_proj, 24_000);
+    let at_48k = render_block_rms(&auto_proj, 48_000);
+    assert!(
+        (at_24k - full_rms).abs() < 0.02,
+        "before beat 1.0 (frame 24_000 at 60 BPM) macro gain must remain 1.0: got {at_24k} vs {full_rms}"
+    );
+    assert!(
+        (at_48k - full_rms * 0.25).abs() < 0.02,
+        "at beat 1.0 (frame 48_000 under tempo_map) macro gain must drop to 0.25: got {at_48k}"
+    );
+}
+
+#[test]
+fn test_master_tune_cents_alters_pitch_and_zero_is_bit_exact() {
+    let build_proj = |master_tune_cents: f32| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.transport.master_tune_cents = master_tune_cents;
+        project.tracks = vec![TrackConfig {
+            id: 1,
+            name: "TuneSynth".into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: true,
+            nodes: vec![NodeConfig {
+                kind: "OscSine".into(),
+                params: [("freq".into(), 440.0)].into_iter().collect(),
+                plugin_state: None,
+            }],
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 1.0,
+                steps: vec![TrackerStepConfig {
+                    note: 69.0, // A4 = 440 Hz
+                    velocity: 1.0,
+                    gate: 1.0,
+                    active: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        project
+    };
+
+    let render = |proj: &ProjectConfig| {
+        let mut runner = GraphRunner::new(proj);
+        let mut out_l = vec![0.0f32; 512];
+        let mut out_r = vec![0.0f32; 512];
+        let mut ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        ctx.is_playing = true;
+        let _guard = AllocGuard::new();
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        drop(_guard);
+        out_l
+    };
+
+    let zero_a = render(&build_proj(0.0));
+    let zero_b = render(&build_proj(0.0));
+    let sub_eps = render(&build_proj(1e-7));
+    assert_eq!(zero_a, zero_b);
+    assert_eq!(
+        zero_a.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        sub_eps.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        "master_tune_cents within 1e-6 of 0.0 must be bit-exact"
+    );
+
+    // +1200 cents (+1 octave): 440 Hz -> 880 Hz alters rendered audio and doubles frequency.
+    let octave_up = render(&build_proj(1200.0));
+    let max_diff = zero_a
+        .iter()
+        .zip(octave_up.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.5,
+        "master_tune_cents=1200 must significantly alter rendered audio, max_diff={max_diff}"
+    );
+}
+
+#[test]
+fn test_fx_glide_short_gate_legato_overlap_and_scale_tempo_map() {
+    use super::schedule::build_schedule_with_transport;
+    use summoner_core::node::NodeEvent;
+    use summoner_project::harmony_lane::MpePitchPoint;
+    use summoner_project::schema::{AutomationCurve, TempoPointConfig, TransportConfig, VoiceMode};
+
+    // 1. fx.glide must never emit events at or after NoteOff even when off - on < 64.
+    let mut s0 = TrackerStepConfig {
+        note: 69.0,
+        velocity: 1.0,
+        gate: 1.0,
+        active: true,
+        ..Default::default()
+    };
+    let mut s1 = TrackerStepConfig {
+        note: 81.0,
+        velocity: 1.0,
+        gate: 0.01, // 0.01 * 500ms = 5ms -> at 8000 Hz, 40 frames (< 64)
+        active: true,
+        ..Default::default()
+    };
+    s1.param_locks.insert("fx.glide".into(), 200.0);
+    let short_transport = TransportConfig {
+        sample_rate: 8_000,
+        bpm: 120.0,
+        ..Default::default()
+    };
+    let short_tc = TrackConfig {
+        id: 1,
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![s0.clone(), s1],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let glide_sched = build_schedule_with_transport(&short_tc, &[], &short_transport);
+    let note1_off = glide_sched
+        .iter()
+        .find_map(|e| match e.event {
+            NodeEvent::NoteOff { note: 81 } => Some(e.frame),
+            _ => None,
+        })
+        .unwrap();
+    assert!(note1_off - 4_000 < 64);
+    assert!(
+        glide_sched
+            .iter()
+            .filter(|e| e.frame >= 4_000 && matches!(e.event, NodeEvent::SetParam { id: 0, .. }))
+            .all(|e| e.frame < note1_off),
+        "fx.glide must never schedule events on or after NoteOff ({note1_off})"
+    );
+
+    // 2. VoiceMode::Legato must truncate previous note's trailing pitch_events at next note onset.
+    s0.gate = 1.5;
+    s0.mpe_pitch_curve = vec![
+        MpePitchPoint {
+            time_norm: 0.0,
+            semitones: 0.0,
+        },
+        MpePitchPoint {
+            time_norm: 1.0,
+            semitones: 2.0,
+        },
+    ];
+    let s2 = TrackerStepConfig {
+        note: 72.0,
+        velocity: 1.0,
+        gate: 1.0,
+        active: true,
+        ..Default::default()
+    };
+    let legato_tc = TrackConfig {
+        id: 1,
+        voice_mode: VoiceMode::Legato,
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![s0, s2],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let transport_48k = TransportConfig {
+        sample_rate: 48_000,
+        bpm: 120.0,
+        ..Default::default()
+    };
+    let legato_sched = build_schedule_with_transport(&legato_tc, &[], &transport_48k);
+    let at_onset: Vec<f32> = legato_sched
+        .iter()
+        .filter(|e| e.frame == 24_000)
+        .filter_map(|e| match e.event {
+            NodeEvent::SetParam { id: 0, value } => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(at_onset.len(), 1, "expected single onset pitch at 24_000");
+    assert!((at_onset[0] - 523.251).abs() < 0.5);
+    assert!(
+        legato_sched
+            .iter()
+            .all(|e| e.frame <= 24_000 || !matches!(e.event, NodeEvent::SetParam { id: 0, .. })),
+        "Legato must truncate previous note's trailing pitch_events after pn.on (24_000)"
+    );
+
+    // 3. track.root_note & track.scale lanes must resolve beats via tempo_map.
+    let tempo_transport = TransportConfig {
+        sample_rate: 48_000,
+        bpm: 120.0,
+        tempo_points: vec![
+            TempoPointConfig {
+                beat: 0.0,
+                bpm: 60.0,
+                curve: "jump".into(),
+                target_bpm: None,
+                ramp_length_beats: 0.0,
+            },
+            TempoPointConfig {
+                beat: 1.0,
+                bpm: 60.0,
+                curve: "jump".into(),
+                target_bpm: None,
+                ramp_length_beats: 0.0,
+            },
+        ],
+        ..Default::default()
+    };
+    let scale_tc = TrackConfig {
+        id: 1,
+        scale_lock: true,
+        root_note: 0,
+        scale_type: "Major".into(),
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 0.75,
+            steps: vec![
+                TrackerStepConfig {
+                    note: 61.0,
+                    velocity: 1.0,
+                    gate: 0.5,
+                    active: true,
+                    ..Default::default()
+                },
+                TrackerStepConfig {
+                    note: 61.0,
+                    velocity: 1.0,
+                    gate: 0.5,
+                    active: true,
+                    ..Default::default()
+                },
+                TrackerStepConfig {
+                    note: 61.0,
+                    velocity: 1.0,
+                    gate: 0.5,
+                    active: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let lanes = vec![
+        AutomationLaneConfig {
+            track_id: 1,
+            param_id: "track.root_note".into(),
+            node_idx: None,
+            events: vec![
+                AutomationEventConfig::at_beat(0.0, 0.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_beat(1.0, 1.0).with_curve(AutomationCurve::Hold),
+            ],
+        },
+        AutomationLaneConfig {
+            track_id: 1,
+            param_id: "track.scale".into(),
+            node_idx: None,
+            events: vec![
+                AutomationEventConfig::at_beat(0.0, 0.0).with_curve(AutomationCurve::Hold),
+                AutomationEventConfig::at_beat(1.0, 0.0).with_curve(AutomationCurve::Hold),
+            ],
+        },
+    ];
+    let scale_sched = build_schedule_with_transport(&scale_tc, &lanes, &tempo_transport);
+    let notes: Vec<u8> = scale_sched
+        .iter()
+        .filter_map(|e| match e.event {
+            NodeEvent::NoteOn { note, .. } => Some(note),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes, vec![60, 60, 61]);
+}
