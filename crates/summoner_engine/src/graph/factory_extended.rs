@@ -517,6 +517,16 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         create: |config, sample_rate| {
             let mut node = summoner_dsp::SpringLatticeNode::new(sample_rate);
             let mut dirty = false;
+            if let Some(&v) = config
+                .params
+                .get("freq")
+                .or_else(|| config.params.get("frequency"))
+            {
+                if v.is_finite() {
+                    node.lattice.fundamental_hz = v.clamp(20.0, 4000.0);
+                    dirty = true;
+                }
+            }
             if let Some(&v) = config.params.get("ground_damping") {
                 node.lattice.ground_damping = v.clamp(0.001, 0.5);
                 dirty = true;

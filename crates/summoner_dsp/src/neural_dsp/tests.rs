@@ -27,6 +27,36 @@ fn test_nam_amp_node() {
 }
 
 #[test]
+fn test_nam_amp_node_set_param_gate_db_and_linear() {
+    let mut node = NamAmpNode::default();
+    let ctx = ProcessContext::new(48000, 120.0, 0);
+
+    AudioNode::handle_event(
+        &mut node,
+        &summoner_core::node::NodeEvent::SetParam {
+            id: 2,
+            value: -60.0,
+        },
+        &ctx,
+    );
+    assert!((node.gate_threshold - 0.001).abs() < 1e-6);
+
+    AudioNode::handle_event(
+        &mut node,
+        &summoner_core::node::NodeEvent::SetParam { id: 2, value: 0.25 },
+        &ctx,
+    );
+    assert!((node.gate_threshold - 0.25).abs() < 1e-6);
+
+    AudioNode::handle_event(
+        &mut node,
+        &summoner_core::node::NodeEvent::SetParam { id: 2, value: 0.0 },
+        &ctx,
+    );
+    assert_eq!(node.gate_threshold, 0.0);
+}
+
+#[test]
 fn test_onnx_simd_execution_provider() {
     let input = [1.0, 2.0, 3.0];
     let weights = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];

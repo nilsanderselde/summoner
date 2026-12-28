@@ -92,41 +92,95 @@ pub fn insert_device_node(
     true
 }
 
-pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx: usize) -> bool {
-    let Some(nodes) = devices_mut(project, target) else {
-        return false;
+fn parse_node_prefix(param_id: &str) -> Option<(&str, usize, &str)> {
+    let prefix_len = if param_id.len() > 5 && param_id[..5].eq_ignore_ascii_case("node.") {
+        5
+    } else if param_id.len() > 1 && param_id[..1].eq_ignore_ascii_case("n") {
+        1
+    } else {
+        return None;
     };
-    if node_idx >= nodes.len() {
-        return false;
+    let (prefix, rest) = param_id.split_at(prefix_len);
+    let (idx_str, param) = rest.split_once('.')?;
+    if idx_str.is_empty() || !idx_str.bytes().all(|b| b.is_ascii_digit()) || param.is_empty() {
+        return None;
     }
-    nodes.remove(node_idx);
+    let idx = idx_str.parse::<usize>().ok()?;
+    Some((prefix, idx, param))
+}
+
+fn remap_prefixed_param(param_id: &mut String, remap: &impl Fn(usize) -> Option<usize>) -> bool {
+    let Some((prefix, idx, param_name)) = parse_node_prefix(param_id) else {
+        return true;
+    };
+    match remap(idx) {
+        Some(new_idx) => {
+            if new_idx != idx {
+                *param_id = format!("{prefix}{new_idx}.{param_name}");
+            }
+            true
+        }
+        None => false,
+    }
+}
+
+fn remap_opt_node_idx(slot: &mut Option<usize>, remap: &impl Fn(usize) -> Option<usize>) -> bool {
+    match *slot {
+        Some(idx) => match remap(idx) {
+            Some(new_idx) => {
+                *slot = Some(new_idx);
+                true
+            }
+            None => false,
+        },
+        None => true,
+    }
+}
+
+fn remap_device_bindings(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    remap: impl Fn(usize) -> Option<usize>,
+) {
     if let DeviceTarget::Track(tid) = target {
+        project.automation_lanes.retain_mut(|lane| {
+            if lane.track_id != tid {
+                return true;
+            }
+            match lane.node_idx {
+                Some(idx) => {
+                    let Some(new_idx) = remap(idx) else {
+                        return false;
+                    };
+                    lane.node_idx = Some(new_idx);
+                    if let Some((prefix, p_idx, param_name)) = parse_node_prefix(&lane.param_id) {
+                        match remap(p_idx) {
+                            Some(new_p_idx) if new_p_idx != p_idx => {
+                                lane.param_id = format!("{prefix}{new_p_idx}.{param_name}");
+                            }
+                            None => {
+                                lane.param_id = param_name.to_string();
+                            }
+                            _ => {}
+                        }
+                    }
+                    true
+                }
+                None => remap_prefixed_param(&mut lane.param_id, &remap),
+            }
+        });
         project.modulation_links.retain_mut(|m| {
             if m.dest_track_id != tid {
                 return true;
             }
-            match m.dest_node_idx {
-                Some(idx) if idx == node_idx => false,
-                Some(idx) if idx > node_idx => {
-                    m.dest_node_idx = Some(idx - 1);
-                    true
-                }
-                _ => true,
-            }
+            remap_opt_node_idx(&mut m.dest_node_idx, &remap)
         });
         for mb in &mut project.macro_bindings {
             mb.targets.retain_mut(|t| {
                 if t.track_id != tid {
                     return true;
                 }
-                match t.node_idx {
-                    Some(idx) if idx == node_idx => false,
-                    Some(idx) if idx > node_idx => {
-                        t.node_idx = Some(idx - 1);
-                        true
-                    }
-                    _ => true,
-                }
+                remap_opt_node_idx(&mut t.node_idx, &remap)
             });
         }
     }
@@ -138,22 +192,25 @@ pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx
         if m.track_id != mapping_tid {
             return true;
         }
-        let Some(rest) = m.param_id.strip_prefix('n') else {
-            return true;
-        };
-        let Some((idx_str, param_name)) = rest.split_once('.') else {
-            return true;
-        };
-        let Ok(idx) = idx_str.parse::<usize>() else {
-            return true;
-        };
+        remap_prefixed_param(&mut m.param_id, &remap)
+    });
+}
+
+pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx: usize) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    if node_idx >= nodes.len() {
+        return false;
+    }
+    nodes.remove(node_idx);
+    remap_device_bindings(project, target, |idx| {
         if idx == node_idx {
-            false
+            None
         } else if idx > node_idx {
-            m.param_id = format!("n{}.{param_name}", idx - 1);
-            true
+            Some(idx - 1)
         } else {
-            true
+            Some(idx)
         }
     });
     true
@@ -173,6 +230,17 @@ pub fn move_device(
     }
     let node = nodes.remove(from_idx);
     nodes.insert(to_idx, node);
+    remap_device_bindings(project, target, |idx| {
+        if idx == from_idx {
+            Some(to_idx)
+        } else if from_idx < to_idx && idx > from_idx && idx <= to_idx {
+            Some(idx - 1)
+        } else if to_idx < from_idx && idx >= to_idx && idx < from_idx {
+            Some(idx + 1)
+        } else {
+            Some(idx)
+        }
+    });
     true
 }
 
@@ -188,6 +256,9 @@ pub fn duplicate_device(
         return false;
     };
     nodes.insert(node_idx + 1, src);
+    remap_device_bindings(project, target, |idx| {
+        Some(if idx > node_idx { idx + 1 } else { idx })
+    });
     true
 }
 

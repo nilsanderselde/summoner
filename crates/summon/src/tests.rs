@@ -622,3 +622,86 @@ fn test_load_benchmark_project_explicit_vs_default() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_extract_project_pitch_classes_sequences_chords_and_fallback() {
+    use summoner_project::schema::{ChordEventConfig, SequenceConfig, TrackerStepConfig};
+
+    // 1. Empty project (no steps, no chords) falls back cleanly to C Major triad
+    let mut empty_proj = create_default_project("Empty Harmony");
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&empty_proj),
+        vec![60, 64, 67]
+    );
+
+    // Inactive / muted steps are ignored and still fall back cleanly
+    empty_proj.tracks[0].sequence = Some(SequenceConfig {
+        steps: vec![
+            TrackerStepConfig {
+                note: 62.0,
+                active: false,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 65.0,
+                muted: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&empty_proj),
+        vec![60, 64, 67]
+    );
+
+    // 2. Real active step notes from sequence + clips are extracted uniquely
+    let mut seq_proj = create_default_project("Sequence Harmony");
+    seq_proj.tracks[0].sequence = Some(SequenceConfig {
+        steps: vec![
+            TrackerStepConfig {
+                note: 62.0,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 62.0,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 65.0,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 70.0,
+                muted: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    seq_proj.tracks[1].clips.push(SequenceConfig {
+        steps: vec![TrackerStepConfig {
+            note: 69.0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&seq_proj),
+        vec![62, 65, 69]
+    );
+
+    // 3. Chord-track events alone extract real chord tones
+    let mut chord_proj = create_default_project("Chord Track Harmony");
+    chord_proj.transport.chord_track.push(ChordEventConfig {
+        beat: 0.0,
+        duration_beats: 4.0,
+        root_note: 2, // D
+        quality: "min7".to_string(),
+        bass_note: None,
+    });
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&chord_proj),
+        vec![62, 65, 69, 72]
+    );
+}

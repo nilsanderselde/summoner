@@ -2,6 +2,7 @@ use crate::{audio_engine, graph};
 use std::fs;
 use std::path::Path;
 use std::process;
+use summoner_project::schema::ProjectConfig;
 use summoner_project::{create_default_project, parse_project_toml, serialize_project_toml};
 
 pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
@@ -188,15 +189,44 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 process::exit(1);
             }
 
-            let mut context = summoner_harmony::bus::HarmonicContext::default();
-            context.push_note_on(60);
-            context.push_note_on(64);
-            context.push_note_on(67);
+            let project = crate::load_project_or_exit(proj_path);
+            let collected = collect_project_notes(&project);
+            let from_project = !collected.is_empty();
+            let notes = if from_project {
+                collected
+            } else {
+                extract_project_pitch_classes(&project)
+            };
+
+            let mut context = if let Some(kp) = project.transport.key_points.first() {
+                summoner_harmony::bus::HarmonicContext::new(
+                    summoner_harmony::EdoTuning::standard_12_tet(),
+                    kp.root_note as u16,
+                    summoner_harmony::Scale::get_scale_by_name(&kp.scale_type),
+                )
+            } else {
+                summoner_harmony::bus::HarmonicContext::default()
+            };
+            for &note in &notes {
+                context.push_note_on(note);
+            }
 
             let current_chord = context.analyze_active_chord();
             let suggestions = context.suggest_next_chord_notes();
 
             println!("Global Harmonic Bus Cadence Report for: {}", proj_path);
+            if from_project {
+                println!(
+                    "Source: project '{}' ({} unique notes)",
+                    project.name,
+                    notes.len()
+                );
+            } else {
+                println!(
+                    "Source: fallback [60, 64, 67] (no active notes or chords in project '{}')",
+                    project.name
+                );
+            }
             println!("Current Active Chord: {}", current_chord);
             println!(
                 "Suggested Next Diatonic Chord MIDI Notes: {:?}",
@@ -780,4 +810,49 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
         _ => return false,
     }
     true
+}
+
+fn collect_project_notes(project: &ProjectConfig) -> Vec<u8> {
+    let mut notes = std::collections::BTreeSet::new();
+    for track in &project.tracks {
+        for seq in track.all_sequences() {
+            for step in &seq.steps {
+                if !step.active || step.muted || step.probability <= 0.0 || !step.note.is_finite() {
+                    continue;
+                }
+                let midi = (step.note
+                    + seq.pitch_offset
+                    + step.pitch_offset as f64
+                    + track.midi_transpose as f64)
+                    .round()
+                    .clamp(0.0, 127.0) as u8;
+                notes.insert(midi);
+            }
+        }
+    }
+    for chord in &project.transport.chord_track {
+        let root_pc = chord.root_note % 12;
+        let intervals: &[u8] = if chord.quality.trim().eq_ignore_ascii_case("aug") {
+            &[0, 4, 8]
+        } else {
+            summoner_harmony::quality_intervals(&chord.quality)
+        };
+        for &interval in intervals {
+            notes.insert((60 + root_pc + interval).min(127));
+        }
+        if let Some(bass) = chord.bass_note {
+            let bass_midi = if bass < 12 { 60 + bass } else { bass.min(127) };
+            notes.insert(bass_midi);
+        }
+    }
+    notes.into_iter().collect()
+}
+
+pub(crate) fn extract_project_pitch_classes(project: &ProjectConfig) -> Vec<u8> {
+    let notes = collect_project_notes(project);
+    if notes.is_empty() {
+        vec![60, 64, 67]
+    } else {
+        notes
+    }
 }

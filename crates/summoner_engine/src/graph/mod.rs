@@ -14,6 +14,7 @@ mod factory_extended_b;
 mod pdc;
 mod runner;
 mod schedule;
+mod schedule_params;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

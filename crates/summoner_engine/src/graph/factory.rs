@@ -198,9 +198,23 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 .or_else(|| params.get("frequency"))
                 .copied()
                 .unwrap_or(440.0);
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::GlitchAetherMachine::new(freq),
-            ))
+            let mut machine = summoner_dsp::GlitchAetherMachine::new(freq);
+            if let Some(&cutoff) = params.get("cutoff") {
+                if cutoff.is_finite() {
+                    machine.filter.cutoff = cutoff.clamp(20.0, 20000.0);
+                }
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                if res.is_finite() {
+                    machine.filter.resonance = res.clamp(0.0, 4.0);
+                }
+            }
+            if let Some(&rate) = params.get("rate").or_else(|| params.get("chopper_rate")) {
+                if rate.is_finite() {
+                    machine.chopper.rate_hz = rate.clamp(0.1, 100.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(machine))
         },
     },
     NodeRegistration {
@@ -1039,6 +1053,16 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             }
             if let Some(&crosstalk) = params.get("crosstalk") {
                 node.crosstalk = crosstalk;
+            }
+            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
+                if mix.is_finite() {
+                    node.dry_wet = mix.clamp(0.0, 1.0);
+                }
+            }
+            if let Some(&gain) = params.get("output_gain") {
+                if gain.is_finite() {
+                    node.output_gain = gain.clamp(0.0, 2.0);
+                }
             }
             Box::new(ProcessorNodeAdapter::new(node))
         },

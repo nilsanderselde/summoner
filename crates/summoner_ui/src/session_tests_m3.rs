@@ -1009,3 +1009,263 @@ fn drag_commands_coalesce_into_single_undo_step() {
     assert!((s.project.loop_end_beat - orig_loop.1).abs() < 1e-6);
     assert!(!s.can_undo());
 }
+
+#[test]
+fn device_reorder_duplicate_remove_remaps_all_bindings() {
+    use summoner_project::schema::{
+        AutomationCurve, AutomationEventConfig, AutomationLaneConfig, ModulationLinkMode,
+    };
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let other_tid = s.project.tracks[1].id;
+
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Track(tid),
+        kinds: vec![
+            "GainNode".to_string(),
+            "BitcrusherNode".to_string(),
+            "WavefolderNode".to_string(),
+        ],
+    }));
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Track(other_tid),
+        kinds: vec!["GainNode".to_string()],
+    }));
+
+    // Automation lanes covering: explicit node_idx, node.<idx>., n<idx>., both, track-level, other track
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: Some(0),
+        param_id: "gain".to_string(),
+        beat: 0.0,
+        value: 0.8,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: "node.1.bit_depth".to_string(),
+        beat: 0.0,
+        value: 8.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: "n2.drive".to_string(),
+        beat: 0.0,
+        value: 2.0,
+        curve: AutomationCurve::Linear,
+    }));
+    s.project.automation_lanes.push(AutomationLaneConfig {
+        param_id: "node.2.folds".to_string(),
+        track_id: tid,
+        node_idx: Some(2),
+        events: vec![AutomationEventConfig::at_beat(0.0, 4.0)],
+    });
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        beat: 0.0,
+        value: 0.75,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: other_tid,
+        node_idx: Some(0),
+        param_id: "gain".to_string(),
+        beat: 0.0,
+        value: 0.9,
+        curve: AutomationCurve::Linear,
+    }));
+
+    // Modulation links on target track and other track
+    assert!(s.apply(Command::SetParamModulation {
+        dest_track_id: tid,
+        dest_node_idx: 0,
+        param_id: "gain".to_string(),
+        source_track_id: Some(other_tid),
+        min: 0.2,
+        max: 1.0,
+        depth: 0.5,
+        inverted: false,
+        mode: ModulationLinkMode::EnvelopeFollower,
+    }));
+    assert!(s.apply(Command::SetParamModulation {
+        dest_track_id: tid,
+        dest_node_idx: 2,
+        param_id: "drive".to_string(),
+        source_track_id: Some(other_tid),
+        min: 1.0,
+        max: 4.0,
+        depth: 0.6,
+        inverted: false,
+        mode: ModulationLinkMode::EnvelopeFollower,
+    }));
+    assert!(s.apply(Command::SetParamModulation {
+        dest_track_id: other_tid,
+        dest_node_idx: 0,
+        param_id: "gain".to_string(),
+        source_track_id: Some(tid),
+        min: 0.1,
+        max: 1.0,
+        depth: 0.4,
+        inverted: false,
+        mode: ModulationLinkMode::EnvelopeFollower,
+    }));
+
+    // Macro bindings on target track and other track
+    assert!(s.apply(Command::AddMacro {
+        name: "Shape".to_string(),
+    }));
+    assert!(s.apply(Command::BindMacroTarget {
+        macro_idx: 0,
+        track_id: tid,
+        node_idx: 1,
+        param_id: "bit_depth".to_string(),
+        min: 2.0,
+        max: 16.0,
+        inverted: false,
+    }));
+    assert!(s.apply(Command::BindMacroTarget {
+        macro_idx: 0,
+        track_id: tid,
+        node_idx: 2,
+        param_id: "mix".to_string(),
+        min: 0.0,
+        max: 1.0,
+        inverted: false,
+    }));
+    assert!(s.apply(Command::BindMacroTarget {
+        macro_idx: 0,
+        track_id: other_tid,
+        node_idx: 0,
+        param_id: "gain".to_string(),
+        min: 0.0,
+        max: 1.0,
+        inverted: false,
+    }));
+
+    // MIDI mappings covering n<idx>.param, node.<idx>.param, track.gain, and other track
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 1,
+        cc: 10,
+        track_id: Some(tid),
+        param_id: "n0.gain".to_string(),
+        min_val: 0.0,
+        max_val: 1.0,
+    }));
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 1,
+        cc: 11,
+        track_id: Some(tid),
+        param_id: "node.2.drive".to_string(),
+        min_val: 1.0,
+        max_val: 5.0,
+    }));
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 1,
+        cc: 12,
+        track_id: Some(tid),
+        param_id: "track.gain".to_string(),
+        min_val: 0.0,
+        max_val: 1.0,
+    }));
+    assert!(s.apply(Command::UpsertMidiMapping {
+        channel: 1,
+        cc: 13,
+        track_id: Some(other_tid),
+        param_id: "n0.gain".to_string(),
+        min_val: 0.0,
+        max_val: 1.0,
+    }));
+
+    // 1. Move WavefolderNode from 2 -> 0: [Wavefolder(0), Gain(1), Bitcrusher(2)]
+    assert!(s.apply(Command::MoveDevice {
+        target: DeviceTarget::Track(tid),
+        from_idx: 2,
+        to_idx: 0,
+    }));
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(1));
+    assert_eq!(s.project.automation_lanes[1].param_id, "node.2.bit_depth");
+    assert_eq!(s.project.automation_lanes[2].param_id, "n0.drive");
+    assert_eq!(s.project.automation_lanes[3].node_idx, Some(0));
+    assert_eq!(s.project.automation_lanes[3].param_id, "node.0.folds");
+    assert_eq!(s.project.automation_lanes[4].param_id, "track.gain");
+    assert_eq!(s.project.automation_lanes[5].node_idx, Some(0));
+    assert_eq!(s.project.modulation_links[0].dest_node_idx, Some(1));
+    assert_eq!(s.project.modulation_links[1].dest_node_idx, Some(0));
+    assert_eq!(s.project.modulation_links[2].dest_node_idx, Some(0));
+    assert_eq!(s.project.macro_bindings[0].targets[0].node_idx, Some(2));
+    assert_eq!(s.project.macro_bindings[0].targets[1].node_idx, Some(0));
+    assert_eq!(s.project.macro_bindings[0].targets[2].node_idx, Some(0));
+    assert_eq!(s.project.midi_mappings[0].param_id, "n1.gain");
+    assert_eq!(s.project.midi_mappings[1].param_id, "node.0.drive");
+    assert_eq!(s.project.midi_mappings[2].param_id, "track.gain");
+    assert_eq!(s.project.midi_mappings[3].param_id, "n0.gain");
+
+    // 2. Move WavefolderNode from 0 -> 1: [Gain(0), Wavefolder(1), Bitcrusher(2)]
+    assert!(s.apply(Command::MoveDevice {
+        target: DeviceTarget::Track(tid),
+        from_idx: 0,
+        to_idx: 1,
+    }));
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(0));
+    assert_eq!(s.project.automation_lanes[1].param_id, "node.2.bit_depth");
+    assert_eq!(s.project.automation_lanes[2].param_id, "n1.drive");
+    assert_eq!(s.project.automation_lanes[3].node_idx, Some(1));
+    assert_eq!(s.project.automation_lanes[3].param_id, "node.1.folds");
+    assert_eq!(s.project.modulation_links[0].dest_node_idx, Some(0));
+    assert_eq!(s.project.modulation_links[1].dest_node_idx, Some(1));
+    assert_eq!(s.project.macro_bindings[0].targets[0].node_idx, Some(2));
+    assert_eq!(s.project.macro_bindings[0].targets[1].node_idx, Some(1));
+    assert_eq!(s.project.midi_mappings[0].param_id, "n0.gain");
+    assert_eq!(s.project.midi_mappings[1].param_id, "node.1.drive");
+
+    // 3. Duplicate GainNode at 0: [Gain(0), Gain(1), Wavefolder(2), Bitcrusher(3)]
+    assert!(s.apply(Command::DuplicateDevice {
+        target: DeviceTarget::Track(tid),
+        node_idx: 0,
+    }));
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(0));
+    assert_eq!(s.project.automation_lanes[1].param_id, "node.3.bit_depth");
+    assert_eq!(s.project.automation_lanes[2].param_id, "n2.drive");
+    assert_eq!(s.project.automation_lanes[3].node_idx, Some(2));
+    assert_eq!(s.project.automation_lanes[3].param_id, "node.2.folds");
+    assert_eq!(s.project.modulation_links[0].dest_node_idx, Some(0));
+    assert_eq!(s.project.modulation_links[1].dest_node_idx, Some(2));
+    assert_eq!(s.project.macro_bindings[0].targets[0].node_idx, Some(3));
+    assert_eq!(s.project.macro_bindings[0].targets[1].node_idx, Some(2));
+    assert_eq!(s.project.midi_mappings[0].param_id, "n0.gain");
+    assert_eq!(s.project.midi_mappings[1].param_id, "node.2.drive");
+
+    // 4. Remove WavefolderNode at 2: [Gain(0), Gain(1), Bitcrusher(2)]
+    assert!(s.apply(Command::RemoveDevice {
+        target: DeviceTarget::Track(tid),
+        node_idx: 2,
+    }));
+    assert_eq!(s.project.automation_lanes.len(), 4);
+    assert_eq!(s.project.automation_lanes[0].node_idx, Some(0));
+    assert_eq!(s.project.automation_lanes[1].param_id, "node.2.bit_depth");
+    assert_eq!(s.project.automation_lanes[2].param_id, "track.gain");
+    assert_eq!(s.project.automation_lanes[3].track_id, other_tid);
+    assert_eq!(s.project.automation_lanes[3].node_idx, Some(0));
+
+    assert_eq!(s.project.modulation_links.len(), 2);
+    assert_eq!(s.project.modulation_links[0].dest_track_id, tid);
+    assert_eq!(s.project.modulation_links[0].dest_node_idx, Some(0));
+    assert_eq!(s.project.modulation_links[1].dest_track_id, other_tid);
+
+    assert_eq!(s.project.macro_bindings[0].targets.len(), 2);
+    assert_eq!(s.project.macro_bindings[0].targets[0].track_id, tid);
+    assert_eq!(s.project.macro_bindings[0].targets[0].node_idx, Some(2));
+    assert_eq!(s.project.macro_bindings[0].targets[1].track_id, other_tid);
+
+    assert_eq!(s.project.midi_mappings.len(), 3);
+    assert_eq!(s.project.midi_mappings[0].param_id, "n0.gain");
+    assert_eq!(s.project.midi_mappings[1].param_id, "track.gain");
+    assert_eq!(s.project.midi_mappings[2].track_id, Some(other_tid));
+    assert_eq!(s.project.midi_mappings[2].param_id, "n0.gain");
+}

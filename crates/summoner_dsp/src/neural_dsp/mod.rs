@@ -246,7 +246,13 @@ impl AudioNode for NamAmpNode {
             match id {
                 0 => self.drive = value.clamp(0.0, 4.0),
                 1 => self.output_gain = value.clamp(0.0, 4.0),
-                2 => self.gate_threshold = value.clamp(0.0, 0.5),
+                2 => {
+                    self.gate_threshold = if value < 0.0 {
+                        10.0f32.powf(value / 20.0)
+                    } else {
+                        value.clamp(0.0, 0.5)
+                    };
+                }
                 _ => {}
             }
         }
