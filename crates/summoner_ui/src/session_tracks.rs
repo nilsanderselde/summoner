@@ -279,3 +279,14 @@ pub fn toggle_track_automation_enabled(project: &mut ProjectConfig, track_id: u6
         };
     true
 }
+
+pub fn set_sample_rate(project: &mut ProjectConfig, sample_rate: u32) -> bool {
+    if !matches!(sample_rate, 44_100 | 48_000 | 96_000) {
+        return false;
+    }
+    if project.transport.sample_rate == sample_rate {
+        return false;
+    }
+    project.transport.sample_rate = sample_rate;
+    true
+}

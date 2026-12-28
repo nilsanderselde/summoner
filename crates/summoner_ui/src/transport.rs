@@ -265,10 +265,22 @@ pub fn show(
                 session.project.automation_lanes.len(),
                 session.project.macro_bindings.len()
             ));
-            ui.label(format!(
-                "Rate: {} Hz  |  Meter: {}",
-                session.project.transport.sample_rate, session.project.transport.time_signature
-            ));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Rate:").small().color(pal.text_muted));
+                for (sr, lbl) in [(44_100u32, "44.1k"), (48_000, "48k"), (96_000, "96k")] {
+                    if ui
+                        .selectable_label(session.project.transport.sample_rate == sr, lbl)
+                        .clicked()
+                    {
+                        session.apply(Command::SetSampleRate(sr));
+                    }
+                }
+                ui.label(
+                    RichText::new(format!("|  {}", session.project.transport.time_signature))
+                        .small()
+                        .color(pal.text_muted),
+                );
+            });
             ui.separator();
             ui.label(
                 RichText::new("Metadata")

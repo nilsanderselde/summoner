@@ -13,6 +13,7 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::RenameProject(name) => crate::session_auto::rename_project(project, name),
         Command::SetTimeSignature(sig) => crate::session_auto::set_time_signature(project, sig),
         Command::SetBpm(bpm) => crate::session_tracks::set_bpm(project, bpm),
+        Command::SetSampleRate(sr) => crate::session_tracks::set_sample_rate(project, sr),
         Command::SetLoopEnabled(en) => crate::session_tracks::set_loop_enabled(project, en),
         Command::SetLoopRange { start, end } => {
             crate::session_tracks::set_loop_range(project, start, end)

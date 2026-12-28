@@ -47,6 +47,7 @@ pub enum Command {
         notes: Option<String>,
     },
     SetBpm(f64),
+    SetSampleRate(u32),
     SetTimeSignature(String),
     SetLoopEnabled(bool),
     SetLoopRange {

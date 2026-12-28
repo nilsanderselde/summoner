@@ -297,7 +297,7 @@ pub fn show(
         );
 
         // Pinned Master strip on the right
-        if let Some(a) = mixer_strip::draw_master_strip(
+        if let Some(a) = crate::mixer_master::draw_master_strip(
             ui,
             session,
             meters.master_peaks,

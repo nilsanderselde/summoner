@@ -728,3 +728,19 @@ fn live_note_overdub_recording_wraps_and_respects_scale_lock() {
     assert!(step.note == 60.0 || step.note == 62.0);
     assert!((step.velocity - 0.9).abs() < 1e-4);
 }
+
+#[test]
+fn project_sample_rate_selector() {
+    let mut s = Session::new(starter_project(), None);
+    let initial = s.project.transport.sample_rate;
+    assert!(!s.apply(Command::SetSampleRate(12_345)));
+    assert_eq!(s.project.transport.sample_rate, initial);
+    let target = if initial == 48_000 { 44_100 } else { 48_000 };
+    assert!(s.apply(Command::SetSampleRate(target)));
+    assert_eq!(s.project.transport.sample_rate, target);
+    assert!(s.apply(Command::SetSampleRate(96_000)));
+    assert_eq!(s.project.transport.sample_rate, 96_000);
+    assert!(s.undo());
+    assert_eq!(s.project.transport.sample_rate, target);
+    let _runner = GraphRunner::new(&s.project);
+}
