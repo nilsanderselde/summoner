@@ -278,10 +278,18 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(FilterLadder::new(
-                *params.get("cutoff").unwrap_or(&1000.0),
-                *params.get("res").unwrap_or(&0.0),
-            )))
+            let cutoff = params
+                .get("cutoff")
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(1000.0);
+            let res = params
+                .get("res")
+                .or_else(|| params.get("resonance"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            Box::new(ProcessorNodeAdapter::new(FilterLadder::new(cutoff, res)))
         },
     },
     NodeRegistration {
@@ -289,10 +297,18 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["StateVariableFilterNode"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(FilterSVF::new(
-                *params.get("cutoff").unwrap_or(&1000.0),
-                *params.get("res").unwrap_or(&0.0),
-            )))
+            let cutoff = params
+                .get("cutoff")
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(1000.0);
+            let res = params
+                .get("res")
+                .or_else(|| params.get("resonance"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            Box::new(ProcessorNodeAdapter::new(FilterSVF::new(cutoff, res)))
         },
     },
     NodeRegistration {
@@ -360,16 +376,78 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "CompressorNode",
         aliases: &[],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::StereoCompressorNode::new(),
-            ))
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut comp = summoner_dsp::StereoCompressorNode::new();
+            if let Some(&v) = params
+                .get("threshold")
+                .or_else(|| params.get("threshold_db"))
+            {
+                if v.is_finite() {
+                    comp.inner.threshold = v.clamp(-60.0, 0.0);
+                }
+            }
+            if let Some(&v) = params.get("ratio") {
+                if v.is_finite() {
+                    comp.inner.ratio = v.clamp(1.0, 20.0);
+                }
+            }
+            if let Some(&v) = params.get("attack").or_else(|| params.get("attack_ms")) {
+                if v.is_finite() {
+                    comp.inner.attack = (v * 0.001).max(0.0001);
+                }
+            }
+            if let Some(&v) = params.get("release").or_else(|| params.get("release_ms")) {
+                if v.is_finite() {
+                    comp.inner.release = (v * 0.001).max(0.001);
+                }
+            }
+            if let Some(&v) = params.get("makeup_gain").or_else(|| params.get("makeup")) {
+                if v.is_finite() {
+                    comp.inner.makeup_gain = v.clamp(-24.0, 24.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(comp))
         },
     },
     NodeRegistration {
         canonical: "LimiterNode",
         aliases: &[],
-        create: |_config, _sample_rate| Box::new(ProcessorNodeAdapter::new(LimiterNode::new(64))),
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            let mut limiter = LimiterNode::new(64);
+            if let Some(&v) = params
+                .get("threshold")
+                .or_else(|| params.get("threshold_db"))
+            {
+                if v.is_finite() {
+                    limiter.ceiling = 10.0f32.powf(v.clamp(-60.0, 6.0) / 20.0).clamp(0.05, 2.0);
+                }
+            }
+            if let Some(&v) = params.get("ceiling_db") {
+                if v.is_finite() {
+                    limiter.ceiling = 10.0f32.powf(v.clamp(-60.0, 6.0) / 20.0).clamp(0.05, 2.0);
+                }
+            } else if let Some(&v) = params.get("ceiling") {
+                if v.is_finite() {
+                    limiter.ceiling = if v <= 0.0 {
+                        10.0f32.powf(v.clamp(-60.0, 6.0) / 20.0).clamp(0.05, 2.0)
+                    } else {
+                        v.clamp(0.05, 2.0)
+                    };
+                }
+            }
+            if let Some(&v) = params.get("release").or_else(|| params.get("release_ms")) {
+                if v.is_finite() {
+                    limiter.release_time = (v * 0.001).clamp(0.005, 2.0);
+                }
+            } else if let Some(&v) = params.get("release_time") {
+                if v.is_finite() {
+                    limiter.release_time = v.clamp(0.005, 2.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(limiter))
+        },
     },
     NodeRegistration {
         canonical: "EffectChorus",
@@ -550,13 +628,22 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            let mut node = BitcrusherNode::new(
-                *params.get("bit_depth").unwrap_or(&8.0) as u8,
-                *params
-                    .get("sample_reduction")
-                    .or_else(|| params.get("sample_rate_reduction"))
-                    .unwrap_or(&4.0) as u32,
-            );
+            let bit_depth = params
+                .get("bit_depth")
+                .or_else(|| params.get("bits"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .map(|v| v.round().clamp(1.0, 16.0) as u8)
+                .unwrap_or(8);
+            let sample_reduction = params
+                .get("sample_reduction")
+                .or_else(|| params.get("sample_rate_reduction"))
+                .or_else(|| params.get("downsample"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .map(|v| v.round().clamp(1.0, 64.0) as u32)
+                .unwrap_or(4);
+            let mut node = BitcrusherNode::new(bit_depth, sample_reduction);
             if let Some(&mix) = params.get("mix") {
                 if mix.is_finite() {
                     node.mix = mix.clamp(0.0, 1.0);

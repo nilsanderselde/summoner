@@ -456,28 +456,21 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .get(2)
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
+            let target_file = resolve_project_file_path(path_str);
             let track_filter = args.get(3).map(|s| s.as_str());
-            println!("Humanizing sequence timing & velocity in '{}'...", path_str);
-            if let Ok(content) = fs::read_to_string(path_str) {
+            println!(
+                "Humanizing sequence timing & velocity in '{}'...",
+                target_file.display()
+            );
+            if let Ok(content) = fs::read_to_string(&target_file) {
                 if let Ok(mut proj) = parse_project_toml(&content) {
-                    let mut rng_state = 12345u64;
-                    for track in &mut proj.tracks {
-                        if track_filter.is_none_or(|f| f == "all" || f == track.id.to_string()) {
-                            if let Some(ref mut seq) = track.sequence {
-                                for step in &mut seq.steps {
-                                    rng_state =
-                                        rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
-                                    let shift = ((rng_state % 9) as i32) - 4;
-                                    step.micro_shift = shift;
-                                    let vel_delta = (((rng_state >> 16) % 11) as f32) - 5.0;
-                                    step.velocity = (step.velocity + vel_delta).clamp(0.0, 127.0);
-                                }
-                            }
-                        }
-                    }
+                    humanize_project_sequences(&mut proj, track_filter);
                     if let Ok(serialized) = serialize_project_toml(&proj) {
-                        let _ = fs::write(path_str, serialized);
-                        println!("Humanized track sequence saved back to '{}'.", path_str);
+                        let _ = fs::write(&target_file, serialized);
+                        println!(
+                            "Humanized track sequence saved back to '{}'.",
+                            target_file.display()
+                        );
                     }
                 }
             }
@@ -487,8 +480,12 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 .get(2)
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
-            println!("Thinning redundant automation points in '{}'...", path_str);
-            if let Ok(content) = fs::read_to_string(path_str) {
+            let target_file = resolve_project_file_path(path_str);
+            println!(
+                "Thinning redundant automation points in '{}'...",
+                target_file.display()
+            );
+            if let Ok(content) = fs::read_to_string(&target_file) {
                 if let Ok(mut proj) = parse_project_toml(&content) {
                     let mut removed_total = 0;
                     for lane in &mut proj.automation_lanes {
@@ -520,10 +517,11 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                         }
                     }
                     if let Ok(serialized) = serialize_project_toml(&proj) {
-                        let _ = fs::write(path_str, serialized);
+                        let _ = fs::write(&target_file, serialized);
                         println!(
                             "Thinned {} redundant automation points in '{}'.",
-                            removed_total, path_str
+                            removed_total,
+                            target_file.display()
                         );
                     }
                 }
@@ -1360,4 +1358,25 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Apply deterministic timing micro-shift and normalized `0.0..=1.0` velocity humanization.
+pub(crate) fn humanize_project_sequences(
+    proj: &mut summoner_project::ProjectConfig,
+    track_filter: Option<&str>,
+) {
+    let mut rng_state = 12345u64;
+    for track in &mut proj.tracks {
+        if track_filter.is_none_or(|f| f == "all" || f == track.id.to_string()) {
+            if let Some(ref mut seq) = track.sequence {
+                for step in &mut seq.steps {
+                    rng_state = rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let shift = ((rng_state % 9) as i32) - 4;
+                    step.micro_shift = shift;
+                    let vel_delta = ((((rng_state >> 16) % 11) as f32) - 5.0) * 0.01;
+                    step.velocity = (step.velocity + vel_delta).clamp(0.05, 1.0);
+                }
+            }
+        }
+    }
 }

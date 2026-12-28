@@ -272,8 +272,69 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("cutoff".to_string(), 2400.0);
             m.insert("resonance".to_string(), 0.25);
         }
-        "PluckSynth" | "FmOperatorPair" | "OscSaw" | "OscSine" | "OscTriangle" => {
+        "PluckSynth" | "GlitchAetherMachine" | "OscSaw" | "OscSine" | "OscTriangle" => {
             m.insert("freq".to_string(), 220.0);
+        }
+        "PluckedStringNode" => {
+            m.insert("freq".to_string(), 440.0);
+        }
+        "FmOperatorPair" => {
+            m.insert("freq".to_string(), 220.0);
+            m.insert("ratio".to_string(), 2.0);
+        }
+        "GlitchPercussionSynth" => {
+            m.insert("freq".to_string(), 110.0);
+        }
+        "DrumMachineDevice" => {
+            m.insert("gain".to_string(), 1.0);
+            m.insert("kit".to_string(), 0.0);
+        }
+        "ElectricPianoNode" => {
+            m.insert("gain".to_string(), 0.9);
+            m.insert("hardness".to_string(), 0.5);
+            m.insert("air_gap".to_string(), 1.8);
+            m.insert("bark".to_string(), 0.55);
+            m.insert("tonebar".to_string(), 0.7);
+            m.insert("damper_clunk".to_string(), 0.35);
+        }
+        "ConcertGrandPiano" => {
+            m.insert("sustain_pedal".to_string(), 0.0);
+            m.insert("una_corda_pedal".to_string(), 0.0);
+            m.insert("sostenuto_pedal".to_string(), 0.0);
+        }
+        "TonewheelOrganNode" => {
+            m.insert("gain".to_string(), 1.0);
+            m.insert("key_click".to_string(), 0.25);
+            m.insert("crosstalk".to_string(), 0.1);
+        }
+        "SitarNode" => {
+            m.insert("gain".to_string(), 1.7);
+            m.insert("meend".to_string(), 0.0);
+            m.insert("jawari_gap".to_string(), 0.35);
+            m.insert("tarab_bleed".to_string(), 0.25);
+        }
+        "BowedString" => {
+            m.insert("bow_force".to_string(), 1.2);
+            m.insert("bow_position".to_string(), 0.12);
+            m.insert("vibrato_depth".to_string(), 0.0);
+        }
+        "Koto" => {
+            m.insert("oshi_ite".to_string(), 0.0);
+            m.insert("hiki_iro".to_string(), 0.0);
+            m.insert("bridge_offset".to_string(), 0.0);
+        }
+        "GranularSynthNode" => {
+            m.insert("grain_size_ms".to_string(), 80.0);
+            m.insert("density".to_string(), 25.0);
+            m.insert("spray".to_string(), 0.2);
+        }
+        "Acid303Synth" => {
+            m.insert("cutoff".to_string(), 900.0);
+            m.insert("resonance".to_string(), 0.65);
+            m.insert("env_mod".to_string(), 0.6);
+            m.insert("decay".to_string(), 0.35);
+            m.insert("accent".to_string(), 0.5);
+            m.insert("waveform".to_string(), 0.0);
         }
         "OscPulse" => {
             m.insert("freq".to_string(), 220.0);
@@ -287,10 +348,70 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("cutoff".to_string(), 1800.0);
             m.insert("resonance".to_string(), 0.35);
         }
+        "ParametricEqNode" => {
+            m.insert("band_0_freq".to_string(), 60.0);
+            m.insert("band_0_gain".to_string(), 0.0);
+            m.insert("band_3_freq".to_string(), 1000.0);
+            m.insert("band_3_gain".to_string(), 0.0);
+            m.insert("band_5_freq".to_string(), 6000.0);
+            m.insert("band_5_gain".to_string(), 0.0);
+        }
+        "FormantMorphFilterNode" => {
+            m.insert("vowel_morph".to_string(), 0.0);
+            m.insert("formant_shift".to_string(), 0.0);
+            m.insert("resonance".to_string(), 6.0);
+            m.insert("mix".to_string(), 1.0);
+        }
+        "SpectralFreezeNode" => {
+            m.insert("freeze".to_string(), 0.0);
+            m.insert("shimmer_semitones".to_string(), 0.0);
+            m.insert("blur".to_string(), 0.25);
+            m.insert("mix".to_string(), 0.5);
+        }
+        "GranularCloudNode" => {
+            m.insert("grain_duration_ms".to_string(), 85.0);
+            m.insert("density".to_string(), 42.0);
+            m.insert("scrub_position".to_string(), 0.5);
+            m.insert("spray".to_string(), 0.2);
+            m.insert("dry_wet".to_string(), 0.5);
+            m.insert("feedback".to_string(), 0.15);
+            m.insert("stereo_spread".to_string(), 0.5);
+        }
+        "RotarySpeakerNode" => {
+            m.insert("drive".to_string(), 3.0);
+            m.insert("horn_drum_balance".to_string(), 50.0);
+            m.insert("mix".to_string(), 1.0);
+        }
+        "RingModulator" => {
+            m.insert("freq".to_string(), 100.0);
+            m.insert("waveform".to_string(), 0.0);
+        }
+        "FrequencyShifter" => {
+            m.insert("freq".to_string(), 24.0);
+        }
+        "PitchShifterNode" => {
+            m.insert("semitones".to_string(), 0.0);
+            m.insert("mix".to_string(), 1.0);
+        }
+        "MidSideNode" => {
+            m.insert("width".to_string(), 1.0);
+        }
         "EffectReverb" => {
             m.insert("room_size".to_string(), 0.7);
             m.insert("damp".to_string(), 0.4);
             m.insert("mix".to_string(), 0.3);
+        }
+        "PlateTank" => {
+            m.insert("decay_t60_sec".to_string(), 2.5);
+            m.insert("high_damping".to_string(), 0.35);
+            m.insert("dispersion_factor".to_string(), 0.5);
+            m.insert("wet_mix".to_string(), 0.35);
+            m.insert("stereo_width".to_string(), 0.8);
+        }
+        "SpringLattice" => {
+            m.insert("ground_damping".to_string(), 0.05);
+            m.insert("duffing_nonlinearity".to_string(), 0.5);
+            m.insert("boundary_tension".to_string(), 1.0);
         }
         "EffectDelay" => {
             m.insert("delay_time".to_string(), 0.25);
@@ -319,6 +440,20 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("attack".to_string(), 10.0);
             m.insert("release".to_string(), 100.0);
         }
+        "MultibandCompressorNode" => {
+            m.insert("low_mid_freq".to_string(), 200.0);
+            m.insert("mid_high_freq".to_string(), 2500.0);
+            m.insert("low_threshold".to_string(), -18.0);
+            m.insert("mid_threshold".to_string(), -16.0);
+            m.insert("high_threshold".to_string(), -14.0);
+        }
+        "MultibandCompressor8Node" => {
+            m.insert("drive_db".to_string(), 0.0);
+            m.insert("ceiling_db".to_string(), -0.3);
+            m.insert("limiter_release_ms".to_string(), 50.0);
+            m.insert("mix".to_string(), 1.0);
+            m.insert("output_gain_db".to_string(), 0.0);
+        }
         "LimiterNode" => {
             m.insert("threshold".to_string(), -1.0);
             m.insert("release".to_string(), 50.0);
@@ -338,6 +473,13 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("drive".to_string(), 1.5);
             m.insert("warmth".to_string(), 0.5);
         }
+        "ConsoleEmulationNode" => {
+            m.insert("mode".to_string(), 0.0);
+            m.insert("drive".to_string(), 1.5);
+            m.insert("warmth".to_string(), 0.5);
+            m.insert("transformer_iron".to_string(), 0.4);
+            m.insert("crosstalk".to_string(), 0.1);
+        }
         "HarmonicExciterNode" => {
             m.insert("freq".to_string(), 3200.0);
             m.insert("drive".to_string(), 1.5);
@@ -348,13 +490,20 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("mix".to_string(), 0.5);
         }
         "BitcrusherNode" => {
-            m.insert("bits".to_string(), 8.0);
-            m.insert("downsample".to_string(), 4.0);
+            m.insert("bit_depth".to_string(), 8.0);
+            m.insert("sample_reduction".to_string(), 4.0);
             m.insert("mix".to_string(), 0.5);
         }
         "WavefolderNode" => {
             m.insert("drive".to_string(), 2.0);
+            m.insert("threshold".to_string(), 0.5);
+            m.insert("folds".to_string(), 4.0);
             m.insert("mix".to_string(), 0.5);
+        }
+        "NamAmpNode" => {
+            m.insert("drive".to_string(), 1.5);
+            m.insert("output_gain".to_string(), 1.0);
+            m.insert("gate_threshold".to_string(), -60.0);
         }
         "GainNode" => {
             m.insert("gain".to_string(), 1.0);
@@ -376,7 +525,12 @@ pub struct ParamSpec {
 /// Infer a clean UI slider range from a parameter name.
 pub fn param_spec(name: &str) -> ParamSpec {
     let lower = name.to_ascii_lowercase();
-    if lower == "freq" || lower == "frequency" || lower == "cutoff" || lower.ends_with("_hz") {
+    if lower == "freq"
+        || lower == "frequency"
+        || lower == "cutoff"
+        || lower.ends_with("_hz")
+        || lower.ends_with("_freq")
+    {
         ParamSpec {
             min: 20.0,
             max: 20_000.0,
@@ -387,9 +541,12 @@ pub fn param_spec(name: &str) -> ParamSpec {
         lower.as_str(),
         "mix"
             | "dry_wet"
+            | "wet_mix"
             | "room_size"
             | "damp"
             | "damping"
+            | "high_damping"
+            | "dispersion_factor"
             | "feedback"
             | "resonance"
             | "depth"
@@ -397,12 +554,85 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "morph"
             | "warmth"
             | "blend"
+            | "env_mod"
+            | "accent"
+            | "waveform"
+            | "hardness"
+            | "bark"
+            | "tonebar"
+            | "damper_clunk"
+            | "tarab_bleed"
+            | "key_click"
+            | "crosstalk"
+            | "blur"
+            | "freeze"
+            | "scrub_position"
+            | "spray"
+            | "reverse_probability"
+            | "stereo_spread"
+            | "stereo_width"
+            | "sustain_pedal"
+            | "una_corda_pedal"
+            | "sostenuto_pedal"
+            | "vibrato_depth"
+            | "hiki_iro"
+            | "percussion_enabled"
+            | "maximizer_enabled"
+            | "transformer_iron"
+            | "hysteresis"
+            | "wow_flutter"
+            | "saturation"
     ) {
         ParamSpec {
             min: 0.0,
             max: 1.0,
             logarithmic: false,
             unit: "",
+        }
+    } else if lower == "bow_position" {
+        ParamSpec {
+            min: 0.02,
+            max: 0.5,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "width" || lower == "vowel_morph" || lower == "kit" || lower == "mode" {
+        ParamSpec {
+            min: 0.0,
+            max: 4.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "vibrato_mode" {
+        ParamSpec {
+            min: 0.0,
+            max: 6.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower.starts_with("drawbar_") {
+        ParamSpec {
+            min: 0.0,
+            max: 8.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "semitones" {
+        ParamSpec {
+            min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "st",
+        }
+    } else if matches!(
+        lower.as_str(),
+        "shimmer_semitones" | "shimmer" | "formant_shift" | "meend"
+    ) {
+        ParamSpec {
+            min: -12.0,
+            max: 12.0,
+            logarithmic: false,
+            unit: "st",
         }
     } else if lower == "drive" {
         ParamSpec {
@@ -425,6 +655,20 @@ pub fn param_spec(name: &str) -> ParamSpec {
             logarithmic: true,
             unit: "s",
         }
+    } else if lower == "decay" {
+        ParamSpec {
+            min: 0.04,
+            max: 1.5,
+            logarithmic: false,
+            unit: "s",
+        }
+    } else if lower == "decay_t60_sec" {
+        ParamSpec {
+            min: 0.1,
+            max: 20.0,
+            logarithmic: false,
+            unit: "s",
+        }
     } else if lower == "rate" {
         ParamSpec {
             min: 0.05,
@@ -432,7 +676,17 @@ pub fn param_spec(name: &str) -> ParamSpec {
             logarithmic: true,
             unit: "Hz",
         }
-    } else if lower.contains("db") || lower.starts_with("threshold") {
+    } else if lower.starts_with("band_") && lower.ends_with("_gain") {
+        ParamSpec {
+            min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower.contains("db")
+        || lower.starts_with("threshold")
+        || lower.ends_with("_threshold")
+    {
         ParamSpec {
             min: -60.0,
             max: 12.0,
@@ -446,21 +700,115 @@ pub fn param_spec(name: &str) -> ParamSpec {
             logarithmic: false,
             unit: ":1",
         }
-    } else if lower == "attack" || lower == "release" {
+    } else if lower == "attack" || lower == "release" || lower == "limiter_release_ms" {
         ParamSpec {
             min: 0.5,
             max: 1000.0,
             logarithmic: true,
             unit: "ms",
         }
-    } else if lower == "bits" {
+    } else if lower == "grain_size_ms" || lower == "grain_duration_ms" {
+        ParamSpec {
+            min: 5.0,
+            max: 500.0,
+            logarithmic: true,
+            unit: "ms",
+        }
+    } else if lower == "density" {
+        ParamSpec {
+            min: 1.0,
+            max: 250.0,
+            logarithmic: false,
+            unit: "gr/s",
+        }
+    } else if lower == "horn_drum_balance" || lower == "horn_drum_balance_pct" {
+        ParamSpec {
+            min: 0.0,
+            max: 100.0,
+            logarithmic: false,
+            unit: "%",
+        }
+    } else if lower == "bow_force" {
+        ParamSpec {
+            min: 0.0,
+            max: 5.0,
+            logarithmic: false,
+            unit: "N",
+        }
+    } else if lower == "oshi_ite" {
+        ParamSpec {
+            min: 0.0,
+            max: 30.0,
+            logarithmic: false,
+            unit: "N",
+        }
+    } else if lower == "bridge_offset" {
+        ParamSpec {
+            min: -0.2,
+            max: 0.2,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "air_gap" {
+        ParamSpec {
+            min: 0.2,
+            max: 5.0,
+            logarithmic: false,
+            unit: "mm",
+        }
+    } else if lower == "jawari_gap" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "mm",
+        }
+    } else if lower == "ground_damping" {
+        ParamSpec {
+            min: 0.001,
+            max: 0.5,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "duffing_nonlinearity" {
+        ParamSpec {
+            min: 0.0,
+            max: 5.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "boundary_tension" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "folds" {
+        ParamSpec {
+            min: 1.0,
+            max: 16.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "stages" {
+        ParamSpec {
+            min: 1.0,
+            max: 6.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "bits" || lower == "bit_depth" {
         ParamSpec {
             min: 1.0,
             max: 16.0,
             logarithmic: false,
             unit: "bit",
         }
-    } else if lower == "downsample" {
+    } else if lower == "downsample"
+        || lower == "sample_reduction"
+        || lower == "sample_rate_reduction"
+    {
         ParamSpec {
             min: 1.0,
             max: 32.0,
@@ -482,28 +830,127 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
     match kind {
         "EffectDelay" => &["delay_time", "feedback", "damp", "mix"],
         "EffectReverb" => &["room_size", "damp", "mix"],
+        "PlateTank" => &[
+            "decay_t60_sec",
+            "high_damping",
+            "dispersion_factor",
+            "wet_mix",
+            "stereo_width",
+        ],
+        "SpringLattice" => &["ground_damping", "duffing_nonlinearity", "boundary_tension"],
         "EffectChorus" => &["rate", "depth", "mix"],
         "EffectFlanger" => &["rate", "depth", "feedback", "mix"],
         "EffectPhaser" => &["rate", "depth", "feedback", "stages", "mix"],
         "FilterSVF" | "FilterLadder" | "FilterComb" | "BiquadFilter" => &["cutoff", "resonance"],
+        "ParametricEqNode" => &[
+            "band_0_freq",
+            "band_0_gain",
+            "band_1_freq",
+            "band_1_gain",
+            "band_2_freq",
+            "band_2_gain",
+            "band_3_freq",
+            "band_3_gain",
+            "band_4_freq",
+            "band_4_gain",
+            "band_5_freq",
+            "band_5_gain",
+            "band_6_freq",
+            "band_6_gain",
+            "band_7_freq",
+            "band_7_gain",
+        ],
+        "FormantMorphFilterNode" => &["vowel_morph", "formant_shift", "resonance", "mix"],
+        "SpectralFreezeNode" => &["freeze", "shimmer_semitones", "blur", "mix"],
+        "GranularCloudNode" => &[
+            "grain_duration_ms",
+            "density",
+            "scrub_position",
+            "spray",
+            "dry_wet",
+            "freeze",
+            "feedback",
+            "reverse_probability",
+            "stereo_spread",
+        ],
+        "RotarySpeakerNode" => &["drive", "horn_drum_balance", "mix"],
+        "RingModulator" => &["freq", "waveform"],
+        "FrequencyShifter" => &["freq"],
+        "PitchShifterNode" => &["semitones", "mix"],
+        "MidSideNode" => &["width"],
         "CompressorNode" => &["threshold", "ratio", "attack", "release"],
+        "MultibandCompressorNode" => &[
+            "low_mid_freq",
+            "mid_high_freq",
+            "low_threshold",
+            "mid_threshold",
+            "high_threshold",
+        ],
+        "MultibandCompressor8Node" => &[
+            "drive_db",
+            "ceiling_db",
+            "limiter_release_ms",
+            "maximizer_enabled",
+            "mix",
+            "output_gain_db",
+        ],
         "LimiterNode" => &["threshold", "release"],
         "NoiseGateNode" => &["threshold", "ratio", "attack", "release"],
         "DeesserNode" => &["freq", "threshold", "ratio"],
         "TapeSaturationNode" | "TubeSaturationNode" => &["drive", "warmth", "mix"],
-        "DistortionNode" | "WavefolderNode" => &["drive", "mix"],
-        "BitcrusherNode" => &["bits", "downsample", "mix"],
+        "ConsoleEmulationNode" => &["mode", "drive", "warmth", "transformer_iron", "crosstalk"],
+        "DistortionNode" => &["drive", "mix"],
+        "WavefolderNode" => &["drive", "threshold", "folds", "mix"],
+        "BitcrusherNode" => &["bit_depth", "sample_reduction", "mix"],
         "HarmonicExciterNode" => &["freq", "drive", "mix"],
         "NamAmpNode" => &["drive", "output_gain", "gate_threshold"],
         "GainNode" => &["gain"],
         "OscSaw" | "OscSine" | "OscTriangle" | "OscLFO" => &["freq"],
         "OscPulse" => &["freq", "pw"],
         "OscWavetable" => &["freq", "morph"],
-        "AetherSynth"
-        | "PluckSynth"
-        | "FmOperatorPair"
-        | "AtmosphericPadSynth"
-        | "CyberpunkSubSynth" => &["freq", "cutoff", "resonance"],
+        "FmOperatorPair" => &["freq", "ratio"],
+        "GlitchPercussionSynth" | "GlitchAetherMachine" | "PluckedStringNode" => &["freq"],
+        "DrumMachineDevice" => &["gain", "kit"],
+        "ElectricPianoNode" => &[
+            "gain",
+            "hardness",
+            "air_gap",
+            "bark",
+            "tonebar",
+            "damper_clunk",
+        ],
+        "ConcertGrandPiano" => &["sustain_pedal", "una_corda_pedal", "sostenuto_pedal"],
+        "TonewheelOrganNode" => &[
+            "gain",
+            "key_click",
+            "crosstalk",
+            "percussion_enabled",
+            "vibrato_mode",
+            "drawbar_1",
+            "drawbar_2",
+            "drawbar_3",
+            "drawbar_4",
+            "drawbar_5",
+            "drawbar_6",
+            "drawbar_7",
+            "drawbar_8",
+            "drawbar_9",
+        ],
+        "SitarNode" => &["gain", "meend", "jawari_gap", "tarab_bleed"],
+        "BowedString" => &["bow_force", "bow_position", "vibrato_depth"],
+        "Koto" => &["oshi_ite", "hiki_iro", "bridge_offset"],
+        "GranularSynthNode" => &["grain_size_ms", "density", "spray"],
+        "Acid303Synth" => &[
+            "cutoff",
+            "resonance",
+            "env_mod",
+            "decay",
+            "accent",
+            "waveform",
+        ],
+        "AetherSynth" | "PluckSynth" | "AtmosphericPadSynth" | "CyberpunkSubSynth" => {
+            &["freq", "cutoff", "resonance"]
+        }
         _ => &["freq", "cutoff", "resonance", "drive", "mix", "gain"],
     }
 }
@@ -838,3 +1285,43 @@ pub const QUICK_CHORD_PROGRESSIONS: &[ChordProgressionPreset] = &[
         chords: &[(0, "min"), (3, "maj"), (10, "maj"), (5, "maj")],
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quick_instruments_and_effects_have_populated_catalog_params() {
+        for preset in QUICK_INSTRUMENTS.iter().chain(QUICK_EFFECTS.iter()) {
+            let defaults = default_params_for_kind(preset.kind);
+            assert!(
+                !defaults.is_empty(),
+                "expected non-empty default_params_for_kind for {}",
+                preset.kind
+            );
+            let known = known_params_for_kind(preset.kind);
+            assert!(
+                !known.is_empty(),
+                "expected non-empty known_params_for_kind for {}",
+                preset.kind
+            );
+            for key in defaults.keys() {
+                assert!(
+                    known.contains(&key.as_str()),
+                    "default param '{}' for '{}' missing from known_params_for_kind",
+                    key,
+                    preset.kind
+                );
+                let spec = param_spec(key);
+                assert!(
+                    spec.min < spec.max,
+                    "invalid param_spec range for '{}.{}': {}..{}",
+                    preset.kind,
+                    key,
+                    spec.min,
+                    spec.max
+                );
+            }
+        }
+    }
+}

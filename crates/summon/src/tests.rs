@@ -451,3 +451,52 @@ fn test_v9_1_harmonize_args_and_progression_injection() {
     assert_eq!(decoded.transport.key_points[0].root_note, 2);
     assert_eq!(decoded.transport.key_points[0].scale_type, "Dorian");
 }
+
+#[test]
+fn test_humanize_keeps_normalized_velocity_in_unit_range() {
+    let mut proj = summoner_project::create_default_project("Humanize Velocity Test");
+    if let Some(ref mut seq) = proj.tracks[0].sequence {
+        for (i, step) in seq.steps.iter_mut().enumerate() {
+            step.velocity = match i % 4 {
+                0 => 0.01,
+                1 => 0.5,
+                2 => 0.99,
+                _ => 1.0,
+            };
+        }
+    } else {
+        proj.tracks[0].sequence = Some(summoner_project::schema::SequenceConfig {
+            steps: vec![
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 0.01,
+                    ..Default::default()
+                },
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 0.5,
+                    ..Default::default()
+                },
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 0.99,
+                    ..Default::default()
+                },
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 1.0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+    }
+
+    commands_b::humanize_project_sequences(&mut proj, None);
+
+    let seq = proj.tracks[0].sequence.as_ref().expect("sequence present");
+    assert!(!seq.steps.is_empty());
+    for step in &seq.steps {
+        assert!(
+            (0.0..=1.0).contains(&step.velocity),
+            "humanized step velocity must remain normalized in 0.0..=1.0, got {}",
+            step.velocity
+        );
+    }
+}

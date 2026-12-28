@@ -568,6 +568,7 @@ pub struct AtmosphericPadSynth {
     pub saw1: OscSaw,
     pub tri2: OscTriangle,
     pub svf: FilterSVF,
+    pub base_cutoff: f32,
     pub lfo_filter: LFO,
     pub delay: EffectDelay,
     pub reverb: EffectReverb,
@@ -580,6 +581,7 @@ impl AtmosphericPadSynth {
             saw1: OscSaw::new(freq),
             tri2: OscTriangle::new(freq * 1.003), // Detuned by 3 cents
             svf: FilterSVF::new(800.0, 0.707),
+            base_cutoff: 800.0,
             lfo_filter: LFO::new(0.5, LfoShape::Triangle),
             delay: EffectDelay::new(0.3, 0.4, 0.3),
             reverb: EffectReverb::new(0.85, 0.4),
@@ -615,7 +617,9 @@ impl SignalProcessor for AtmosphericPadSynth {
                 self.trigger(false);
             }
             NodeEvent::SetParam { id: 0, value } => {
-                self.svf.cutoff = value.clamp(20.0, 20000.0);
+                let cutoff = value.clamp(20.0, 20000.0);
+                self.base_cutoff = cutoff;
+                self.svf.cutoff = cutoff;
             }
             NodeEvent::SetParam { id: 1, value } => {
                 self.lfo_filter.frequency = value.clamp(0.01, 50.0);
@@ -637,7 +641,7 @@ impl SignalProcessor for AtmosphericPadSynth {
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
             let lfo_val = self.lfo_filter.process_sample(ctx.sample_rate);
-            self.svf.cutoff = (800.0 + lfo_val * 400.0).clamp(100.0, 5000.0);
+            self.svf.cutoff = (self.base_cutoff + lfo_val * 400.0).clamp(20.0, 20000.0);
 
             let saw_val = self.saw1.process_sample(ctx.sample_rate);
             let tri_val = self.tri2.process_sample(ctx.sample_rate);
@@ -1029,5 +1033,56 @@ mod tests {
         aether.process_block(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         assert!(out_l.iter().any(|&s| s.abs() > 1e-4));
         assert!((aether.osc_saw.frequency - 440.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_atmospheric_pad_respects_base_cutoff_param() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+
+        let render_with_cutoff = |cutoff: f32| {
+            let mut pad = AtmosphericPadSynth::new(220.0);
+            pad.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 57,
+                    velocity: 1.0,
+                },
+                &ctx,
+            );
+            pad.handle_event(
+                &NodeEvent::SetParam {
+                    id: 0,
+                    value: cutoff,
+                },
+                &ctx,
+            );
+            let mut out_l = vec![0.0f32; 2048];
+            let mut out_r = vec![0.0f32; 2048];
+            pad.process_block(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            (pad.base_cutoff, pad.svf.cutoff, out_l)
+        };
+
+        let (base_low, svf_low, out_low) = render_with_cutoff(150.0);
+        let (base_high, svf_high, out_high) = render_with_cutoff(6000.0);
+
+        assert!((base_low - 150.0).abs() < 1e-3);
+        assert!((base_high - 6000.0).abs() < 1e-3);
+        assert!(
+            svf_low < 600.0,
+            "low base cutoff should stay near 150 Hz + LFO, got {svf_low}"
+        );
+        assert!(
+            svf_high > 5500.0,
+            "high base cutoff should stay near 6000 Hz + LFO, got {svf_high}"
+        );
+        let max_diff = out_low
+            .iter()
+            .zip(out_high.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_diff > 1e-3,
+            "AtmosphericPadSynth SetParam cutoff must alter audio output, max_diff={max_diff}"
+        );
     }
 }

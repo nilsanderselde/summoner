@@ -204,9 +204,22 @@ pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &s
                 "filter_type" | "type" => Some(3),
                 _ => None,
             },
+            "FilterSVF" | "FilterLadder" => match lower.as_str() {
+                "cutoff" | "freq" | "frequency" => Some(0),
+                "res" | "resonance" | "q" => Some(1),
+                _ => None,
+            },
+            "CompressorNode" => match lower.as_str() {
+                "threshold" | "threshold_db" => Some(0),
+                "ratio" => Some(1),
+                "attack" | "attack_ms" => Some(2),
+                "release" | "release_ms" => Some(3),
+                "makeup_gain" | "makeup" => Some(4),
+                _ => None,
+            },
             "LimiterNode" => match lower.as_str() {
-                "ceiling" | "ceiling_db" => Some(0),
-                "release" | "release_time" => Some(1),
+                "ceiling" | "ceiling_db" | "threshold" | "threshold_db" => Some(0),
+                "release" | "release_time" | "release_ms" => Some(1),
                 _ => None,
             },
             "MidSideNode" => match lower.as_str() {
@@ -222,8 +235,8 @@ pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &s
                 _ => None,
             },
             "BitcrusherNode" => match lower.as_str() {
-                "bit_depth" => Some(0),
-                "sample_rate_reduction" | "sample_reduction" => Some(1),
+                "bit_depth" | "bits" => Some(0),
+                "sample_rate_reduction" | "sample_reduction" | "downsample" => Some(1),
                 "mix" | "dry_wet" => Some(2),
                 _ => None,
             },
@@ -1162,5 +1175,38 @@ mod tests {
             resolve_param_id_for_kind(Some("NeuralBassGeneratorNode"), "sub_octave_mix"),
             0
         );
+
+        assert_eq!(resolve_param_id_for_kind(Some("FilterSVF"), "resonance"), 1);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("FilterLadder"), "resonance"),
+            1
+        );
+        assert_eq!(resolve_param_id_for_kind(Some("BitcrusherNode"), "bits"), 0);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("BitcrusherNode"), "downsample"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("CompressorNode"), "threshold"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("CompressorNode"), "ratio"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("CompressorNode"), "attack"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("CompressorNode"), "release"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("LimiterNode"), "threshold"),
+            0
+        );
+        assert_eq!(resolve_param_id_for_kind(Some("LimiterNode"), "ceiling"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("LimiterNode"), "release"), 1);
     }
 }

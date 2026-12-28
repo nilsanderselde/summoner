@@ -674,3 +674,164 @@ fn test_cross_track_modulation_link_envelope_follower_zero_alloc() {
         "EnvelopeFollower mod link must sweep target freq above 400 Hz under AllocGuard, last_freq={lf}, max_diff={max_diff}"
     );
 }
+
+#[test]
+fn test_node_config_params_wire_filter_bitcrusher_compressor_and_limiter() {
+    use std::collections::HashMap;
+    use summoner_project::schema::{NodeConfig, ProjectConfig, TrackConfig};
+
+    let render_chain = |effect: NodeConfig| {
+        let mut project = ProjectConfig::default();
+        project.transport.sample_rate = 48_000;
+        project.transport.bpm = 120.0;
+        project.tracks = vec![TrackConfig {
+            id: 1,
+            name: "ParamWireTest".into(),
+            channels: 2,
+            gain: 1.0,
+            send_to_master: true,
+            nodes: vec![
+                NodeConfig {
+                    kind: "OscSaw".into(),
+                    params: [("freq".into(), 220.0)].into_iter().collect(),
+                    plugin_state: None,
+                },
+                effect,
+            ],
+            ..Default::default()
+        }];
+        let mut runner = GraphRunner::new(&project);
+        let mut out_l = vec![0.0f32; 1024];
+        let mut out_r = vec![0.0f32; 1024];
+        let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+        runner.process_block(1024, &ctx, &mut [&mut out_l, &mut out_r]);
+        out_l
+    };
+
+    let max_diff = |a: &[f32], b: &[f32]| -> f32 {
+        a.iter()
+            .zip(b.iter())
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max)
+    };
+
+    // 1. FilterSVF accepts "resonance" alias for "res"
+    let svf_default = render_chain(NodeConfig {
+        kind: "FilterSVF".into(),
+        params: [("cutoff".into(), 800.0)].into_iter().collect(),
+        plugin_state: None,
+    });
+    let svf_resonant = render_chain(NodeConfig {
+        kind: "FilterSVF".into(),
+        params: [("cutoff".into(), 800.0), ("resonance".into(), 4.5)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let svf_diff = max_diff(&svf_default, &svf_resonant);
+    assert!(
+        svf_diff > 0.05,
+        "FilterSVF resonance alias must alter audio, diff={svf_diff}"
+    );
+
+    // 2. FilterLadder accepts "resonance" alias for "res"
+    let ladder_default = render_chain(NodeConfig {
+        kind: "FilterLadder".into(),
+        params: [("cutoff".into(), 800.0)].into_iter().collect(),
+        plugin_state: None,
+    });
+    let ladder_resonant = render_chain(NodeConfig {
+        kind: "FilterLadder".into(),
+        params: [("cutoff".into(), 800.0), ("resonance".into(), 3.2)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let ladder_diff = max_diff(&ladder_default, &ladder_resonant);
+    assert!(
+        ladder_diff > 0.05,
+        "FilterLadder resonance alias must alter audio, diff={ladder_diff}"
+    );
+
+    // 3. BitcrusherNode accepts "bits" and "downsample" aliases
+    let crush_default = render_chain(NodeConfig {
+        kind: "BitcrusherNode".into(),
+        params: HashMap::new(),
+        plugin_state: None,
+    });
+    let crush_custom = render_chain(NodeConfig {
+        kind: "BitcrusherNode".into(),
+        params: [("bits".into(), 2.0), ("downsample".into(), 16.0)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let crush_diff = max_diff(&crush_default, &crush_custom);
+    assert!(
+        crush_diff > 0.05,
+        "BitcrusherNode bits/downsample aliases must alter audio, diff={crush_diff}"
+    );
+
+    // 4. CompressorNode wires threshold, ratio, attack, release
+    let comp_default = render_chain(NodeConfig {
+        kind: "CompressorNode".into(),
+        params: HashMap::new(),
+        plugin_state: None,
+    });
+    let comp_heavy = render_chain(NodeConfig {
+        kind: "CompressorNode".into(),
+        params: [
+            ("threshold".into(), -36.0),
+            ("ratio".into(), 12.0),
+            ("attack".into(), 0.5),
+            ("release".into(), 25.0),
+        ]
+        .into_iter()
+        .collect(),
+        plugin_state: None,
+    });
+    let comp_diff = max_diff(&comp_default, &comp_heavy);
+    assert!(
+        comp_diff > 0.05,
+        "CompressorNode params must alter audio, diff={comp_diff}"
+    );
+
+    // 5. LimiterNode wires threshold / ceiling and release
+    let lim_default = render_chain(NodeConfig {
+        kind: "LimiterNode".into(),
+        params: HashMap::new(),
+        plugin_state: None,
+    });
+    let lim_low_thresh = render_chain(NodeConfig {
+        kind: "LimiterNode".into(),
+        params: [("threshold".into(), -18.0), ("release".into(), 20.0)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let lim_low_ceiling = render_chain(NodeConfig {
+        kind: "LimiterNode".into(),
+        params: [("ceiling".into(), 0.15), ("release".into(), 20.0)]
+            .into_iter()
+            .collect(),
+        plugin_state: None,
+    });
+    let lim_thresh_diff = max_diff(&lim_default, &lim_low_thresh);
+    let lim_ceil_diff = max_diff(&lim_default, &lim_low_ceiling);
+    assert!(
+        lim_thresh_diff > 0.1 && lim_ceil_diff > 0.1,
+        "LimiterNode threshold/ceiling/release params must alter audio, thresh_diff={lim_thresh_diff}, ceil_diff={lim_ceil_diff}"
+    );
+    let peak_default = lim_default
+        .iter()
+        .skip(128)
+        .fold(0.0f32, |m, &x| m.max(x.abs()));
+    let peak_ceil = lim_low_ceiling
+        .iter()
+        .skip(128)
+        .fold(0.0f32, |m, &x| m.max(x.abs()));
+    assert!(
+        peak_default > 0.5 && peak_ceil < 0.25,
+        "LimiterNode ceiling=0.15 must strongly limit peaks compared to default, peak_default={peak_default}, peak_ceil={peak_ceil}"
+    );
+}
