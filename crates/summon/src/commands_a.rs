@@ -483,24 +483,30 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
         }
 
         "test-scripts" => {
-            let proj_path = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("summoner_session.toml");
-            println!(
-                "Running Lua script unit tests for project '{}'...",
-                proj_path
-            );
-            let runner = summoner_project::media_export::LuaTestRunner;
-            let res = runner.test_block(
-                "default_macro_test",
-                "function process(in_sample) return in_sample end",
-            );
-            if res.passed {
-                println!("✓ {} PASS: {}", res.test_name, res.message);
-            } else {
-                eprintln!("✗ {} FAIL: {}", res.test_name, res.message);
-                process::exit(1);
+            let explicit_proj_path = args.get(2).map(|s| s.as_str());
+            match run_project_script_tests(explicit_proj_path) {
+                Ok((proj_label, results)) => {
+                    println!(
+                        "Running Lua script unit tests for project '{}'...",
+                        proj_label
+                    );
+                    let mut any_failed = false;
+                    for res in &results {
+                        if res.passed {
+                            println!("✓ {} PASS: {}", res.test_name, res.message);
+                        } else {
+                            eprintln!("✗ {} FAIL: {}", res.test_name, res.message);
+                            any_failed = true;
+                        }
+                    }
+                    if any_failed {
+                        process::exit(1);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    process::exit(1);
+                }
             }
         }
         "repl" => {
@@ -1087,32 +1093,40 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
     true
 }
 
+fn load_explicit_project_file(
+    raw_path: &str,
+) -> Result<(PathBuf, summoner_project::ProjectConfig), String> {
+    let resolved = resolve_project_file_path(raw_path);
+    if !resolved.exists() {
+        return Err(format!(
+            "Error: Project file '{}' not found.",
+            resolved.display()
+        ));
+    }
+    let content = fs::read_to_string(&resolved).map_err(|e| {
+        format!(
+            "Error: Failed to read project file '{}': {}",
+            resolved.display(),
+            e
+        )
+    })?;
+    let project = parse_project_toml(&content).map_err(|e| {
+        format!(
+            "Error: Invalid project TOML '{}': {}",
+            resolved.display(),
+            e
+        )
+    })?;
+    Ok((resolved, project))
+}
+
 /// Load a project for `summon benchmark`, failing loudly when an explicit path is missing or invalid.
 pub(crate) fn load_benchmark_project(
     explicit_proj_path: Option<&str>,
 ) -> Result<summoner_project::ProjectConfig, String> {
     if let Some(raw_path) = explicit_proj_path {
-        let resolved = resolve_project_file_path(raw_path);
-        if !resolved.exists() {
-            return Err(format!(
-                "Error: Project file '{}' not found.",
-                resolved.display()
-            ));
-        }
-        let content = fs::read_to_string(&resolved).map_err(|e| {
-            format!(
-                "Error: Failed to read project file '{}': {}",
-                resolved.display(),
-                e
-            )
-        })?;
-        parse_project_toml(&content).map_err(|e| {
-            format!(
-                "Error: Invalid project TOML '{}': {}",
-                resolved.display(),
-                e
-            )
-        })
+        let (_resolved, project) = load_explicit_project_file(raw_path)?;
+        Ok(project)
     } else {
         let default_path = Path::new("summoner_session.toml");
         if default_path.exists() {
@@ -1125,4 +1139,83 @@ pub(crate) fn load_benchmark_project(
             Ok(create_default_project("Benchmark Session"))
         }
     }
+}
+
+fn evaluate_single_script(
+    engine: &summoner_project::media_export::LuaScriptEngine,
+    runner: &summoner_project::media_export::LuaTestRunner,
+    project: &summoner_project::ProjectConfig,
+    name: &str,
+    code: &str,
+) -> summoner_project::media_export::LuaTestResult {
+    match engine.eval_script(code, project) {
+        Ok(eval_msg) => {
+            let block_res = runner.test_block(name, code);
+            if block_res.passed {
+                summoner_project::media_export::LuaTestResult {
+                    test_name: name.to_string(),
+                    passed: true,
+                    message: eval_msg,
+                }
+            } else {
+                block_res
+            }
+        }
+        Err(err) => summoner_project::media_export::LuaTestResult {
+            test_name: name.to_string(),
+            passed: false,
+            message: err,
+        },
+    }
+}
+
+/// Load the target project (or default session) and evaluate its `project.scripts`,
+/// falling back to the built-in sanity script only when no project scripts are present.
+pub(crate) fn run_project_script_tests(
+    explicit_proj_path: Option<&str>,
+) -> Result<(String, Vec<summoner_project::media_export::LuaTestResult>), String> {
+    let (display_path, project) = if let Some(raw_path) = explicit_proj_path {
+        let (resolved, parsed) = load_explicit_project_file(raw_path)?;
+        (resolved.display().to_string(), parsed)
+    } else {
+        let default_path = Path::new("summoner_session.toml");
+        if default_path.exists() {
+            let (_resolved, parsed) = load_explicit_project_file("summoner_session.toml")?;
+            (default_path.display().to_string(), parsed)
+        } else {
+            (
+                "summoner_session.toml".to_string(),
+                create_default_project("Default Session"),
+            )
+        }
+    };
+
+    let engine = summoner_project::media_export::LuaScriptEngine::new();
+    let runner = summoner_project::media_export::LuaTestRunner;
+
+    let results = if project.scripts.is_empty() {
+        vec![evaluate_single_script(
+            &engine,
+            &runner,
+            &project,
+            "default_macro_test",
+            "function process(in_sample) return in_sample end",
+        )]
+    } else {
+        project
+            .scripts
+            .iter()
+            .enumerate()
+            .map(|(idx, s)| {
+                let name = if s.name.trim().is_empty() {
+                    format!("script_{}", idx + 1)
+                } else {
+                    s.name.clone()
+                };
+                evaluate_single_script(&engine, &runner, &project, &name, &s.script)
+            })
+            .collect()
+    };
+
+    Ok((display_path, results))
 }

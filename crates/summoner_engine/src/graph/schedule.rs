@@ -184,12 +184,58 @@ fn beat_to_frame_with_tempo_map(
     }
 }
 
+/// Parse an optional `"master.node.<idx>.<param>"` or `"master.<idx>.<param>"` prefix (case-insensitive).
+pub(super) fn parse_master_node_param(param_id: &str) -> Option<(usize, &str)> {
+    let rest = if param_id.len() > 12 && param_id[..12].eq_ignore_ascii_case("master.node.") {
+        &param_id[12..]
+    } else if param_id.len() > 7 && param_id[..7].eq_ignore_ascii_case("master.") {
+        &param_id[7..]
+    } else {
+        return None;
+    };
+    let (idx_str, param) = rest.split_once('.')?;
+    if param.is_empty() {
+        return None;
+    }
+    let idx = idx_str.parse::<usize>().ok()?;
+    Some((idx, param))
+}
+
+pub(super) fn resolve_lane_events_with_transport(
+    lane: &summoner_project::schema::AutomationLaneConfig,
+    transport: &summoner_project::schema::TransportConfig,
+    tempo_map: Option<&summoner_core::TempoMap>,
+) -> Vec<summoner_project::schema::AutomationEventConfig> {
+    let mut sorted_events = lane.resolved_sorted_events(transport.sample_rate, transport.bpm);
+    if let Some(map) = tempo_map {
+        for ev in &mut sorted_events {
+            if let Some(b) = ev.beat {
+                ev.frame = map.beat_to_frame(b.max(0.0));
+            }
+        }
+        sorted_events.sort_by_key(|ev| ev.frame);
+    }
+    sorted_events
+}
+
 /// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
 /// applying dynamic tempo map integration, harmonic scale/chord lock, and smooth 64-frame node automation interpolation.
 pub(super) fn build_schedule_with_transport(
     tc: &summoner_project::schema::TrackConfig,
     automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
     transport: &summoner_project::schema::TransportConfig,
+) -> Vec<ScheduledEvent> {
+    build_schedule_with_transport_and_offset(tc, automation_lanes, transport, 0)
+}
+
+/// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
+/// shifting schema `tc.nodes[i]` targets by `node_offset` when a leading node (e.g.
+/// `instrument_preset`) occupies runtime slot `0`.
+pub(super) fn build_schedule_with_transport_and_offset(
+    tc: &summoner_project::schema::TrackConfig,
+    automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
+    transport: &summoner_project::schema::TransportConfig,
+    node_offset: usize,
 ) -> Vec<ScheduledEvent> {
     let sample_rate = transport.sample_rate;
     let bpm = transport.bpm;
@@ -484,7 +530,7 @@ pub(super) fn build_schedule_with_transport(
                     for &node_idx in &sampler_node_indices {
                         lock_events.push(ScheduledEvent::for_node(
                             on,
-                            node_idx,
+                            node_idx + node_offset,
                             NodeEvent::SetParam {
                                 id: 1,
                                 value: clamped,
@@ -505,7 +551,7 @@ pub(super) fn build_schedule_with_transport(
                         let target_kind = tc.nodes.get(node_idx).map(|n| n.kind.as_str());
                         lock_events.push(ScheduledEvent::for_node(
                             on,
-                            node_idx,
+                            node_idx + node_offset,
                             NodeEvent::SetParam {
                                 id: resolve_param_id_for_kind(target_kind, clean_param),
                                 value: param_val,
@@ -519,7 +565,7 @@ pub(super) fn build_schedule_with_transport(
                             {
                                 lock_events.push(ScheduledEvent::for_node(
                                     on,
-                                    node_idx,
+                                    node_idx + node_offset,
                                     NodeEvent::SetParam {
                                         id,
                                         value: param_val,
@@ -647,10 +693,14 @@ pub(super) fn build_schedule_with_transport(
     }
     if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
         for lane in automation_lanes.iter().filter(|l| l.track_id == tc.id) {
+            if parse_master_node_param(&lane.param_id).is_some() {
+                continue;
+            }
             let (target_node, clean_param) = lane.resolved_target();
             if target_node.is_none()
                 && (is_mixer_automation_param(clean_param)
-                    || is_track_scale_automation_param(clean_param))
+                    || is_track_scale_automation_param(clean_param)
+                    || clean_param.eq_ignore_ascii_case("master.gain"))
             {
                 continue;
             }
@@ -658,15 +708,9 @@ pub(super) fn build_schedule_with_transport(
                 .and_then(|idx| tc.nodes.get(idx))
                 .map(|n| n.kind.as_str());
             let param_id = resolve_param_id_for_kind(target_kind, clean_param);
-            let mut sorted_events = lane.resolved_sorted_events(sample_rate, bpm);
-            if let Some(ref map) = tempo_map {
-                for ev in &mut sorted_events {
-                    if let Some(b) = ev.beat {
-                        ev.frame = map.beat_to_frame(b.max(0.0));
-                    }
-                }
-                sorted_events.sort_by_key(|ev| ev.frame);
-            }
+            let runtime_target_node = target_node.map(|idx| idx + node_offset);
+            let sorted_events =
+                resolve_lane_events_with_transport(lane, transport, tempo_map.as_ref());
             const INTERP_STEP_FRAMES: u64 = 64;
             for idx in 0..sorted_events.len() {
                 let ev0 = &sorted_events[idx];
@@ -676,7 +720,7 @@ pub(super) fn build_schedule_with_transport(
                         id: param_id,
                         value: ev0.value,
                     },
-                    target_node,
+                    target_node: runtime_target_node,
                 });
                 if ev0.curve == summoner_project::schema::AutomationCurve::Hold {
                     continue;
@@ -696,7 +740,7 @@ pub(super) fn build_schedule_with_transport(
                                     id: param_id,
                                     value: val,
                                 },
-                                target_node,
+                                target_node: runtime_target_node,
                             });
                             f += INTERP_STEP_FRAMES;
                         }
@@ -789,6 +833,14 @@ pub struct CompiledModulationLink {
     pub mode: summoner_project::schema::ModulationLinkMode,
     pub env_state: f32,
     pub last_value: f32,
+}
+
+/// Pre-compiled master bus insert node automation lane for zero-allocation RT evaluation.
+#[derive(Debug, Clone)]
+pub struct CompiledMasterAutomationLane {
+    pub node_idx: usize,
+    pub param_id: u32,
+    pub events: Vec<summoner_project::schema::AutomationEventConfig>,
 }
 
 /// Pre-decoded, sample-rate-aligned audio clip ready for zero-allocation RT playback.

@@ -21,6 +21,8 @@ mod tests;
 mod tests_b;
 #[cfg(test)]
 mod tests_c;
+#[cfg(test)]
+mod tests_d;
 pub mod worker_pool;
 
 pub use factory::{

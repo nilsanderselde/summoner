@@ -12,9 +12,10 @@ use super::super::pdc::{
     WorkStealingGraphScheduler,
 };
 use super::super::schedule::{
-    build_schedule_with_transport, decode_wav_stereo_at_rate, is_mixer_automation_param,
-    parse_node_port, resolve_param_id_for_kind, CompiledAudioClip, CompiledModulationLink,
-    CompiledSidechainRoute, TrackMeta,
+    build_schedule_with_transport_and_offset, decode_wav_stereo_at_rate, is_mixer_automation_param,
+    parse_master_node_param, parse_node_port, resolve_lane_events_with_transport,
+    resolve_param_id_for_kind, CompiledAudioClip, CompiledMasterAutomationLane,
+    CompiledModulationLink, CompiledSidechainRoute, TrackMeta,
 };
 use super::super::worker_pool::RtWorkerPool;
 use super::{GraphRunner, TrackFilters, MAX_RUNNER_BLOCK_SIZE};
@@ -89,6 +90,7 @@ impl GraphRunner {
         let expanded_lanes = expand_macro_automation_lanes(project);
         let mut tracks = Vec::new();
         let mut track_meta = Vec::new();
+        let mut track_node_offsets = Vec::with_capacity(project.tracks.len());
         let mut decoded_wav_cache: std::collections::HashMap<String, DecodedStereoPair> =
             std::collections::HashMap::new();
         for tc in &project.tracks {
@@ -133,6 +135,7 @@ impl GraphRunner {
                 solo_mode: tc.solo_mode,
             });
 
+            let mut node_offset: usize = 0;
             if !tc.connections.is_empty() {
                 let mut dag =
                     NodeGraph::new(tc.name.clone(), MAX_RUNNER_BLOCK_SIZE, tc.channels.max(2));
@@ -167,7 +170,10 @@ impl GraphRunner {
                         preset_uri,
                         project.transport.sample_rate,
                     ) {
-                        Ok(node) => track.add_node(node),
+                        Ok(node) => {
+                            track.add_node(node);
+                            node_offset = 1;
+                        }
                         Err(e) => {
                             eprintln!(
                                 "Warning: Failed to load instrument_preset '{}': {}",
@@ -186,7 +192,13 @@ impl GraphRunner {
                     }
                 }
             }
-            let events = build_schedule_with_transport(tc, &expanded_lanes, &project.transport);
+            track_node_offsets.push(node_offset);
+            let events = build_schedule_with_transport_and_offset(
+                tc,
+                &expanded_lanes,
+                &project.transport,
+                node_offset,
+            );
             track.set_schedule(events);
             tracks.push(track);
         }
@@ -467,10 +479,11 @@ impl GraphRunner {
                     .dest_node_idx
                     .and_then(|idx| project.tracks[dest_idx].nodes.get(idx))
                     .map(|n| n.kind.as_str());
+                let dest_offset = track_node_offsets.get(dest_idx).copied().unwrap_or(0);
                 modulation_links.push(CompiledModulationLink {
                     source_idx: src_idx,
                     dest_idx,
-                    dest_node_idx: m.dest_node_idx,
+                    dest_node_idx: m.dest_node_idx.map(|idx| idx + dest_offset),
                     param_id: resolve_param_id_for_kind(dest_kind, &m.param_id),
                     min: m.min,
                     max: m.max,
@@ -485,17 +498,19 @@ impl GraphRunner {
             }
         }
 
-        let mut master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig> = project
-            .automation_lanes
-            .iter()
-            .find(|l| {
-                let (target_node, clean_param) = l.resolved_target();
-                target_node.is_none() && clean_param.eq_ignore_ascii_case("master.gain")
-            })
-            .cloned();
+        let tempo_map =
+            (!project.transport.tempo_points.is_empty()).then(|| project.transport.to_tempo_map());
+        let mut master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig> =
+            expanded_lanes
+                .iter()
+                .find(|l| {
+                    let (target_node, clean_param) = l.resolved_target();
+                    target_node.is_none() && clean_param.eq_ignore_ascii_case("master.gain")
+                })
+                .cloned();
         if let Some(ref mut lane) = master_gain_lane {
             lane.events =
-                lane.resolved_sorted_events(project.transport.sample_rate, project.transport.bpm);
+                resolve_lane_events_with_transport(lane, &project.transport, tempo_map.as_ref());
         }
 
         let mut master_nodes = Vec::with_capacity(project.master_nodes.len());
@@ -506,6 +521,40 @@ impl GraphRunner {
                 master_nodes.push(node);
             } else {
                 eprintln!("Warning: Unknown master_nodes kind '{}'", nc.kind);
+            }
+        }
+
+        let mut master_node_lanes = Vec::new();
+        for lane in expanded_lanes.iter() {
+            let target = if let Some((idx, param)) = parse_master_node_param(&lane.param_id) {
+                Some((idx, param))
+            } else if lane.track_id == 0 {
+                let (target_node, clean_param) = lane.resolved_target();
+                target_node.and_then(|idx| {
+                    if clean_param.eq_ignore_ascii_case("master.gain") {
+                        None
+                    } else {
+                        Some((idx, clean_param))
+                    }
+                })
+            } else {
+                None
+            };
+            if let Some((node_idx, clean_param)) = target {
+                if node_idx < master_nodes.len() && !lane.events.is_empty() {
+                    let target_kind = project.master_nodes.get(node_idx).map(|n| n.kind.as_str());
+                    let param_id = resolve_param_id_for_kind(target_kind, clean_param);
+                    let events = resolve_lane_events_with_transport(
+                        lane,
+                        &project.transport,
+                        tempo_map.as_ref(),
+                    );
+                    master_node_lanes.push(CompiledMasterAutomationLane {
+                        node_idx,
+                        param_id,
+                        events,
+                    });
+                }
             }
         }
 
@@ -529,6 +578,7 @@ impl GraphRunner {
             master_trim_db: project.transport.master_trim_db,
             master_gain_lane,
             master_nodes,
+            master_node_lanes,
             telemetry: MasterMeterTelemetry::default(),
             true_peak_meter: summoner_dsp::TruePeakMeter::new(),
             lufs_meter: summoner_dsp::EbuR128LoudnessMeter::default(),

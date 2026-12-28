@@ -705,3 +705,77 @@ fn test_extract_project_pitch_classes_sequences_chords_and_fallback() {
         vec![62, 65, 69, 72]
     );
 }
+
+#[test]
+fn test_run_project_script_tests_real_scripts_and_fallback() {
+    use summoner_project::schema::LuaScriptConfig;
+
+    let temp_dir = std::env::temp_dir().join("summon_test_scripts_sprint6b");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    // 1. Missing explicit path fails loudly
+    let missing_path = temp_dir.join("missing.toml");
+    let missing_err = commands_a::run_project_script_tests(Some(missing_path.to_str().unwrap()))
+        .expect_err("missing project path should fail");
+    assert!(missing_err.contains("not found"));
+
+    // 2. Project with no scripts falls back to the built-in sanity script
+    let empty_scripts_path = temp_dir.join("no_scripts.toml");
+    let empty_proj = create_default_project("No Scripts Project");
+    std::fs::write(
+        &empty_scripts_path,
+        serialize_project_toml(&empty_proj).unwrap(),
+    )
+    .unwrap();
+    let (_label, fallback_results) =
+        commands_a::run_project_script_tests(Some(empty_scripts_path.to_str().unwrap()))
+            .expect("empty scripts should fall back cleanly");
+    assert_eq!(fallback_results.len(), 1);
+    assert_eq!(fallback_results[0].test_name, "default_macro_test");
+    assert!(fallback_results[0].passed);
+
+    // 3. Project with actual scripts evaluates each script without falling back
+    let mut scripted_proj = create_default_project("Scripted Project");
+    scripted_proj.transport.bpm = 135.0;
+    scripted_proj.scripts = vec![
+        LuaScriptConfig {
+            name: "tempo_double".to_string(),
+            script: "bpm * 2".to_string(),
+            ..Default::default()
+        },
+        LuaScriptConfig {
+            name: "broken_error".to_string(),
+            script: "error('boom')".to_string(),
+            ..Default::default()
+        },
+        LuaScriptConfig {
+            name: "broken_fail".to_string(),
+            script: "assert(false, 'fail')".to_string(),
+            ..Default::default()
+        },
+    ];
+    let dir_session = temp_dir.join("summoner_session.toml");
+    std::fs::write(
+        &dir_session,
+        serialize_project_toml(&scripted_proj).unwrap(),
+    )
+    .unwrap();
+
+    let (_label, results) = commands_a::run_project_script_tests(Some(temp_dir.to_str().unwrap()))
+        .expect("directory path should resolve summoner_session.toml and evaluate scripts");
+    assert_eq!(results.len(), 3);
+    assert!(results.iter().all(|r| r.test_name != "default_macro_test"));
+
+    assert_eq!(results[0].test_name, "tempo_double");
+    assert!(results[0].passed);
+    assert!(results[0].message.contains("270"));
+
+    assert_eq!(results[1].test_name, "broken_error");
+    assert!(!results[1].passed);
+
+    assert_eq!(results[2].test_name, "broken_fail");
+    assert!(!results[2].passed);
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}

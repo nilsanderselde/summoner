@@ -45,6 +45,7 @@ pub struct GraphRunner {
     pub master_trim_db: f32,
     pub master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig>,
     pub master_nodes: Vec<Box<dyn summoner_core::node::AudioNode>>,
+    pub master_node_lanes: Vec<super::schedule::CompiledMasterAutomationLane>,
     pub telemetry: MasterMeterTelemetry,
     pub true_peak_meter: summoner_dsp::TruePeakMeter,
     pub lufs_meter: summoner_dsp::EbuR128LoudnessMeter,
@@ -933,6 +934,19 @@ impl GraphRunner {
 
         // Master Bus Insert Chain (zero-alloc via pre-allocated scratch buffers)
         if !self.master_nodes.is_empty() && !out_buffers.is_empty() {
+            for ml in &self.master_node_lanes {
+                if let Some(value) = eval_sorted_events_at_frame(&ml.events, ctx.frame_position) {
+                    if value.is_finite() {
+                        if let Some(node) = self.master_nodes.get_mut(ml.node_idx) {
+                            let ev = summoner_core::node::NodeEvent::SetParam {
+                                id: ml.param_id,
+                                value,
+                            };
+                            node.handle_event(&ev, ctx);
+                        }
+                    }
+                }
+            }
             let n_ch = out_buffers.len().min(2);
             for node in &mut self.master_nodes {
                 self.scratch_l[..block_size].copy_from_slice(&out_buffers[0][..block_size]);
