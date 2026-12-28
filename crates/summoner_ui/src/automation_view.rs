@@ -376,8 +376,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
     let (rect, resp) =
         ui.allocate_exact_size(egui::vec2(canvas_w, canvas_h), Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(6.0), pal.bg);
+    // Recessed dark OLED envelope canvas
+    p.rect_filled(rect, Rounding::same(6.0), Color32::from_rgb(10, 14, 18));
     p.rect_stroke(rect, Rounding::same(6.0), Stroke::new(1.0_f32, pal.border));
+    // Horizontal 25% / 50% / 75% reference graticule lines
+    for frac in [0.25_f32, 0.5, 0.75] {
+        let gy = rect.top() + 8.0 + frac * (rect.height() - 16.0);
+        p.line_segment(
+            [
+                Pos2::new(rect.left() + 2.0, gy),
+                Pos2::new(rect.right() - 2.0, gy),
+            ],
+            Stroke::new(
+                0.7_f32,
+                Color32::from_rgba_unmultiplied(
+                    0x47,
+                    0x55,
+                    0x69,
+                    if (frac - 0.5).abs() < 0.01 { 75 } else { 40 },
+                ),
+            ),
+        );
+    }
 
     let span = (active.max - active.min).max(1e-4);
     let to_screen = |beat: f64, val: f32| -> Pos2 {
@@ -455,6 +475,36 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
         if last_b < total_beats {
             pts.push(to_screen(total_beats, last.value));
         }
+        // Subtle shaded envelope fill under the curve
+        let fill_col = Color32::from_rgba_unmultiplied(
+            state.track_color.r(),
+            state.track_color.g(),
+            state.track_color.b(),
+            28,
+        );
+        let base_y = rect.bottom() - 8.0;
+        for w in pts.windows(2) {
+            let poly = vec![
+                w[0],
+                w[1],
+                Pos2::new(w[1].x, base_y),
+                Pos2::new(w[0].x, base_y),
+            ];
+            p.add(egui::Shape::convex_polygon(poly, fill_col, Stroke::NONE));
+        }
+        // Glowing outer halo + crisp foreground curve
+        p.add(egui::Shape::line(
+            pts.clone(),
+            Stroke::new(
+                4.5_f32,
+                Color32::from_rgba_unmultiplied(
+                    state.track_color.r(),
+                    state.track_color.g(),
+                    state.track_color.b(),
+                    55,
+                ),
+            ),
+        ));
         p.add(egui::Shape::line(
             pts,
             Stroke::new(2.0_f32, state.track_color),
@@ -462,8 +512,22 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
 
         for ev in &events {
             let pos = to_screen(ev.resolved_beat(sr, bpm), ev.value);
-            p.circle_filled(pos, 5.5, state.track_color);
-            p.circle_stroke(pos, 5.5, Stroke::new(1.5_f32, pal.bg));
+            p.circle_filled(
+                pos,
+                8.0,
+                Color32::from_rgba_unmultiplied(
+                    state.track_color.r(),
+                    state.track_color.g(),
+                    state.track_color.b(),
+                    50,
+                ),
+            );
+            p.circle_filled(pos, 5.2, state.track_color);
+            p.circle_stroke(
+                pos,
+                5.2,
+                Stroke::new(1.5_f32, Color32::from_rgb(10, 14, 18)),
+            );
         }
     } else {
         let mid = Rect::from_min_max(rect.min, rect.max).center();
