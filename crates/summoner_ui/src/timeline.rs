@@ -734,7 +734,25 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         if is_sel { 0x90 } else { 0x52 },
                     );
                     let p = ui.painter();
+                    if is_sel {
+                        p.rect_filled(
+                            crect.expand(1.5),
+                            Rounding::same(5.0),
+                            Color32::from_rgba_unmultiplied(t_col.r(), t_col.g(), t_col.b(), 50),
+                        );
+                    }
                     p.rect_filled(crect, Rounding::same(4.0), bg);
+                    // Subtle top specular highlight edge
+                    p.line_segment(
+                        [
+                            Pos2::new(crect.left() + 3.0, crect.top() + 1.0),
+                            Pos2::new(crect.right() - 3.0, crect.top() + 1.0),
+                        ],
+                        Stroke::new(
+                            1.0_f32,
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 65),
+                        ),
+                    );
                     p.rect_stroke(
                         crect,
                         Rounding::same(4.0),
@@ -883,13 +901,35 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             }
 
             let ph_x = ruler_grid_left + params.current_beat.max(0.0) as f32 * px;
-            ui.painter().line_segment(
-                [
-                    Pos2::new(ph_x, ruler_rect.top()),
-                    Pos2::new(ph_x, row_top.max(ruler_rect.bottom())),
-                ],
-                Stroke::new(2.0_f32, pal.play_green),
+            let ph_bot = row_top.max(ruler_rect.bottom());
+            let ph_p = ui.painter();
+            // Dual-pass glowing playhead line
+            ph_p.line_segment(
+                [Pos2::new(ph_x, ruler_rect.top()), Pos2::new(ph_x, ph_bot)],
+                Stroke::new(
+                    5.0_f32,
+                    Color32::from_rgba_unmultiplied(
+                        pal.play_green.r(),
+                        pal.play_green.g(),
+                        pal.play_green.b(),
+                        55,
+                    ),
+                ),
             );
+            ph_p.line_segment(
+                [Pos2::new(ph_x, ruler_rect.top()), Pos2::new(ph_x, ph_bot)],
+                Stroke::new(1.8_f32, pal.play_green),
+            );
+            // Playhead triangle cap in the ruler
+            ph_p.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(ph_x - 5.0, ruler_rect.top()),
+                    Pos2::new(ph_x + 5.0, ruler_rect.top()),
+                    Pos2::new(ph_x, ruler_rect.top() + 8.0),
+                ],
+                pal.play_green,
+                Stroke::NONE,
+            ));
         });
 
     if let Some(tid) = pending_toggle_mute {
