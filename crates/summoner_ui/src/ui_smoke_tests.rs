@@ -687,3 +687,67 @@ fn master_insert_automation_targets_and_view_render_cleanly() {
     assert!(!out_legacy.shapes.is_empty());
     assert_eq!(legacy_key, "master.node.1.gain");
 }
+
+#[test]
+fn master_device_automate_param_routes_without_clobbering_selected_track() {
+    use crate::command::{Command, DeviceTarget};
+    use crate::devices::DeviceAction;
+
+    let mut session = Session::new(starter_project(), None);
+    let track_id = session.project.tracks[0].id;
+    let other_track_id = session
+        .project
+        .tracks
+        .get(1)
+        .map(|t| t.id)
+        .unwrap_or(track_id);
+    assert!(session.apply(Command::AddDevice {
+        target: DeviceTarget::Master,
+        kind: "FilterSVF".to_string(),
+    }));
+
+    let mut selected_track_id = Some(track_id);
+    let mut auto_target_key = "track.gain".to_string();
+    let mut seq_mode = SeqEditMode::StepGrid;
+    let mut view = MainView::Devices;
+
+    let leftover = crate::app::route_device_action(
+        DeviceAction::AutomateParam {
+            target: DeviceTarget::Master,
+            node_idx: 0,
+            param_id: "cutoff".to_string(),
+        },
+        &mut selected_track_id,
+        &mut auto_target_key,
+        &mut seq_mode,
+        &mut view,
+    );
+    assert!(leftover.is_none());
+    assert_eq!(selected_track_id, Some(track_id));
+    assert_eq!(auto_target_key, "master.node.0.cutoff");
+    assert_eq!(seq_mode, SeqEditMode::Automation);
+    assert_eq!(view, MainView::Sequencer);
+
+    let infos = crate::automation_view::collect_target_infos(&session, track_id);
+    assert!(infos.iter().any(|(k, _, tid, nidx, pid)| {
+        k == &auto_target_key && *tid == 0 && *nidx == Some(0) && pid == "cutoff"
+    }));
+
+    // Track-targeted AutomateParam still updates selected_track_id and uses node.<idx>.<param>.
+    let leftover = crate::app::route_device_action(
+        DeviceAction::AutomateParam {
+            target: DeviceTarget::Track(other_track_id),
+            node_idx: 0,
+            param_id: "gain".to_string(),
+        },
+        &mut selected_track_id,
+        &mut auto_target_key,
+        &mut seq_mode,
+        &mut view,
+    );
+    assert!(leftover.is_none());
+    assert_eq!(selected_track_id, Some(other_track_id));
+    assert_eq!(auto_target_key, "node.0.gain");
+    assert_eq!(seq_mode, SeqEditMode::Automation);
+    assert_eq!(view, MainView::Sequencer);
+}

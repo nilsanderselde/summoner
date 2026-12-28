@@ -972,33 +972,22 @@ impl eframe::App for App {
                         midi_learn_target: &mut self.midi_learn_target,
                     },
                 ) {
-                    match dev_action {
-                        DeviceAction::AutomateParam {
-                            track_id,
-                            node_idx,
-                            param_id,
-                        } => {
-                            self.selected_track_id = Some(track_id);
-                            self.auto_target_key = format!("node.{node_idx}.{param_id}");
-                            self.seq_mode = SeqEditMode::Automation;
-                            self.view = MainView::Sequencer;
-                        }
-                        DeviceAction::AutomateMacro(name) => {
-                            self.auto_target_key = format!("macro.{name}");
-                            self.seq_mode = SeqEditMode::Automation;
-                            self.view = MainView::Sequencer;
-                        }
-                        DeviceAction::AuditionTrack(tid) => {
-                            let root = self
-                                .session
-                                .project
-                                .tracks
-                                .iter()
-                                .find(|t| t.id == tid)
-                                .map(|t| t.root_note % 12)
-                                .unwrap_or(0);
-                            self.trigger_audition(tid, 60 + root, 0.85);
-                        }
+                    if let Some(DeviceAction::AuditionTrack(tid)) = route_device_action(
+                        dev_action,
+                        &mut self.selected_track_id,
+                        &mut self.auto_target_key,
+                        &mut self.seq_mode,
+                        &mut self.view,
+                    ) {
+                        let root = self
+                            .session
+                            .project
+                            .tracks
+                            .iter()
+                            .find(|t| t.id == tid)
+                            .map(|t| t.root_note % 12)
+                            .unwrap_or(0);
+                        self.trigger_audition(tid, 60 + root, 0.85);
                     }
                 }
             }
@@ -1058,5 +1047,43 @@ impl eframe::App for App {
         }
 
         self.sync_engine(ctx);
+    }
+}
+
+/// Route cross-view `DeviceAction` mutations against app navigation/selection state.
+/// Returns `Some(DeviceAction::AuditionTrack(..))` for the caller to trigger live audio.
+pub(crate) fn route_device_action(
+    dev_action: DeviceAction,
+    selected_track_id: &mut Option<u64>,
+    auto_target_key: &mut String,
+    seq_mode: &mut SeqEditMode,
+    view: &mut MainView,
+) -> Option<DeviceAction> {
+    match dev_action {
+        DeviceAction::AutomateParam {
+            target,
+            node_idx,
+            param_id,
+        } => {
+            match target {
+                crate::command::DeviceTarget::Track(track_id) => {
+                    *selected_track_id = Some(track_id);
+                    *auto_target_key = format!("node.{node_idx}.{param_id}");
+                }
+                crate::command::DeviceTarget::Master => {
+                    *auto_target_key = format!("master.node.{node_idx}.{param_id}");
+                }
+            }
+            *seq_mode = SeqEditMode::Automation;
+            *view = MainView::Sequencer;
+            None
+        }
+        DeviceAction::AutomateMacro(name) => {
+            *auto_target_key = format!("macro.{name}");
+            *seq_mode = SeqEditMode::Automation;
+            *view = MainView::Sequencer;
+            None
+        }
+        audition @ DeviceAction::AuditionTrack(_) => Some(audition),
     }
 }

@@ -27,7 +27,7 @@ pub struct DevicesState<'a> {
 /// Cross-view actions emitted by the Devices view.
 pub enum DeviceAction {
     AutomateParam {
-        track_id: u64,
+        target: DeviceTarget,
         node_idx: usize,
         param_id: String,
     },
@@ -56,7 +56,12 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 .unwrap_or("Track");
             let active = !*state.target_master;
             if ui
-                .selectable_label(active, RichText::new(format!("Track: {tname}")).strong())
+                .selectable_label(
+                    active,
+                    RichText::new(format!("Track: {tname}"))
+                        .strong()
+                        .color(pal.text),
+                )
                 .clicked()
             {
                 *state.target_master = false;
@@ -65,7 +70,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
         if ui
             .selectable_label(
                 *state.target_master || state.selected_track_id.is_none(),
-                RichText::new("Master Bus").strong(),
+                RichText::new("Master Bus").strong().color(pal.text),
             )
             .clicked()
         {
@@ -847,20 +852,20 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                                             max,
                                                             state.midi_learn_target,
                                                         );
-                                                        if ui
-                                                            .small_button("A")
-                                                            .on_hover_text(
-                                                                "Automate parameter in Sequencer",
-                                                            )
-                                                            .clicked()
-                                                        {
-                                                            action =
-                                                                Some(DeviceAction::AutomateParam {
-                                                                    track_id: tid,
-                                                                    node_idx: i,
-                                                                    param_id: k.clone(),
-                                                                });
-                                                        }
+                                                    }
+                                                    if ui
+                                                        .small_button("A")
+                                                        .on_hover_text(
+                                                            "Automate parameter in Sequencer",
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        action =
+                                                            Some(DeviceAction::AutomateParam {
+                                                                target,
+                                                                node_idx: i,
+                                                                param_id: k.clone(),
+                                                            });
                                                     }
                                                     if ui
                                                         .small_button("×")

@@ -389,18 +389,23 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "freq" | "frequency" | "pitch" => Some(0),
             "feedback" => Some(1),
             "cutoff" | "filter_cutoff" | "damping" | "damp" => Some(2),
+            "resonance" | "res" | "q" => Some(3),
             _ => None,
         },
         "CyberpunkSubSynth" => match lower.as_str() {
-            "cutoff" | "filter_cutoff" | "freq" | "frequency" => Some(0),
+            "cutoff" | "filter_cutoff" => Some(0),
             "lfo_freq" | "lfo_frequency" | "lfo_rate" | "rate" | "rate_hz" | "wobble_rate" => {
                 Some(1)
             }
+            "resonance" | "res" | "q" => Some(2),
+            "freq" | "frequency" | "pitch" => Some(3),
             _ => None,
         },
         "AtmosphericPadSynth" => match lower.as_str() {
-            "cutoff" | "filter_cutoff" | "freq" | "frequency" => Some(0),
+            "cutoff" | "filter_cutoff" => Some(0),
             "lfo_freq" | "lfo_frequency" | "lfo_rate" | "rate" | "rate_hz" => Some(1),
+            "resonance" | "res" | "q" => Some(2),
+            "freq" | "frequency" | "pitch" => Some(3),
             _ => None,
         },
         "FmOperatorPair" => match lower.as_str() {

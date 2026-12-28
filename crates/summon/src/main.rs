@@ -41,8 +41,8 @@ pub(crate) fn print_usage() {
     println!("  summon undo [PROJECT_DIR]");
     println!("  summon redo [PROJECT_DIR]");
     println!("  summon patch-to-pr [PROJECT_DIR] [--repo owner/repo] [--title \"TITLE\"]");
-    println!("  summon gui [PROJECT_PATH] [--screenshot-tour OUT_DIR]");
-    println!("  summon play [PROJECT_PATH] [--midi-clock-out DEVICE]");
+    println!("  summon gui [PROJECT_PATH] [--screenshot-tour OUT_DIR (not yet implemented)]");
+    println!("  summon play [PROJECT_PATH] [--midi-clock-out DEVICE (not yet implemented)]");
     println!("  summon asset-add [PROJECT_PATH] [WAV_PATH]");
     println!("  summon asset-verify [PROJECT_PATH]");
     println!("  summon tune [PROJECT_PATH] [SCL_PATH]");
@@ -50,11 +50,11 @@ pub(crate) fn print_usage() {
     println!("  summon capabilities [--deny-simulated]");
     println!("  summon sfz-convert [SFZ_DIR] [OUTPUT_DIR]");
     println!("  summon auto-slice [ASSET_PATH] [OUTPUT_TOML] [--threshold 0.15] [--algorithm spectral_flux]");
-    println!("  summon load-preset [PRESET_TOML] [SAMPLES_BASE_DIR]");
+    println!("  summon load-preset <preset.sfz> <SAMPLES_BASE_DIR>");
     println!("  summon generate-pattern [PROJECT_PATH] [TRACK_ID] [--algo markov2|cellular_automata] [--rule 30] [--generations 4]");
     println!("  summon generate-melody [SEED_NOTES] [LENGTH]");
     println!("  summon stem-split [INPUT_WAV] [OUTPUT_DIR]");
-    println!("  summon watch [PROJECT_PATH]");
+    println!("  summon watch [PROJECT_PATH] [--once]");
     println!("  summon diff [PROJECT_A] [PROJECT_B]");
     println!("  summon validate [PROJECT_PATH]");
     println!("  summon profile [PROJECT_PATH]");

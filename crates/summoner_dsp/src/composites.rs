@@ -215,6 +215,9 @@ impl SignalProcessor for PluckSynth {
             NodeEvent::SetParam { id: 2, value } => {
                 self.damping_filter.cutoff = value.clamp(20.0, 20000.0);
             }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.damping_filter.resonance = value.clamp(0.1, 10.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -525,6 +528,14 @@ impl SignalProcessor for CyberpunkSubSynth {
             NodeEvent::SetParam { id: 1, value } => {
                 self.pitch_lfo.frequency = value.clamp(0.01, 50.0);
             }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.filter_svf.resonance = value.clamp(0.1, 10.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                let hz = value.clamp(1.0, 20000.0);
+                self.sub_sine.frequency = hz;
+                self.drive_saw.frequency = hz * 2.0;
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -623,6 +634,14 @@ impl SignalProcessor for AtmosphericPadSynth {
             }
             NodeEvent::SetParam { id: 1, value } => {
                 self.lfo_filter.frequency = value.clamp(0.01, 50.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.svf.resonance = value.clamp(0.1, 10.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                let hz = value.clamp(1.0, 20000.0);
+                self.saw1.frequency = hz;
+                self.tri2.frequency = hz * 1.003;
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -1083,6 +1102,128 @@ mod tests {
         assert!(
             max_diff > 1e-3,
             "AtmosphericPadSynth SetParam cutoff must alter audio output, max_diff={max_diff}"
+        );
+    }
+
+    #[test]
+    fn test_pluck_cyberpunk_pad_set_param_resonance_and_pitch_audible() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let max_diff = |a: &[f32], b: &[f32]| -> f32 {
+            a.iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0f32, f32::max)
+        };
+
+        // PluckSynth: resonance (id: 3) and pitch (id: 0)
+        let render_pluck = |res: f32, freq: f32| {
+            let mut pluck = PluckSynth::new(220.0);
+            pluck.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 57,
+                    velocity: 1.0,
+                },
+                &ctx,
+            );
+            pluck.handle_event(&NodeEvent::SetParam { id: 3, value: res }, &ctx);
+            pluck.handle_event(&NodeEvent::SetParam { id: 0, value: freq }, &ctx);
+            let mut out = vec![0.0f32; 2048];
+            pluck.process_block(&[], &mut [&mut out[..]], &ctx);
+            (
+                pluck.damping_filter.resonance,
+                pluck.comb_filter.frequency,
+                out,
+            )
+        };
+        let (p_res_lo, _, p_out_lo) = render_pluck(0.5, 220.0);
+        let (p_res_hi, _, p_out_hi) = render_pluck(6.0, 220.0);
+        let (_, p_freq_hi, p_out_pitch) = render_pluck(0.5, 440.0);
+        assert!((p_res_lo - 0.5).abs() < 1e-3);
+        assert!((p_res_hi - 6.0).abs() < 1e-3);
+        assert!((p_freq_hi - 440.0).abs() < 1e-3);
+        assert!(
+            max_diff(&p_out_lo, &p_out_hi) > 1e-3,
+            "PluckSynth SetParam resonance (id: 3) must alter output"
+        );
+        assert!(
+            max_diff(&p_out_lo, &p_out_pitch) > 1e-3,
+            "PluckSynth SetParam pitch (id: 0) must alter output"
+        );
+
+        // CyberpunkSubSynth: resonance (id: 2) and pitch (id: 3)
+        let render_sub = |res: f32, freq: f32| {
+            let mut sub = CyberpunkSubSynth::new(110.0);
+            sub.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 45,
+                    velocity: 1.0,
+                },
+                &ctx,
+            );
+            sub.handle_event(&NodeEvent::SetParam { id: 2, value: res }, &ctx);
+            sub.handle_event(&NodeEvent::SetParam { id: 3, value: freq }, &ctx);
+            let mut out = vec![0.0f32; 2048];
+            sub.process_block(&[], &mut [&mut out[..]], &ctx);
+            (
+                sub.filter_svf.resonance,
+                sub.sub_sine.frequency,
+                sub.drive_saw.frequency,
+                out,
+            )
+        };
+        let (s_res_lo, _, _, s_out_lo) = render_sub(0.5, 110.0);
+        let (s_res_hi, _, _, s_out_hi) = render_sub(8.0, 110.0);
+        let (_, s_f_sub, s_f_saw, s_out_pitch) = render_sub(0.5, 220.0);
+        assert!((s_res_lo - 0.5).abs() < 1e-3);
+        assert!((s_res_hi - 8.0).abs() < 1e-3);
+        assert!((s_f_sub - 220.0).abs() < 1e-3);
+        assert!((s_f_saw - 440.0).abs() < 1e-3);
+        assert!(
+            max_diff(&s_out_lo, &s_out_hi) > 1e-3,
+            "CyberpunkSubSynth SetParam resonance (id: 2) must alter output"
+        );
+        assert!(
+            max_diff(&s_out_lo, &s_out_pitch) > 1e-3,
+            "CyberpunkSubSynth SetParam pitch (id: 3) must alter output"
+        );
+
+        // AtmosphericPadSynth: resonance (id: 2) and pitch (id: 3)
+        let render_pad = |res: f32, freq: f32| {
+            let mut pad = AtmosphericPadSynth::new(220.0);
+            pad.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 57,
+                    velocity: 1.0,
+                },
+                &ctx,
+            );
+            pad.handle_event(&NodeEvent::SetParam { id: 2, value: res }, &ctx);
+            pad.handle_event(&NodeEvent::SetParam { id: 3, value: freq }, &ctx);
+            let mut out_l = vec![0.0f32; 2048];
+            let mut out_r = vec![0.0f32; 2048];
+            pad.process_block(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+            (
+                pad.svf.resonance,
+                pad.saw1.frequency,
+                pad.tri2.frequency,
+                out_l,
+            )
+        };
+        let (a_res_lo, _, _, a_out_lo) = render_pad(0.5, 220.0);
+        let (a_res_hi, _, _, a_out_hi) = render_pad(8.0, 220.0);
+        let (_, a_f_saw, a_f_tri, a_out_pitch) = render_pad(0.5, 440.0);
+        assert!((a_res_lo - 0.5).abs() < 1e-3);
+        assert!((a_res_hi - 8.0).abs() < 1e-3);
+        assert!((a_f_saw - 440.0).abs() < 1e-3);
+        assert!((a_f_tri - 440.0 * 1.003).abs() < 1e-2);
+        assert!(
+            max_diff(&a_out_lo, &a_out_hi) > 1e-3,
+            "AtmosphericPadSynth SetParam resonance (id: 2) must alter output"
+        );
+        assert!(
+            max_diff(&a_out_lo, &a_out_pitch) > 1e-3,
+            "AtmosphericPadSynth SetParam pitch (id: 3) must alter output"
         );
     }
 }

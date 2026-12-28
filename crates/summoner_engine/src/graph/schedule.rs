@@ -228,6 +228,52 @@ pub(super) fn build_schedule_with_transport(
     build_schedule_with_transport_and_offset(tc, automation_lanes, transport, 0)
 }
 
+/// Resolve `(target_node, param_id)` for tracker pitch modulation (`fx.glide` / `fx.arp`).
+/// Returns `None` when the target node is a known composite without a pitch `SetParam` arm
+/// (e.g. `AetherSynth`, where `id: 0` is `osc_mix`), or when a leading node (`node_offset > 0`,
+/// e.g. `instrument_preset`) occupies runtime slot `0`.
+fn resolve_pitch_param_target(
+    tc: &summoner_project::schema::TrackConfig,
+    node_offset: usize,
+) -> Option<(Option<usize>, u32)> {
+    if node_offset > 0 {
+        return None;
+    }
+    let Some(first_node) = tc.nodes.first() else {
+        return Some((None, 0));
+    };
+    let kind = first_node.kind.as_str();
+    let canonical = super::factory::NodeFactory::resolve_canonical(kind).unwrap_or(kind);
+    match canonical {
+        "AetherSynth"
+        | "GlitchAetherMachine"
+        | "DrumMachineDevice"
+        | "GranularSynthNode"
+        | "BowedString"
+        | "Koto"
+        | "ConcertGrandPiano"
+        | "SamplerDevice"
+        | "TonewheelOrganNode"
+        | "SitarNode"
+        | "ElectricPianoNode" => None,
+        _ => {
+            let param_id = resolve_param_id_for_kind(Some(kind), "freq");
+            Some((Some(node_offset), param_id))
+        }
+    }
+}
+
+fn make_pitch_event(frame: u64, hz: f32, target: (Option<usize>, u32)) -> ScheduledEvent {
+    let ev = NodeEvent::SetParam {
+        id: target.1,
+        value: hz,
+    };
+    match target.0 {
+        Some(idx) => ScheduledEvent::for_node(frame, idx, ev),
+        None => ScheduledEvent::broadcast(frame, ev),
+    }
+}
+
 /// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
 /// shifting schema `tc.nodes[i]` targets by `node_offset` when a leading node (e.g.
 /// `instrument_preset`) occupies runtime slot `0`.
@@ -299,6 +345,7 @@ pub(super) fn build_schedule_with_transport_and_offset(
         .filter(|(_, n)| n.kind.to_ascii_lowercase().contains("sampler"))
         .map(|(idx, _)| idx)
         .collect();
+    let pitch_param_target = resolve_pitch_param_target(tc, node_offset);
     let mut pending_notes: Vec<PendingNote> = Vec::new();
     let mut has_notes = false;
     let mut prev_note_hz: Option<f64> = None;
@@ -476,9 +523,11 @@ pub(super) fn build_schedule_with_transport_and_offset(
                     }
                 }
                 // Classic tracker portamento glide (`fx.glide` = duration in ms) from previous note
-                if let (Some(&glide_ms), Some(start_hz)) =
-                    (actual_step.param_locks.get("fx.glide"), prev_note_hz)
-                {
+                if let (Some(&glide_ms), Some(start_hz), Some(target)) = (
+                    actual_step.param_locks.get("fx.glide"),
+                    prev_note_hz,
+                    pitch_param_target,
+                ) {
                     if glide_ms > 0.5 && (start_hz - base_hz).abs() > 0.01 {
                         let gate_end = off.max(on + 1);
                         let last_active_offset = gate_end.saturating_sub(on).saturating_sub(1);
@@ -487,12 +536,10 @@ pub(super) fn build_schedule_with_transport_and_offset(
                             .max(1.0) as u64;
                         let max_frames = last_active_offset.min(glide_frames);
                         if max_frames == 0 {
-                            pitch_events.push(ScheduledEvent::broadcast(
+                            pitch_events.push(make_pitch_event(
                                 on,
-                                NodeEvent::SetParam {
-                                    id: 0,
-                                    value: base_hz.clamp(16.0, 20_000.0) as f32,
-                                },
+                                base_hz.clamp(16.0, 20_000.0) as f32,
+                                target,
                             ));
                         } else {
                             const GLIDE_STEP: u64 = 64;
@@ -502,10 +549,7 @@ pub(super) fn build_schedule_with_transport_and_offset(
                                 let hz = (start_hz * (base_hz / start_hz).powf(t))
                                     .clamp(16.0, 20_000.0)
                                     as f32;
-                                pitch_events.push(ScheduledEvent::broadcast(
-                                    on + offset,
-                                    NodeEvent::SetParam { id: 0, value: hz },
-                                ));
+                                pitch_events.push(make_pitch_event(on + offset, hz, target));
                                 if offset >= max_frames {
                                     break;
                                 }
@@ -515,7 +559,9 @@ pub(super) fn build_schedule_with_transport_and_offset(
                     }
                 }
                 // Classic tracker chip arpeggio (`fx.arp` = x*16 + y, e.g. 0x37 = 55.0 -> [0, 3, 7] steps)
-                if let Some(&arp_code) = actual_step.param_locks.get("fx.arp") {
+                if let (Some(&arp_code), Some(target)) =
+                    (actual_step.param_locks.get("fx.arp"), pitch_param_target)
+                {
                     let code = arp_code.round().clamp(0.0, 255.0) as u32;
                     let x = ((code >> 4) & 0x0F) as f64;
                     let y = (code & 0x0F) as f64;
@@ -530,13 +576,7 @@ pub(super) fn build_schedule_with_transport_and_offset(
                             let arp_hz = (base_hz * 2.0f64.powf(semi / active_edo as f64))
                                 .clamp(16.0, 20_000.0)
                                 as f32;
-                            pitch_events.push(ScheduledEvent::broadcast(
-                                on + offset,
-                                NodeEvent::SetParam {
-                                    id: 0,
-                                    value: arp_hz,
-                                },
-                            ));
+                            pitch_events.push(make_pitch_event(on + offset, arp_hz, target));
                             offset += tick_frames;
                             idx += 1;
                         }
@@ -958,516 +998,5 @@ pub(super) fn decode_wav_stereo_at_rate(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_resolve_param_id_for_kind_fx_and_aliases() {
-        assert_eq!(
-            resolve_param_id_for_kind(Some("EffectReverb"), "room_size"),
-            0
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("ReverbNode"), "damping"), 1);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectReverb"), "mix"), 2);
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("DelayNode"), "delay_time"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("EffectDelay"), "feedback"),
-            1
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("EffectDelay"), "damp"), 2);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectDelay"), "mix"), 3);
-
-        assert_eq!(resolve_param_id_for_kind(Some("EffectChorus"), "mix"), 2);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("EffectFlanger"), "feedback"),
-            2
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("EffectFlanger"), "mix"), 3);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectPhaser"), "stages"), 3);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectPhaser"), "mix"), 4);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConvolutionReverb"), "mix"),
-            0
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor"), "high_threshold"),
-            4
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("Deesser"), "release"), 4);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("HarmonicExciter"), "blend"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ParametricEqNode"), "band_3_freq"),
-            13
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ParametricEqNode"), "band_2_gain"),
-            2
-        );
-        // Numeric IDs pass straight through and unknown kinds fall back globally
-        assert_eq!(resolve_param_id_for_kind(Some("EffectReverb"), "2"), 2);
-        assert_eq!(resolve_param_id_for_kind(None, "cutoff"), 0);
-
-        // V30.2: neural_dsp and ai_mixing canonicals
-        assert_eq!(resolve_param_id_for_kind(Some("NamAmpNode"), "drive"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("NamAmp"), "output_gain"), 1);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NamAmpNode"), "gate_threshold"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RnnoiseNode"), "suppression_db"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AiAutoGainNode"), "target_lufs"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("DdspTimbreTransferNode"), "noise_level"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpectralNeuralResynthesizerNode"), "morph_amount"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("VocalPitchFormantCorrectorNode"), "formant_shift"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralAudioRepairNode"), "click_threshold"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralHarmonicExciterNode"), "mix"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AutomatedDynamicEqNode"), "sidechain_threshold"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralTransientShaperNode"), "sustain_gain"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralBassGeneratorNode"), "sub_octave_mix"),
-            0
-        );
-
-        assert_eq!(resolve_param_id_for_kind(Some("FilterSVF"), "resonance"), 1);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("FilterLadder"), "resonance"),
-            1
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("BitcrusherNode"), "bits"), 0);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("BitcrusherNode"), "downsample"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("CompressorNode"), "threshold"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("CompressorNode"), "ratio"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("CompressorNode"), "attack"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("CompressorNode"), "release"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("LimiterNode"), "threshold"),
-            0
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("LimiterNode"), "ceiling"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("LimiterNode"), "release"), 1);
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "drive"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "mix"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "dry_wet"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "tone"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "saturation"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "warmth"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TapeSaturationNode"), "output_gain"),
-            8
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "drive"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "mix"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "dry_wet"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "warmth"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "sag_compression"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "asymmetry"),
-            4
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TubeSaturationNode"), "output_gain"),
-            5
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("FormantMorphFilterNode"), "vowel_morph"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("FormantMorphFilterNode"), "formant_shift"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("FormantMorphFilter"), "resonance"),
-            2
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("FormantMorph"), "mix"), 3);
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpectralFreezeNode"), "freeze"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpectralFreeze"), "shimmer_semitones"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpectralFreezeNode"), "blur"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpectralFreezeNode"), "mix"),
-            3
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RotarySpeakerNode"), "speed"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RotarySpeaker"), "wet_mix"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RotarySpeakerModel"), "horn_drum_balance"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RotarySpeakerNode"), "drive"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RotarySpeakerNode"), "mic_spread_deg"),
-            4
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "gain"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrgan"), "key_click"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrganModel"), "crosstalk"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "percussion_enabled"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "vibrato_mode"),
-            4
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "drawbar_1"),
-            10
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "drawbar_9"),
-            18
-        );
-
-        assert_eq!(resolve_param_id_for_kind(Some("SitarNode"), "meend"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("Sitar"), "gain"), 1);
-
-        // Sprint 5A kind-specific param mappings
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "drive_db"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("Multiband8"), "ceiling_db"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "limiter_release_ms"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "maximizer_enabled"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "mix"),
-            4
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "output_gain_db"),
-            5
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "band_2_ratio"),
-            23
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor8Node"), "crossover_3_hz"),
-            103
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConsoleEmulationNode"), "drive"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConsoleEmulation"), "dry_wet"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConsoleEmulationNode"), "warmth"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConsoleEmulationNode"), "transformer_iron"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConsoleEmulationNode"), "crosstalk"),
-            4
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConsoleEmulationNode"), "output_gain"),
-            5
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ElectricPianoNode"), "gain"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ElectricPiano"), "hardness"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ElectricPianoNode"), "air_gap"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ElectricPianoNode"), "bark"),
-            3
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ElectricPianoNode"), "tonebar"),
-            4
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ElectricPianoNode"), "damper_clunk"),
-            5
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GlitchAetherMachine"), "cutoff"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GlitchAetherMachine"), "resonance"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GlitchAetherMachine"), "rate"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GlitchAetherMachine"), "chopper_rate"),
-            2
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("PlateTank"), "decay_t60_sec"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("PlateTankNode"), "high_damping"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("PlateTank"), "dispersion_factor"),
-            3
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("PlateTank"), "wet_mix"), 4);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("PlateTank"), "stereo_width"),
-            5
-        );
-
-        assert_eq!(resolve_param_id_for_kind(Some("SpringLattice"), "freq"), 0);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpringLatticeNode"), "ground_damping"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpringLattice"), "duffing_nonlinearity"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpringLattice"), "boundary_tension"),
-            3
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("DrumMachineDevice"), "gain"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("DrumMachine"), "master_gain"),
-            0
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GlitchPercussionSynth"), "freq"),
-            0
-        );
-    }
-
-    #[test]
-    fn test_quick_instruments_param_id_resolution() {
-        assert_eq!(resolve_param_id_for_kind(Some("AetherSynth"), "osc_mix"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("AetherSynth"), "cutoff"), 1);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AetherSynth"), "resonance"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AetherSynth"), "lfo_freq"),
-            3
-        );
-
-        assert_eq!(resolve_param_id_for_kind(Some("PluckSynth"), "freq"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("PluckSynth"), "feedback"), 1);
-        assert_eq!(resolve_param_id_for_kind(Some("PluckSynth"), "cutoff"), 2);
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("CyberpunkSubSynth"), "cutoff"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("CyberpunkSubSynth"), "lfo_freq"),
-            1
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AtmosphericPadSynth"), "cutoff"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AtmosphericPadSynth"), "rate"),
-            1
-        );
-
-        assert_eq!(resolve_param_id_for_kind(Some("FmOperatorPair"), "freq"), 0);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("FmOperatorPair"), "ratio"),
-            1
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GranularSynthNode"), "grain_size_ms"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GranularSynthNode"), "density"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GranularSynthNode"), "spray"),
-            2
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("BowedString"), "bow_force"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("BowedStringNode"), "bow_position"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("BowedString"), "vibrato_depth"),
-            2
-        );
-
-        assert_eq!(resolve_param_id_for_kind(Some("Koto"), "oshi_ite"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("KotoNode"), "hiki_iro"), 1);
-        assert_eq!(resolve_param_id_for_kind(Some("Koto"), "bridge_offset"), 2);
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConcertGrandPiano"), "sustain_pedal"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConcertGrandPianoNode"), "una_corda_pedal"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("GrandPiano"), "sostenuto_pedal"),
-            2
-        );
-    }
-}
+#[path = "schedule_tests.rs"]
+mod tests;

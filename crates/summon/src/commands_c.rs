@@ -8,20 +8,15 @@ use summoner_project::{create_default_project, parse_project_toml, serialize_pro
 pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
     match cmd {
         "play" => {
+            let midi_clock_out = parse_play_midi_clock_out(args);
+            if let Err(msg) = validate_play_midi_clock_out(midi_clock_out.as_deref()) {
+                eprintln!("{}", msg);
+                process::exit(2);
+            }
             let path_str = args
                 .get(2)
                 .map(|s| s.as_str())
                 .unwrap_or("summoner_session.toml");
-            let mut midi_clock_out: Option<String> = None;
-            let mut idx = 3;
-            while idx < args.len() {
-                if args[idx] == "--midi-clock-out" && idx + 1 < args.len() {
-                    midi_clock_out = Some(args[idx + 1].clone());
-                    idx += 2;
-                } else {
-                    idx += 1;
-                }
-            }
 
             let project = if Path::new(path_str).exists() {
                 crate::load_project_or_exit(path_str)
@@ -38,9 +33,6 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             };
 
             println!("Initializing native hardware audio via CPAL...");
-            if let Some(ref device) = midi_clock_out {
-                println!("MIDI Clock Out enabled on device: {}", device);
-            }
             println!("Playing project: {}", path_str);
 
             audio_engine::run_live(&project);
@@ -306,26 +298,14 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             );
         }
         "gui" => {
-            let mut path_str = "summoner_session.toml";
-            let mut screenshot_tour_dir: Option<std::path::PathBuf> = None;
-            let mut idx = 2usize;
-            while idx < args.len() {
-                let arg = args[idx].as_str();
-                if let Some(dir) = arg.strip_prefix("--screenshot-tour=") {
-                    screenshot_tour_dir = Some(std::path::PathBuf::from(dir));
-                } else if arg == "--screenshot-tour" {
-                    if let Some(next) = args.get(idx + 1) {
-                        screenshot_tour_dir = Some(std::path::PathBuf::from(next));
-                        idx += 1;
-                    }
-                } else if idx == 2 && !arg.starts_with('-') {
-                    path_str = arg;
-                }
-                idx += 1;
+            let (path_str, screenshot_tour_dir) = parse_gui_args(args);
+            if let Err(msg) = validate_gui_screenshot_tour(screenshot_tour_dir.as_deref()) {
+                eprintln!("{}", msg);
+                process::exit(2);
             }
             #[allow(unused_variables)]
-            let project = if Path::new(path_str).exists() {
-                crate::load_project_or_exit(path_str)
+            let project = if Path::new(&path_str).exists() {
+                crate::load_project_or_exit(&path_str)
             } else {
                 println!(
                     "Project file '{}' not found. Creating default session...",
@@ -336,7 +316,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 #[cfg(not(feature = "gui"))]
                 let default_proj = summoner_project::create_default_project("Default Session");
                 if let Ok(serialized) = serialize_project_toml(&default_proj) {
-                    let _ = fs::write(path_str, serialized);
+                    let _ = fs::write(&path_str, serialized);
                 }
                 default_proj
             };
@@ -349,9 +329,10 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
 
             println!("Launching Summoner GUI with project '{}'...", path_str);
 
-            let _ = (param_bus_arc, screenshot_tour_dir);
+            let _ = param_bus_arc;
             #[cfg(feature = "gui")]
-            if let Err(err) = summoner_ui::launch(project, Some(std::path::PathBuf::from(path_str)))
+            if let Err(err) =
+                summoner_ui::launch(project, Some(std::path::PathBuf::from(&path_str)))
             {
                 eprintln!("GUI failed: {}", err);
                 process::exit(1);
@@ -880,4 +861,134 @@ pub(crate) fn generate_pattern_on_track(
         }
     }
     mutated_any
+}
+
+pub(crate) fn parse_play_midi_clock_out(args: &[String]) -> Option<String> {
+    let mut idx = 2usize;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if let Some(device) = arg.strip_prefix("--midi-clock-out=") {
+            return Some(device.to_string());
+        } else if arg == "--midi-clock-out" {
+            return Some(args.get(idx + 1).cloned().unwrap_or_default());
+        }
+        idx += 1;
+    }
+    None
+}
+
+pub(crate) fn validate_play_midi_clock_out(device: Option<&str>) -> Result<(), String> {
+    if let Some(dev) = device {
+        let target = if dev.is_empty() { "<unspecified>" } else { dev };
+        return Err(format!(
+            "Error: --midi-clock-out ('{}') is not implemented yet. Live MIDI clock output is not currently supported by `summon play`.",
+            target
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn parse_gui_args(args: &[String]) -> (String, Option<std::path::PathBuf>) {
+    let mut path_str = "summoner_session.toml".to_string();
+    let mut screenshot_tour_dir: Option<std::path::PathBuf> = None;
+    let mut got_path = false;
+    let mut idx = 2usize;
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if let Some(dir) = arg.strip_prefix("--screenshot-tour=") {
+            screenshot_tour_dir = Some(std::path::PathBuf::from(dir));
+        } else if arg == "--screenshot-tour" {
+            let next = args.get(idx + 1).map(|s| s.as_str()).unwrap_or("");
+            screenshot_tour_dir = Some(std::path::PathBuf::from(next));
+            if idx + 1 < args.len() {
+                idx += 1;
+            }
+        } else if !got_path && !arg.starts_with('-') {
+            path_str = arg.to_string();
+            got_path = true;
+        }
+        idx += 1;
+    }
+    (path_str, screenshot_tour_dir)
+}
+
+pub(crate) fn validate_gui_screenshot_tour(tour_dir: Option<&Path>) -> Result<(), String> {
+    if let Some(dir) = tour_dir {
+        let target = if dir.as_os_str().is_empty() {
+            "<unspecified>".to_string()
+        } else {
+            dir.display().to_string()
+        };
+        return Err(format!(
+            "Error: --screenshot-tour ('{}') is not implemented yet. Automated GUI screenshot tours are not currently supported by `summon gui`.",
+            target
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn play_midi_clock_out_is_parsed_and_rejected() {
+        let none_args = vec!["summon".into(), "play".into(), "s.toml".into()];
+        assert_eq!(parse_play_midi_clock_out(&none_args), None);
+        assert!(validate_play_midi_clock_out(None).is_ok());
+
+        let flag_args = vec![
+            "summon".into(),
+            "play".into(),
+            "s.toml".into(),
+            "--midi-clock-out".into(),
+            "IAC Driver".into(),
+        ];
+        assert_eq!(
+            parse_play_midi_clock_out(&flag_args).as_deref(),
+            Some("IAC Driver")
+        );
+        let err = validate_play_midi_clock_out(Some("IAC Driver")).unwrap_err();
+        assert!(err.contains("not implemented"), "unexpected error: {}", err);
+
+        let eq_args = vec![
+            "summon".into(),
+            "play".into(),
+            "--midi-clock-out=USB-MIDI".into(),
+        ];
+        assert_eq!(
+            parse_play_midi_clock_out(&eq_args).as_deref(),
+            Some("USB-MIDI")
+        );
+
+        let bare_args = vec!["summon".into(), "play".into(), "--midi-clock-out".into()];
+        assert_eq!(parse_play_midi_clock_out(&bare_args).as_deref(), Some(""));
+        assert!(validate_play_midi_clock_out(Some("")).is_err());
+    }
+
+    #[test]
+    fn gui_screenshot_tour_is_parsed_and_rejected() {
+        let ok_args = vec!["summon".into(), "gui".into(), "s.toml".into()];
+        let (path, tour) = parse_gui_args(&ok_args);
+        assert_eq!(path, "s.toml");
+        assert!(tour.is_none());
+        assert!(validate_gui_screenshot_tour(None).is_ok());
+
+        let eq_args = vec![
+            "summon".into(),
+            "gui".into(),
+            "--screenshot-tour=out_shots".into(),
+            "proj.toml".into(),
+        ];
+        let (path, tour) = parse_gui_args(&eq_args);
+        assert_eq!(path, "proj.toml");
+        assert_eq!(tour.as_deref(), Some(Path::new("out_shots")));
+        let err = validate_gui_screenshot_tour(tour.as_deref()).unwrap_err();
+        assert!(err.contains("not implemented"), "unexpected error: {}", err);
+
+        let bare_args = vec!["summon".into(), "gui".into(), "--screenshot-tour".into()];
+        let (_, tour) = parse_gui_args(&bare_args);
+        assert!(tour.is_some());
+        assert!(validate_gui_screenshot_tour(tour.as_deref()).is_err());
+    }
 }

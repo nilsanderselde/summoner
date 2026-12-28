@@ -257,28 +257,37 @@ pub fn draw_channel_strip(
                 // Low-cut (HPF) & High-cut (LPF) rotary console filter pots
                 egui::Grid::new(("mixer_filters_grid", track.id))
                     .num_columns(2)
-                    .min_col_width(58.0)
+                    .min_col_width(64.0)
                     .spacing([4.0, 2.0])
                     .show(ui, |ui| {
                         let mut lc = track.low_cut_hz.unwrap_or(20.0);
-                        let (lc_changed, lc_reset) = crate::knob::rotary_knob(
-                            ui,
-                            ui.id().with(("mixer_hpf_knob", track.id)),
-                            &mut lc,
-                            &crate::knob::KnobSpec {
-                                min: 20.0,
-                                max: 2000.0,
-                                default: 20.0,
-                                bipolar: false,
-                                logarithmic: true,
-                                diameter: 24.0,
-                                accent: if track.low_cut_hz.is_some() {
-                                    pal.play_green
-                                } else {
-                                    pal.text_muted
-                                },
-                                label: "HPF",
-                                unit: "Hz",
+                        let mut lc_changed = false;
+                        let mut lc_reset = false;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(64.0, 0.0),
+                            egui::Layout::top_down(egui::Align::Center),
+                            |ui| {
+                                ui.set_width(64.0);
+                                (lc_changed, lc_reset) = crate::knob::rotary_knob(
+                                    ui,
+                                    ui.id().with(("mixer_hpf_knob", track.id)),
+                                    &mut lc,
+                                    &crate::knob::KnobSpec {
+                                        min: 20.0,
+                                        max: 2000.0,
+                                        default: 20.0,
+                                        bipolar: false,
+                                        logarithmic: true,
+                                        diameter: 24.0,
+                                        accent: if track.low_cut_hz.is_some() {
+                                            pal.play_green
+                                        } else {
+                                            pal.text_muted
+                                        },
+                                        label: "HPF",
+                                        unit: "Hz",
+                                    },
+                                );
                             },
                         );
                         if lc_reset {
@@ -296,24 +305,33 @@ pub fn draw_channel_strip(
                         }
 
                         let mut hc = track.high_cut_hz.unwrap_or(20_000.0);
-                        let (hc_changed, hc_reset) = crate::knob::rotary_knob(
-                            ui,
-                            ui.id().with(("mixer_lpf_knob", track.id)),
-                            &mut hc,
-                            &crate::knob::KnobSpec {
-                                min: 500.0,
-                                max: 20_000.0,
-                                default: 20_000.0,
-                                bipolar: false,
-                                logarithmic: true,
-                                diameter: 24.0,
-                                accent: if track.high_cut_hz.is_some() {
-                                    pal.play_green
-                                } else {
-                                    pal.text_muted
-                                },
-                                label: "LPF",
-                                unit: "Hz",
+                        let mut hc_changed = false;
+                        let mut hc_reset = false;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(64.0, 0.0),
+                            egui::Layout::top_down(egui::Align::Center),
+                            |ui| {
+                                ui.set_width(64.0);
+                                (hc_changed, hc_reset) = crate::knob::rotary_knob(
+                                    ui,
+                                    ui.id().with(("mixer_lpf_knob", track.id)),
+                                    &mut hc,
+                                    &crate::knob::KnobSpec {
+                                        min: 500.0,
+                                        max: 20_000.0,
+                                        default: 20_000.0,
+                                        bipolar: false,
+                                        logarithmic: true,
+                                        diameter: 24.0,
+                                        accent: if track.high_cut_hz.is_some() {
+                                            pal.play_green
+                                        } else {
+                                            pal.text_muted
+                                        },
+                                        label: "LPF",
+                                        unit: "Hz",
+                                    },
+                                );
                             },
                         );
                         if hc_reset {
