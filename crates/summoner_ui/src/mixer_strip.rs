@@ -182,28 +182,34 @@ pub fn draw_channel_strip(
                     });
                 }
 
-                // Stereo width & phase flip row
+                // Stereo width rotary pot + phase flip & DC block buttons
                 ui.horizontal(|ui| {
-                    let mut width_pct = track.stereo_width * 100.0;
-                    let w_resp = ui
-                        .add(
-                            egui::DragValue::new(&mut width_pct)
-                                .range(0.0..=200.0)
-                                .speed(2.0)
-                                .fixed_decimals(0)
-                                .prefix("W ")
-                                .suffix("%"),
-                        )
-                        .on_hover_text("Stereo width (double-click resets to 100%)");
-                    if w_resp.double_clicked() {
+                    let mut width = track.stereo_width;
+                    let (w_changed, w_reset) = crate::knob::rotary_knob(
+                        ui,
+                        ui.id().with(("mixer_width_knob", track.id)),
+                        &mut width,
+                        &crate::knob::KnobSpec {
+                            min: 0.0,
+                            max: 2.0,
+                            default: 1.0,
+                            bipolar: false,
+                            logarithmic: false,
+                            diameter: 24.0,
+                            accent: pal.accent,
+                            label: "Wid",
+                            unit: "",
+                        },
+                    );
+                    if w_reset {
                         session.apply(Command::SetTrackStereoWidth {
                             track_id: track.id,
                             width: 1.0,
                         });
-                    } else if w_resp.changed() {
+                    } else if w_changed {
                         session.apply(Command::SetTrackStereoWidth {
                             track_id: track.id,
-                            width: width_pct / 100.0,
+                            width,
                         });
                     }
 
@@ -248,67 +254,75 @@ pub fn draw_channel_strip(
                     }
                 });
 
-                // Low-cut (HPF) & High-cut (LPF) filter row
+                // Low-cut (HPF) & High-cut (LPF) rotary console filter pots
                 ui.horizontal(|ui| {
-                    let mut lc = track.low_cut_hz.unwrap_or(0.0);
-                    let lc_resp = ui
-                        .add(
-                            egui::DragValue::new(&mut lc)
-                                .range(0.0..=2000.0)
-                                .speed(5.0)
-                                .fixed_decimals(0)
-                                .custom_formatter(|v, _| {
-                                    if v < 15.0 {
-                                        "LC-".to_string()
-                                    } else {
-                                        format!("L{:.0}", v)
-                                    }
-                                }),
-                        )
-                        .on_hover_text("Low-cut HPF Hz (0 = off, double-click resets)");
-                    if lc_resp.double_clicked() {
+                    let mut lc = track.low_cut_hz.unwrap_or(20.0);
+                    let (lc_changed, lc_reset) = crate::knob::rotary_knob(
+                        ui,
+                        ui.id().with(("mixer_hpf_knob", track.id)),
+                        &mut lc,
+                        &crate::knob::KnobSpec {
+                            min: 20.0,
+                            max: 2000.0,
+                            default: 20.0,
+                            bipolar: false,
+                            logarithmic: true,
+                            diameter: 24.0,
+                            accent: if track.low_cut_hz.is_some() {
+                                pal.play_green
+                            } else {
+                                pal.text_muted
+                            },
+                            label: "HPF",
+                            unit: "Hz",
+                        },
+                    );
+                    if lc_reset {
                         session.apply(Command::SetTrackFilters {
                             track_id: track.id,
                             low_cut_hz: None,
                             high_cut_hz: track.high_cut_hz,
                         });
-                    } else if lc_resp.changed() {
+                    } else if lc_changed {
                         session.apply(Command::SetTrackFilters {
                             track_id: track.id,
-                            low_cut_hz: if lc < 15.0 { None } else { Some(lc) },
+                            low_cut_hz: if lc <= 21.0 { None } else { Some(lc) },
                             high_cut_hz: track.high_cut_hz,
                         });
                     }
 
                     let mut hc = track.high_cut_hz.unwrap_or(20_000.0);
-                    let hc_resp = ui
-                        .add(
-                            egui::DragValue::new(&mut hc)
-                                .range(500.0..=20_000.0)
-                                .speed(50.0)
-                                .fixed_decimals(0)
-                                .custom_formatter(|v, _| {
-                                    if v >= 19_950.0 {
-                                        "HC-".to_string()
-                                    } else if v >= 1000.0 {
-                                        format!("H{:.1}k", v / 1000.0)
-                                    } else {
-                                        format!("H{:.0}", v)
-                                    }
-                                }),
-                        )
-                        .on_hover_text("High-cut LPF Hz (20k = off, double-click resets)");
-                    if hc_resp.double_clicked() {
+                    let (hc_changed, hc_reset) = crate::knob::rotary_knob(
+                        ui,
+                        ui.id().with(("mixer_lpf_knob", track.id)),
+                        &mut hc,
+                        &crate::knob::KnobSpec {
+                            min: 500.0,
+                            max: 20_000.0,
+                            default: 20_000.0,
+                            bipolar: false,
+                            logarithmic: true,
+                            diameter: 24.0,
+                            accent: if track.high_cut_hz.is_some() {
+                                pal.play_green
+                            } else {
+                                pal.text_muted
+                            },
+                            label: "LPF",
+                            unit: "Hz",
+                        },
+                    );
+                    if hc_reset {
                         session.apply(Command::SetTrackFilters {
                             track_id: track.id,
                             low_cut_hz: track.low_cut_hz,
                             high_cut_hz: None,
                         });
-                    } else if hc_resp.changed() {
+                    } else if hc_changed {
                         session.apply(Command::SetTrackFilters {
                             track_id: track.id,
                             low_cut_hz: track.low_cut_hz,
-                            high_cut_hz: if hc >= 19_950.0 { None } else { Some(hc) },
+                            high_cut_hz: if hc >= 19_900.0 { None } else { Some(hc) },
                         });
                     }
                 });
