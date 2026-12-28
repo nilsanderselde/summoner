@@ -1246,3 +1246,57 @@ fn test_param_locks_routing_on_effect_delay_and_effect_reverb() {
         "param_locks mix on EffectReverb must route to id=2 and alter audio, diff={diff}"
     );
 }
+
+#[test]
+fn test_biquad_filter_factory_uses_sample_rate_and_cutoff_resonance() {
+    use super::factory::NodeFactory;
+    use std::f32::consts::TAU;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::NodeConfig;
+
+    let render_biquad =
+        |sample_rate: u32, ctx_sr: u32, cutoff: f32, resonance: f32, tone_hz: f32| {
+            let mut params = std::collections::HashMap::new();
+            params.insert("cutoff".to_string(), cutoff);
+            params.insert("resonance".to_string(), resonance);
+            let cfg = NodeConfig {
+                kind: "BiquadFilter".to_string(),
+                params,
+                plugin_state: None,
+            };
+            let mut node = NodeFactory::create_node_with_rate(&cfg, sample_rate)
+                .expect("BiquadFilter must construct");
+
+            let len = 2048;
+            let input: Vec<f32> = (0..len)
+                .map(|i| (TAU * tone_hz * i as f32 / sample_rate as f32).sin())
+                .collect();
+            let mut out_l = vec![0.0f32; len];
+            let mut out_r = vec![0.0f32; len];
+            let ctx = ProcessContext::new(ctx_sr, 120.0, 0);
+            node.process(&[&input, &input], &mut [&mut out_l, &mut out_r], &ctx);
+
+            let tail = &out_l[1024..];
+            (tail.iter().map(|s| s * s).sum::<f32>() / tail.len() as f32).sqrt()
+        };
+
+    // 1) With ctx.sample_rate = 0 (so process_block does not override self.sample_rate),
+    // verify the true sample_rate (48_000 Hz) was passed to FilterBiquad instead of cutoff (500 Hz).
+    // At sr = 48_000 and cutoff = 500 Hz, a 2_000 Hz tone is well above cutoff and strongly attenuated;
+    // at cutoff = 8_000 Hz, a 2_000 Hz tone passes near unity (~0.707 RMS).
+    let rms_low_cut = render_biquad(48_000, 0, 500.0, 0.707, 2_000.0);
+    let rms_high_cut = render_biquad(48_000, 0, 8_000.0, 0.707, 2_000.0);
+    assert!(
+        rms_high_cut > 0.6 && rms_low_cut < 0.1,
+        "BiquadFilter must use true sample_rate and cutoff: low={rms_low_cut}, high={rms_high_cut}"
+    );
+
+    // 2) Verify resonance (Q) responds at 96_000 Hz: at cutoff = 4_000 Hz with a 4_000 Hz tone,
+    // high Q=10.0 boosts the resonant peak well above Q=0.707.
+    let rms_flat_q = render_biquad(96_000, 96_000, 4_000.0, 0.707, 4_000.0);
+    let rms_high_q = render_biquad(96_000, 96_000, 4_000.0, 10.0, 4_000.0);
+    assert!(
+        rms_high_q > rms_flat_q * 4.0,
+        "BiquadFilter must respond to resonance/Q: flat_q={rms_flat_q}, high_q={rms_high_q}"
+    );
+}

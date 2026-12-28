@@ -174,6 +174,17 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "TonewheelOrganNode",
         aliases: &["TonewheelOrgan", "TonewheelOrganModel"],
         create: |config, sample_rate| {
+            const DRAWBAR_KEYS: [&str; 9] = [
+                "drawbar_1",
+                "drawbar_2",
+                "drawbar_3",
+                "drawbar_4",
+                "drawbar_5",
+                "drawbar_6",
+                "drawbar_7",
+                "drawbar_8",
+                "drawbar_9",
+            ];
             let params = &config.params;
             let mut organ = summoner_dsp::TonewheelOrgan::new(sample_rate);
             if let Some(&gain) = params.get("gain") {
@@ -184,6 +195,32 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             }
             if let Some(&leak) = params.get("crosstalk") {
                 organ.crosstalk_amount = leak;
+            }
+            if let Some(&perc) = params.get("percussion_enabled") {
+                if perc.is_finite() {
+                    organ.percussion_enabled = perc >= 0.5;
+                }
+            }
+            if let Some(&vib) = params.get("vibrato_mode") {
+                if vib.is_finite() {
+                    use summoner_dsp::tonewheel_organ::VibratoChorusMode;
+                    organ.vibrato_mode = match vib.round().clamp(0.0, 6.0) as u8 {
+                        0 => VibratoChorusMode::Off,
+                        1 => VibratoChorusMode::V1,
+                        2 => VibratoChorusMode::C1,
+                        3 => VibratoChorusMode::V2,
+                        4 => VibratoChorusMode::C2,
+                        5 => VibratoChorusMode::V3,
+                        _ => VibratoChorusMode::C3,
+                    };
+                }
+            }
+            for (idx, key) in DRAWBAR_KEYS.iter().enumerate() {
+                if let Some(&level) = params.get(*key) {
+                    if level.is_finite() {
+                        organ.set_drawbar(idx, level);
+                    }
+                }
             }
             Box::new(summoner_dsp::StudioStageNode::new(
                 ProcessorNodeAdapter::new(organ),
@@ -264,8 +301,25 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "ConcertGrandPiano",
         aliases: &["ConcertGrandPianoNode", "GrandPiano", "GrandPianoModel"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ConcertGrandPianoNode::new(sample_rate))
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = summoner_dsp::ConcertGrandPianoNode::new(sample_rate);
+            if let Some(&v) = params.get("sustain_pedal") {
+                if v.is_finite() {
+                    node.piano.set_sustain_pedal(v);
+                }
+            }
+            if let Some(&v) = params.get("una_corda_pedal") {
+                if v.is_finite() {
+                    node.piano.set_una_corda_pedal(v);
+                }
+            }
+            if let Some(&v) = params.get("sostenuto_pedal") {
+                if v.is_finite() {
+                    node.piano.set_sostenuto_pedal(v > 0.5);
+                }
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
@@ -285,7 +339,26 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "BowedString",
         aliases: &["BowedStringNode", "BowedStringModel"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::BowedStringNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = summoner_dsp::BowedStringNode::new(sample_rate);
+            if let Some(&v) = params.get("bow_force") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_force(v);
+                }
+            }
+            if let Some(&v) = params.get("bow_position") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_position(v);
+                }
+            }
+            if let Some(&v) = params.get("vibrato_depth") {
+                if v.is_finite() {
+                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
+                }
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "Shakuhachi",
@@ -306,9 +379,31 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "Koto",
         aliases: &["KotoNode"],
-        create: |_config, sample_rate| {
+        create: |config, sample_rate| {
+            let params = &config.params;
             let mut koto = summoner_dsp::Koto::new(sample_rate);
             koto.master_gain *= 0.25;
+            if let Some(&v) = params.get("oshi_ite") {
+                if v.is_finite() {
+                    for i in 0..koto.strings.len() {
+                        koto.set_oshi_ite(i, v);
+                    }
+                }
+            }
+            if let Some(&v) = params.get("hiki_iro") {
+                if v.is_finite() {
+                    for i in 0..koto.strings.len() {
+                        koto.set_hiki_iro(i, v);
+                    }
+                }
+            }
+            if let Some(&v) = params.get("bridge_offset") {
+                if v.is_finite() {
+                    for i in 0..koto.strings.len() {
+                        koto.set_bridge_offset(i, v);
+                    }
+                }
+            }
             Box::new(koto)
         },
     },

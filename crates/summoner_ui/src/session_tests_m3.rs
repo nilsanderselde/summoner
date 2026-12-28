@@ -918,3 +918,94 @@ fn sprint2_generative_harmonize_and_thin_automation() {
     }));
     assert_eq!(s.project.automation_lanes[0].events.len(), 3);
 }
+
+#[test]
+fn drag_commands_coalesce_into_single_undo_step() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let orig_loop = (s.project.loop_start_beat, s.project.loop_end_beat);
+    let orig_tuning = (
+        s.project.tracks[0].tuning_edo,
+        s.project.tracks[0].tuning_root_hz,
+    );
+    let orig_transpose = s.project.tracks[0].midi_transpose;
+    let orig_timing = (
+        s.project.tracks[0].clips[0].start_beat,
+        s.project.tracks[0].clips[0].step_division,
+    );
+    let orig_fx = (
+        s.project.tracks[0].clips[0].fade_in,
+        s.project.tracks[0].clips[0].fade_out,
+        s.project.tracks[0].clips[0].is_reversed,
+    );
+
+    for (start, end) in [(1.0, 5.0), (2.0, 6.0), (3.0, 7.0)] {
+        assert!(s.apply(Command::SetLoopRange { start, end }));
+    }
+    assert_eq!(s.undo_count(), 1);
+
+    for (edo, root_hz) in [
+        (Some(19), Some(432.0)),
+        (Some(24), Some(436.0)),
+        (Some(31), Some(442.0)),
+    ] {
+        assert!(s.apply(Command::SetTrackTuning {
+            track_id: tid,
+            edo,
+            root_hz,
+        }));
+    }
+    assert_eq!(s.undo_count(), 2);
+
+    for semitones in [2, 5, -3] {
+        assert!(s.apply(Command::SetTrackTranspose {
+            track_id: tid,
+            semitones,
+        }));
+    }
+    assert_eq!(s.undo_count(), 3);
+
+    for (start_beat, step_division) in [(1.0, 0.5), (2.0, 0.5), (4.0, 0.125)] {
+        assert!(s.apply(Command::SetClipTiming {
+            track_id: tid,
+            clip_idx: 0,
+            start_beat,
+            step_division,
+        }));
+    }
+    assert_eq!(s.undo_count(), 4);
+
+    for (fade_in, fade_out, is_reversed) in
+        [(0.5, 0.25, false), (1.0, 0.5, false), (1.5, 0.75, true)]
+    {
+        assert!(s.apply(Command::SetClipFx {
+            track_id: tid,
+            clip_idx: 0,
+            fade_in,
+            fade_out,
+            is_reversed,
+        }));
+    }
+    assert_eq!(s.undo_count(), 5);
+
+    assert!(s.undo());
+    assert!((s.project.tracks[0].clips[0].fade_in - orig_fx.0).abs() < 1e-6);
+    assert!((s.project.tracks[0].clips[0].fade_out - orig_fx.1).abs() < 1e-6);
+    assert_eq!(s.project.tracks[0].clips[0].is_reversed, orig_fx.2);
+
+    assert!(s.undo());
+    assert!((s.project.tracks[0].clips[0].start_beat - orig_timing.0).abs() < 1e-6);
+    assert!((s.project.tracks[0].clips[0].step_division - orig_timing.1).abs() < 1e-6);
+
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].midi_transpose, orig_transpose);
+
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].tuning_edo, orig_tuning.0);
+    assert_eq!(s.project.tracks[0].tuning_root_hz, orig_tuning.1);
+
+    assert!(s.undo());
+    assert!((s.project.loop_start_beat - orig_loop.0).abs() < 1e-6);
+    assert!((s.project.loop_end_beat - orig_loop.1).abs() < 1e-6);
+    assert!(!s.can_undo());
+}

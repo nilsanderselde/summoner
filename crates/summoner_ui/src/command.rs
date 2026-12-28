@@ -751,6 +751,7 @@ impl Command {
             Command::SetProjectMetadata { .. } => Some("project.meta".to_string()),
             Command::SetMasterTrimDb(_) => Some("transport.trim".to_string()),
             Command::SetMasterTuneCents(_) => Some("transport.tune".to_string()),
+            Command::SetLoopRange { .. } => Some("transport.loop_range".to_string()),
             Command::SetTrackGain { track_id, .. } => Some(format!("track.{track_id}.gain")),
             Command::SetTrackPan { track_id, .. } => Some(format!("track.{track_id}.pan")),
             Command::SetTrackStereoWidth { track_id, .. } => {
@@ -758,6 +759,10 @@ impl Command {
             }
             Command::SetTrackFilters { track_id, .. } => Some(format!("track.{track_id}.filters")),
             Command::SetTrackTrimDb { track_id, .. } => Some(format!("track.{track_id}.trim_db")),
+            Command::SetTrackTranspose { track_id, .. } => {
+                Some(format!("track.{track_id}.transpose"))
+            }
+            Command::SetTrackTuning { track_id, .. } => Some(format!("track.{track_id}.tuning")),
             Command::SetTrackComments { track_id, .. } => Some(format!("track.{track_id}.notes")),
             Command::SetTrackSend {
                 source_track_id,
@@ -784,6 +789,12 @@ impl Command {
             Command::SetAudioClipStretchAndOffset {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}.str")),
+            Command::SetClipTiming {
+                track_id, clip_idx, ..
+            } => Some(format!("clip.{track_id}.{clip_idx}.timing")),
+            Command::SetClipFx {
+                track_id, clip_idx, ..
+            } => Some(format!("clip.{track_id}.{clip_idx}.fx")),
             Command::SetClipSwing {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.swing")),

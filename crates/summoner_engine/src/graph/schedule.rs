@@ -374,6 +374,45 @@ fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> Option<u32> 
             "output_gain" | "gain" => Some(5),
             _ => None,
         },
+        "FormantMorphFilterNode" => match lower.as_str() {
+            "vowel_morph" | "vowel" | "morph" => Some(0),
+            "formant_shift" | "formant" | "shift" => Some(1),
+            "resonance" | "res" | "q" => Some(2),
+            "mix" | "dry_wet" => Some(3),
+            _ => None,
+        },
+        "SpectralFreezeNode" => match lower.as_str() {
+            "freeze" => Some(0),
+            "shimmer_semitones" | "shimmer" => Some(1),
+            "blur" => Some(2),
+            "mix" | "dry_wet" => Some(3),
+            _ => None,
+        },
+        "RotarySpeakerNode" => match lower.as_str() {
+            "speed" | "rotary_speed" => Some(0),
+            "wet_mix" | "mix" | "dry_wet" => Some(1),
+            "horn_drum_balance_pct" | "horn_drum_balance" | "balance" => Some(2),
+            "drive_saturation_db" | "drive" => Some(3),
+            "mic_spread_deg" | "mic_spread" | "spread" => Some(4),
+            _ => None,
+        },
+        "TonewheelOrganNode" => match lower.as_str() {
+            "master_gain" | "gain" => Some(0),
+            "key_click" | "key_click_amount" => Some(1),
+            "crosstalk" | "crosstalk_amount" | "organ_crosstalk" | "leakage" => Some(2),
+            "percussion_enabled" | "percussion" => Some(3),
+            "vibrato_mode" | "vibrato" => Some(4),
+            other => other
+                .strip_prefix("drawbar_")
+                .and_then(|n| n.parse::<u32>().ok())
+                .filter(|&i| (1..=9).contains(&i))
+                .map(|i| 9 + i),
+        },
+        "SitarNode" => match lower.as_str() {
+            "meend" | "meend_pull" => Some(0),
+            "master_gain" | "gain" => Some(1),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -1334,5 +1373,89 @@ mod tests {
             resolve_param_id_for_kind(Some("TubeSaturationNode"), "output_gain"),
             5
         );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("FormantMorphFilterNode"), "vowel_morph"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("FormantMorphFilterNode"), "formant_shift"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("FormantMorphFilter"), "resonance"),
+            2
+        );
+        assert_eq!(resolve_param_id_for_kind(Some("FormantMorph"), "mix"), 3);
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpectralFreezeNode"), "freeze"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpectralFreeze"), "shimmer_semitones"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpectralFreezeNode"), "blur"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpectralFreezeNode"), "mix"),
+            3
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("RotarySpeakerNode"), "speed"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("RotarySpeaker"), "wet_mix"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("RotarySpeakerModel"), "horn_drum_balance"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("RotarySpeakerNode"), "drive"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("RotarySpeakerNode"), "mic_spread_deg"),
+            4
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "gain"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrgan"), "key_click"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrganModel"), "crosstalk"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "percussion_enabled"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "vibrato_mode"),
+            4
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "drawbar_1"),
+            10
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TonewheelOrganNode"), "drawbar_9"),
+            18
+        );
+
+        assert_eq!(resolve_param_id_for_kind(Some("SitarNode"), "meend"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("Sitar"), "gain"), 1);
     }
 }

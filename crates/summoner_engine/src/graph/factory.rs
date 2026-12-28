@@ -134,9 +134,18 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 .or_else(|| params.get("frequency"))
                 .copied()
                 .unwrap_or(440.0);
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::AetherSynth::new(
-                freq,
-            )))
+            let mut synth = summoner_dsp::AetherSynth::new(freq);
+            if let Some(&cutoff) = params.get("cutoff") {
+                if cutoff.is_finite() {
+                    synth.filter.cutoff = cutoff.clamp(20.0, 20000.0);
+                }
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                if res.is_finite() {
+                    synth.filter.resonance = res.clamp(0.0, 4.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(synth))
         },
     },
     NodeRegistration {
@@ -149,9 +158,18 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 .or_else(|| params.get("frequency"))
                 .copied()
                 .unwrap_or(440.0);
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::PluckSynth::new(
-                freq,
-            )))
+            let mut synth = summoner_dsp::PluckSynth::new(freq);
+            if let Some(&cutoff) = params.get("cutoff") {
+                if cutoff.is_finite() {
+                    synth.damping_filter.cutoff = cutoff.clamp(20.0, 20000.0);
+                }
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                if res.is_finite() {
+                    synth.damping_filter.resonance = res.max(0.1);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(synth))
         },
     },
     NodeRegistration {
@@ -195,9 +213,18 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 .or_else(|| params.get("frequency"))
                 .copied()
                 .unwrap_or(110.0);
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::CyberpunkSubSynth::new(freq),
-            ))
+            let mut synth = summoner_dsp::CyberpunkSubSynth::new(freq);
+            if let Some(&cutoff) = params.get("cutoff") {
+                if cutoff.is_finite() {
+                    synth.filter_svf.cutoff = cutoff.clamp(20.0, 20000.0);
+                }
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                if res.is_finite() {
+                    synth.filter_svf.resonance = res.max(0.1);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(synth))
         },
     },
     NodeRegistration {
@@ -210,9 +237,20 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                 .or_else(|| params.get("frequency"))
                 .copied()
                 .unwrap_or(220.0);
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::AtmosphericPadSynth::new(freq),
-            ))
+            let mut synth = summoner_dsp::AtmosphericPadSynth::new(freq);
+            if let Some(&cutoff) = params.get("cutoff") {
+                if cutoff.is_finite() {
+                    let clamped = cutoff.clamp(20.0, 20000.0);
+                    synth.base_cutoff = clamped;
+                    synth.svf.cutoff = clamped;
+                }
+            }
+            if let Some(&res) = params.get("resonance").or_else(|| params.get("res")) {
+                if res.is_finite() {
+                    synth.svf.resonance = res.max(0.1);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(synth))
         },
     },
     NodeRegistration {
@@ -316,10 +354,21 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(FilterComb::new(
-                *params.get("freq").unwrap_or(&440.0),
-                *params.get("feedback").unwrap_or(&0.5),
-            )))
+            let freq = params
+                .get("freq")
+                .or_else(|| params.get("frequency"))
+                .or_else(|| params.get("cutoff"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(440.0);
+            let feedback = params
+                .get("feedback")
+                .or_else(|| params.get("resonance"))
+                .or_else(|| params.get("res"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.5);
+            Box::new(ProcessorNodeAdapter::new(FilterComb::new(freq, feedback)))
         },
     },
     NodeRegistration {
@@ -365,12 +414,50 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "BiquadFilter",
         aliases: &["FilterBiquad"],
-        create: |config, _sample_rate| {
+        create: |config, sample_rate| {
             let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(FilterBiquad::new(
+            let mut biquad = FilterBiquad::new(
                 summoner_dsp::biquad::FilterType::Lowpass,
-                *params.get("cutoff").unwrap_or(&1000.0),
-            )))
+                sample_rate as f32,
+            );
+            if let Some(&v) = params
+                .get("cutoff")
+                .or_else(|| params.get("freq"))
+                .or_else(|| params.get("frequency"))
+            {
+                if v.is_finite() {
+                    biquad.freq = v.clamp(20.0, (biquad.sample_rate * 0.49).max(20.0));
+                }
+            }
+            if let Some(&v) = params
+                .get("resonance")
+                .or_else(|| params.get("q"))
+                .or_else(|| params.get("res"))
+            {
+                if v.is_finite() {
+                    biquad.q = v.clamp(0.1, 20.0);
+                }
+            }
+            if let Some(&v) = params.get("gain_db").or_else(|| params.get("gain")) {
+                if v.is_finite() {
+                    biquad.gain_db = v.clamp(-24.0, 24.0);
+                }
+            }
+            if let Some(&v) = params.get("filter_type").or_else(|| params.get("type")) {
+                if v.is_finite() {
+                    biquad.filter_type = match v.round() as i32 {
+                        1 => summoner_dsp::biquad::FilterType::Highpass,
+                        2 => summoner_dsp::biquad::FilterType::Bandpass,
+                        3 => summoner_dsp::biquad::FilterType::Notch,
+                        4 => summoner_dsp::biquad::FilterType::Peaking,
+                        5 => summoner_dsp::biquad::FilterType::LowShelf,
+                        6 => summoner_dsp::biquad::FilterType::HighShelf,
+                        _ => summoner_dsp::biquad::FilterType::Lowpass,
+                    };
+                }
+            }
+            biquad.calculate_coeffs();
+            Box::new(ProcessorNodeAdapter::new(biquad))
         },
     },
     NodeRegistration {
@@ -565,10 +652,25 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "GranularSynthNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                GranularSynthNode::new_with_fallback(sample_rate),
-            ))
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = GranularSynthNode::new_with_fallback(sample_rate);
+            if let Some(&v) = params.get("grain_size_ms") {
+                if v.is_finite() {
+                    node.grain_size_ms = v.clamp(5.0, 1000.0);
+                }
+            }
+            if let Some(&v) = params.get("density") {
+                if v.is_finite() {
+                    node.density = v.clamp(0.0, 200.0);
+                }
+            }
+            if let Some(&v) = params.get("spray") {
+                if v.is_finite() {
+                    node.spray = v.clamp(0.0, 1.0);
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {

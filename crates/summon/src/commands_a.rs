@@ -3,14 +3,11 @@ use summoner_core::audio::FixedAudioBuffer;
 use summoner_core::node::ProcessContext;
 use summoner_core::pipeline::{MultiTenantRenderQueue, RenderJob};
 use summoner_core::transport::Transport;
-use summoner_core::wav::WavWriter;
 use summoner_project::git_dag::{
     open_or_init_repo, redo as git_redo, undo as git_undo, GitSessionDag,
 };
 
-use crate::{
-    audio_engine, export_clap, github, graph, parse_convert_args, resolve_project_file_path,
-};
+use crate::{export_clap, github, graph, parse_convert_args, resolve_project_file_path};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -739,119 +736,41 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 return true;
             }
 
-            let num_frames =
-                explicit_frames.unwrap_or_else(|| audio_engine::default_render_frames(&project));
-
             println!(
                 "Rendering WAV file: '{}' -> '{}' ({} Hz, {}-bit PCM)",
                 proj_path, out_wav_path, render_sample_rate, bit_depth
             );
-
-            let mut transport = Transport::new(render_sample_rate, project.transport.bpm);
-            transport.play();
-
-            let mut runner = graph::GraphRunner::new(&project);
-
-            const CHANNELS: usize = 2;
-            const BLOCK_SIZE: usize = 64;
-            let mut out_buffer = FixedAudioBuffer::<CHANNELS, BLOCK_SIZE>::new();
-
-            let mut frames_processed: usize = 0;
-            let mut all_interleaved = Vec::with_capacity(num_frames * CHANNELS);
-
-            while frames_processed < num_frames {
-                let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
-                out_buffer.set_active_frames(block_frames);
-                out_buffer.clear();
-
-                let ctx = ProcessContext::from_transport(&transport);
-
-                {
-                    let _guard = AllocGuard::new();
-                    let mut out_slices = out_buffer.channels_mut_2();
-                    runner.process_block(block_frames, &ctx, &mut out_slices);
-                }
-
-                let ch0 = out_buffer.channel(0);
-                let ch1 = out_buffer.channel(1);
-                for f in 0..block_frames {
-                    all_interleaved.push(ch0[f]);
-                    all_interleaved.push(ch1[f]);
-                }
-
-                transport.advance_frames(block_frames as u64);
-                frames_processed += block_frames;
-            }
-
-            if let Some(lufs) = target_lufs {
-                let gain_applied = summoner_project::export::normalize_buffer_lufs(
-                    &mut all_interleaved,
-                    lufs,
-                    -0.3,
-                );
-                println!(
-                    "Applied loudness normalization: {:.1} dB gain (target: {:.1} LUFS)",
-                    gain_applied, lufs
-                );
-            }
-
-            if dither_mode != summoner_project::export::DitherMode::None {
-                let target_depth = if bit_depth == 24 {
-                    summoner_project::export::BitDepth::Bit24
-                } else {
-                    summoner_project::export::BitDepth::Bit16
-                };
-                summoner_project::export::apply_dither_buffer(
-                    &mut all_interleaved,
-                    target_depth,
-                    dither_mode,
-                );
-                println!(
-                    "Applied export dithering: {:?} ({}-bit)",
-                    dither_mode, bit_depth
-                );
-            }
 
             if let Some(parent) = Path::new(out_wav_path).parent() {
                 if !parent.as_os_str().is_empty() {
                     let _ = fs::create_dir_all(parent);
                 }
             }
-            let mut wav_writer = match WavWriter::create_with_bit_depth(
-                out_wav_path,
-                render_sample_rate,
-                CHANNELS as u16,
+
+            let options = summoner_engine::WavRenderOptions {
+                sample_rate: explicit_sample_rate,
                 bit_depth,
+                explicit_frames,
+                target_lufs,
+                dither_mode,
+                param_bus: None,
+            };
+            match summoner_engine::render_project_to_wav_with_options(
+                &project,
+                out_wav_path,
+                &options,
             ) {
-                Ok(w) => w,
-                Err(e) => {
-                    eprintln!(
-                        "Error: Failed to create WAV writer '{}': {}",
-                        out_wav_path, e
+                Ok(frames_processed) => {
+                    println!(
+                        "Successfully rendered {} frames ({} Hz, {}-bit PCM) to '{}'",
+                        frames_processed, render_sample_rate, bit_depth, out_wav_path
                     );
+                }
+                Err(e) => {
+                    eprintln!("Error: Failed to render WAV '{}': {}", out_wav_path, e);
                     process::exit(1);
                 }
-            };
-
-            if let Err(e) = wav_writer.write_interleaved_samples(&all_interleaved) {
-                eprintln!(
-                    "Error: Failed to write WAV samples to '{}': {}",
-                    out_wav_path, e
-                );
-                process::exit(1);
             }
-
-            if let Err(e) = wav_writer.finalize() {
-                eprintln!(
-                    "Error: Failed to finalize WAV header for '{}': {}",
-                    out_wav_path, e
-                );
-                process::exit(1);
-            }
-            println!(
-                "Successfully rendered {} frames ({} Hz, {}-bit PCM) to '{}'",
-                frames_processed, render_sample_rate, bit_depth, out_wav_path
-            );
         }
         "render-stub" => {
             let path_str = args

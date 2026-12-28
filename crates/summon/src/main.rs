@@ -21,6 +21,7 @@ pub mod osc;
 
 mod commands_a;
 mod commands_b;
+mod commands_c;
 mod pack_commands;
 
 use std::env;
@@ -166,6 +167,7 @@ fn main() {
             if !pack_commands::dispatch(cmd, &args)
                 && !commands_a::dispatch(cmd, &args)
                 && !commands_b::dispatch(cmd, &args)
+                && !commands_c::dispatch(cmd, &args)
             {
                 print_usage();
                 process::exit(1);
