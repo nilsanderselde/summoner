@@ -806,6 +806,31 @@ impl eframe::App for App {
             }
         }
 
+        if self.keys_mode {
+            let held_notes: Vec<u8> = self.held_keys.iter().map(|&(_, n)| n).collect();
+            let (root_note, scale_type, scale_lock) = self
+                .selected_track_id
+                .and_then(|tid| self.session.project.tracks.iter().find(|t| t.id == tid))
+                .map(|t| (t.root_note, t.scale_type.clone(), t.scale_lock))
+                .unwrap_or((0, "Minor".to_string(), false));
+            let mut clicked_note = None;
+            egui::TopBottomPanel::bottom("mini_keyboard")
+                .exact_height(66.0)
+                .show(ctx, |ui| {
+                    clicked_note = crate::mini_keyboard::show(
+                        ui,
+                        &mut self.keys_octave,
+                        &held_notes,
+                        root_note,
+                        &scale_type,
+                        scale_lock,
+                    );
+                });
+            if let (Some(tid), Some(midi)) = (self.selected_track_id, clicked_note) {
+                self.trigger_audition(tid, midi, 0.85);
+            }
+        }
+
         if self.view != MainView::Mixer {
             egui::SidePanel::left("tracks")
                 .exact_width(196.0)
