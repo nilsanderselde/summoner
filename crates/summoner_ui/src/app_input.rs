@@ -141,6 +141,10 @@ impl App {
             if i.key_pressed(Key::F1) {
                 actions.push(TransportAction::Shortcuts);
             }
+            if i.key_pressed(Key::Escape) {
+                self.show_audio_settings = false;
+                self.show_shortcuts = false;
+            }
             if !i.modifiers.command && !self.keys_mode {
                 if i.key_pressed(Key::M) {
                     toggle_mute = true;

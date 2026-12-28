@@ -488,7 +488,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             if ui
                 .add(
                     egui::TextEdit::singleline(&mut note_buf)
-                        .hint_text("Track notes (shown on hover in sidebar)")
+                        .hint_text("Track notes (sidebar tooltip)")
                         .desired_width(210.0),
                 )
                 .changed()

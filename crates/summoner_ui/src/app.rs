@@ -51,8 +51,8 @@ pub struct App {
     metronome_gain: f32,
     count_in_bars: u32,
     theme_mode: theme::ThemeMode,
-    show_audio_settings: bool,
-    show_shortcuts: bool,
+    pub(super) show_audio_settings: bool,
+    pub(super) show_shortcuts: bool,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     cached_midi_ports: Option<Vec<MidiPortInfo>>,
@@ -837,7 +837,7 @@ impl eframe::App for App {
 
         if self.view != MainView::Mixer {
             egui::SidePanel::left("tracks")
-                .exact_width(228.0)
+                .exact_width(236.0)
                 .resizable(false)
                 .frame(egui::Frame::side_top_panel(&ctx.style()).fill(pal.panel))
                 .show(ctx, |ui| {

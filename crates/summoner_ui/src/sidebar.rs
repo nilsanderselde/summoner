@@ -36,7 +36,7 @@ pub struct SidebarState<'a> {
 pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Option<SidebarAction> {
     let pal = theme::palette(ui.ctx());
     let mut action = None;
-    ui.set_max_width(214.0);
+    ui.set_max_width(204.0);
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("TRACKS")
@@ -113,7 +113,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                     if indent > 0.0 {
                         ui.add_space(indent);
                     }
-                    let card_w = (ui.available_width() - 14.0).clamp(100.0, 196.0);
+                    let card_w = (ui.available_width() - 18.0).clamp(100.0, 184.0);
                     egui::Frame::none()
                         .fill(frame_fill)
                         .stroke(frame_stroke)
