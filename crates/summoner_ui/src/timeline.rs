@@ -410,15 +410,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
         }
     });
 
+    const TRACK_HDR_W: f32 = 104.0;
     let total_beats = session.total_beats().max(16.0);
     let px = *params.px_per_beat;
-    let width = ((total_beats + 4.0) as f32 * px).max(ui.available_width());
+    let width = (TRACK_HDR_W + (total_beats + 4.0) as f32 * px).max(ui.available_width());
     let row_h = 34.0;
     let ruler_h = 24.0;
     let chord_h = 22.0;
     let mut pending_move: Option<(u64, usize, f64, f64)> = None;
     let mut pending_audio_move: Option<(u64, usize, f64, f64)> = None;
     let mut pending_audio_mute: Option<(u64, usize, f32, f64, f64, bool, bool)> = None;
+    let mut pending_toggle_mute: Option<u64> = None;
+    let mut pending_toggle_solo: Option<u64> = None;
     let mut pending_remove_chord: Option<usize> = None;
     let mut pending_remove_marker: Option<usize> = None;
 
@@ -429,12 +432,27 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             // Beat ruler (click/drag to seek)
             let (ruler_rect, ruler_resp) =
                 ui.allocate_exact_size(egui::vec2(width, ruler_h), Sense::click_and_drag());
+            let ruler_grid_left = ruler_rect.left() + TRACK_HDR_W;
             let p = ui.painter();
             p.rect_filled(ruler_rect, Rounding::same(2.0), pal.bg);
+            p.text(
+                Pos2::new(ruler_rect.left() + 8.0, ruler_rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                "TRACK",
+                egui::FontId::monospace(9.5),
+                pal.text_muted,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(ruler_grid_left, ruler_rect.top()),
+                    Pos2::new(ruler_grid_left, ruler_rect.bottom()),
+                ],
+                Stroke::new(1.0_f32, pal.border),
+            );
 
             if session.project.loop_enabled {
-                let lx0 = ruler_rect.left() + session.project.loop_start_beat as f32 * px;
-                let lx1 = ruler_rect.left() + session.project.loop_end_beat as f32 * px;
+                let lx0 = ruler_grid_left + session.project.loop_start_beat as f32 * px;
+                let lx1 = ruler_grid_left + session.project.loop_end_beat as f32 * px;
                 let lrect = Rect::from_min_max(
                     Pos2::new(lx0, ruler_rect.top()),
                     Pos2::new(lx1, ruler_rect.bottom()),
@@ -454,7 +472,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             let beats_int = (total_beats + bpb).ceil() as usize;
             let bar_step = bpb.round().max(1.0) as usize;
             for b in 0..=beats_int {
-                let x = ruler_rect.left() + b as f32 * px;
+                let x = ruler_grid_left + b as f32 * px;
                 let is_bar = b % bar_step == 0;
                 let tick_h = if is_bar { ruler_h } else { 8.0 };
                 p.line_segment(
@@ -477,14 +495,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
 
             if (ruler_resp.clicked() || ruler_resp.dragged()) && px > 0.0 {
                 if let Some(pos) = ruler_resp.interact_pointer_pos() {
-                    let beat = ((pos.x - ruler_rect.left()) / px).max(0.0) as f64;
-                    *params.seek_beat = Some((beat * 4.0).round() / 4.0);
+                    if pos.x >= ruler_grid_left {
+                        let beat = ((pos.x - ruler_grid_left) / px).max(0.0) as f64;
+                        *params.seek_beat = Some((beat * 4.0).round() / 4.0);
+                    }
                 }
             }
 
             // Section markers along the ruler
             for (mi, marker) in session.project.markers.iter().enumerate() {
-                let mx = ruler_rect.left() + marker.beat as f32 * px;
+                let mx = ruler_grid_left + marker.beat as f32 * px;
                 let tag_rect = Rect::from_min_size(
                     Pos2::new(mx, ruler_rect.top() + 1.0),
                     egui::vec2((marker.name.len() as f32 * 6.5 + 10.0).max(34.0), 15.0),
@@ -519,10 +539,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             if !session.project.transport.chord_track.is_empty() {
                 let (chord_rect, _) =
                     ui.allocate_exact_size(egui::vec2(width, chord_h), Sense::hover());
+                let chord_grid_left = chord_rect.left() + TRACK_HDR_W;
                 let p = ui.painter();
                 p.rect_filled(chord_rect, Rounding::ZERO, pal.surface);
+                p.text(
+                    Pos2::new(chord_rect.left() + 8.0, chord_rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    "CHORDS",
+                    egui::FontId::monospace(9.0),
+                    pal.text_muted,
+                );
                 for (ci, ch) in session.project.transport.chord_track.iter().enumerate() {
-                    let x0 = chord_rect.left() + ch.beat as f32 * px;
+                    let x0 = chord_grid_left + ch.beat as f32 * px;
                     let w = (ch.duration_beats.max(0.5) as f32 * px - 2.0).max(20.0);
                     let crect = Rect::from_min_size(
                         Pos2::new(x0 + 1.0, chord_rect.top() + 2.0),
@@ -564,18 +592,114 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             for (t_idx, track) in session.project.tracks.iter().enumerate() {
                 let (row_rect, _) =
                     ui.allocate_exact_size(egui::vec2(width, row_h), Sense::hover());
-                let row_bg = if *params.selected_track_id == Some(track.id) {
+                let row_grid_left = row_rect.left() + TRACK_HDR_W;
+                let is_track_sel = *params.selected_track_id == Some(track.id);
+                let row_bg = if is_track_sel {
                     Color32::from_rgba_unmultiplied(0x4f, 0xb3, 0xff, 0x16)
                 } else if t_idx % 2 == 0 {
                     pal.panel
                 } else {
                     pal.surface
                 };
+                let t_col = theme::track_color(track, t_idx);
                 let p = ui.painter();
                 p.rect_filled(row_rect, Rounding::ZERO, row_bg);
 
+                // Left track lane header with color bar, name & inline M/S buttons
+                let hdr_rect = Rect::from_min_max(
+                    row_rect.left_top(),
+                    Pos2::new(row_grid_left, row_rect.bottom()),
+                );
+                p.rect_filled(
+                    hdr_rect,
+                    Rounding::ZERO,
+                    if is_track_sel { pal.card } else { pal.panel },
+                );
+                p.rect_filled(
+                    Rect::from_min_max(
+                        hdr_rect.left_top(),
+                        Pos2::new(hdr_rect.left() + 3.0, hdr_rect.bottom()),
+                    ),
+                    Rounding::ZERO,
+                    t_col,
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(row_grid_left, row_rect.top()),
+                        Pos2::new(row_grid_left, row_rect.bottom()),
+                    ],
+                    Stroke::new(1.0_f32, pal.border),
+                );
+                let short_name: String = track.name.chars().take(9).collect();
+                p.text(
+                    Pos2::new(hdr_rect.left() + 7.0, hdr_rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    short_name,
+                    egui::FontId::proportional(10.5),
+                    if track.muted { pal.text_muted } else { pal.text },
+                );
+                let m_rect = Rect::from_min_size(
+                    Pos2::new(row_grid_left - 36.0, row_rect.top() + 8.0),
+                    egui::vec2(15.0, 18.0),
+                );
+                let s_rect = Rect::from_min_size(
+                    Pos2::new(row_grid_left - 19.0, row_rect.top() + 8.0),
+                    egui::vec2(15.0, 18.0),
+                );
+                p.rect_filled(
+                    m_rect,
+                    Rounding::same(2.0),
+                    if track.muted { pal.mute_amber } else { pal.surface },
+                );
+                p.text(
+                    m_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "M",
+                    egui::FontId::monospace(9.5),
+                    if track.muted { pal.on_accent } else { pal.text_muted },
+                );
+                p.rect_filled(
+                    s_rect,
+                    Rounding::same(2.0),
+                    if track.soloed { pal.solo_cyan } else { pal.surface },
+                );
+                p.text(
+                    s_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "S",
+                    egui::FontId::monospace(9.5),
+                    if track.soloed { pal.on_accent } else { pal.text_muted },
+                );
+                let name_hit = Rect::from_min_max(
+                    hdr_rect.left_top(),
+                    Pos2::new(m_rect.left() - 2.0, hdr_rect.bottom()),
+                );
+                if ui
+                    .interact(name_hit, ui.id().with(("tl_hdr", track.id)), Sense::click())
+                    .on_hover_text(format!("Select track '{}'", track.name))
+                    .clicked()
+                {
+                    *params.selected_track_id = Some(track.id);
+                    *params.selected_clip_idx = 0;
+                }
+                if ui
+                    .interact(m_rect, ui.id().with(("tl_m", track.id)), Sense::click())
+                    .on_hover_text("Toggle Mute")
+                    .clicked()
+                {
+                    pending_toggle_mute = Some(track.id);
+                }
+                if ui
+                    .interact(s_rect, ui.id().with(("tl_s", track.id)), Sense::click())
+                    .on_hover_text("Toggle Solo")
+                    .clicked()
+                {
+                    pending_toggle_solo = Some(track.id);
+                }
+
+                let p = ui.painter();
                 for b in (0..=beats_int).step_by(bar_step) {
-                    let x = row_rect.left() + b as f32 * px;
+                    let x = row_grid_left + b as f32 * px;
                     p.line_segment(
                         [
                             Pos2::new(x, row_rect.top()),
@@ -588,7 +712,6 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     );
                 }
 
-                let t_col = theme::track_color(track, t_idx);
                 let count = session::track_clip_count(track);
                 for c_idx in 0..count {
                     let Some(clip) = session::track_clip(track, c_idx) else {
@@ -596,7 +719,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     };
                     let clip_beats =
                         (clip.steps.len() as f64 * clip.step_division.max(0.0625)).max(0.5);
-                    let cx0 = row_rect.left() + clip.start_beat as f32 * px;
+                    let cx0 = row_grid_left + clip.start_beat as f32 * px;
                     let cw = (clip_beats as f32 * px).max(12.0);
                     let crect = Rect::from_min_size(
                         Pos2::new(cx0, row_rect.top() + 3.0),
@@ -670,7 +793,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
 
                 // Interactive audio clips on the arrangement timeline
                 for (aci, aclip) in track.audio_clips.iter().enumerate() {
-                    let ax0 = row_rect.left() + aclip.start_beat as f32 * px;
+                    let ax0 = row_grid_left + aclip.start_beat as f32 * px;
                     let aw = (aclip.duration_beats.max(0.25) as f32 * px).max(16.0);
                     let arect = Rect::from_min_size(
                         Pos2::new(ax0, row_rect.top() + 3.0),
@@ -759,7 +882,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 row_top = row_rect.bottom();
             }
 
-            let ph_x = ruler_rect.left() + params.current_beat.max(0.0) as f32 * px;
+            let ph_x = ruler_grid_left + params.current_beat.max(0.0) as f32 * px;
             ui.painter().line_segment(
                 [
                     Pos2::new(ph_x, ruler_rect.top()),
@@ -768,6 +891,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 Stroke::new(2.0_f32, pal.play_green),
             );
         });
+
+    if let Some(tid) = pending_toggle_mute {
+        session.apply(Command::ToggleTrackMute { track_id: tid });
+    }
+    if let Some(tid) = pending_toggle_solo {
+        session.apply(Command::ToggleTrackSolo { track_id: tid });
+    }
 
     if let Some((track_id, clip_idx, start_beat, step_division)) = pending_move {
         session.apply(Command::SetClipTiming {
