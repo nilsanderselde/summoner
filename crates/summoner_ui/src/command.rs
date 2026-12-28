@@ -283,6 +283,11 @@ pub enum Command {
         scale_type: String,
         scale_lock: bool,
     },
+    ApplyHarmonyToAllTracks {
+        root_note: u8,
+        scale_type: String,
+        scale_lock: bool,
+    },
     SetTrackFollowChords {
         track_id: u64,
         follow: bool,
@@ -471,6 +476,10 @@ pub enum Command {
         clip_idx: usize,
     },
     ReverseClip {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    InvertClipPitch {
         track_id: u64,
         clip_idx: usize,
     },

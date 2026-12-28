@@ -274,6 +274,21 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 num_steps,
             });
         }
+        ui.menu_button("Len ▾", |ui| {
+            for len in [5usize, 7, 9, 12, 16, 24, 32] {
+                if ui
+                    .selectable_label(num_steps == len, format!("{len} steps"))
+                    .clicked()
+                {
+                    session.apply(Command::ResizeClipSteps {
+                        track_id,
+                        clip_idx,
+                        num_steps: len,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
 
         ui.separator();
         if ui
@@ -504,6 +519,17 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             });
         }
         if ui
+            .small_button("All")
+            .on_hover_text("Apply this root, scale & lock to all instrument/audio tracks")
+            .clicked()
+        {
+            session.apply(Command::ApplyHarmonyToAllTracks {
+                root_note,
+                scale_type: scale_type.clone(),
+                scale_lock,
+            });
+        }
+        if ui
             .checkbox(&mut follow_chords, "Chords")
             .on_hover_text("Transpose notes to follow Timeline chord track")
             .changed()
@@ -718,6 +744,13 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
             .clicked()
         {
             session.apply(Command::ReverseClip { track_id, clip_idx });
+        }
+        if ui
+            .small_button("↕")
+            .on_hover_text("Invert melody pitches around clip center")
+            .clicked()
+        {
+            session.apply(Command::InvertClipPitch { track_id, clip_idx });
         }
         if ui
             .small_button("Hum")

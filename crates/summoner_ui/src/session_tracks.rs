@@ -290,3 +290,29 @@ pub fn set_sample_rate(project: &mut ProjectConfig, sample_rate: u32) -> bool {
     project.transport.sample_rate = sample_rate;
     true
 }
+
+pub fn apply_harmony_to_all_tracks(
+    project: &mut ProjectConfig,
+    root_note: u8,
+    scale_type: String,
+    scale_lock: bool,
+) -> bool {
+    let trimmed = scale_type.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let root = root_note % 12;
+    let mut changed = false;
+    for t in &mut project.tracks {
+        if t.is_vca || t.is_return_track || t.is_folder_track {
+            continue;
+        }
+        if t.root_note != root || t.scale_type != trimmed || t.scale_lock != scale_lock {
+            t.root_note = root;
+            t.scale_type = trimmed.to_string();
+            t.scale_lock = scale_lock;
+            changed = true;
+        }
+    }
+    changed
+}

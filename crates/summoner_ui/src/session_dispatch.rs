@@ -307,6 +307,13 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         } => crate::session_tracks::set_track_harmony(
             project, track_id, root_note, scale_type, scale_lock,
         ),
+        Command::ApplyHarmonyToAllTracks {
+            root_note,
+            scale_type,
+            scale_lock,
+        } => crate::session_tracks::apply_harmony_to_all_tracks(
+            project, root_note, scale_type, scale_lock,
+        ),
         Command::SetTrackFollowChords { track_id, follow } => {
             crate::session_auto::set_track_follow_chords(project, track_id, follow)
         }
@@ -663,6 +670,9 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         }
         Command::ReverseClip { track_id, clip_idx } => {
             crate::session_auto::reverse_clip(project, track_id, clip_idx)
+        }
+        Command::InvertClipPitch { track_id, clip_idx } => {
+            crate::session_clips::invert_clip_pitch(project, track_id, clip_idx)
         }
         Command::HumanizeClip {
             track_id,

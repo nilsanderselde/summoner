@@ -774,3 +774,75 @@ fn device_patch_mutator_stays_ear_safe_and_deterministic() {
     assert!(s.undo());
     assert_eq!(s.project.tracks[0].nodes[node_idx].params, before);
 }
+
+#[test]
+fn apply_harmony_to_all_and_invert_clip_pitch() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddVcaTrack {
+        name: "VCA 1".to_string(),
+        group: 1,
+    }));
+    let vca_id = s.project.tracks.last().unwrap().id;
+    assert!(s.apply(Command::ApplyHarmonyToAllTracks {
+        root_note: 2,
+        scale_type: "Dorian".to_string(),
+        scale_lock: true,
+    }));
+    assert_eq!(s.project.tracks[0].root_note, 2);
+    assert_eq!(s.project.tracks[0].scale_type, "Dorian");
+    assert!(s.project.tracks[0].scale_lock);
+    let vca = s.project.tracks.iter().find(|t| t.id == vca_id).unwrap();
+    assert_ne!(vca.scale_type, "Dorian");
+
+    // Pitch inversion around mean pivot with scale_lock off
+    assert!(s.apply(Command::SetTrackHarmony {
+        track_id: tid,
+        root_note: 0,
+        scale_type: "Major".to_string(),
+        scale_lock: false,
+    }));
+    for step in &mut s.project.tracks[0].clips[0].steps {
+        step.active = false;
+    }
+    assert!(s.apply(Command::SetStepActive {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        active: true,
+    }));
+    let _ = s.apply(Command::SetStepNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 60.0,
+    });
+    assert!(s.apply(Command::SetStepActive {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 1,
+        active: true,
+    }));
+    let _ = s.apply(Command::SetStepNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 1,
+        note: 64.0,
+    });
+    assert!(s.apply(Command::InvertClipPitch {
+        track_id: tid,
+        clip_idx: 0,
+    }));
+    // Pivot = 62 -> 60 becomes 64, 64 becomes 60
+    assert!((s.project.tracks[0].clips[0].steps[0].note - 64.0).abs() < 1e-4);
+    assert!((s.project.tracks[0].clips[0].steps[1].note - 60.0).abs() < 1e-4);
+
+    // Polymetric 7-step resize renders cleanly
+    assert!(s.apply(Command::ResizeClipSteps {
+        track_id: tid,
+        clip_idx: 0,
+        num_steps: 7,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), 7);
+    let _runner = GraphRunner::new(&s.project);
+}

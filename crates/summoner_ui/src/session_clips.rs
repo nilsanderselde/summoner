@@ -742,3 +742,42 @@ pub fn record_live_note_into_clip(
     });
     changed
 }
+
+pub fn invert_clip_pitch(project: &mut ProjectConfig, track_id: u64, clip_idx: usize) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let lock = track.scale_lock;
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let active_notes: Vec<f64> = clip
+        .steps
+        .iter()
+        .filter(|s| s.active)
+        .map(|s| s.note)
+        .collect();
+    if active_notes.len() < 2 {
+        return false;
+    }
+    let pivot = (active_notes.iter().sum::<f64>() / active_notes.len() as f64).round();
+    let mut changed = false;
+    for step in &mut clip.steps {
+        if !step.active {
+            continue;
+        }
+        let mirrored = (2.0 * pivot - step.note).clamp(0.0, 127.0);
+        let next = if lock {
+            catalog::snap_note_to_scale(mirrored, root, &scale)
+        } else {
+            mirrored
+        };
+        if (step.note - next).abs() > 1e-4 {
+            step.note = next;
+            changed = true;
+        }
+    }
+    changed
+}
