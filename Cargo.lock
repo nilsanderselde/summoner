@@ -4113,7 +4113,9 @@ dependencies = [
  "rfd",
  "summoner_core",
  "summoner_engine",
+ "summoner_harmony",
  "summoner_project",
+ "summoner_sequencer",
 ]
 
 [[package]]

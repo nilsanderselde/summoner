@@ -287,3 +287,43 @@ pub fn clear_meter_points(project: &mut ProjectConfig) -> bool {
     project.transport.meter_points.clear();
     true
 }
+
+/// Generate a voice-led chord progression & matching root key point using `summoner_harmony`.
+pub fn harmonize_timeline(
+    project: &mut ProjectConfig,
+    style_id: &str,
+    tonic: u8,
+    bars: usize,
+    seed: u64,
+) -> bool {
+    let Some(style) = summoner_harmony::ProgressionStyle::from_str_id(style_id) else {
+        return false;
+    };
+    let steps = summoner_harmony::generate_voice_led_progression(
+        style,
+        tonic % 12,
+        bars.clamp(1, 32),
+        seed,
+    );
+    let next_chords: Vec<ChordEventConfig> = steps
+        .iter()
+        .map(|s| ChordEventConfig {
+            beat: s.beat,
+            duration_beats: s.duration_beats,
+            root_note: s.root_note,
+            quality: s.quality.clone(),
+            bass_note: None,
+        })
+        .collect();
+    let next_keys = vec![KeyPointConfig {
+        beat: 0.0,
+        root_note: tonic % 12,
+        scale_type: style.recommended_scale().to_string(),
+    }];
+    if project.transport.chord_track == next_chords && project.transport.key_points == next_keys {
+        return false;
+    }
+    project.transport.chord_track = next_chords;
+    project.transport.key_points = next_keys;
+    true
+}

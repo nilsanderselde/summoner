@@ -846,3 +846,75 @@ fn apply_harmony_to_all_and_invert_clip_pitch() {
     assert_eq!(s.project.tracks[0].clips[0].steps.len(), 7);
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn sprint2_generative_harmonize_and_thin_automation() {
+    use crate::command::GenerativeAlgo;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+
+    // Markov2 deterministic mutation + undo/redo
+    let orig_steps = s.project.tracks[0].clips[0].steps.clone();
+    assert!(s.apply(Command::GenerateClipPattern {
+        track_id: tid,
+        clip_idx: 0,
+        algo: GenerativeAlgo::Markov2,
+        seed: 123,
+    }));
+    let markov_steps = s.project.tracks[0].clips[0].steps.clone();
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].clips[0].steps, orig_steps);
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[0].clips[0].steps, markov_steps);
+
+    // Cellular Automata Rule 30 preserves step count and mutates rhythm
+    assert!(s.apply(Command::GenerateClipPattern {
+        track_id: tid,
+        clip_idx: 0,
+        algo: GenerativeAlgo::CellularAutomata {
+            rule: 30,
+            generations: 4,
+        },
+        seed: 1,
+    }));
+    assert_eq!(s.project.tracks[0].clips[0].steps.len(), markov_steps.len());
+
+    // Voice-led harmonize updates chord_track and key_points + undo/redo
+    assert!(s.apply(Command::HarmonizeTimeline {
+        style: "idm-modal".to_string(),
+        tonic: 2,
+        bars: 4,
+        seed: 42,
+    }));
+    assert!(!s.project.transport.chord_track.is_empty());
+    assert_eq!(s.project.transport.key_points.len(), 1);
+    assert_eq!(s.project.transport.key_points[0].root_note, 2);
+    assert!(s.undo());
+    assert!(s.project.transport.chord_track.is_empty());
+    assert!(s.redo());
+    assert!(!s.project.transport.chord_track.is_empty());
+
+    // ThinAutomationLane removes collinear plain-linear points
+    s.end_gesture();
+    for beat in [0.0, 1.0, 2.0, 3.0, 4.0] {
+        let val = if beat < 4.0 { 0.5 } else { 1.0 };
+        s.apply(Command::UpsertAutomationPoint {
+            track_id: tid,
+            node_idx: None,
+            param_id: "track.gain".to_string(),
+            beat,
+            value: val,
+            curve: summoner_project::schema::AutomationCurve::Linear,
+        });
+        s.end_gesture();
+    }
+    let before = s.project.automation_lanes[0].events.len();
+    assert_eq!(before, 5);
+    assert!(s.apply(Command::ThinAutomationLane {
+        track_id: tid,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        tolerance: 1e-4,
+    }));
+    assert_eq!(s.project.automation_lanes[0].events.len(), 3);
+}

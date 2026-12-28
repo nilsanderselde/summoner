@@ -781,3 +781,69 @@ pub fn invert_clip_pitch(project: &mut ProjectConfig, track_id: u64, clip_idx: u
     }
     changed
 }
+
+/// Mutate a clip using `summoner_sequencer::GenerativeEngine` (`Markov2` or `CellularAutomata`).
+pub fn generate_clip_pattern(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    algo: crate::command::GenerativeAlgo,
+    seed: u64,
+) -> bool {
+    use crate::command::GenerativeAlgo;
+    use summoner_sequencer::generative::GenerativeEngine;
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let root = track.root_note;
+    let scale = track.scale_type.clone();
+    let lock = track.scale_lock;
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    if clip.steps.is_empty() {
+        return false;
+    }
+    let before = clip.steps.clone();
+    match algo {
+        GenerativeAlgo::Markov2 => {
+            let notes: Vec<u8> = clip
+                .steps
+                .iter()
+                .filter(|s| s.active)
+                .map(|s| s.note.round().clamp(0.0, 127.0) as u8)
+                .collect();
+            let train: Vec<u8> = if notes.len() >= 2 {
+                notes
+            } else {
+                vec![
+                    root.saturating_add(60).min(127),
+                    root.saturating_add(63).min(127),
+                    root.saturating_add(67).min(127),
+                    root.saturating_add(70).min(127),
+                ]
+            };
+            let gen_notes =
+                GenerativeEngine::mutate_sequence_markov2(&train, clip.steps.len(), seed);
+            for (step, &n) in clip.steps.iter_mut().zip(gen_notes.iter()) {
+                let next_n = if lock {
+                    catalog::snap_note_to_scale(n as f64, root, &scale)
+                } else {
+                    n as f64
+                };
+                step.note = next_n;
+                step.active = true;
+            }
+        }
+        GenerativeAlgo::CellularAutomata { rule, generations } => {
+            let mut init: Vec<bool> = clip.steps.iter().map(|s| s.active).collect();
+            if !init.iter().any(|&b| b) {
+                let mid = init.len() / 2;
+                init[mid] = true;
+            }
+            let ca = GenerativeEngine::cellular_automata_multi_gen(&init, rule, generations.max(1));
+            GenerativeEngine::apply_rhythm_to_sequence(&ca, &mut clip.steps);
+        }
+    }
+    clip.steps != before
+}

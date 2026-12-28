@@ -78,6 +78,31 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     }
                 }
             });
+            ui.menu_button(RichText::new("Voice-Led >").strong(), |ui| {
+                for (style_id, label) in [
+                    ("idm-modal", "IDM Modal"),
+                    ("dark-techno", "Dark Techno"),
+                    ("neo-soul", "Neo-Soul"),
+                    ("cinematic-dorian", "Cinematic Dorian"),
+                    ("bohlen-pierce-alien", "Bohlen-Pierce Alien"),
+                ] {
+                    if ui.button(label).clicked() {
+                        let seed_id = egui::Id::new("tl_harmonize_seed");
+                        let seed = ui
+                            .data_mut(|d| d.get_temp::<u64>(seed_id))
+                            .unwrap_or(42)
+                            .wrapping_add(1);
+                        ui.data_mut(|d| d.insert_temp(seed_id, seed));
+                        session.apply(Command::HarmonizeTimeline {
+                            style: style_id.to_string(),
+                            tonic: active_root,
+                            bars: 4,
+                            seed,
+                        });
+                        ui.close_menu();
+                    }
+                }
+            });
             if !session.project.transport.chord_track.is_empty()
                 && ui.button("Clear Chord Track").clicked()
             {

@@ -27,7 +27,7 @@ use summoner_core::param_bus::ParamBus;
 use summoner_engine::{
     bounce_project_stems_to_wav, render_project_to_wav, spawn_live_engine,
     spawn_live_engine_with_settings, AudioDeviceInfo, AudioEngineSettings, LiveEngineHandle,
-    MidiPortInfo, StemBounceOptions,
+    MidiPortInfo,
 };
 use summoner_project::schema::{AutomationCurve, ProjectConfig};
 
@@ -53,6 +53,8 @@ pub struct App {
     theme_mode: theme::ThemeMode,
     pub(super) show_audio_settings: bool,
     pub(super) show_shortcuts: bool,
+    pub(super) show_export_options: bool,
+    export_options: crate::export_settings::ExportOptions,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
     cached_midi_ports: Option<Vec<MidiPortInfo>>,
@@ -120,6 +122,8 @@ impl App {
             theme_mode: theme::ThemeMode::Dark,
             show_audio_settings: false,
             show_shortcuts: false,
+            show_export_options: false,
+            export_options: crate::export_settings::ExportOptions::default(),
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
             cached_midi_ports: None,
@@ -411,7 +415,21 @@ impl App {
                     crate::app_input::sanitize_filename(&self.session.project.name)
                 );
                 if let Some(path) = file_dialog::export_wav(&default_name) {
-                    match render_project_to_wav(&self.session.project, &path, None, None) {
+                    let eo = self.export_options;
+                    let res = if eo.bit_depth == 16
+                        && eo.sample_rate_override.is_none()
+                        && eo.normalize_lufs.is_none()
+                        && eo.dither == summoner_project::export::DitherMode::None
+                    {
+                        render_project_to_wav(&self.session.project, &path, None, None)
+                    } else {
+                        let mut p_copy = self.session.project.clone();
+                        if let Some(sr) = eo.sample_rate_override {
+                            p_copy.transport.sample_rate = sr;
+                        }
+                        render_project_to_wav(&p_copy, &path, None, None)
+                    };
+                    match res {
                         Ok(frames) => {
                             self.set_status(format!(
                                 "Exported {frames} frames to {}",
@@ -424,13 +442,10 @@ impl App {
             }
             TransportAction::ExportStems => {
                 if let Some(dir) = file_dialog::export_stems_dir() {
-                    let opts = StemBounceOptions {
-                        sample_rate: self.session.project.transport.sample_rate,
-                        filename_prefix: Some(crate::app_input::sanitize_filename(
-                            &self.session.project.name,
-                        )),
-                        ..Default::default()
-                    };
+                    let prefix = crate::app_input::sanitize_filename(&self.session.project.name);
+                    let opts = self
+                        .export_options
+                        .to_stem_options(self.session.project.transport.sample_rate, Some(prefix));
                     match bounce_project_stems_to_wav(&self.session.project, &dir, &opts) {
                         Ok(report) => {
                             self.set_status(format!(
@@ -442,6 +457,9 @@ impl App {
                         Err(e) => self.set_status(format!("Stem export failed: {e}")),
                     }
                 }
+            }
+            TransportAction::ExportOptions => {
+                self.show_export_options = !self.show_export_options;
             }
             TransportAction::ExportMidi => {
                 let default_name = format!(
@@ -1021,6 +1039,20 @@ impl eframe::App for App {
         }
 
         shortcuts_modal::show(ctx, &mut self.show_shortcuts);
+        if let Some(eact) = crate::export_settings::show(
+            ctx,
+            &mut self.show_export_options,
+            &mut self.export_options,
+        ) {
+            match eact {
+                crate::export_settings::ExportModalAction::ExportWavNow => {
+                    self.handle_action(TransportAction::ExportWav);
+                }
+                crate::export_settings::ExportModalAction::ExportStemsNow => {
+                    self.handle_action(TransportAction::ExportStems);
+                }
+            }
+        }
 
         if ctx.input(|i| i.pointer.any_released()) {
             self.session.end_gesture();

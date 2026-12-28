@@ -344,6 +344,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             }
         });
         if ui
+            .small_button("Thin")
+            .on_hover_text("Remove redundant collinear linear breakpoints")
+            .clicked()
+        {
+            session.apply(Command::ThinAutomationLane {
+                track_id: active.target_track_id,
+                node_idx: active.node_idx,
+                param_id: active.param_id.clone(),
+                tolerance: 1e-4,
+            });
+        }
+        if ui
             .small_button("Clear")
             .on_hover_text("Remove all breakpoints on this lane")
             .clicked()

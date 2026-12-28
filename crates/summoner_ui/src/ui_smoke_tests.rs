@@ -274,6 +274,14 @@ fn all_main_views_render_cleanly_in_headless_egui() {
             });
         });
         assert!(!out.shapes.is_empty());
+
+        // Verify Export Options modal renders cleanly in headless egui
+        let mut open = true;
+        let mut eopts = crate::export_settings::ExportOptions::default();
+        let out_exp = ctx.run(raw_input_1280x800(), |ctx| {
+            let _ = crate::export_settings::show(ctx, &mut open, &mut eopts);
+        });
+        assert!(!out_exp.shapes.is_empty());
     }
 
     // Mixer frame
@@ -488,6 +496,14 @@ fn mini_keyboard_and_dsp_catalog_defaults_render_cleanly() {
             });
     });
     assert!(!out.shapes.is_empty());
+
+    // Verify Export Options modal renders cleanly in headless egui
+    let mut open = true;
+    let mut eopts = crate::export_settings::ExportOptions::default();
+    let out_exp = ctx.run(raw_input_1280x800(), |ctx| {
+        let _ = crate::export_settings::show(ctx, &mut open, &mut eopts);
+    });
+    assert!(!out_exp.shapes.is_empty());
 
     // Verify expanded DSP catalog defaults populate real knobs immediately
     for kind in [

@@ -782,6 +782,26 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             trim_start,
             trim_end,
         } => crate::session_clips::set_clip_trim(project, track_id, clip_idx, trim_start, trim_end),
+        Command::GenerateClipPattern {
+            track_id,
+            clip_idx,
+            algo,
+            seed,
+        } => crate::session_clips::generate_clip_pattern(project, track_id, clip_idx, algo, seed),
+        Command::HarmonizeTimeline {
+            style,
+            tonic,
+            bars,
+            seed,
+        } => crate::session_timeline::harmonize_timeline(project, &style, tonic, bars, seed),
+        Command::ThinAutomationLane {
+            track_id,
+            node_idx,
+            param_id,
+            tolerance,
+        } => crate::session_auto::thin_automation_lane(
+            project, track_id, node_idx, &param_id, tolerance,
+        ),
         Command::ApplyDeviceChain { target, kinds } => {
             crate::session_devices::apply_device_chain(project, target, kinds)
         }

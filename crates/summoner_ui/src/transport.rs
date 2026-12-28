@@ -40,6 +40,7 @@ pub enum TransportAction {
     SaveAs,
     ExportWav,
     ExportStems,
+    ExportOptions,
     ExportMidi,
     ImportAudioClip,
     ImportMidi,
@@ -151,6 +152,10 @@ pub fn show(
             }
             if ui.button("Export Stems...").clicked() {
                 action = Some(TransportAction::ExportStems);
+                ui.close_menu();
+            }
+            if ui.button("Export Options...").clicked() {
+                action = Some(TransportAction::ExportOptions);
                 ui.close_menu();
             }
             if ui.button("Export MIDI (.mid)...").clicked() {

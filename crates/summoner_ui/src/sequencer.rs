@@ -610,6 +610,45 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 });
             }
         });
+        ui.menu_button("Gen v", |ui| {
+            use crate::command::GenerativeAlgo;
+            if ui
+                .button("Markov2 Mutate")
+                .on_hover_text("2nd-order Markov melody mutation (matches summon generate-pattern)")
+                .clicked()
+            {
+                *params.rng_seed = params
+                    .rng_seed
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                session.apply(Command::GenerateClipPattern {
+                    track_id,
+                    clip_idx,
+                    algo: GenerativeAlgo::Markov2,
+                    seed: *params.rng_seed,
+                });
+                ui.close_menu();
+            }
+            ui.separator();
+            for (rule, label) in [
+                (30u8, "CA Rule 30 (chaotic)"),
+                (90u8, "CA Rule 90 (fractal)"),
+                (110u8, "CA Rule 110 (complex)"),
+            ] {
+                if ui.button(label).clicked() {
+                    session.apply(Command::GenerateClipPattern {
+                        track_id,
+                        clip_idx,
+                        algo: GenerativeAlgo::CellularAutomata {
+                            rule,
+                            generations: 4,
+                        },
+                        seed: *params.rng_seed,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
         if ui
             .small_button("Dice")
             .on_hover_text("Generate deterministic in-scale variation")

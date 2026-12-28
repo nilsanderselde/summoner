@@ -942,3 +942,43 @@ pub fn set_project_metadata(
     project.meta = next;
     true
 }
+
+/// Remove redundant collinear plain-linear breakpoints from a single automation lane.
+pub fn thin_automation_lane(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    node_idx: Option<usize>,
+    param_id: &str,
+    tolerance: f32,
+) -> bool {
+    let tol = tolerance.max(1e-5);
+    let Some(lane) = project
+        .automation_lanes
+        .iter_mut()
+        .find(|l| l.matches_target(track_id, node_idx, param_id))
+    else {
+        return false;
+    };
+    let orig_len = lane.events.len();
+    if orig_len <= 2 {
+        return false;
+    }
+    let mut thinned = Vec::with_capacity(orig_len);
+    thinned.push(lane.events[0]);
+    for i in 1..orig_len {
+        let prev = *thinned.last().unwrap();
+        let curr = lane.events[i];
+        if i + 1 < orig_len && prev.is_plain_linear() && curr.is_plain_linear() {
+            let next_val = lane.events[i + 1].value;
+            if (curr.value - prev.value).abs() < tol && (next_val - curr.value).abs() < tol {
+                continue;
+            }
+        }
+        thinned.push(curr);
+    }
+    if thinned.len() == orig_len {
+        return false;
+    }
+    lane.events = thinned;
+    true
+}

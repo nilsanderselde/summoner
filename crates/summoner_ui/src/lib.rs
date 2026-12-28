@@ -33,6 +33,8 @@ mod device_mod;
 #[cfg(feature = "gui")]
 mod devices;
 #[cfg(feature = "gui")]
+mod export_settings;
+#[cfg(feature = "gui")]
 mod file_dialog;
 #[cfg(feature = "gui")]
 mod knob;

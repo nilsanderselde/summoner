@@ -7,6 +7,13 @@
 use std::path::PathBuf;
 use summoner_project::schema::{ProjectConfig, VoiceMode};
 
+/// Generative clip mutation algorithm matching `summon generate-pattern`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GenerativeAlgo {
+    Markov2,
+    CellularAutomata { rule: u8, generations: usize },
+}
+
 /// Built-in LFO and rhythmic automation generators.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutomationShape {
@@ -452,6 +459,24 @@ pub enum Command {
         clip_idx: usize,
         pulses: usize,
         rotation: isize,
+    },
+    GenerateClipPattern {
+        track_id: u64,
+        clip_idx: usize,
+        algo: GenerativeAlgo,
+        seed: u64,
+    },
+    HarmonizeTimeline {
+        style: String,
+        tonic: u8,
+        bars: usize,
+        seed: u64,
+    },
+    ThinAutomationLane {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        tolerance: f32,
     },
     ApplyVelocityShape {
         track_id: u64,
