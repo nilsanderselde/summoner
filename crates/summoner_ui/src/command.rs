@@ -632,6 +632,12 @@ pub enum Command {
         target: DeviceTarget,
         node_idx: usize,
     },
+    RandomizeDeviceParams {
+        target: DeviceTarget,
+        node_idx: usize,
+        amount: f32,
+        seed: u64,
+    },
     SetDeviceParam {
         target: DeviceTarget,
         node_idx: usize,

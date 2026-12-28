@@ -744,3 +744,33 @@ fn project_sample_rate_selector() {
     assert_eq!(s.project.transport.sample_rate, target);
     let _runner = GraphRunner::new(&s.project);
 }
+
+#[test]
+fn device_patch_mutator_stays_ear_safe_and_deterministic() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let node_idx = 0;
+    assert!(s.apply(Command::SetDeviceParam {
+        target: DeviceTarget::Track(tid),
+        node_idx,
+        param: "gain".to_string(),
+        value: 0.85,
+    }));
+    let before = s.project.tracks[0].nodes[node_idx].params.clone();
+    assert!(s.apply(Command::RandomizeDeviceParams {
+        target: DeviceTarget::Track(tid),
+        node_idx,
+        amount: 0.5,
+        seed: 7,
+    }));
+    let after = &s.project.tracks[0].nodes[node_idx].params;
+    assert_ne!(&before, after);
+    for (k, &v) in after {
+        let lower = k.to_ascii_lowercase();
+        if lower.contains("gain") || lower.contains("level") || lower.contains("volume") {
+            assert!(v <= 0.95 + 1e-4, "ear-safe cap violated for {k}: {v}");
+        }
+    }
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].nodes[node_idx].params, before);
+}

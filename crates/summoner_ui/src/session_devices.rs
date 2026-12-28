@@ -210,6 +210,59 @@ pub fn reset_device_params(
     true
 }
 
+pub fn randomize_device_params(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+    amount: f32,
+    seed: u64,
+) -> bool {
+    if !amount.is_finite() {
+        return false;
+    }
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(node) = nodes.get_mut(node_idx) else {
+        return false;
+    };
+    if node.params.is_empty() {
+        return false;
+    }
+    let mut keys: Vec<String> = node.params.keys().cloned().collect();
+    keys.sort();
+    let amt = amount.clamp(0.05, 1.0);
+    let mut state = seed ^ 0x9e37_79b9_7f4a_7c15;
+    let mut changed = false;
+    for k in keys {
+        let Some(&cur) = node.params.get(&k) else {
+            continue;
+        };
+        let spec = catalog::param_spec(&k);
+        let lower = k.to_ascii_lowercase();
+        let (lo, hi) =
+            if lower.contains("gain") || lower.contains("level") || lower.contains("volume") {
+                (spec.min.max(0.2), spec.max.min(0.95))
+            } else {
+                (spec.min, spec.max)
+            };
+        if hi <= lo {
+            continue;
+        }
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let u = ((state >> 40) as f32) / ((1u64 << 24) as f32);
+        let target_val = lo + u * (hi - lo);
+        let next = (cur + (target_val - cur) * amt).clamp(lo, hi);
+        if (next - cur).abs() > 1e-5 {
+            node.params.insert(k, next);
+            changed = true;
+        }
+    }
+    changed
+}
+
 pub fn set_device_param(
     project: &mut ProjectConfig,
     target: DeviceTarget,

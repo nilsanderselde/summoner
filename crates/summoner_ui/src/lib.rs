@@ -35,6 +35,8 @@ mod devices;
 #[cfg(feature = "gui")]
 mod file_dialog;
 #[cfg(feature = "gui")]
+mod knob;
+#[cfg(feature = "gui")]
 mod mixer;
 #[cfg(feature = "gui")]
 mod mixer_master;

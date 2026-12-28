@@ -705,6 +705,27 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                                 node_idx: i,
                                             });
                                         }
+                                        let mut_resp = ui
+                                            .small_button("🎲")
+                                            .on_hover_text("Click: mutate patch (35%) • Right-click: full random patch");
+                                        if mut_resp.clicked() || mut_resp.secondary_clicked() {
+                                            let seed_id = egui::Id::new(("dev_mut_seed", i));
+                                            let seed = ui
+                                                .data_mut(|d| d.get_temp::<u64>(seed_id))
+                                                .unwrap_or(1)
+                                                .wrapping_add(1);
+                                            ui.data_mut(|d| d.insert_temp(seed_id, seed));
+                                            session.apply(Command::RandomizeDeviceParams {
+                                                target,
+                                                node_idx: i,
+                                                amount: if mut_resp.secondary_clicked() {
+                                                    1.0
+                                                } else {
+                                                    0.35
+                                                },
+                                                seed,
+                                            });
+                                        }
                                         if ui
                                             .small_button("💾")
                                             .on_hover_text("Save device preset (.toml)")
@@ -761,82 +782,98 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                         .color(pal.text_muted),
                                 );
                             }
-                            for k in keys {
-                                let Some(&val) = node.params.get(&k) else {
-                                    continue;
-                                };
-                                let spec = catalog::param_spec(&k);
-                                let min = spec.min.min(val);
-                                let max = spec.max.max(val);
-                                let default_val = defaults.get(&k).copied().unwrap_or(0.0);
-                                let mut cur = val;
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(&k).small().color(pal.text_muted));
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if ui
-                                                .small_button("×")
-                                                .on_hover_text("Remove param")
-                                                .clicked()
-                                            {
-                                                session.apply(Command::RemoveDeviceParam {
+                            egui::Grid::new(("device_knobs_grid", i))
+                                .num_columns(3)
+                                .spacing([8.0, 8.0])
+                                .show(ui, |ui| {
+                                    for (ki, k) in keys.into_iter().enumerate() {
+                                        let Some(&val) = node.params.get(&k) else {
+                                            continue;
+                                        };
+                                        let spec = catalog::param_spec(&k);
+                                        let min = spec.min.min(val);
+                                        let max = spec.max.max(val);
+                                        let default_val = defaults.get(&k).copied().unwrap_or(0.0);
+                                        let bipolar = min < 0.0 && max > 0.0;
+                                        let mut cur = val;
+                                        ui.vertical_centered(|ui| {
+                                            ui.set_width(72.0);
+                                            let (changed, reset) = crate::knob::rotary_knob(
+                                                ui,
+                                                ui.id().with(("dev_knob", i, &k)),
+                                                &mut cur,
+                                                &crate::knob::KnobSpec {
+                                                    label: &k,
+                                                    unit: spec.unit,
+                                                    min,
+                                                    max,
+                                                    default: default_val,
+                                                    logarithmic: spec.logarithmic && min > 0.0,
+                                                    bipolar,
+                                                    accent: pal.accent,
+                                                    diameter: 42.0,
+                                                },
+                                            );
+                                            if reset {
+                                                session.apply(Command::SetDeviceParam {
                                                     target,
                                                     node_idx: i,
                                                     param: k.clone(),
+                                                    value: default_val,
+                                                });
+                                            } else if changed {
+                                                session.apply(Command::SetDeviceParam {
+                                                    target,
+                                                    node_idx: i,
+                                                    param: k.clone(),
+                                                    value: cur,
                                                 });
                                             }
-                                            if let DeviceTarget::Track(tid) = target {
-                                                crate::device_mod::show_param_mod_menu(
-                                                    ui,
-                                                    session,
-                                                    pal,
-                                                    tid,
-                                                    i,
-                                                    &k,
-                                                    min,
-                                                    max,
-                                                    state.midi_learn_target,
-                                                );
+                                            ui.horizontal(|ui| {
+                                                if let DeviceTarget::Track(tid) = target {
+                                                    crate::device_mod::show_param_mod_menu(
+                                                        ui,
+                                                        session,
+                                                        pal,
+                                                        tid,
+                                                        i,
+                                                        &k,
+                                                        min,
+                                                        max,
+                                                        state.midi_learn_target,
+                                                    );
+                                                    if ui
+                                                        .small_button("⚡")
+                                                        .on_hover_text(
+                                                            "Automate parameter in Sequencer",
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        action = Some(DeviceAction::AutomateParam {
+                                                            track_id: tid,
+                                                            node_idx: i,
+                                                            param_id: k.clone(),
+                                                        });
+                                                    }
+                                                }
                                                 if ui
-                                                    .small_button("⚡")
-                                                    .on_hover_text(
-                                                        "Automate parameter in Sequencer",
-                                                    )
+                                                    .small_button("×")
+                                                    .on_hover_text("Remove param")
                                                     .clicked()
                                                 {
-                                                    action = Some(DeviceAction::AutomateParam {
-                                                        track_id: tid,
+                                                    session.apply(Command::RemoveDeviceParam {
+                                                        target,
                                                         node_idx: i,
-                                                        param_id: k.clone(),
+                                                        param: k,
                                                     });
                                                 }
-                                            }
-                                        },
-                                    );
+                                            });
+                                        });
+                                        if (ki + 1) % 3 == 0 {
+                                            ui.end_row();
+                                        }
+                                    }
                                 });
-                                let slider = egui::Slider::new(&mut cur, min..=max)
-                                    .logarithmic(spec.logarithmic && min > 0.0)
-                                    .suffix(spec.unit);
-                                let resp = ui
-                                    .add(slider)
-                                    .on_hover_text("Double-click to reset to default");
-                                if resp.double_clicked() {
-                                    session.apply(Command::SetDeviceParam {
-                                        target,
-                                        node_idx: i,
-                                        param: k,
-                                        value: default_val,
-                                    });
-                                } else if resp.changed() {
-                                    session.apply(Command::SetDeviceParam {
-                                        target,
-                                        node_idx: i,
-                                        param: k,
-                                        value: cur,
-                                    });
-                                }
-                            }
 
                             ui.separator();
                             let buf = state.new_param_names.entry(i).or_default();

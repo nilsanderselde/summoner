@@ -519,6 +519,14 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ResetDeviceParams { target, node_idx } => {
             crate::session_devices::reset_device_params(project, target, node_idx)
         }
+        Command::RandomizeDeviceParams {
+            target,
+            node_idx,
+            amount,
+            seed,
+        } => {
+            crate::session_devices::randomize_device_params(project, target, node_idx, amount, seed)
+        }
         Command::SetDeviceParam {
             target,
             node_idx,
