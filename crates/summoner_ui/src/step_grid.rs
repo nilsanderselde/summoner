@@ -238,13 +238,24 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                 let pad_fill = if step.active && step.muted {
                                     pal.surface
                                 } else if step.active {
-                                    track_color
+                                    Color32::from_rgba_unmultiplied(
+                                        track_color.r(),
+                                        track_color.g(),
+                                        track_color.b(),
+                                        195,
+                                    )
                                 } else {
                                     pal.bg
                                 };
                                 let pad_stroke = Stroke::new(
-                                    if step.muted { 1.5_f32 } else { 1.0_f32 },
-                                    if step.muted {
+                                    if step.muted || is_playhead {
+                                        1.5_f32
+                                    } else {
+                                        1.0_f32
+                                    },
+                                    if is_playhead {
+                                        pal.play_green
+                                    } else if step.muted {
                                         pal.mute_amber
                                     } else if step.active {
                                         track_color
@@ -253,30 +264,80 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: StepGridCtx<'_>) {
                                     },
                                 );
                                 let (pad_rect, pad_resp) = ui.allocate_exact_size(
-                                    egui::vec2(34.0, 42.0),
+                                    egui::vec2(34.0, 44.0),
                                     Sense::click_and_drag(),
                                 );
                                 let p = ui.painter();
+                                // Recessed hardware socket
+                                p.rect_filled(
+                                    pad_rect.expand(1.0),
+                                    Rounding::same(5.0),
+                                    Color32::from_rgba_unmultiplied(0, 0, 0, 85),
+                                );
+                                // Beveled button body
                                 p.rect_filled(pad_rect, Rounding::same(4.0), pad_fill);
+                                p.line_segment(
+                                    [
+                                        Pos2::new(pad_rect.left() + 3.0, pad_rect.top() + 1.0),
+                                        Pos2::new(pad_rect.right() - 3.0, pad_rect.top() + 1.0),
+                                    ],
+                                    Stroke::new(
+                                        1.0_f32,
+                                        Color32::from_rgba_unmultiplied(255, 255, 255, 38),
+                                    ),
+                                );
                                 p.rect_stroke(pad_rect, Rounding::same(4.0), pad_stroke);
+
+                                // Top hardware LED bar (TR / Elektron style)
+                                let led_rect = Rect::from_min_max(
+                                    Pos2::new(pad_rect.left() + 6.0, pad_rect.top() + 4.0),
+                                    Pos2::new(pad_rect.right() - 6.0, pad_rect.top() + 7.5),
+                                );
+                                let led_color = if is_playhead {
+                                    pal.play_green
+                                } else if step.muted {
+                                    pal.mute_amber
+                                } else if step.active {
+                                    Color32::from_rgb(
+                                        track_color.r().saturating_add(55),
+                                        track_color.g().saturating_add(55),
+                                        track_color.b().saturating_add(55),
+                                    )
+                                } else {
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+                                };
+                                if is_playhead || (step.active && !step.muted) {
+                                    p.rect_filled(
+                                        led_rect.expand(1.5),
+                                        Rounding::same(3.0),
+                                        Color32::from_rgba_unmultiplied(
+                                            led_color.r(),
+                                            led_color.g(),
+                                            led_color.b(),
+                                            65,
+                                        ),
+                                    );
+                                }
+                                p.rect_filled(led_rect, Rounding::same(2.0), led_color);
+
                                 if step.active && !step.muted {
                                     let vh =
-                                        (pad_rect.height() - 4.0) * step.velocity.clamp(0.0, 1.0);
+                                        (pad_rect.height() - 12.0) * step.velocity.clamp(0.0, 1.0);
                                     let vrect = Rect::from_min_max(
                                         Pos2::new(
-                                            pad_rect.left() + 2.0,
+                                            pad_rect.left() + 3.0,
                                             pad_rect.bottom() - 2.0 - vh,
                                         ),
-                                        Pos2::new(pad_rect.right() - 2.0, pad_rect.bottom() - 2.0),
+                                        Pos2::new(pad_rect.right() - 3.0, pad_rect.bottom() - 2.0),
                                     );
                                     p.rect_filled(
                                         vrect,
                                         Rounding::same(2.0),
-                                        Color32::from_rgba_unmultiplied(255, 255, 255, 55),
+                                        Color32::from_rgba_unmultiplied(255, 255, 255, 58),
                                     );
                                 } else if step.muted {
                                     p.text(
-                                        pad_rect.center(),
+                                        Pos2::new(pad_rect.center().x, pad_rect.center().y + 3.0),
                                         egui::Align2::CENTER_CENTER,
                                         "M",
                                         egui::FontId::monospace(11.0),

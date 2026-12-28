@@ -585,28 +585,44 @@ pub fn draw_channel_strip(
                         for (ri, (ret_id, ret_name)) in return_tracks.iter().take(3).enumerate() {
                             let existing =
                                 track.sends.iter().find(|s| s.target_track_id == *ret_id);
-                            let cur_amt = existing.map(|s| s.amount).unwrap_or(0.0);
+                            let mut cur_amt = existing.map(|s| s.amount).unwrap_or(0.0);
                             let is_pre = existing.is_some_and(|s| s.is_pre_fader);
-                            let mut pct = cur_amt * 100.0;
-                            if ui
-                                .add(
-                                    egui::DragValue::new(&mut pct)
-                                        .range(0.0..=100.0)
-                                        .speed(1.0)
-                                        .fixed_decimals(0)
-                                        .prefix(format!("S{} ", ri + 1)),
-                                )
-                                .on_hover_text(format!("Send to {ret_name} (%)"))
-                                .changed()
-                            {
+                            let is_muted = existing.is_some_and(|s| s.muted);
+                            let send_label = format!("S{}", ri + 1);
+                            let (changed, reset) = crate::knob::rotary_knob(
+                                ui,
+                                ui.id().with(("mixer_send_knob", track.id, *ret_id)),
+                                &mut cur_amt,
+                                &crate::knob::KnobSpec {
+                                    min: 0.0,
+                                    max: 1.0,
+                                    default: 0.0,
+                                    bipolar: false,
+                                    logarithmic: false,
+                                    diameter: 24.0,
+                                    accent: if is_muted {
+                                        pal.mute_amber
+                                    } else {
+                                        pal.solo_cyan
+                                    },
+                                    label: &send_label,
+                                    unit: "",
+                                },
+                            );
+                            if reset {
                                 session.apply(Command::SetTrackSend {
                                     source_track_id: track.id,
                                     target_return_id: *ret_id,
-                                    amount: pct / 100.0,
+                                    amount: 0.0,
+                                });
+                            } else if changed {
+                                session.apply(Command::SetTrackSend {
+                                    source_track_id: track.id,
+                                    target_return_id: *ret_id,
+                                    amount: cur_amt,
                                 });
                             }
                             if cur_amt > 0.001 {
-                                let is_muted = existing.is_some_and(|s| s.muted);
                                 let pre_btn = egui::Button::new(
                                     RichText::new(if is_pre { "Pre" } else { "Post" })
                                         .small()
@@ -620,7 +636,9 @@ pub fn draw_channel_strip(
                                 .min_size(egui::vec2(28.0, 16.0));
                                 if ui
                                     .add(pre_btn)
-                                    .on_hover_text("Toggle Pre-Fader / Post-Fader send")
+                                    .on_hover_text(format!(
+                                        "Toggle Pre/Post-Fader send to {ret_name}"
+                                    ))
                                     .clicked()
                                 {
                                     session.apply(Command::ToggleTrackSendPreFader {

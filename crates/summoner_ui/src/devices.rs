@@ -658,13 +658,25 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     }
 
                     let defaults = catalog::default_params_for_kind(&node.kind);
-                    egui::Frame::none()
+                    let card_accent = device_accent_color(&node.kind, &pal);
+                    let card_resp = egui::Frame::none()
                         .fill(pal.card)
                         .stroke(Stroke::new(1.0_f32, pal.border))
                         .rounding(Rounding::same(8.0))
                         .inner_margin(egui::Margin::same(10.0))
                         .show(ui, |ui| {
                             ui.set_width(240.0);
+                            // Brushed hardware faceplate accent strip
+                            let (strip_rect, _) = ui.allocate_exact_size(
+                                egui::vec2(240.0, 3.0),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter().rect_filled(
+                                strip_rect,
+                                Rounding::same(1.5),
+                                card_accent,
+                            );
+                            ui.add_space(3.0);
                             ui.horizontal(|ui| {
                                 ui.add(
                                     egui::Label::new(
@@ -925,8 +937,57 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                 });
                             });
                         });
+                    // Subtle rack-mount corner screw dots on the hardware faceplate
+                    let cr = card_resp.response.rect;
+                    let screw_col = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 28);
+                    let screw_core = egui::Color32::from_rgba_unmultiplied(0, 0, 0, 80);
+                    for pt in [
+                        egui::Pos2::new(cr.left() + 6.0, cr.top() + 6.0),
+                        egui::Pos2::new(cr.right() - 6.0, cr.top() + 6.0),
+                        egui::Pos2::new(cr.left() + 6.0, cr.bottom() - 6.0),
+                        egui::Pos2::new(cr.right() - 6.0, cr.bottom() - 6.0),
+                    ] {
+                        ui.painter().circle_filled(pt, 2.2, screw_col);
+                        ui.painter().circle_filled(pt, 1.0, screw_core);
+                    }
                 }
             });
         });
     action
+}
+
+fn device_accent_color(kind: &str, pal: &theme::Palette) -> egui::Color32 {
+    let k = kind.to_ascii_lowercase();
+    if k.contains("synth")
+        || k.contains("drum")
+        || k.contains("kick")
+        || k.contains("snare")
+        || k.contains("hat")
+        || k.contains("bass")
+        || k.contains("sampler")
+        || k.contains("osc")
+        || k.contains("piano")
+    {
+        pal.accent
+    } else if k.contains("filter") || k.contains("eq") || k.contains("formant") {
+        pal.play_green
+    } else if k.contains("comp")
+        || k.contains("limit")
+        || k.contains("sat")
+        || k.contains("dist")
+        || k.contains("clip")
+        || k.contains("drive")
+        || k.contains("gate")
+    {
+        pal.mute_amber
+    } else if k.contains("delay")
+        || k.contains("reverb")
+        || k.contains("chorus")
+        || k.contains("phaser")
+        || k.contains("flanger")
+    {
+        egui::Color32::from_rgb(167, 139, 250)
+    } else {
+        pal.solo_cyan
+    }
 }
