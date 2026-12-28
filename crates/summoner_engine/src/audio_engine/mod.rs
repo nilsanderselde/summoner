@@ -852,17 +852,37 @@ pub fn spawn_live_engine_with_settings(
                     None
                 };
 
-                let mut ctx = ProcessContext::new(sample_rate, bpm, current_frame);
-                ctx.is_playing = is_playing;
-                ctx.param_bus = Some(Arc::clone(&param_bus_audio));
+                let mut ctx_bus = Some(Arc::clone(&param_bus_audio));
 
                 let buf_l = &mut out_l[..frames];
                 let buf_r = &mut out_r[..frames];
                 buf_l.fill(0.0);
                 buf_r.fill(0.0);
 
+                // Sub-block at the offline renderer's exact 64-frame boundary so live
+                // playback matches `render_project_to_wav` event timing sample-for-sample.
+                const OFFLINE_BLOCK_SIZE: usize = 64;
                 let start_time = Instant::now();
-                runner.process_block_with_input(frames, &ctx, in_slices, &mut [buf_l, buf_r]);
+                let mut offset = 0usize;
+                while offset < frames {
+                    let cur = current_frame + offset as u64;
+                    let rem_in_64 = OFFLINE_BLOCK_SIZE - (cur as usize % OFFLINE_BLOCK_SIZE);
+                    let sub = (frames - offset).min(rem_in_64);
+                    let mut sub_ctx = ProcessContext::new(sample_rate, bpm, cur);
+                    sub_ctx.is_playing = is_playing;
+                    sub_ctx.param_bus = ctx_bus.take();
+                    let sub_in: Option<&[&[f32]]> = if has_input {
+                        Some(&[&in_l[offset..offset + sub], &in_r[offset..offset + sub]])
+                    } else {
+                        None
+                    };
+                    let sub_l = &mut buf_l[offset..offset + sub];
+                    let sub_r = &mut buf_r[offset..offset + sub];
+                    runner.process_block_with_input(sub, &sub_ctx, sub_in, &mut [sub_l, sub_r]);
+                    ctx_bus = sub_ctx.param_bus.take();
+                    offset += sub;
+                }
+                let _ = in_slices;
                 meters_cb.record_from_runner(&runner);
 
                 if is_playing && (metronome.enabled || metronome.is_counting_in) {

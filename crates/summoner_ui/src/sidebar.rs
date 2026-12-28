@@ -109,19 +109,21 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                     0.0
                 };
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     if indent > 0.0 {
                         ui.add_space(indent);
                     }
-                    let card_w = (ui.available_width() - indent - 2.0).max(120.0);
+                    let card_w = (ui.available_width() - 14.0).clamp(100.0, 196.0);
                     egui::Frame::none()
                         .fill(frame_fill)
                         .stroke(frame_stroke)
                         .rounding(Rounding::same(6.0))
-                        .inner_margin(egui::Margin::symmetric(6.0, 5.0))
+                        .inner_margin(egui::Margin::symmetric(5.0, 4.0))
                         .show(ui, |ui| {
-                            ui.set_width((card_w - 12.0).max(108.0));
-                            ui.set_max_width((card_w - 12.0).max(108.0));
+                            ui.set_width((card_w - 10.0).max(90.0));
+                            ui.set_max_width((card_w - 10.0).max(90.0));
                             ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
                                 if track.is_folder_track {
                                     let arrow = if state.collapsed_folders.contains(&track.id) {
                                         ">"
@@ -147,7 +149,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: SidebarState<'_>) -> Opti
                                     session.apply(Command::CycleTrackColor { track_id: track.id });
                                 }
 
-                                let name_budget = (card_w - 94.0).clamp(36.0, 112.0);
+                                let name_budget = (card_w - 86.0).clamp(36.0, 118.0);
                                 if *state.renaming_track_id == Some(track.id) {
                                     let resp = ui.add(
                                         egui::TextEdit::singleline(state.rename_buf)
