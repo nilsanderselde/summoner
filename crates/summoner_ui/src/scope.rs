@@ -52,21 +52,56 @@ impl ScopeBuffer {
     }
 }
 
-/// Draw a compact dark oscilloscope panel displaying `scope`.
+/// Draw a recessed CRT/OLED hardware oscilloscope panel displaying `scope`.
 pub fn draw(ui: &mut Ui, scope: &ScopeBuffer, size: Vec2) {
     let pal = theme::palette(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(4.0), pal.bg);
-    p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, pal.border));
 
+    // Recessed phosphor glass screen + bezel
+    p.rect_filled(
+        rect,
+        Rounding::same(5.0),
+        egui::Color32::from_rgb(8, 13, 18),
+    );
+    p.rect_stroke(rect, Rounding::same(5.0), Stroke::new(1.0_f32, pal.border));
+    // Subtle top glass reflection
+    p.line_segment(
+        [
+            Pos2::new(rect.left() + 4.0, rect.top() + 1.5),
+            Pos2::new(rect.right() - 4.0, rect.top() + 1.5),
+        ],
+        Stroke::new(
+            1.0_f32,
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 22),
+        ),
+    );
+
+    // Graticule grid (vertical quarter divisions + horizontal center axis)
+    let grid_stroke = Stroke::new(
+        0.6_f32,
+        egui::Color32::from_rgba_unmultiplied(80, 140, 120, 35),
+    );
+    for frac in [0.25_f32, 0.5, 0.75] {
+        let gx = rect.left() + rect.width() * frac;
+        p.line_segment(
+            [
+                Pos2::new(gx, rect.top() + 2.0),
+                Pos2::new(gx, rect.bottom() - 2.0),
+            ],
+            grid_stroke,
+        );
+    }
     let mid_y = rect.center().y;
     p.line_segment(
         [
             Pos2::new(rect.left() + 2.0, mid_y),
             Pos2::new(rect.right() - 2.0, mid_y),
         ],
-        Stroke::new(1.0_f32, pal.surface),
+        Stroke::new(
+            0.8_f32,
+            egui::Color32::from_rgba_unmultiplied(80, 180, 140, 60),
+        ),
     );
 
     let usable_w = (rect.width() - 4.0).max(1.0);
@@ -78,5 +113,12 @@ pub fn draw(ui: &mut Ui, scope: &ScopeBuffer, size: Vec2) {
         let y = mid_y - scope.samples[idx].clamp(-1.0, 1.0) * half_h;
         points.push(Pos2::new(x, y));
     }
-    p.add(egui::Shape::line(points, Stroke::new(1.5_f32, pal.accent)));
+    let trace_col = pal.play_green;
+    let glow_col =
+        egui::Color32::from_rgba_unmultiplied(trace_col.r(), trace_col.g(), trace_col.b(), 55);
+    p.add(egui::Shape::line(
+        points.clone(),
+        Stroke::new(3.2_f32, glow_col),
+    ));
+    p.add(egui::Shape::line(points, Stroke::new(1.4_f32, trace_col)));
 }
