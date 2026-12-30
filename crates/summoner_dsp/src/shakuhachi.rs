@@ -324,15 +324,15 @@ impl ShakuhachiVoice {
         (freq * meri_kari_mult).clamp(40.0, 4000.0)
     }
 
-    /// Calculate half-bore delay in samples: D_bore = f_s / (2 * f_effective)
+    /// Calculate half-bore delay in samples: D_bore = f_s / (2 * f_effective) - filter lag
     #[inline]
     pub fn calculate_bore_delay_samples(&self) -> f32 {
         let eff_freq = self.effective_frequency();
         let total_period_samples = (self.sample_rate as f32) / eff_freq;
-        // In open-open acoustic pipe with end-corrections, one-way delay is half period minus jet delay
-        let jet_delay = self.air_reed.calculate_jet_delay_samples();
-        let one_way_delay = (total_period_samples * 0.5) - jet_delay * 0.5;
-        one_way_delay.clamp(2.0, (MAX_BORE_DELAY - 4) as f32)
+        // In open-open acoustic pipe, one-way delay is half period minus ~0.5-sample bell lowpass lag.
+        // Do not subtract the parallel air-jet transit delay (which collapses high notes).
+        let one_way_delay = total_period_samples * 0.5 - 0.5;
+        one_way_delay.clamp(4.0, (MAX_BORE_DELAY - 4) as f32)
     }
 
     /// Read fractional delay from circular bore buffer using 4-point Hermite cubic interpolation.
@@ -782,5 +782,63 @@ mod tests {
         let max_val = out_l.iter().fold(0.0f32, |acc, &x| acc.max(x.abs()));
         assert!(max_val > 0.0);
         assert!(max_val <= 1.0);
+    }
+
+    #[test]
+    fn test_shakuhachi_upper_register_bore_delay_no_collapse() {
+        for profile in [
+            ShakuhachiProfile::HonkyokuTraditional,
+            ShakuhachiProfile::ZenMeditative,
+        ] {
+            for vel in [0.3_f32, 1.0_f32] {
+                let mut voice = ShakuhachiVoice::new(48000);
+                let base_pressure = profile.nominal_pressure_pa();
+                // MIDI 62 (D4 ~ 293.66 Hz) -> half-period ~81.73 - 0.5 = ~81.23 samples
+                voice.note_on(62, vel, base_pressure);
+                let d62 = voice.calculate_bore_delay_samples();
+                assert!(
+                    d62 > 75.0 && d62 < 88.0,
+                    "MIDI 62 bore delay out of range for {profile:?} vel={vel}: {d62}"
+                );
+
+                // MIDI 81 (A5 = 880 Hz at 48 kHz) -> half-period ~27.27 - 0.5 = ~26.77 samples
+                voice.note_on(81, vel, base_pressure);
+                let d81 = voice.calculate_bore_delay_samples();
+                assert!(
+                    d81 > 20.0 && d81 < 30.0,
+                    "MIDI 81 bore delay collapsed for {profile:?} vel={vel}: {d81}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_shakuhachi_upper_register_clean_audio() {
+        let mut shakuhachi = Shakuhachi::new(48000);
+        shakuhachi.note_on(81, 0.85); // A5 = 880 Hz
+
+        let total_samples = 4096usize;
+        let mut out_l = vec![0.0f32; total_samples];
+        let mut out_r = vec![0.0f32; total_samples];
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+
+        {
+            let mut slices: [&mut [Sample]; 2] = [&mut out_l, &mut out_r];
+            shakuhachi.process_block(&[], &mut slices, &ctx);
+        }
+
+        let mut sum_sq = 0.0f64;
+        let mut peak = 0.0f32;
+        for &s in &out_l {
+            assert!(s.is_finite(), "non-finite sample in Shakuhachi MIDI 81");
+            let a = s.abs();
+            if a > peak {
+                peak = a;
+            }
+            sum_sq += (s as f64) * (s as f64);
+        }
+        let rms = (sum_sq / total_samples as f64).sqrt();
+        assert!(rms > 0.005, "MIDI 81 RMS too quiet: {rms}");
+        assert!(peak <= 1.0, "MIDI 81 peak exceeded 1.0: {peak}");
     }
 }

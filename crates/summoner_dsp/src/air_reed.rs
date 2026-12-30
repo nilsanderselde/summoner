@@ -263,8 +263,9 @@ impl AirReed {
         // 1. Generate stochastic vortex breath noise
         let raw_noise = self.prng.next_f32();
 
-        // Lowpass filter baseline breath turbulence (subtle airy hiss)
-        let turb_coeff = 0.35;
+        // Lowpass filter baseline breath turbulence (sample-rate invariant ~1800 Hz)
+        let turb_coeff =
+            (2.0 * PI * 1800.0 / (self.sample_rate as f32).max(8000.0)).clamp(0.02, 0.35);
         self.turbulence_filter_state += turb_coeff * (raw_noise - self.turbulence_filter_state);
         let base_turb = self.turbulence_filter_state * self.config.turbulence_gain;
 
@@ -282,8 +283,9 @@ impl AirReed {
             * self.config.murai_iki_intensity
             * (self.blowing_pressure_pa / DEFAULT_PRESSURE_PA).sqrt();
         let formant_out =
-            (b0 * formant_in - a1 * self.formant_filter_state1 - a2 * self.formant_filter_state2)
-                / a0;
+            ((b0 * formant_in - a1 * self.formant_filter_state1 - a2 * self.formant_filter_state2)
+                / a0)
+                .clamp(-1.5, 1.5);
         self.formant_filter_state2 = self.formant_filter_state1;
         self.formant_filter_state1 = formant_out;
 
