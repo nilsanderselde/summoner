@@ -213,6 +213,36 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         label: "Granular Synth",
         category: DeviceCategory::Instrument,
     },
+    DevicePreset {
+        kind: "MultiSamplerNode",
+        label: "SFZ Multi-Sampler",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Sf2SoundFont",
+        label: "SF2 SoundFont",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "SamplerDevice",
+        label: "Studio Sampler",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "DailySampler",
+        label: "Macro Sampler",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "StreamingSamplerNode",
+        label: "Disk Sampler",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "SliceSampler",
+        label: "Beat Slicer",
+        category: DeviceCategory::Instrument,
+    },
 ];
 
 /// Curated audio effects backed by `NodeFactory`.
@@ -240,6 +270,11 @@ pub const QUICK_EFFECTS: &[DevicePreset] = &[
     DevicePreset {
         kind: "EffectReverb",
         label: "Reverb",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "GranularCloudNode",
+        label: "Granular Cloud",
         category: DeviceCategory::Effect,
     },
     DevicePreset {
@@ -563,6 +598,47 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("density".to_string(), 25.0);
             m.insert("spray".to_string(), 0.2);
         }
+        "MultiSamplerNode" | "Sf2SoundFont" | "SamplerNode" => {
+            m.insert("gain".to_string(), 1.0);
+            m.insert("playback_rate".to_string(), 1.0);
+        }
+        "SamplerDevice" => {
+            m.insert("filter_cutoff".to_string(), 1.0);
+            m.insert("filter_res".to_string(), 0.2);
+            m.insert("attack".to_string(), 0.005);
+            m.insert("release".to_string(), 0.4);
+            m.insert("gain".to_string(), 0.8);
+        }
+        "DailySampler" => {
+            m.insert("cutoff".to_string(), 0.9);
+            m.insert("resonance".to_string(), 0.1);
+            m.insert("tune".to_string(), 0.5);
+            m.insert("drive".to_string(), 0.0);
+            m.insert("attack".to_string(), 0.005);
+            m.insert("decay".to_string(), 0.5);
+            m.insert("release".to_string(), 0.35);
+            m.insert("volume".to_string(), 0.8);
+        }
+        "StreamingSamplerNode" => {
+            m.insert("gain".to_string(), 1.0);
+            m.insert("release".to_string(), 0.015);
+        }
+        "SliceSampler" => {
+            m.insert("slice_mode".to_string(), 0.0);
+            m.insert("pitch_semitones".to_string(), 0.0);
+            m.insert("one_shot".to_string(), 1.0);
+        }
+        "GranularCloudNode" => {
+            m.insert("grain_duration_ms".to_string(), 80.0);
+            m.insert("density".to_string(), 20.0);
+            m.insert("scrub_position".to_string(), 0.5);
+            m.insert("spray".to_string(), 0.2);
+            m.insert("dry_wet".to_string(), 0.5);
+            m.insert("freeze".to_string(), 0.0);
+            m.insert("feedback".to_string(), 0.2);
+            m.insert("reverse_probability".to_string(), 0.0);
+            m.insert("stereo_spread".to_string(), 0.5);
+        }
         "Acid303Synth" => {
             m.insert("cutoff".to_string(), 900.0);
             m.insert("resonance".to_string(), 0.65);
@@ -602,15 +678,6 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("shimmer_semitones".to_string(), 0.0);
             m.insert("blur".to_string(), 0.25);
             m.insert("mix".to_string(), 0.5);
-        }
-        "GranularCloudNode" => {
-            m.insert("grain_duration_ms".to_string(), 85.0);
-            m.insert("density".to_string(), 42.0);
-            m.insert("scrub_position".to_string(), 0.5);
-            m.insert("spray".to_string(), 0.2);
-            m.insert("dry_wet".to_string(), 0.5);
-            m.insert("feedback".to_string(), 0.15);
-            m.insert("stereo_spread".to_string(), 0.5);
         }
         "RotarySpeakerNode" => {
             m.insert("drive".to_string(), 3.0);
@@ -749,6 +816,21 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
 }
 
 pub use crate::catalog_params::{known_params_for_kind, param_spec, ParamSpec};
+
+/// Return `true` when `kind` is a sampler/granular/slicer node that accepts an SFZ, SF2, or audio bank file.
+pub fn device_supports_sample_bank(kind: &str) -> bool {
+    matches!(
+        kind,
+        "MultiSamplerNode"
+            | "Sf2SoundFont"
+            | "SamplerDevice"
+            | "DailySampler"
+            | "StreamingSamplerNode"
+            | "SliceSampler"
+            | "GranularCloudNode"
+            | "SamplerNode"
+    )
+}
 
 /// Chromatic pitch-class names.
 pub const NOTE_NAMES: [&str; 12] = [

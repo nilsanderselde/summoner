@@ -938,6 +938,16 @@ impl SignalProcessor for SamplerDevice {
             NodeEvent::SetParam { id: 2, value } => {
                 self.macro_view.gain.value = value.clamp(0.0, 1.0);
             }
+            NodeEvent::SetParam { id: 3, value } => {
+                let v = value.clamp(0.001, 3.0);
+                self.macro_view.amp_attack.value = v;
+                self.amp_env.attack = v;
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                let v = value.clamp(0.01, 5.0);
+                self.macro_view.amp_release.value = v;
+                self.amp_env.release = v;
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }

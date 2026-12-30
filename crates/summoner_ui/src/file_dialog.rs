@@ -48,6 +48,17 @@ pub fn open_audio_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// Prompt the user to choose a sample bank or audio file (SFZ/SF2/WAV/FLAC/OGG/MP3) for a sampler device.
+pub fn open_sampler_bank_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Load Sample Bank / Audio")
+        .add_filter(
+            "Sample Bank / Audio",
+            &["sfz", "sf2", "wav", "flac", "ogg", "mp3"],
+        )
+        .pick_file()
+}
+
 /// Prompt the user to choose a Standard MIDI File (`.mid`/`.midi`).
 pub fn open_midi_file() -> Option<PathBuf> {
     rfd::FileDialog::new()

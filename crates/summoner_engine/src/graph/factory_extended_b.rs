@@ -109,7 +109,52 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
             "LoopSlicerNode",
             "SampleSlicerNode",
         ],
-        create: |_config, sample_rate| Box::new(summoner_dsp::SliceSamplerNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node =
+                if let Some(buf) = super::sampler_loader::load_single_sample_buffer(config) {
+                    let sens = p
+                        .get("sensitivity")
+                        .copied()
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.35)
+                        .clamp(0.05, 0.99);
+                    summoner_dsp::SliceSamplerNode::from_buffer(buf, sens)
+                } else {
+                    summoner_dsp::SliceSamplerNode::new(sample_rate)
+                };
+            let ctx = summoner_core::node::ProcessContext::new(sample_rate, 120.0, 0);
+            if let Some(&v) = p
+                .get("slice_mode")
+                .or_else(|| p.get("mode"))
+                .filter(|v| v.is_finite())
+            {
+                summoner_core::node::AudioNode::handle_event(
+                    &mut node,
+                    &summoner_core::node::NodeEvent::SetParam { id: 0, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p
+                .get("pitch_semitones")
+                .or_else(|| p.get("semitones"))
+                .filter(|v| v.is_finite())
+            {
+                summoner_core::node::AudioNode::handle_event(
+                    &mut node,
+                    &summoner_core::node::NodeEvent::SetParam { id: 1, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("one_shot").filter(|v| v.is_finite()) {
+                summoner_core::node::AudioNode::handle_event(
+                    &mut node,
+                    &summoner_core::node::NodeEvent::SetParam { id: 2, value: v },
+                    &ctx,
+                );
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "ChiptuneSynth",

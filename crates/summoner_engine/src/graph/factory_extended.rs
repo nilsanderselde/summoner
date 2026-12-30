@@ -72,63 +72,80 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SamplerDevice",
         aliases: &[],
-        create: |_config, sample_rate| {
-            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
-            let base_dir = if std::path::Path::new("samples").exists() {
-                std::path::Path::new("samples")
-            } else {
-                std::path::Path::new(".")
-            };
-            summoner_dsp::sampler::load_bank_buffers(&mut bank, base_dir);
-            bank.ensure_default_fallback(sample_rate);
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::SamplerDevice::new(
-                bank,
-            )))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let bank = super::sampler_loader::load_multi_sample_bank(config, sample_rate, false);
+            let mut dev = summoner_dsp::SamplerDevice::new(bank);
+            if let Some(&v) = p
+                .get("filter_cutoff")
+                .or_else(|| p.get("cutoff"))
+                .filter(|v| v.is_finite())
+            {
+                dev.macro_view.filter_cutoff.value = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("filter_res")
+                .or_else(|| p.get("resonance"))
+                .filter(|v| v.is_finite())
+            {
+                dev.macro_view.filter_res.value = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("gain").filter(|v| v.is_finite()) {
+                dev.macro_view.gain.value = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("attack")
+                .or_else(|| p.get("amp_attack"))
+                .filter(|v| v.is_finite())
+            {
+                let c = v.clamp(0.001, 3.0);
+                dev.macro_view.amp_attack.value = c;
+                dev.amp_env.attack = c;
+            }
+            if let Some(&v) = p
+                .get("release")
+                .or_else(|| p.get("amp_release"))
+                .filter(|v| v.is_finite())
+            {
+                let c = v.clamp(0.01, 5.0);
+                dev.macro_view.amp_release.value = c;
+                dev.amp_env.release = c;
+            }
+            Box::new(ProcessorNodeAdapter::new(dev))
         },
     },
     NodeRegistration {
         canonical: "MultiSamplerNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
-            let base_dir = if std::path::Path::new("samples").exists() {
-                std::path::Path::new("samples")
-            } else {
-                std::path::Path::new(".")
-            };
-            summoner_dsp::sampler::load_bank_buffers(&mut bank, base_dir);
-            bank.ensure_default_fallback(sample_rate);
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::sampler::MultiSamplerNode::new(bank),
-            ))
+        create: |config, sample_rate| {
+            let bank = super::sampler_loader::load_multi_sample_bank(config, sample_rate, false);
+            let mut node = summoner_dsp::sampler::MultiSamplerNode::new(bank);
+            if let Some(&v) = config
+                .params
+                .get("gain")
+                .or_else(|| config.params.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.master_gain = v.clamp(0.0, 2.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
         canonical: "Sf2SoundFont",
         aliases: &["SoundFontNode", "SfzSampler"],
         create: |config, sample_rate| {
-            let mut bank = if let Some(ref ps) = config.plugin_state {
-                let path = std::path::Path::new(&ps.plugin_path);
-                if !ps.plugin_path.is_empty() && path.exists() {
-                    if let Ok(bytes) = std::fs::read(path) {
-                        if let Ok(sf2) = summoner_dsp::Sf2SoundFont::parse(&bytes) {
-                            summoner_dsp::sampler::MultiSampleBank::from_sf2(&sf2, sample_rate)
-                        } else {
-                            summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
-                        }
-                    } else {
-                        summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
-                    }
-                } else {
-                    summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
-                }
-            } else {
-                summoner_dsp::sampler::MultiSampleBank::new_default_gm_bank(sample_rate)
-            };
-            bank.ensure_default_fallback(sample_rate);
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::sampler::MultiSamplerNode::new(bank),
-            ))
+            let bank = super::sampler_loader::load_multi_sample_bank(config, sample_rate, true);
+            let mut node = summoner_dsp::sampler::MultiSamplerNode::new(bank);
+            if let Some(&v) = config
+                .params
+                .get("gain")
+                .or_else(|| config.params.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.master_gain = v.clamp(0.0, 2.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
@@ -1166,23 +1183,54 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "DailySampler",
         aliases: &[],
-        create: |_config, sample_rate| {
-            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
-            bank.ensure_default_fallback(sample_rate);
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::DailySampler::new(
-                bank,
-            )))
+        create: |config, sample_rate| {
+            let bank = super::sampler_loader::load_multi_sample_bank(config, sample_rate, false);
+            let mut node = summoner_dsp::DailySampler::new(bank);
+            let p = &config.params;
+            for (idx, keys) in [
+                (0, ["cutoff", "cutoff"].as_slice()),
+                (1, ["resonance", "resonance"].as_slice()),
+                (2, ["tune", "tune"].as_slice()),
+                (3, ["drive", "drive"].as_slice()),
+                (4, ["attack", "attack"].as_slice()),
+                (5, ["decay", "decay"].as_slice()),
+                (6, ["release", "release"].as_slice()),
+                (7, ["volume", "gain"].as_slice()),
+            ] {
+                if let Some(&v) = keys
+                    .iter()
+                    .find_map(|k| p.get(*k))
+                    .filter(|v| v.is_finite())
+                {
+                    node.macros.set_macro(idx, v.clamp(0.0, 1.0));
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
         canonical: "StreamingSamplerNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            let mut bank = summoner_dsp::StreamingSampleBank::new();
-            bank.ensure_default_fallback(sample_rate);
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::StreamingSamplerNode::new(std::sync::Arc::new(bank)),
-            ))
+        create: |config, sample_rate| {
+            let bank = super::sampler_loader::load_streaming_bank(config, sample_rate);
+            let mut node = summoner_dsp::StreamingSamplerNode::new(std::sync::Arc::new(bank));
+            if let Some(&v) = config
+                .params
+                .get("gain")
+                .or_else(|| config.params.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.master_gain = v.clamp(0.0, 2.0);
+            }
+            if let Some(&v) = config
+                .params
+                .get("release")
+                .or_else(|| config.params.get("release_sec"))
+                .filter(|v| v.is_finite())
+            {
+                node.release_sec = v.clamp(0.002, 4.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
@@ -1190,6 +1238,9 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, sample_rate| {
             let mut node = summoner_dsp::GranularCloudNode::new_with_fallback(sample_rate);
+            if let Some(buf) = super::sampler_loader::load_single_sample_buffer(config) {
+                node.load_sample_buffer(buf);
+            }
             if let Some(&v) = config.params.get("grain_duration_ms") {
                 node.grain_duration_ms = v.clamp(5.0, 500.0);
             }

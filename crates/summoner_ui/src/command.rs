@@ -666,6 +666,11 @@ pub enum Command {
         target: DeviceTarget,
         node_idx: usize,
     },
+    SetDeviceSamplePath {
+        target: DeviceTarget,
+        node_idx: usize,
+        path: Option<String>,
+    },
     RandomizeDeviceParams {
         target: DeviceTarget,
         node_idx: usize,

@@ -13,6 +13,7 @@ mod factory_extended;
 mod factory_extended_b;
 mod pdc;
 mod runner;
+mod sampler_loader;
 mod schedule;
 mod schedule_params;
 #[cfg(test)]

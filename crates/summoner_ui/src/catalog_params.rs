@@ -109,12 +109,38 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "mallet_hardness"
             | "bow_pressure"
             | "wah_mix"
+            | "filter_cutoff"
+            | "filter_res"
+            | "tune"
+            | "volume"
+            | "one_shot"
     ) {
         ParamSpec {
             min: 0.0,
             max: 1.0,
             logarithmic: false,
             unit: "",
+        }
+    } else if lower == "playback_rate" {
+        ParamSpec {
+            min: 0.25,
+            max: 4.0,
+            logarithmic: true,
+            unit: "x",
+        }
+    } else if lower == "slice_mode" {
+        ParamSpec {
+            min: 0.0,
+            max: 4.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "pitch_semitones" {
+        ParamSpec {
+            min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "st",
         }
     } else if lower == "profile" {
         ParamSpec {
@@ -695,6 +721,20 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         ],
         "Koto" => &["oshi_ite", "hiki_iro", "bridge_offset"],
         "GranularSynthNode" => &["grain_size_ms", "density", "spray"],
+        "MultiSamplerNode" | "Sf2SoundFont" | "SamplerNode" => &["gain", "playback_rate"],
+        "SamplerDevice" => &["filter_cutoff", "filter_res", "attack", "release", "gain"],
+        "DailySampler" => &[
+            "cutoff",
+            "resonance",
+            "tune",
+            "drive",
+            "attack",
+            "decay",
+            "release",
+            "volume",
+        ],
+        "StreamingSamplerNode" => &["gain", "release"],
+        "SliceSampler" => &["slice_mode", "pitch_semitones", "one_shot"],
         "Acid303Synth" => &[
             "cutoff",
             "resonance",

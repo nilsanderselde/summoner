@@ -847,3 +847,42 @@ fn apply_midi_cc_master_nodes_master_gain_and_track_send_level() {
     // Malformed master node index is ignored safely
     assert!(!crate::session_routing::apply_midi_cc(&mut s, 0, 24, 127));
 }
+
+#[test]
+fn set_device_sample_path_undo_redo_and_graph_runner() {
+    let mut s = Session::new(crate::session_starter::starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    s.apply(Command::AddDevice {
+        target: DeviceTarget::Track(tid),
+        kind: "MultiSamplerNode".to_string(),
+    });
+    let node_idx = s.project.tracks[0].nodes.len() - 1;
+    assert!(s.project.tracks[0].nodes[node_idx].plugin_state.is_none());
+
+    s.apply(Command::SetDeviceSamplePath {
+        target: DeviceTarget::Track(tid),
+        node_idx,
+        path: Some("samples/piano.sfz".to_string()),
+    });
+    let ps = s.project.tracks[0].nodes[node_idx]
+        .plugin_state
+        .as_ref()
+        .expect("plugin_state should be set");
+    assert_eq!(ps.plugin_name, "piano.sfz");
+    assert_eq!(ps.format, "sample_bank");
+    assert_eq!(ps.plugin_path, "samples/piano.sfz");
+
+    let _runner = summoner_engine::GraphRunner::new(&s.project);
+
+    s.undo();
+    assert!(s.project.tracks[0].nodes[node_idx].plugin_state.is_none());
+    s.redo();
+    assert!(s.project.tracks[0].nodes[node_idx].plugin_state.is_some());
+
+    s.apply(Command::SetDeviceSamplePath {
+        target: DeviceTarget::Track(tid),
+        node_idx,
+        path: None,
+    });
+    assert!(s.project.tracks[0].nodes[node_idx].plugin_state.is_none());
+}

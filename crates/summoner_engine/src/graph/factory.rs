@@ -388,10 +388,20 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SamplerNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(SamplerNode::new_with_fallback(
-                sample_rate,
-            )))
+        create: |config, sample_rate| {
+            let mut node = SamplerNode::new_with_fallback(sample_rate);
+            if let Some(buf) = super::sampler_loader::load_single_sample_buffer(config) {
+                node.set_buffer(buf);
+            }
+            if let Some(&v) = config
+                .params
+                .get("gain")
+                .or_else(|| config.params.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.master_gain = v.clamp(0.0, 2.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {

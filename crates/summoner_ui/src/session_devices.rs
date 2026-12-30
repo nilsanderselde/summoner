@@ -403,3 +403,49 @@ pub fn remove_device_param(
     };
     node.params.remove(&param).is_some()
 }
+
+pub fn set_device_sample_path(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+    path: Option<String>,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(node) = nodes.get_mut(node_idx) else {
+        return false;
+    };
+    match path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
+        Some(p) => {
+            if node
+                .plugin_state
+                .as_ref()
+                .is_some_and(|ps| ps.plugin_path == p && ps.format == "sample_bank")
+            {
+                return false;
+            }
+            let name = std::path::Path::new(&p)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(&p)
+                .to_string();
+            node.plugin_state = Some(summoner_project::schema::PluginStateConfig {
+                plugin_name: name,
+                plugin_path: p,
+                format: "sample_bank".to_string(),
+                is_bypassed: false,
+                state_base64: String::new(),
+                parameters: std::collections::HashMap::new(),
+            });
+            true
+        }
+        None => {
+            if node.plugin_state.is_none() {
+                return false;
+            }
+            node.plugin_state = None;
+            true
+        }
+    }
+}

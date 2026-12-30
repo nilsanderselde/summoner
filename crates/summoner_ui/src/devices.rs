@@ -780,6 +780,50 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                         });
                                     }
                                 });
+                                if catalog::device_supports_sample_bank(&node.kind) {
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        let bank_label = node
+                                            .plugin_state
+                                            .as_ref()
+                                            .and_then(|ps| {
+                                                std::path::Path::new(&ps.plugin_path)
+                                                    .file_name()
+                                                    .and_then(|n| n.to_str())
+                                            })
+                                            .unwrap_or("Built-in Bank");
+                                        ui.label(
+                                            RichText::new(bank_label).small().color(pal.text_muted),
+                                        );
+                                        if ui
+                                            .small_button("Load...")
+                                            .on_hover_text("Load .sfz / .sf2 / .wav / .flac bank")
+                                            .clicked()
+                                        {
+                                            if let Some(path) =
+                                                crate::file_dialog::open_sampler_bank_file()
+                                            {
+                                                session.apply(Command::SetDeviceSamplePath {
+                                                    target,
+                                                    node_idx: i,
+                                                    path: Some(path.to_string_lossy().to_string()),
+                                                });
+                                            }
+                                        }
+                                        if node.plugin_state.is_some()
+                                            && ui
+                                                .small_button("x")
+                                                .on_hover_text("Revert to built-in sample bank")
+                                                .clicked()
+                                        {
+                                            session.apply(Command::SetDeviceSamplePath {
+                                                target,
+                                                node_idx: i,
+                                                path: None,
+                                            });
+                                        }
+                                    });
+                                }
                                 ui.separator();
 
                                 let mut keys: Vec<String> = node.params.keys().cloned().collect();
