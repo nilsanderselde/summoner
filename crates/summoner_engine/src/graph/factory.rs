@@ -869,10 +869,31 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "MultiChannelSpectralEqualizerNode",
         aliases: &["SpectralEqualizer"],
-        create: |_config, sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::MultiChannelSpectralEqualizerNode::new(sample_rate, 2, 8),
-            ))
+        create: |config, sample_rate| {
+            let num_bands = config
+                .params
+                .get("num_bands")
+                .copied()
+                .filter(|v| v.is_finite())
+                .map(|v| (v.round() as usize).clamp(4, 32))
+                .unwrap_or(8);
+            let mut eq =
+                summoner_dsp::MultiChannelSpectralEqualizerNode::new(sample_rate, 2, num_bands);
+            for (k, &v) in &config.params {
+                if !v.is_finite() {
+                    continue;
+                }
+                if let Some(idx) = k
+                    .strip_prefix("band_")
+                    .and_then(|r| r.strip_suffix("_gain"))
+                    .and_then(|s| s.parse::<usize>().ok())
+                {
+                    if idx < eq.num_bands {
+                        eq.set_band_gain(idx, v);
+                    }
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(eq))
         },
     },
     NodeRegistration {
@@ -1062,7 +1083,10 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             let drive = *params.get("drive").unwrap_or(&1.5);
             let mut node = summoner_dsp::ConsoleEmulationNode::new(mode, drive);
             if let Some(&warmth) = params.get("warmth") {
-                node.warmth = warmth;
+                if warmth.is_finite() {
+                    node.warmth = warmth.clamp(0.0, 1.0);
+                    node.update_filters();
+                }
             }
             if let Some(&iron) = params
                 .get("transformer_iron")

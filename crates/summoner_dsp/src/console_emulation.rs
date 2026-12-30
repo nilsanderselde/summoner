@@ -276,6 +276,10 @@ impl SignalProcessor for ConsoleEmulationNode {
         "ConsoleEmulationNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         input: &[&[Sample]],
@@ -368,12 +372,19 @@ impl AudioNode for ConsoleEmulationNode {
                 return;
             }
             match id {
-                0 => self.drive = value.clamp(0.0, 4.0),
+                0 => self.drive = value.clamp(0.0, 10.0),
                 1 => self.dry_wet = value.clamp(0.0, 1.0),
-                2 => self.warmth = value.clamp(0.0, 1.0),
+                2 => {
+                    self.warmth = value.clamp(0.0, 1.0);
+                    self.update_filters();
+                }
                 3 => self.transformer_iron = value.clamp(0.0, 1.0),
                 4 => self.crosstalk = value.clamp(0.0, 1.0),
                 5 => self.output_gain = value.clamp(0.0, 2.0),
+                6 => {
+                    self.mode = ConsoleMode::from_f32(value);
+                    self.update_filters();
+                }
                 _ => {}
             }
         }
@@ -441,5 +452,66 @@ mod tests {
             (out_neve[127] - out_api[127]).abs() > 0.001,
             "Neve and API modes should have distinct transfer characteristics"
         );
+    }
+
+    #[test]
+    fn test_console_emulation_mode_and_warmth_automation_via_adapter() {
+        use crate::traits::ProcessorNodeAdapter;
+        use summoner_core::node::NodeEvent;
+
+        let mut node = ProcessorNodeAdapter::new(ConsoleEmulationNode::default());
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let input_sig: Vec<f32> = (0..256).map(|i| (i as f32 * 0.08).sin() * 0.45).collect();
+        let mut out_neve_warm = [0.0f32; 256];
+        let mut out_neve_cold = [0.0f32; 256];
+        let mut out_ssl = [0.0f32; 256];
+        let mut out_api = [0.0f32; 256];
+
+        {
+            let _guard = AllocGuard::new();
+            node.handle_event(&NodeEvent::SetParam { id: 6, value: 0.0 }, &ctx);
+            node.handle_event(&NodeEvent::SetParam { id: 2, value: 1.0 }, &ctx);
+            node.process(&[&input_sig[..]], &mut [&mut out_neve_warm[..]], &ctx);
+
+            node.handle_event(&NodeEvent::SetParam { id: 2, value: 0.0 }, &ctx);
+            node.process(&[&input_sig[..]], &mut [&mut out_neve_cold[..]], &ctx);
+
+            node.handle_event(&NodeEvent::SetParam { id: 6, value: 1.0 }, &ctx);
+            node.handle_event(&NodeEvent::SetParam { id: 2, value: 0.8 }, &ctx);
+            node.process(&[&input_sig[..]], &mut [&mut out_ssl[..]], &ctx);
+
+            node.handle_event(&NodeEvent::SetParam { id: 6, value: 2.0 }, &ctx);
+            node.process(&[&input_sig[..]], &mut [&mut out_api[..]], &ctx);
+        }
+
+        let diff_warmth: f32 = out_neve_warm
+            .iter()
+            .zip(&out_neve_cold)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        let diff_ssl: f32 = out_neve_warm
+            .iter()
+            .zip(&out_ssl)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        let diff_api: f32 = out_ssl
+            .iter()
+            .zip(&out_api)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+
+        assert!(
+            diff_warmth > 0.1,
+            "warmth automation must update filter response"
+        );
+        assert!(
+            diff_ssl > 0.5,
+            "switching Neve->SSL via SetParam 6 must change output"
+        );
+        assert!(
+            diff_api > 0.5,
+            "switching SSL->API via SetParam 6 must change output"
+        );
+        assert!(out_api.iter().all(|s| s.is_finite()));
     }
 }

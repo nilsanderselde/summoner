@@ -372,6 +372,71 @@ pub const QUICK_EFFECTS: &[DevicePreset] = &[
         label: "Wavefolder",
         category: DeviceCategory::Effect,
     },
+    DevicePreset {
+        kind: "BiquadFilter",
+        label: "Biquad Filter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "FilterComb",
+        label: "Comb Filter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "MultiChannelSpectralEqualizerNode",
+        label: "8-Band Spectral EQ",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "MidSideNode",
+        label: "Mid/Side Imager",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "TruePeakLimiter",
+        label: "True-Peak Limiter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "MultibandCompressorNode",
+        label: "3-Band Compressor",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "MultibandCompressor8Node",
+        label: "8-Band Maximizer",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "MultibandDynamicsProcessor",
+        label: "4-Band Master Dyn",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "NoiseGateNode",
+        label: "Noise Gate",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "DeesserNode",
+        label: "De-Esser",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "ConsoleEmulationNode",
+        label: "Analog Console",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "HarmonicExciterNode",
+        label: "Harmonic Exciter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "NamAmpNode",
+        label: "NAM Neural Amp",
+        category: DeviceCategory::Effect,
+    },
 ];
 
 /// Category tabs for browsing all registered `NodeFactory` devices.
@@ -428,9 +493,38 @@ impl DeviceBrowserFilter {
                     || low.contains("brass")
                     || low.contains("vocal")
                     || low.contains("bell")
+                    || low.contains("violin")
+                    || low.contains("viola")
+                    || low.contains("cello")
+                    || low.contains("doublebass")
+                    || low.contains("clarinet")
+                    || low.contains("saxophone")
+                    || low.contains("oboe")
+                    || low.contains("bassoon")
+                    || low.contains("shakuhachi")
+                    || low.contains("woodwind")
+                    || low.contains("reed")
+                    || low.contains("guitar")
+                    || low.contains("banjo")
+                    || low.contains("hurdy")
+                    || low.contains("armonica")
+                    || low.contains("glottal")
+                    || low.contains("membrane")
+                    || low.contains("idiophone")
+                    || low.contains("modal")
+                    || low.contains("soundfont")
+                    || low.contains("sf2")
+                    || low.contains("slicer")
+                    || low.contains("slicesampler")
+                    || low.contains("aether")
+                    || low.contains("fmoperator")
             }
             DeviceBrowserFilter::Filters => {
-                low.contains("filter") || low.contains("eq") || low.contains("formant")
+                low.contains("filter")
+                    || low.contains("eq")
+                    || low.contains("formant")
+                    || low.contains("wah")
+                    || low.contains("comb")
             }
             DeviceBrowserFilter::Dynamics => {
                 low.contains("comp")
@@ -439,6 +533,7 @@ impl DeviceBrowserFilter {
                     || low.contains("deess")
                     || low.contains("transient")
                     || low.contains("autogain")
+                    || low.contains("dynamics")
             }
             DeviceBrowserFilter::Space => {
                 low.contains("reverb")
@@ -448,6 +543,15 @@ impl DeviceBrowserFilter {
                     || low.contains("phaser")
                     || low.contains("rotary")
                     || low.contains("pitchshift")
+                    || low.contains("plate")
+                    || low.contains("spring")
+                    || low.contains("spatial")
+                    || low.contains("binaural")
+                    || low.contains("midside")
+                    || low.contains("granularcloud")
+                    || low.contains("spectralfreeze")
+                    || low.contains("shifter")
+                    || low.contains("ringmod")
             }
             DeviceBrowserFilter::Drive => {
                 low.contains("dist")
@@ -458,6 +562,9 @@ impl DeviceBrowserFilter {
                     || low.contains("crush")
                     || low.contains("amp")
                     || low.contains("exciter")
+                    || low.contains("console")
+                    || low.contains("glitch")
+                    || low.contains("tapestop")
             }
         }
     }
@@ -750,9 +857,24 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("freq".to_string(), 220.0);
             m.insert("morph".to_string(), 0.35);
         }
-        "FilterSVF" | "FilterLadder" | "FilterComb" | "BiquadFilter" => {
+        "FilterSVF" | "FilterLadder" => {
             m.insert("cutoff".to_string(), 1800.0);
             m.insert("resonance".to_string(), 0.35);
+        }
+        "BiquadFilter" => {
+            m.insert("cutoff".to_string(), 1800.0);
+            m.insert("q".to_string(), 0.707);
+            m.insert("gain_db".to_string(), 0.0);
+            m.insert("filter_type".to_string(), 0.0);
+        }
+        "FilterComb" => {
+            m.insert("freq".to_string(), 440.0);
+            m.insert("feedback".to_string(), 0.5);
+        }
+        "MultiChannelSpectralEqualizerNode" => {
+            for idx in 0..8 {
+                m.insert(format!("band_{idx}_gain"), 0.0);
+            }
         }
         "ParametricEqNode" => {
             m.insert("band_0_freq".to_string(), 60.0);
@@ -855,6 +977,25 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("threshold".to_string(), -1.0);
             m.insert("release".to_string(), 50.0);
         }
+        "TruePeakLimiter" => {
+            m.insert("threshold_db".to_string(), -1.0);
+            m.insert("ceiling_db".to_string(), -0.1);
+            m.insert("knee_db".to_string(), 1.5);
+            m.insert("release_ms".to_string(), 50.0);
+            m.insert("isp_protection".to_string(), 1.0);
+        }
+        "MultibandDynamicsProcessor" => {
+            m.insert("master_output_gain_db".to_string(), 0.0);
+            m.insert("master_dry_wet".to_string(), 1.0);
+            m.insert("low_mid_freq".to_string(), 120.0);
+            m.insert("mid_freq".to_string(), 1200.0);
+            m.insert("mid_high_freq".to_string(), 6000.0);
+            m.insert("low_threshold".to_string(), -18.0);
+            m.insert("low_mid_threshold".to_string(), -16.0);
+            m.insert("high_mid_threshold".to_string(), -14.0);
+            m.insert("high_threshold".to_string(), -12.0);
+            m.insert("saturation_drive".to_string(), 0.15);
+        }
         "NoiseGateNode" => {
             m.insert("threshold".to_string(), -40.0);
             m.insert("ratio".to_string(), 8.0);
@@ -927,336 +1068,7 @@ pub fn device_supports_sample_bank(kind: &str) -> bool {
     )
 }
 
-/// Chromatic pitch-class names.
-pub const NOTE_NAMES: [&str; 12] = [
-    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-];
-
-/// Scale choices shown in the Sequencer and Devices harmony controls.
-pub const SCALE_TYPES: &[&str] = &[
-    "Major",
-    "Minor",
-    "Dorian",
-    "Phrygian",
-    "Lydian",
-    "Mixolydian",
-    "Pentatonic",
-    "WholeTone",
-    "Chromatic",
-];
-
-/// Format a MIDI note number (e.g. `60.0` -> `"C4"`, `60.5` -> `"C4+50c"`).
-pub fn midi_note_name(note: f64) -> String {
-    let nearest = note.round() as i32;
-    let cents = ((note - nearest as f64) * 100.0).round() as i32;
-    let pitch_class = nearest.rem_euclid(12) as usize;
-    let octave = nearest.div_euclid(12) - 1;
-    if cents == 0 {
-        format!("{}{}", NOTE_NAMES[pitch_class], octave)
-    } else {
-        format!("{}{}{:+}c", NOTE_NAMES[pitch_class], octave, cents)
-    }
-}
-
-fn scale_intervals(scale_type: &str) -> Option<&'static [i32]> {
-    match scale_type {
-        "Major" => Some(&[0, 2, 4, 5, 7, 9, 11]),
-        "Minor" => Some(&[0, 2, 3, 5, 7, 8, 10]),
-        "Dorian" => Some(&[0, 2, 3, 5, 7, 9, 10]),
-        "Phrygian" => Some(&[0, 1, 3, 5, 7, 8, 10]),
-        "Lydian" => Some(&[0, 2, 4, 6, 7, 9, 11]),
-        "Mixolydian" => Some(&[0, 2, 4, 5, 7, 9, 10]),
-        "Pentatonic" => Some(&[0, 2, 4, 7, 9]),
-        "WholeTone" => Some(&[0, 2, 4, 6, 8, 10]),
-        "Chromatic" => None,
-        _ => Some(&[0, 2, 4, 5, 7, 9, 11]),
-    }
-}
-
-/// One-click track template entry for `+ Track ▾` menus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackTemplate {
-    pub label: &'static str,
-    pub default_name: &'static str,
-    pub instrument: &'static str,
-}
-
-/// Starter track templates shown in Mixer and Track sidebar menus.
-pub const QUICK_TRACK_TEMPLATES: &[TrackTemplate] = &[
-    TrackTemplate {
-        label: "Synth Lead",
-        default_name: "Lead",
-        instrument: "AetherSynth",
-    },
-    TrackTemplate {
-        label: "Sub Bass",
-        default_name: "Bass",
-        instrument: "CyberpunkSubSynth",
-    },
-    TrackTemplate {
-        label: "Warm Pad",
-        default_name: "Pad",
-        instrument: "AtmosphericPadSynth",
-    },
-    TrackTemplate {
-        label: "Drums",
-        default_name: "Drums",
-        instrument: "DrumMachineDevice",
-    },
-    TrackTemplate {
-        label: "Electric Piano",
-        default_name: "Keys",
-        instrument: "ElectricPianoNode",
-    },
-    TrackTemplate {
-        label: "Pluck",
-        default_name: "Pluck",
-        instrument: "PluckSynth",
-    },
-    TrackTemplate {
-        label: "Empty Track",
-        default_name: "Track",
-        instrument: "",
-    },
-];
-
-/// One-click device signal chain preset for the Devices picker.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DeviceChainPreset {
-    pub label: &'static str,
-    pub kinds: &'static [&'static str],
-}
-
-/// Starter instrument+FX chains for tracks.
-pub const QUICK_TRACK_CHAINS: &[DeviceChainPreset] = &[
-    DeviceChainPreset {
-        label: "Acid Lead",
-        kinds: &[
-            "AetherSynth",
-            "FilterLadder",
-            "DistortionNode",
-            "EffectDelay",
-        ],
-    },
-    DeviceChainPreset {
-        label: "Warm Pad",
-        kinds: &[
-            "AtmosphericPadSynth",
-            "FilterSVF",
-            "EffectChorus",
-            "EffectReverb",
-        ],
-    },
-    DeviceChainPreset {
-        label: "Sub Bass",
-        kinds: &["CyberpunkSubSynth", "TubeSaturationNode", "CompressorNode"],
-    },
-    DeviceChainPreset {
-        label: "Lo-Fi Keys",
-        kinds: &[
-            "ElectricPianoNode",
-            "BitcrusherNode",
-            "TapeSaturationNode",
-            "EffectReverb",
-        ],
-    },
-    DeviceChainPreset {
-        label: "Punchy Drums",
-        kinds: &["DrumMachineDevice", "CompressorNode", "TapeSaturationNode"],
-    },
-];
-
-/// Starter insert chains for the Master bus.
-pub const QUICK_MASTER_CHAINS: &[DeviceChainPreset] = &[
-    DeviceChainPreset {
-        label: "Master Glue",
-        kinds: &["ParametricEqNode", "CompressorNode", "LimiterNode"],
-    },
-    DeviceChainPreset {
-        label: "Tape Warmth",
-        kinds: &["TapeSaturationNode", "LimiterNode"],
-    },
-];
-
-/// Starter FX return track templates shown in Mixer and Track sidebar menus.
-pub const QUICK_RETURN_TEMPLATES: &[TrackTemplate] = &[
-    TrackTemplate {
-        label: "Reverb Return",
-        default_name: "Reverb Ret",
-        instrument: "EffectReverb",
-    },
-    TrackTemplate {
-        label: "Delay Return",
-        default_name: "Delay Ret",
-        instrument: "EffectDelay",
-    },
-    TrackTemplate {
-        label: "Chorus Return",
-        default_name: "Chorus Ret",
-        instrument: "EffectChorus",
-    },
-];
-
-/// First-class tuning choices combining N-EDO and Scala preset scales.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TuningChoice {
-    pub label: &'static str,
-    pub edo: Option<u32>,
-    pub scl_preset: Option<&'static str>,
-}
-
-/// Curated tuning systems exposed in Sequencer and Devices.
-pub const TUNING_CHOICES: &[TuningChoice] = &[
-    TuningChoice {
-        label: "12-TET",
-        edo: None,
-        scl_preset: None,
-    },
-    TuningChoice {
-        label: "19-EDO",
-        edo: Some(19),
-        scl_preset: None,
-    },
-    TuningChoice {
-        label: "24-EDO",
-        edo: Some(24),
-        scl_preset: None,
-    },
-    TuningChoice {
-        label: "31-EDO",
-        edo: Some(31),
-        scl_preset: None,
-    },
-    TuningChoice {
-        label: "Bohlen-Pierce",
-        edo: Some(13),
-        scl_preset: Some("preset:bohlen-pierce"),
-    },
-    TuningChoice {
-        label: "5-Limit JI",
-        edo: None,
-        scl_preset: Some("preset:ji-5limit"),
-    },
-    TuningChoice {
-        label: "Carlos Alpha",
-        edo: None,
-        scl_preset: Some("preset:carlos-alpha"),
-    },
-];
-
-/// Return a compact display label for a track's active tuning configuration.
-pub fn active_tuning_label(edo: Option<u32>, scl_path: Option<&str>) -> String {
-    if let Some(choice) = TUNING_CHOICES
-        .iter()
-        .find(|c| c.edo == edo && c.scl_preset == scl_path)
-    {
-        return choice.label.to_string();
-    }
-    if let Some(p) = scl_path {
-        return p.strip_prefix("preset:").unwrap_or(p).to_string();
-    }
-    if let Some(e) = edo {
-        return format!("{e}-EDO");
-    }
-    "12-TET".to_string()
-}
-
-/// Supported time signatures shown in the top transport bar.
-pub const TIME_SIGNATURES: &[&str] = &["4/4", "3/4", "5/4", "6/8", "7/8"];
-
-/// Convert a `"N/D"` time signature into quarter-note beats per bar (defaults to `4.0`).
-pub fn beats_per_bar(time_sig: &str) -> f64 {
-    if let Some((num_s, den_s)) = time_sig.split_once('/') {
-        if let (Ok(num), Ok(den)) = (num_s.trim().parse::<u32>(), den_s.trim().parse::<u32>()) {
-            if num > 0 && den > 0 {
-                return num as f64 * (4.0 / den as f64);
-            }
-        }
-    }
-    4.0
-}
-
-/// Pitch classes (`0..12`) belonging to `scale_type` rooted at `root_note`.
-pub fn scale_pitch_classes(root_note: u8, scale_type: &str) -> Vec<u8> {
-    let root = root_note % 12;
-    let Some(intervals) = scale_intervals(scale_type) else {
-        return (0..12).collect();
-    };
-    intervals
-        .iter()
-        .map(|&iv| ((root as i32 + iv).rem_euclid(12)) as u8)
-        .collect()
-}
-
-/// Returns `true` when `midi_note` belongs to the given scale and root.
-pub fn is_note_in_scale(midi_note: i32, root_note: u8, scale_type: &str) -> bool {
-    let Some(intervals) = scale_intervals(scale_type) else {
-        return true;
-    };
-    let rel = (midi_note - (root_note % 12) as i32).rem_euclid(12);
-    intervals.contains(&rel)
-}
-
-/// Snap a MIDI note number to the nearest pitch class in the given scale and root.
-pub fn snap_note_to_scale(note: f64, root_note: u8, scale_type: &str) -> f64 {
-    let Some(intervals) = scale_intervals(scale_type) else {
-        return note;
-    };
-    let rounded = note.round() as i32;
-    let root = (root_note % 12) as i32;
-    let rel = (rounded - root).rem_euclid(12);
-    let mut best_interval = intervals[0];
-    let mut best_dist = 12;
-    for &iv in intervals {
-        let diff = (rel - iv).abs();
-        let dist = diff.min(12 - diff);
-        if dist < best_dist {
-            best_dist = dist;
-            best_interval = iv;
-        }
-    }
-    let mut delta = best_interval - rel;
-    if delta > 6 {
-        delta -= 12;
-    } else if delta < -6 {
-        delta += 12;
-    }
-    (rounded + delta).clamp(0, 127) as f64
-}
-
-/// Curated 4-chord progression preset relative to the active key root.
-pub struct ChordProgressionPreset {
-    pub label: &'static str,
-    pub chords: &'static [(u8, &'static str)],
-}
-
-/// One-click chord progressions for the timeline Chord Track.
-pub const QUICK_CHORD_PROGRESSIONS: &[ChordProgressionPreset] = &[
-    ChordProgressionPreset {
-        label: "i – VI – III – VII (EDM)",
-        chords: &[(0, "min"), (8, "maj"), (3, "maj"), (10, "maj")],
-    },
-    ChordProgressionPreset {
-        label: "i – iv – v – i (Dark Minor)",
-        chords: &[(0, "min"), (5, "min"), (7, "min"), (0, "min")],
-    },
-    ChordProgressionPreset {
-        label: "i – VII – VI – V (Andalusian)",
-        chords: &[(0, "min"), (10, "maj"), (8, "maj"), (7, "maj")],
-    },
-    ChordProgressionPreset {
-        label: "I – V – vi – IV (Pop)",
-        chords: &[(0, "maj"), (7, "maj"), (9, "min"), (5, "maj")],
-    },
-    ChordProgressionPreset {
-        label: "ii – V – I – vi (Jazz)",
-        chords: &[(2, "min7"), (7, "dom7"), (0, "maj7"), (9, "min7")],
-    },
-    ChordProgressionPreset {
-        label: "i – III – VII – IV (Ambient)",
-        chords: &[(0, "min"), (3, "maj"), (10, "maj"), (5, "maj")],
-    },
-];
+pub use crate::catalog_music::*;
 
 #[cfg(test)]
 mod tests {
@@ -1294,6 +1106,42 @@ mod tests {
                     spec.max
                 );
             }
+        }
+    }
+
+    #[test]
+    fn every_quick_preset_matches_a_category_filter() {
+        for preset in QUICK_INSTRUMENTS {
+            assert_eq!(
+                summoner_engine::NodeFactory::resolve_canonical(preset.kind),
+                Some(preset.kind),
+                "instrument preset '{}' must resolve to itself",
+                preset.kind
+            );
+            assert!(
+                DeviceBrowserFilter::Synths.matches(preset.kind),
+                "instrument preset '{}' should match DeviceBrowserFilter::Synths",
+                preset.kind
+            );
+        }
+        let fx_filters = [
+            DeviceBrowserFilter::Filters,
+            DeviceBrowserFilter::Dynamics,
+            DeviceBrowserFilter::Space,
+            DeviceBrowserFilter::Drive,
+        ];
+        for preset in QUICK_EFFECTS {
+            assert_eq!(
+                summoner_engine::NodeFactory::resolve_canonical(preset.kind),
+                Some(preset.kind),
+                "effect preset '{}' must resolve to itself",
+                preset.kind
+            );
+            assert!(
+                fx_filters.iter().any(|f| f.matches(preset.kind)),
+                "effect preset '{}' should match at least one effect filter tab",
+                preset.kind
+            );
         }
     }
 }

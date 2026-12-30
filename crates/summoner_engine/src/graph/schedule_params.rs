@@ -93,9 +93,9 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "filter_type" | "type" => Some(3),
             _ => None,
         },
-        "FilterSVF" | "FilterLadder" => match lower.as_str() {
+        "FilterSVF" | "FilterLadder" | "FilterComb" => match lower.as_str() {
             "cutoff" | "freq" | "frequency" => Some(0),
-            "res" | "resonance" | "q" => Some(1),
+            "res" | "resonance" | "q" | "feedback" => Some(1),
             _ => None,
         },
         "CompressorNode" => match lower.as_str() {
@@ -340,6 +340,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "transformer_iron" | "iron" => Some(3),
             "crosstalk" => Some(4),
             "output_gain" | "gain" => Some(5),
+            "mode" => Some(6),
             _ => None,
         },
         "ElectricPianoNode" => match lower.as_str() {
@@ -671,6 +672,27 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "tone_switches" | "tone_switch_mask" => Some(11),
             _ => None,
         },
+        "TruePeakLimiter" => match lower.as_str() {
+            "threshold_db" | "threshold" => Some(0),
+            "ceiling_db" | "ceiling" => Some(1),
+            "knee_db" | "knee" => Some(2),
+            "release_ms" | "release" => Some(3),
+            "isp_protection" | "isp" => Some(4),
+            _ => None,
+        },
+        "MultibandDynamicsProcessor" => match lower.as_str() {
+            "master_output_gain_db" | "output_gain_db" | "gain" => Some(0),
+            "master_dry_wet" | "mix" | "dry_wet" => Some(1),
+            "low_mid_freq" | "crossover_0_hz" => Some(2),
+            "mid_freq" | "crossover_1_hz" => Some(3),
+            "mid_high_freq" | "crossover_2_hz" => Some(4),
+            "low_threshold" => Some(5),
+            "low_mid_threshold" => Some(6),
+            "high_mid_threshold" => Some(7),
+            "high_threshold" => Some(8),
+            "saturation_drive" | "drive" => Some(9),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -687,4 +709,69 @@ pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &s
         }
     }
     resolve_param_id(clean_param)
+}
+
+#[cfg(test)]
+mod sprint17_tests {
+    use super::*;
+
+    #[test]
+    fn sprint17_mastering_and_filter_param_resolution() {
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TruePeakLimiter"), "threshold_db"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TruePeakLimiter"), "ceiling_db"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TruePeakLimiter"), "knee_db"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TruePeakLimiter"), "release_ms"),
+            3
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("TruePeakLimiter"), "isp_protection"),
+            4
+        );
+
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultibandDynamicsProcessor"), "master_output_gain_db"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultibandDynamicsProcessor"), "master_dry_wet"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultibandDynamicsProcessor"), "low_mid_freq"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultibandDynamicsProcessor"), "high_threshold"),
+            8
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultibandDynamicsProcessor"), "saturation_drive"),
+            9
+        );
+
+        assert_eq!(resolve_param_id_for_kind(Some("FilterComb"), "freq"), 0);
+        assert_eq!(resolve_param_id_for_kind(Some("FilterComb"), "feedback"), 1);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("ConsoleEmulationNode"), "mode"),
+            6
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultiChannelSpectralEqualizerNode"), "band_0_gain"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("MultiChannelSpectralEqualizerNode"), "band_7_gain"),
+            7
+        );
+    }
 }

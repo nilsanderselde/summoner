@@ -877,21 +877,45 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
         aliases: &[],
         create: |config, _sample_rate| {
             let p = &config.params;
-            let mut node = summoner_dsp::TruePeakLimiter::default();
-            if let Some(&v) = p.get("threshold_db").or_else(|| p.get("threshold")) {
-                node.threshold_db = v.clamp(-40.0, 0.0);
-            }
-            if let Some(&v) = p.get("ceiling_db").or_else(|| p.get("ceiling")) {
-                node.ceiling_db = v.clamp(-12.0, 0.0);
-            }
-            if let Some(&v) = p.get("knee_db") {
-                node.knee_db = v.clamp(0.0, 12.0);
-            }
-            if let Some(&v) = p.get("release_ms") {
-                node.release_ms = v.clamp(5.0, 2000.0);
-            }
-            if let Some(&v) = p.get("isp_protection") {
-                node.isp_protection = v >= 0.5;
+            let threshold_db = p
+                .get("threshold_db")
+                .or_else(|| p.get("threshold"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(-0.1)
+                .clamp(-40.0, 0.0);
+            let ceiling_db = p
+                .get("ceiling_db")
+                .or_else(|| p.get("ceiling"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(-0.1)
+                .clamp(-12.0, 0.0);
+            let knee_db = p
+                .get("knee_db")
+                .or_else(|| p.get("knee"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(1.5)
+                .clamp(0.0, 12.0);
+            let release_ms = p
+                .get("release_ms")
+                .or_else(|| p.get("release"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(50.0)
+                .clamp(5.0, 2000.0);
+            let mut node = summoner_dsp::TruePeakLimiter::new(
+                threshold_db,
+                ceiling_db,
+                knee_db,
+                release_ms,
+                64,
+            );
+            if let Some(&v) = p.get("isp_protection").or_else(|| p.get("isp")) {
+                if v.is_finite() {
+                    node.isp_protection = v >= 0.5;
+                }
             }
             Box::new(node)
         },
@@ -915,11 +939,65 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
         create: |config, sample_rate| {
             let p = &config.params;
             let mut node = summoner_dsp::MultibandDynamicsProcessor::new(sample_rate as f32);
-            if let Some(&v) = p.get("master_output_gain_db").or_else(|| p.get("gain")) {
-                node.master_output_gain_db = v.clamp(-24.0, 24.0);
+            if let Some(&v) = p
+                .get("master_output_gain_db")
+                .or_else(|| p.get("output_gain_db"))
+                .or_else(|| p.get("gain"))
+            {
+                if v.is_finite() {
+                    node.master_output_gain_db = v.clamp(-24.0, 24.0);
+                }
             }
-            if let Some(&v) = p.get("master_dry_wet").or_else(|| p.get("mix")) {
-                node.master_dry_wet = v.clamp(0.0, 1.0);
+            if let Some(&v) = p
+                .get("master_dry_wet")
+                .or_else(|| p.get("mix"))
+                .or_else(|| p.get("dry_wet"))
+            {
+                if v.is_finite() {
+                    node.master_dry_wet = v.clamp(0.0, 1.0);
+                }
+            }
+            let fc1 = p
+                .get("low_mid_freq")
+                .or_else(|| p.get("crossover_0_hz"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(node.crossover.f_c1);
+            let fc2 = p
+                .get("mid_freq")
+                .or_else(|| p.get("crossover_1_hz"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(node.crossover.f_c2);
+            let fc3 = p
+                .get("mid_high_freq")
+                .or_else(|| p.get("crossover_2_hz"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(node.crossover.f_c3);
+            node.set_crossover_frequencies(fc1, fc2, fc3, sample_rate as f32);
+            for (idx, key) in [
+                "low_threshold",
+                "low_mid_threshold",
+                "high_mid_threshold",
+                "high_threshold",
+            ]
+            .iter()
+            .enumerate()
+            {
+                if let Some(&v) = p.get(*key).filter(|v| v.is_finite()) {
+                    node.bands[idx].comp_threshold_db = v.clamp(-60.0, 0.0);
+                }
+            }
+            if let Some(&v) = p
+                .get("saturation_drive")
+                .or_else(|| p.get("drive"))
+                .filter(|v| v.is_finite())
+            {
+                let drive = v.clamp(0.0, 4.0);
+                for b in &mut node.bands {
+                    b.saturation_drive = drive;
+                }
             }
             Box::new(node)
         },

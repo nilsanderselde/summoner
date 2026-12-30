@@ -131,6 +131,8 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "op3_level"
             | "brightness"
             | "portamento"
+            | "isp_protection"
+            | "master_dry_wet"
     ) {
         ParamSpec {
             min: 0.0,
@@ -435,6 +437,41 @@ pub fn param_spec(name: &str) -> ParamSpec {
             logarithmic: false,
             unit: "dB",
         }
+    } else if lower == "q" {
+        ParamSpec {
+            min: 0.1,
+            max: 20.0,
+            logarithmic: true,
+            unit: "",
+        }
+    } else if lower == "filter_type" {
+        ParamSpec {
+            min: 0.0,
+            max: 6.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "knee_db" {
+        ParamSpec {
+            min: 0.0,
+            max: 12.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "ceiling_db" {
+        ParamSpec {
+            min: -12.0,
+            max: 0.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "saturation_drive" {
+        ParamSpec {
+            min: 0.0,
+            max: 4.0,
+            logarithmic: false,
+            unit: "",
+        }
     } else if lower.contains("db")
         || lower.starts_with("threshold")
         || lower.ends_with("_threshold")
@@ -451,6 +488,13 @@ pub fn param_spec(name: &str) -> ParamSpec {
             max: 20.0,
             logarithmic: false,
             unit: ":1",
+        }
+    } else if lower == "release_ms" {
+        ParamSpec {
+            min: 5.0,
+            max: 2000.0,
+            logarithmic: true,
+            unit: "ms",
         }
     } else if lower == "attack" || lower == "release" || lower == "limiter_release_ms" {
         ParamSpec {
@@ -593,7 +637,19 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         "EffectChorus" => &["rate", "depth", "mix"],
         "EffectFlanger" => &["rate", "depth", "feedback", "mix"],
         "EffectPhaser" => &["rate", "depth", "feedback", "stages", "mix"],
-        "FilterSVF" | "FilterLadder" | "FilterComb" | "BiquadFilter" => &["cutoff", "resonance"],
+        "FilterSVF" | "FilterLadder" => &["cutoff", "resonance"],
+        "BiquadFilter" => &["cutoff", "q", "gain_db", "filter_type"],
+        "FilterComb" => &["freq", "feedback"],
+        "MultiChannelSpectralEqualizerNode" => &[
+            "band_0_gain",
+            "band_1_gain",
+            "band_2_gain",
+            "band_3_gain",
+            "band_4_gain",
+            "band_5_gain",
+            "band_6_gain",
+            "band_7_gain",
+        ],
         "ParametricEqNode" => &[
             "band_0_freq",
             "band_0_gain",
@@ -647,10 +703,37 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "output_gain_db",
         ],
         "LimiterNode" => &["threshold", "release"],
+        "TruePeakLimiter" => &[
+            "threshold_db",
+            "ceiling_db",
+            "knee_db",
+            "release_ms",
+            "isp_protection",
+        ],
+        "MultibandDynamicsProcessor" => &[
+            "master_output_gain_db",
+            "master_dry_wet",
+            "low_mid_freq",
+            "mid_freq",
+            "mid_high_freq",
+            "low_threshold",
+            "low_mid_threshold",
+            "high_mid_threshold",
+            "high_threshold",
+            "saturation_drive",
+        ],
         "NoiseGateNode" => &["threshold", "ratio", "attack", "release"],
-        "DeesserNode" => &["freq", "threshold", "ratio"],
+        "DeesserNode" => &["freq", "threshold", "ratio", "attack", "release"],
         "TapeSaturationNode" | "TubeSaturationNode" => &["drive", "warmth", "mix"],
-        "ConsoleEmulationNode" => &["mode", "drive", "warmth", "transformer_iron", "crosstalk"],
+        "ConsoleEmulationNode" => &[
+            "mode",
+            "drive",
+            "warmth",
+            "transformer_iron",
+            "crosstalk",
+            "output_gain",
+            "mix",
+        ],
         "DistortionNode" => &["drive", "mix"],
         "WavefolderNode" => &["drive", "threshold", "folds", "mix"],
         "BitcrusherNode" => &["bit_depth", "sample_reduction", "mix"],
