@@ -69,6 +69,10 @@ fn default_brass_buffer() -> [f32; MAX_BRASS_DELAY] {
     [0.0; MAX_BRASS_DELAY]
 }
 
+fn default_brassiness() -> f32 {
+    0.45
+}
+
 /// Physical Waveguide Brass Lip-Reed Synthesizer.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WaveguideBrass {
@@ -94,6 +98,9 @@ pub struct WaveguideBrass {
     pub slide_position: f32,
     /// Bore wall loss damping factor [0.95 ..= 0.999].
     pub bore_loss: f32,
+    /// Nonlinear shockwave brassiness ("cuivré") drive [0.0 ..= 1.0].
+    #[serde(default = "default_brassiness")]
+    pub brassiness: f32,
     /// Acoustic horn flare convolver & reflection filter.
     pub horn: HornReflectionFilter,
     /// Audio sample rate.
@@ -128,6 +135,12 @@ pub struct WaveguideBrass {
     out_dc_x1: f32,
     #[serde(skip)]
     out_dc_y1: f32,
+    #[serde(skip)]
+    shock_prev: f32,
+    #[serde(skip)]
+    shock_dc_x: f32,
+    #[serde(skip)]
+    shock_dc_y: f32,
 }
 
 impl Default for WaveguideBrass {
@@ -153,6 +166,7 @@ impl WaveguideBrass {
             valve_3: false,
             slide_position: 0.0,
             bore_loss: 0.997,
+            brassiness: default_brassiness(),
             horn: HornReflectionFilter::new(sr),
             sample_rate: sr,
             fwd_delay: [0.0; MAX_BRASS_DELAY],
@@ -168,6 +182,9 @@ impl WaveguideBrass {
             lip_phase: 0.0,
             out_dc_x1: 0.0,
             out_dc_y1: 0.0,
+            shock_prev: 0.0,
+            shock_dc_x: 0.0,
+            shock_dc_y: 0.0,
         };
         brass.horn.set_preset(instrument.horn_preset());
         brass
@@ -207,6 +224,11 @@ impl WaveguideBrass {
         self.slide_position = slide.clamp(0.0, 1.0);
     }
 
+    /// Sets nonlinear shockwave brassiness ("cuivré") intensity [0.0 ..= 1.0].
+    pub fn set_brassiness(&mut self, value: f32) {
+        self.brassiness = value.clamp(0.0, 1.0);
+    }
+
     /// Sets horn mute coloration type.
     pub fn set_mute(&mut self, mute_type: HornMuteType) {
         self.horn.set_mute(mute_type);
@@ -234,6 +256,9 @@ impl WaveguideBrass {
         self.lip_phase = 0.0;
         self.out_dc_x1 = 0.0;
         self.out_dc_y1 = 0.0;
+        self.shock_prev = 0.0;
+        self.shock_dc_x = 0.0;
+        self.shock_dc_y = 0.0;
         self.horn.reset();
     }
 
@@ -404,16 +429,29 @@ impl WaveguideBrass {
         let fwd_bell_damped = loss * fwd_bell_wave + (1.0 - loss) * self.prev_bore_loss_sample;
         self.prev_bore_loss_sample = fwd_bell_damped;
 
-        // 5. Process reflection and radiation at horn flare
+        // 5. Process reflection and radiation at horn flare (keep bore strictly linear for pitch accuracy)
         let (reflected_wave, radiated_out) = self.horn.process_reflection(fwd_bell_damped);
 
         // Write reflected wave into reverse delay line
         self.rev_delay[self.rev_write_idx] = reflected_wave;
         self.rev_write_idx = (self.rev_write_idx + 1) % MAX_BRASS_DELAY;
 
+        // Hirschberg (1996) / Msallam (2000) nonlinear bore wave steepening ("cuivré" brassiness):
+        // shock harmonics above horn cutoff radiate straight out of the bell.
+        let sr = self.sample_rate as f32;
+        let drive = self.brassiness.clamp(0.0, 1.0) * eff_mouth_pressure.clamp(0.0, 1.5).powf(1.5);
+        let dp_dt = (radiated_out - self.shock_prev) * (sr / 4800.0);
+        self.shock_prev = radiated_out;
+        let nl_raw = drive * (2.8 * radiated_out * dp_dt + 0.85 * radiated_out * radiated_out);
+        let nl_delta = nl_raw.tanh() * 0.55;
+        let nl_ac = nl_delta - self.shock_dc_x + 0.992 * self.shock_dc_y;
+        self.shock_dc_x = nl_delta;
+        self.shock_dc_y = if nl_ac.is_finite() { nl_ac } else { 0.0 };
+        let radiated_cuivre = radiated_out + self.shock_dc_y;
+
         // Output sample DC-blocked and soft-clamped to [-1.0, 1.0]
-        let dc_out = radiated_out - self.out_dc_x1 + 0.995 * self.out_dc_y1;
-        self.out_dc_x1 = radiated_out;
+        let dc_out = radiated_cuivre - self.out_dc_x1 + 0.995 * self.out_dc_y1;
+        self.out_dc_x1 = radiated_cuivre;
         self.out_dc_y1 = dc_out;
         (dc_out * 0.48).clamp(-1.0, 1.0)
     }
@@ -529,6 +567,9 @@ impl AudioNode for WaveguideBrassNode {
             }
             NodeEvent::SetParam { id: 2, value } => {
                 self.brass.set_slide(value);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.brass.set_brassiness(value);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -767,5 +808,43 @@ mod tests {
                 "WaveguideBrass note {note} ({expected_hz:.2} Hz) out of tune: est={est_hz:.2} Hz ({cents:.1} cents), rms={rms:.5}, global_max={global_max:.4}, best_lag={best_lag}"
             );
         }
+    }
+
+    #[test]
+    fn test_waveguide_brass_cuivre_brassiness_scales_with_pressure() {
+        let sr = 48000;
+        let roughness = |pressure: f32, brassiness: f32| -> f32 {
+            let mut brass = WaveguideBrass::new(sr);
+            brass.set_frequency(233.08);
+            brass.set_blowing_pressure(pressure);
+            brass.set_brassiness(brassiness);
+            brass.tongue_articulation(0.85);
+
+            let mut buf = [0.0f32; 4096];
+            let _guard = AllocGuard::new();
+            for s in &mut buf {
+                *s = brass.process_sample(0.0);
+                assert!(s.is_finite());
+            }
+            let steady = &buf[1024..];
+            let rms = (steady.iter().map(|x| x * x).sum::<f32>() / steady.len() as f32)
+                .sqrt()
+                .max(1e-6);
+            let mean_abs_diff = steady.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>()
+                / (steady.len() - 1) as f32;
+            mean_abs_diff / rms
+        };
+
+        let ff_linear = roughness(1.15, 0.0);
+        let pp_cuivre = roughness(0.55, 0.9);
+        let ff_cuivre = roughness(1.15, 0.9);
+        assert!(
+            ff_cuivre > ff_linear,
+            "brassiness should enrich upper harmonics at forte: linear={ff_linear:.5}, cuivre={ff_cuivre:.5}"
+        );
+        assert!(
+            ff_cuivre > pp_cuivre,
+            "forte cuivré brassiness should bloom over piano: pp={pp_cuivre:.5}, ff={ff_cuivre:.5}"
+        );
     }
 }

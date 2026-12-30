@@ -474,8 +474,18 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "target_pressure" | "blowing_pressure" | "pressure" => Some(0),
             "lip_tension" => Some(1),
             "slide" => Some(2),
+            "brassiness" | "cuivre" => Some(3),
             _ => None,
         },
+        "CommutedPluckedString" | "AcousticGuitar" | "ClassicalGuitar" | "Banjo" => {
+            match lower.as_str() {
+                "freq" | "frequency" => Some(0),
+                "pluck_position" | "pluck_pos" => Some(1),
+                "palm_mute" | "mute" => Some(2),
+                "string_stiffness" | "stiffness" => Some(3),
+                _ => None,
+            }
+        }
         "VocalTract" => match lower.as_str() {
             "vowel_preset" | "vowel" => Some(0),
             "tongue_position" => Some(1),

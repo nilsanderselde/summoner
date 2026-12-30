@@ -84,6 +84,26 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         category: DeviceCategory::Instrument,
     },
     DevicePreset {
+        kind: "AcousticGuitar",
+        label: "Acoustic Guitar",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "ClassicalGuitar",
+        label: "Classical Guitar",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Banjo",
+        label: "Banjo",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "WaveguideBrass",
+        label: "Waveguide Brass",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
         kind: "GranularSynthNode",
         label: "Granular Synth",
         category: DeviceCategory::Instrument,
@@ -322,6 +342,27 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("oshi_ite".to_string(), 0.0);
             m.insert("hiki_iro".to_string(), 0.0);
             m.insert("bridge_offset".to_string(), 0.0);
+        }
+        "AcousticGuitar" => {
+            m.insert("pluck_position".to_string(), 0.16);
+            m.insert("palm_mute".to_string(), 0.0);
+            m.insert("string_stiffness".to_string(), 0.25);
+        }
+        "ClassicalGuitar" => {
+            m.insert("pluck_position".to_string(), 0.22);
+            m.insert("palm_mute".to_string(), 0.0);
+            m.insert("string_stiffness".to_string(), 0.08);
+        }
+        "Banjo" => {
+            m.insert("pluck_position".to_string(), 0.12);
+            m.insert("palm_mute".to_string(), 0.0);
+            m.insert("string_stiffness".to_string(), 0.22);
+        }
+        "WaveguideBrass" => {
+            m.insert("blowing_pressure".to_string(), 0.85);
+            m.insert("lip_tension".to_string(), 1.0);
+            m.insert("slide".to_string(), 0.0);
+            m.insert("brassiness".to_string(), 0.45);
         }
         "GranularSynthNode" => {
             m.insert("grain_size_ms".to_string(), 80.0);
@@ -938,6 +979,10 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         ],
         "SitarNode" => &["gain", "meend", "jawari_gap", "tarab_bleed"],
         "BowedString" => &["bow_force", "bow_position", "vibrato_depth"],
+        "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => {
+            &["pluck_position", "palm_mute", "string_stiffness"]
+        }
+        "WaveguideBrass" => &["blowing_pressure", "lip_tension", "slide", "brassiness"],
         "Koto" => &["oshi_ite", "hiki_iro", "bridge_offset"],
         "GranularSynthNode" => &["grain_size_ms", "density", "spray"],
         "Acid303Synth" => &[

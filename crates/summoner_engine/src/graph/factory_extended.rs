@@ -450,7 +450,30 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "WaveguideBrass",
         aliases: &["WaveguideBrassNode", "WaveguideBrassModel"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::WaveguideBrassNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WaveguideBrassNode::new(sample_rate);
+            if let Some(&v) = config.params.get("blowing_pressure") {
+                if v.is_finite() {
+                    node.brass.set_blowing_pressure(v);
+                }
+            }
+            if let Some(&v) = config.params.get("lip_tension") {
+                if v.is_finite() {
+                    node.brass.set_lip_tension(v);
+                }
+            }
+            if let Some(&v) = config.params.get("slide") {
+                if v.is_finite() {
+                    node.brass.set_slide(v);
+                }
+            }
+            if let Some(&v) = config.params.get("brassiness") {
+                if v.is_finite() {
+                    node.brass.set_brassiness(v);
+                }
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "WaveguideMesh",
@@ -547,8 +570,102 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "CommutedPluckedString",
         aliases: &["CommutedPluckedStringNode"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::CommutedPluckedStringNode::new(sample_rate))
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::CommutedPluckedStringNode::new(sample_rate);
+            if let Some(&v) = config.params.get("pluck_position") {
+                if v.is_finite() {
+                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
+                }
+            }
+            if let Some(&v) = config.params.get("palm_mute") {
+                if v.is_finite() {
+                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
+                }
+            }
+            if let Some(&v) = config.params.get("string_stiffness") {
+                if v.is_finite() {
+                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "AcousticGuitar",
+        aliases: &["AcousticSteelGuitar", "SteelStringGuitar"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::CommutedPluckedStringNode::new_with_profile(
+                sample_rate,
+                summoner_dsp::PluckedInstrumentProfile::AcousticSteel,
+            );
+            if let Some(&v) = config.params.get("pluck_position") {
+                if v.is_finite() {
+                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
+                }
+            }
+            if let Some(&v) = config.params.get("palm_mute") {
+                if v.is_finite() {
+                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
+                }
+            }
+            if let Some(&v) = config.params.get("string_stiffness") {
+                if v.is_finite() {
+                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "ClassicalGuitar",
+        aliases: &["NylonGuitar", "ClassicalNylonGuitar"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::CommutedPluckedStringNode::new_with_profile(
+                sample_rate,
+                summoner_dsp::PluckedInstrumentProfile::ClassicalNylon,
+            );
+            if let Some(&v) = config.params.get("pluck_position") {
+                if v.is_finite() {
+                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
+                }
+            }
+            if let Some(&v) = config.params.get("palm_mute") {
+                if v.is_finite() {
+                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
+                }
+            }
+            if let Some(&v) = config.params.get("string_stiffness") {
+                if v.is_finite() {
+                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Banjo",
+        aliases: &["BanjoNode", "FiveStringBanjo"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::CommutedPluckedStringNode::new_with_profile(
+                sample_rate,
+                summoner_dsp::PluckedInstrumentProfile::Banjo,
+            );
+            if let Some(&v) = config.params.get("pluck_position") {
+                if v.is_finite() {
+                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
+                }
+            }
+            if let Some(&v) = config.params.get("palm_mute") {
+                if v.is_finite() {
+                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
+                }
+            }
+            if let Some(&v) = config.params.get("string_stiffness") {
+                if v.is_finite() {
+                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
+                }
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {

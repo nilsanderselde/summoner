@@ -38,6 +38,8 @@ pub enum PluckedInstrumentProfile {
     Harp,
     /// Sitar / Koto with non-linear flat jawari bridge buzz modulation and pitch flexibility.
     SitarKoto,
+    /// 5-string Banjo with taut mylar drumhead resonator, snappy decay, and bright plectrum attack.
+    Banjo,
 }
 
 impl PluckedInstrumentProfile {
@@ -50,6 +52,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => 440.00,    // A4
             Self::Harp => 220.00,           // A3
             Self::SitarKoto => 146.83,      // D3
+            Self::Banjo => 293.66,          // D4
         }
     }
 
@@ -62,6 +65,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => ExcitationType::PlectrumPluck,
             Self::Harp => ExcitationType::FingerNylon,
             Self::SitarKoto => ExcitationType::PlectrumPluck,
+            Self::Banjo => ExcitationType::PlectrumPluck,
         }
     }
 
@@ -74,6 +78,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => (2.5, 0.18, 4.0, 0.12),
             Self::Harp => (9.5, 0.05, 1.5, 0.40),
             Self::SitarKoto => (3.8, 0.30, 6.0, 0.25),
+            Self::Banjo => (1.65, 0.22, 2.5, 0.22),
         }
     }
 
@@ -86,6 +91,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => (120.0, 260.0, 520.0, 2600.0),
             Self::Harp => (80.0, 175.0, 390.0, 1600.0),
             Self::SitarKoto => (110.0, 230.0, 480.0, 2100.0),
+            Self::Banjo => (265.0, 515.0, 860.0, 2650.0),
         }
     }
 }
@@ -664,6 +670,12 @@ impl CommutedPluckedStringNode {
             room: crate::stereo_room::StereoRoomDecorrelator::new(157, 269, 0.15, 0.06),
         }
     }
+
+    pub fn new_with_profile(sample_rate: u32, profile: PluckedInstrumentProfile) -> Self {
+        let mut node = Self::new(sample_rate);
+        node.plucked_string.set_instrument(profile);
+        node
+    }
 }
 
 impl AudioNode for CommutedPluckedStringNode {
@@ -829,6 +841,58 @@ mod tests {
             (node.plucked_string.frequency_hz - expected_hz).abs() < 1e-3,
             "expected 19-EDO Hz {expected_hz}, got {}",
             node.plucked_string.frequency_hz
+        );
+    }
+
+    #[test]
+    fn test_plucked_string_banjo_profile_audible_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48000;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        let measure = |profile: PluckedInstrumentProfile| -> (f32, f32, f32) {
+            let mut node = CommutedPluckedStringNode::new_with_profile(sr, profile);
+            let mut out_l = [0.0f32; 256];
+            let mut out_r = [0.0f32; 256];
+            let mut peak = 0.0f32;
+            let mut early_e = 0.0f32;
+            let mut late_e = 0.0f32;
+
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 62,
+                    velocity: 0.9,
+                },
+                &ctx,
+            );
+            for blk in 0..80 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+                let blk_e: f32 = out_l.iter().map(|s| s * s).sum();
+                for &s in &out_l {
+                    assert!(s.is_finite());
+                    peak = peak.max(s.abs());
+                }
+                if blk < 10 {
+                    early_e += blk_e;
+                } else if blk >= 60 {
+                    late_e += blk_e;
+                }
+            }
+            (peak, early_e, late_e)
+        };
+
+        let (banjo_peak, banjo_early, banjo_late) = measure(PluckedInstrumentProfile::Banjo);
+        let (_, steel_early, steel_late) = measure(PluckedInstrumentProfile::AcousticSteel);
+        assert!(
+            banjo_peak > 0.05,
+            "Banjo must be audible, got peak={banjo_peak}"
+        );
+        let banjo_ratio = banjo_late / banjo_early.max(1e-9);
+        let steel_ratio = steel_late / steel_early.max(1e-9);
+        assert!(
+            banjo_ratio < steel_ratio,
+            "Banjo should decay faster than AcousticSteel: banjo={banjo_ratio:.4}, steel={steel_ratio:.4}"
         );
     }
 }

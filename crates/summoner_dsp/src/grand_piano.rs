@@ -300,6 +300,12 @@ pub struct GrandPianoVoice {
     hammer_hist: [f32; 96],
     #[serde(skip)]
     hammer_hist_idx: usize,
+    #[serde(skip)]
+    phantom_dc_x: f32,
+    #[serde(skip)]
+    phantom_dc_y: f32,
+    #[serde(skip)]
+    phantom_lp: f32,
 }
 
 fn default_hammer_hist() -> [f32; 96] {
@@ -331,6 +337,9 @@ impl Default for GrandPianoVoice {
             sample_rate: 48000,
             hammer_hist: [0.0; 96],
             hammer_hist_idx: 0,
+            phantom_dc_x: 0.0,
+            phantom_dc_y: 0.0,
+            phantom_lp: 0.0,
         }
     }
 }
@@ -476,6 +485,9 @@ impl GrandPianoVoice {
         self.hammer.trigger_strike(strike_mps);
         self.hammer_hist.fill(0.0);
         self.hammer_hist_idx = 0;
+        self.phantom_dc_x = 0.0;
+        self.phantom_dc_y = 0.0;
+        self.phantom_lp = 0.0;
 
         // Positive-sign Rauhala/Välimäki dispersion allpass (a > 0 => sharp inharmonic partials!)
         let stages: u8 = if note < 60 {
@@ -610,6 +622,21 @@ impl GrandPianoVoice {
             }
             total_bridge_force += string_out;
             total_energy += string_out.abs();
+        }
+
+        // Bank & Sujbert (2005) longitudinal tension modulation phantom partials (2*f_k, f_k + f_m):
+        // quadratic bridge coupling weighted toward bass/tenor strings and fortissimo strikes.
+        let bass_weight = ((66.0 - self.note_number as f32) / 45.0).clamp(0.0, 1.0);
+        if bass_weight > 0.0 {
+            let vel_scale = self.velocity.clamp(0.0, 1.0).powf(1.5);
+            let sq = (total_bridge_force * 0.5).clamp(-2.0, 2.0);
+            let quad = sq * sq;
+            let hp = quad - self.phantom_dc_x + 0.992 * self.phantom_dc_y;
+            self.phantom_dc_x = quad;
+            self.phantom_dc_y = if hp.is_finite() { hp } else { 0.0 };
+            let lp_alpha = (2.0 * std::f32::consts::PI * 3200.0 / sr).clamp(0.05, 0.55);
+            self.phantom_lp += lp_alpha * (self.phantom_dc_y - self.phantom_lp);
+            total_bridge_force += self.phantom_lp * 0.14 * bass_weight * vel_scale;
         }
 
         // Voice deactivation check when energy decays below threshold and key is released
@@ -1102,5 +1129,63 @@ impl AudioNode for ConcertGrandPianoNode {
         ctx: &ProcessContext,
     ) {
         self.piano.process_block(inputs, outputs, ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use summoner_core::allocator::AllocGuard;
+
+    #[test]
+    fn test_grand_piano_bass_phantom_partials_active_and_zero_alloc() {
+        let sr = 48000;
+        let mut bass_voice = GrandPianoVoice::new(sr);
+        bass_voice.init_for_note(
+            33,
+            0.95,
+            GrandPianoProfile::SteinwayD9Foot,
+            0.0,
+            0.00018,
+            0.75,
+        );
+
+        let mut treble_voice = GrandPianoVoice::new(sr);
+        treble_voice.init_for_note(
+            96,
+            0.95,
+            GrandPianoProfile::SteinwayD9Foot,
+            0.0,
+            0.00018,
+            0.75,
+        );
+
+        let mut max_bass_phantom = 0.0f32;
+        let mut max_bass_out = 0.0f32;
+        let mut max_treble_phantom = 0.0f32;
+
+        {
+            let _guard = AllocGuard::new();
+            for _ in 0..2048 {
+                let b = bass_voice.process_sample_coupled(0.0, 0.0);
+                assert!(b.is_finite(), "non-finite bass piano sample");
+                max_bass_out = max_bass_out.max(b.abs());
+                max_bass_phantom = max_bass_phantom.max(bass_voice.phantom_lp.abs());
+
+                let t = treble_voice.process_sample_coupled(0.0, 0.0);
+                assert!(t.is_finite(), "non-finite treble piano sample");
+                max_treble_phantom = max_treble_phantom.max(treble_voice.phantom_lp.abs());
+            }
+        }
+
+        assert!(max_bass_out > 0.01, "bass note A1 should be audible");
+        assert!(
+            max_bass_phantom > 1e-4,
+            "bass note A1 should excite phantom partials, got {max_bass_phantom}"
+        );
+        assert_eq!(
+            max_treble_phantom, 0.0,
+            "high treble note C7 must have zero phantom partial energy"
+        );
     }
 }
