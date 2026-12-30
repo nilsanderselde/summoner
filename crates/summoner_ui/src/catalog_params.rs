@@ -114,6 +114,23 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "tune"
             | "volume"
             | "one_shot"
+            | "filter_norm"
+            | "res_norm"
+            | "drive_norm"
+            | "sub_level"
+            | "filter_env"
+            | "lfo_wobble"
+            | "attack_norm"
+            | "decay_norm"
+            | "release_norm"
+            | "table_pos"
+            | "detune_spread"
+            | "fm_depth"
+            | "harmonic_ratio"
+            | "op2_level"
+            | "op3_level"
+            | "brightness"
+            | "portamento"
     ) {
         ParamSpec {
             min: 0.0,
@@ -138,6 +155,20 @@ pub fn param_spec(name: &str) -> ParamSpec {
     } else if lower == "pitch_semitones" {
         ParamSpec {
             min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "st",
+        }
+    } else if lower == "chopper_rate" {
+        ParamSpec {
+            min: 0.1,
+            max: 100.0,
+            logarithmic: true,
+            unit: "Hz",
+        }
+    } else if lower == "arp_1" || lower == "arp_2" {
+        ParamSpec {
+            min: 0.0,
             max: 24.0,
             logarithmic: false,
             unit: "st",
@@ -630,7 +661,7 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         "OscPulse" => &["freq", "pw"],
         "OscWavetable" => &["freq", "morph"],
         "FmOperatorPair" => &["freq", "ratio"],
-        "GlitchPercussionSynth" | "GlitchAetherMachine" | "PluckedStringNode" => &["freq"],
+        "GlitchPercussionSynth" | "PluckedStringNode" => &["freq"],
         "DrumMachineDevice" => &["gain", "kit"],
         "ElectricPianoNode" => &[
             "gain",
@@ -724,15 +755,48 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         "MultiSamplerNode" | "Sf2SoundFont" | "SamplerNode" => &["gain", "playback_rate"],
         "SamplerDevice" => &["filter_cutoff", "filter_res", "attack", "release", "gain"],
         "DailySampler" => &[
-            "cutoff",
-            "resonance",
+            "filter_cutoff",
+            "filter_res",
             "tune",
-            "drive",
-            "attack",
-            "decay",
-            "release",
+            "drive_norm",
+            "attack_norm",
+            "decay_norm",
+            "release_norm",
             "volume",
         ],
+        "DailySubtractiveSynth" => &[
+            "filter_norm",
+            "res_norm",
+            "drive_norm",
+            "sub_level",
+            "filter_env",
+            "lfo_wobble",
+            "attack_norm",
+            "release_norm",
+        ],
+        "DailyWavetableSynth" => &[
+            "table_pos",
+            "morph",
+            "filter_norm",
+            "res_norm",
+            "detune_spread",
+            "drive_norm",
+            "attack_norm",
+            "release_norm",
+        ],
+        "DailyFmSynth" => &[
+            "fm_depth",
+            "harmonic_ratio",
+            "op2_level",
+            "op3_level",
+            "feedback",
+            "brightness",
+            "decay_norm",
+            "release_norm",
+        ],
+        "ChiptuneSynth" => &["waveform", "arp_1", "arp_2", "portamento", "vibrato_depth"],
+        "GlitchAetherMachine" => &["cutoff", "resonance", "chopper_rate"],
+        "SimdPolyWavetableOscillator" => &["morph"],
         "StreamingSamplerNode" => &["gain", "release"],
         "SliceSampler" => &["slice_mode", "pitch_semitones", "one_shot"],
         "Acid303Synth" => &[

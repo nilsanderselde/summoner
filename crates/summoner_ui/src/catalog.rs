@@ -214,6 +214,56 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         category: DeviceCategory::Instrument,
     },
     DevicePreset {
+        kind: "Acid303Synth",
+        label: "Acid 303 Bass",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "ChiptuneSynth",
+        label: "Chiptune Tracker",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "DailySubtractiveSynth",
+        label: "Analog Polysynth",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "DailyWavetableSynth",
+        label: "Daily Wavetable",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "DailyFmSynth",
+        label: "Daily FM Synth",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "GlitchAetherMachine",
+        label: "Glitch Aether Synth",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "SimdPolyWavetableOscillator",
+        label: "Poly Wavetable",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "OscWavetable",
+        label: "Wavetable Osc",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "OscPulse",
+        label: "Pulse Osc",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "OscSaw",
+        label: "Saw Osc",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
         kind: "MultiSamplerNode",
         label: "SFZ Multi-Sampler",
         category: DeviceCategory::Instrument,
@@ -432,7 +482,7 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("cutoff".to_string(), 2400.0);
             m.insert("resonance".to_string(), 0.25);
         }
-        "PluckSynth" | "GlitchAetherMachine" | "OscSaw" | "OscSine" | "OscTriangle" => {
+        "PluckSynth" | "OscSaw" | "OscSine" | "OscTriangle" => {
             m.insert("freq".to_string(), 220.0);
         }
         "PluckedStringNode" => {
@@ -610,14 +660,59 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("gain".to_string(), 0.8);
         }
         "DailySampler" => {
-            m.insert("cutoff".to_string(), 0.9);
-            m.insert("resonance".to_string(), 0.1);
+            m.insert("filter_cutoff".to_string(), 0.9);
+            m.insert("filter_res".to_string(), 0.1);
             m.insert("tune".to_string(), 0.5);
-            m.insert("drive".to_string(), 0.0);
-            m.insert("attack".to_string(), 0.005);
-            m.insert("decay".to_string(), 0.5);
-            m.insert("release".to_string(), 0.35);
+            m.insert("drive_norm".to_string(), 0.0);
+            m.insert("attack_norm".to_string(), 0.005);
+            m.insert("decay_norm".to_string(), 0.5);
+            m.insert("release_norm".to_string(), 0.35);
             m.insert("volume".to_string(), 0.8);
+        }
+        "DailySubtractiveSynth" => {
+            m.insert("filter_norm".to_string(), 0.7);
+            m.insert("res_norm".to_string(), 0.2);
+            m.insert("drive_norm".to_string(), 0.15);
+            m.insert("sub_level".to_string(), 0.4);
+            m.insert("filter_env".to_string(), 0.5);
+            m.insert("lfo_wobble".to_string(), 0.1);
+            m.insert("attack_norm".to_string(), 0.05);
+            m.insert("release_norm".to_string(), 0.3);
+        }
+        "DailyWavetableSynth" => {
+            m.insert("table_pos".to_string(), 0.25);
+            m.insert("morph".to_string(), 0.35);
+            m.insert("filter_norm".to_string(), 0.75);
+            m.insert("res_norm".to_string(), 0.2);
+            m.insert("detune_spread".to_string(), 0.3);
+            m.insert("drive_norm".to_string(), 0.1);
+            m.insert("attack_norm".to_string(), 0.05);
+            m.insert("release_norm".to_string(), 0.35);
+        }
+        "DailyFmSynth" => {
+            m.insert("fm_depth".to_string(), 0.4);
+            m.insert("harmonic_ratio".to_string(), 0.5);
+            m.insert("op2_level".to_string(), 0.5);
+            m.insert("op3_level".to_string(), 0.3);
+            m.insert("feedback".to_string(), 0.1);
+            m.insert("brightness".to_string(), 0.6);
+            m.insert("decay_norm".to_string(), 0.4);
+            m.insert("release_norm".to_string(), 0.3);
+        }
+        "ChiptuneSynth" => {
+            m.insert("waveform".to_string(), 0.0);
+            m.insert("arp_1".to_string(), 0.0);
+            m.insert("arp_2".to_string(), 0.0);
+            m.insert("portamento".to_string(), 0.0);
+            m.insert("vibrato_depth".to_string(), 0.1);
+        }
+        "GlitchAetherMachine" => {
+            m.insert("cutoff".to_string(), 1800.0);
+            m.insert("resonance".to_string(), 0.5);
+            m.insert("chopper_rate".to_string(), 8.0);
+        }
+        "SimdPolyWavetableOscillator" => {
+            m.insert("morph".to_string(), 0.25);
         }
         "StreamingSamplerNode" => {
             m.insert("gain".to_string(), 1.0);

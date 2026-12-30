@@ -203,7 +203,7 @@ impl DailySubtractiveSynth {
         self.sync_dsp_parameters();
     }
 
-    fn sync_dsp_parameters(&mut self) {
+    pub fn sync_dsp_parameters(&mut self) {
         self.filter.cutoff = self.macros.get_real(0);
         self.filter.resonance = self.macros.get_real(1);
         self.wavefolder.drive = self.macros.get_real(2);
@@ -384,7 +384,7 @@ impl DailyWavetableSynth {
         self.sync_dsp_parameters();
     }
 
-    fn sync_dsp_parameters(&mut self) {
+    pub fn sync_dsp_parameters(&mut self) {
         let morph = self.macros.get_real(1);
         self.osc.set_morph(morph);
         self.filter.cutoff = self.macros.get_real(2);
@@ -546,7 +546,7 @@ impl DailyFmSynth {
         self.sync_dsp_parameters();
     }
 
-    fn sync_dsp_parameters(&mut self) {
+    pub fn sync_dsp_parameters(&mut self) {
         let ratio = self.macros.get_real(1);
         self.op2.frequency = self.base_freq * ratio;
         self.op3.frequency = self.base_freq * (ratio * 2.0);
@@ -709,7 +709,7 @@ impl DailySampler {
         self.sync_dsp_parameters();
     }
 
-    fn sync_dsp_parameters(&mut self) {
+    pub fn sync_dsp_parameters(&mut self) {
         self.filter.cutoff = self.macros.get_real(0);
         self.filter.resonance = self.macros.get_real(1);
         self.amp_env.attack = self.macros.get_real(4);

@@ -159,8 +159,25 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "ChiptuneSynth",
         aliases: &["ChiptuneTracker", "ChiptuneTrackerNode"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ChiptuneTrackerNode::new(sample_rate))
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::ChiptuneTrackerNode::new(sample_rate);
+            let ctx = summoner_core::node::ProcessContext::new(sample_rate, 120.0, 0);
+            for (id, key) in [
+                (0u32, "waveform"),
+                (1, "arp_1"),
+                (2, "arp_2"),
+                (3, "portamento"),
+                (4, "vibrato_depth"),
+            ] {
+                if let Some(&v) = config.params.get(key).filter(|v| v.is_finite()) {
+                    summoner_core::node::AudioNode::handle_event(
+                        &mut node,
+                        &summoner_core::node::NodeEvent::SetParam { id, value: v },
+                        &ctx,
+                    );
+                }
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
@@ -820,6 +837,140 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
                 .clamp(1.0, 64.0) as usize;
             Box::new(summoner_dsp::ecosystem_hardware::WasmDspRuntime::new(
                 "wasm_dsp", pages,
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AutoWah",
+        aliases: &["AutoWahNode"],
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::AutoWah::new();
+            if let Some(&v) = p.get("base_freq_hz").or_else(|| p.get("freq")) {
+                node.base_freq_hz = v.clamp(60.0, 4000.0);
+            }
+            if let Some(&v) = p.get("mix") {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("resonance_q").or_else(|| p.get("q")) {
+                node.resonance_q = v.clamp(0.5, 12.0);
+            }
+            if let Some(&v) = p.get("sensitivity") {
+                node.sensitivity = v.clamp(0.0, 2.0);
+            }
+            if let Some(&v) = p.get("sweep_range_octaves") {
+                node.sweep_range_octaves = v.clamp(0.5, 6.0);
+            }
+            if let Some(&v) = p.get("drive_db").or_else(|| p.get("drive")) {
+                node.drive_db = v.clamp(0.0, 24.0);
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "AutoTune",
+        aliases: &["AutoTuneNode"],
+        create: |_config, _sample_rate| Box::new(summoner_dsp::autotune::AutoTuneNode::default()),
+    },
+    NodeRegistration {
+        canonical: "TruePeakLimiter",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::TruePeakLimiter::default();
+            if let Some(&v) = p.get("threshold_db").or_else(|| p.get("threshold")) {
+                node.threshold_db = v.clamp(-40.0, 0.0);
+            }
+            if let Some(&v) = p.get("ceiling_db").or_else(|| p.get("ceiling")) {
+                node.ceiling_db = v.clamp(-12.0, 0.0);
+            }
+            if let Some(&v) = p.get("knee_db") {
+                node.knee_db = v.clamp(0.0, 12.0);
+            }
+            if let Some(&v) = p.get("release_ms") {
+                node.release_ms = v.clamp(5.0, 2000.0);
+            }
+            if let Some(&v) = p.get("isp_protection") {
+                node.isp_protection = v >= 0.5;
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "ConvolutionReverb",
+        aliases: &["ConvolutionReverbNode"],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(summoner_dsp::traits::ProcessorNodeAdapter::new(
+                summoner_dsp::ConvolutionReverbNode::new(
+                    vec![1.0, 0.5, 0.25, 0.125],
+                    *params.get("mix").unwrap_or(&0.3),
+                ),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "MultibandDynamicsProcessor",
+        aliases: &[],
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::MultibandDynamicsProcessor::new(sample_rate as f32);
+            if let Some(&v) = p.get("master_output_gain_db").or_else(|| p.get("gain")) {
+                node.master_output_gain_db = v.clamp(-24.0, 24.0);
+            }
+            if let Some(&v) = p.get("master_dry_wet").or_else(|| p.get("mix")) {
+                node.master_dry_wet = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "GlitchGate",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(summoner_dsp::traits::ProcessorNodeAdapter::new(
+                summoner_dsp::GlitchGate::new(
+                    *params.get("rate_hz").unwrap_or(&4.0),
+                    *params.get("pw").unwrap_or(&0.5),
+                ),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlitchStutter",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(summoner_dsp::traits::ProcessorNodeAdapter::new(
+                summoner_dsp::GlitchStutter::new(512),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "GlitchShuffle",
+        aliases: &[],
+        create: |config, _sample_rate| {
+            let params = &config.params;
+            Box::new(summoner_dsp::traits::ProcessorNodeAdapter::new(
+                summoner_dsp::GlitchShuffle::new(*params.get("shuffle").unwrap_or(&0.3)),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "TapeStop",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(summoner_dsp::traits::ProcessorNodeAdapter::new(
+                summoner_dsp::TapeStop::new(0.5, 0.5),
+            ))
+        },
+    },
+    NodeRegistration {
+        canonical: "AudioReverse",
+        aliases: &[],
+        create: |_config, _sample_rate| {
+            Box::new(summoner_dsp::traits::ProcessorNodeAdapter::new(
+                summoner_dsp::AudioReverse::new(512),
             ))
         },
     },

@@ -209,6 +209,13 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
                     machine.filter.resonance = res.clamp(0.0, 4.0);
                 }
             }
+            if let Some(&rate) = params
+                .get("chopper_rate")
+                .or_else(|| params.get("rate"))
+                .filter(|v| v.is_finite())
+            {
+                machine.chopper.rate_hz = rate.clamp(0.1, 100.0);
+            }
             if let Some(&rate) = params.get("rate").or_else(|| params.get("chopper_rate")) {
                 if rate.is_finite() {
                     machine.chopper.rate_hz = rate.clamp(0.1, 100.0);
@@ -871,10 +878,12 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SimdPolyWavetableOscillator",
         aliases: &["SimdWavetableOscillator"],
-        create: |_config, sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::oscillators::SimdPolyWavetableOscillator::new(sample_rate),
-            ))
+        create: |config, sample_rate| {
+            let mut osc = summoner_dsp::oscillators::SimdPolyWavetableOscillator::new(sample_rate);
+            if let Some(&v) = config.params.get("morph").filter(|v| v.is_finite()) {
+                osc.set_morph(v.clamp(0.0, 1.0));
+            }
+            Box::new(ProcessorNodeAdapter::new(osc))
         },
     },
     NodeRegistration {

@@ -45,6 +45,7 @@ pub struct AetherSynth {
     pub filter_env: EnvADSR,
     pub lfo: LFO,
     pub macro_view: AetherMacroView,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl AetherSynth {
@@ -64,6 +65,7 @@ impl AetherSynth {
                 filter_res: MacroKnob::new(0.25),
                 lfo_speed: MacroKnob::new(0.2),
             },
+            room: crate::stereo_room::StereoRoomDecorrelator::new(163, 271, 0.14, 0.06),
         }
     }
 
@@ -144,14 +146,45 @@ impl SignalProcessor for AetherSynth {
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
             let out_sample = filtered * a_env * self.vca.gain;
 
-            for (ch, out_ch) in outputs.iter_mut().enumerate() {
-                if i < out_ch.len() {
-                    let in_s = inputs
-                        .get(ch)
-                        .or_else(|| inputs.first())
-                        .and_then(|c| c.get(i).copied())
-                        .unwrap_or(0.0);
-                    out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
+            if outputs.len() >= 2 && inputs.is_empty() {
+                self.room.write_sample(outputs, i, out_sample);
+            } else if outputs.len() >= 2 {
+                let (ol, or) = self.room.process_pair(out_sample);
+                let in_l = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let in_r = inputs
+                    .get(1)
+                    .or_else(|| inputs.first())
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                if i < outputs[0].len() {
+                    outputs[0][i] = (in_l + ol).clamp(-1.0, 1.0);
+                }
+                if i < outputs[1].len() {
+                    outputs[1][i] = (in_r + or).clamp(-1.0, 1.0);
+                }
+                for (ch, out_ch) in outputs.iter_mut().enumerate().skip(2) {
+                    if i < out_ch.len() {
+                        let in_s = inputs
+                            .get(ch)
+                            .or_else(|| inputs.first())
+                            .and_then(|c| c.get(i).copied())
+                            .unwrap_or(0.0);
+                        out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
+                    }
+                }
+            } else {
+                for (ch, out_ch) in outputs.iter_mut().enumerate() {
+                    if i < out_ch.len() {
+                        let in_s = inputs
+                            .get(ch)
+                            .or_else(|| inputs.first())
+                            .and_then(|c| c.get(i).copied())
+                            .unwrap_or(0.0);
+                        out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
+                    }
                 }
             }
         }
@@ -166,6 +199,7 @@ pub struct PluckSynth {
     pub exciter_env: EnvADSR,
     pub comb_filter: FilterComb,
     pub damping_filter: FilterSVF,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl PluckSynth {
@@ -178,6 +212,7 @@ impl PluckSynth {
             exciter_env,
             comb_filter: FilterComb::new(frequency, 0.98),
             damping_filter: FilterSVF::new(3500.0, 0.707),
+            room: crate::stereo_room::StereoRoomDecorrelator::new(139, 241, 0.16, 0.07),
         }
     }
 
@@ -243,14 +278,35 @@ impl SignalProcessor for PluckSynth {
                 .damping_filter
                 .process_sample(comb_out, ctx.sample_rate);
 
-            for (ch, out_ch) in outputs.iter_mut().enumerate() {
-                if i < out_ch.len() {
-                    let in_s = inputs
-                        .get(ch)
-                        .or_else(|| inputs.first())
-                        .and_then(|c| c.get(i).copied())
-                        .unwrap_or(0.0);
-                    out_ch[i] = (in_s + damped).clamp(-1.0, 1.0);
+            if outputs.len() >= 2 && inputs.is_empty() {
+                self.room.write_sample(outputs, i, damped);
+            } else if outputs.len() >= 2 {
+                let (ol, or) = self.room.process_pair(damped);
+                let in_l = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let in_r = inputs
+                    .get(1)
+                    .or_else(|| inputs.first())
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                if i < outputs[0].len() {
+                    outputs[0][i] = (in_l + ol).clamp(-1.0, 1.0);
+                }
+                if i < outputs[1].len() {
+                    outputs[1][i] = (in_r + or).clamp(-1.0, 1.0);
+                }
+            } else {
+                for (ch, out_ch) in outputs.iter_mut().enumerate() {
+                    if i < out_ch.len() {
+                        let in_s = inputs
+                            .get(ch)
+                            .or_else(|| inputs.first())
+                            .and_then(|c| c.get(i).copied())
+                            .unwrap_or(0.0);
+                        out_ch[i] = (in_s + damped).clamp(-1.0, 1.0);
+                    }
                 }
             }
         }
@@ -267,6 +323,7 @@ pub struct FmOperatorPair {
     pub amp_env: EnvADSR,
     pub vca: VCA,
     pub ratio: f32,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl FmOperatorPair {
@@ -279,6 +336,7 @@ impl FmOperatorPair {
             amp_env: EnvADSR::new(0.005, 0.4, 0.7, 0.4),
             vca: VCA::new(1.0),
             ratio,
+            room: crate::stereo_room::StereoRoomDecorrelator::new(151, 263, 0.13, 0.05),
         }
     }
 
@@ -351,11 +409,7 @@ impl SignalProcessor for FmOperatorPair {
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
             let out_sample = carrier_val * a_env * self.vca.gain;
 
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
-                }
-            }
+            self.room.write_sample(outputs, i, out_sample);
         }
     }
 }
@@ -372,6 +426,7 @@ pub struct GlitchAetherMachine {
     pub tape_stop: TapeStop,
     pub amp_env: EnvADSR,
     pub vca: VCA,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl GlitchAetherMachine {
@@ -385,6 +440,7 @@ impl GlitchAetherMachine {
             tape_stop: TapeStop::new(0.3, 0.2),
             amp_env: EnvADSR::new(0.01, 0.2, 0.8, 0.3),
             vca: VCA::new(1.0),
+            room: crate::stereo_room::StereoRoomDecorrelator::new(173, 283, 0.16, 0.07),
         }
     }
 
@@ -458,14 +514,35 @@ impl SignalProcessor for GlitchAetherMachine {
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
             let out_sample = chopped * a_env * self.vca.gain;
 
-            for (ch, out_ch) in outputs.iter_mut().enumerate() {
-                if i < out_ch.len() {
-                    let in_s = inputs
-                        .get(ch)
-                        .or_else(|| inputs.first())
-                        .and_then(|c| c.get(i).copied())
-                        .unwrap_or(0.0);
-                    out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
+            if outputs.len() >= 2 && inputs.is_empty() {
+                self.room.write_sample(outputs, i, out_sample);
+            } else if outputs.len() >= 2 {
+                let (ol, or) = self.room.process_pair(out_sample);
+                let in_l = inputs
+                    .first()
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                let in_r = inputs
+                    .get(1)
+                    .or_else(|| inputs.first())
+                    .and_then(|c| c.get(i).copied())
+                    .unwrap_or(0.0);
+                if i < outputs[0].len() {
+                    outputs[0][i] = (in_l + ol).clamp(-1.0, 1.0);
+                }
+                if i < outputs[1].len() {
+                    outputs[1][i] = (in_r + or).clamp(-1.0, 1.0);
+                }
+            } else {
+                for (ch, out_ch) in outputs.iter_mut().enumerate() {
+                    if i < out_ch.len() {
+                        let in_s = inputs
+                            .get(ch)
+                            .or_else(|| inputs.first())
+                            .and_then(|c| c.get(i).copied())
+                            .unwrap_or(0.0);
+                        out_ch[i] = (in_s + out_sample).clamp(-1.0, 1.0);
+                    }
                 }
             }
         }
@@ -481,6 +558,8 @@ pub struct CyberpunkSubSynth {
     pub wavefolder: DistortionNode,
     pub pitch_lfo: LFO,
     pub amp_env: EnvADSR,
+    sub_lp: f32,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl CyberpunkSubSynth {
@@ -492,6 +571,8 @@ impl CyberpunkSubSynth {
             wavefolder: DistortionNode::new(DistortionType::Wavefolder, 4.0),
             pitch_lfo: LFO::new(4.0, LfoShape::Sine),
             amp_env: EnvADSR::new(0.01, 0.4, 0.9, 0.4),
+            sub_lp: 0.0,
+            room: crate::stereo_room::StereoRoomDecorrelator::new(149, 257, 0.15, 0.07),
         }
     }
 
@@ -564,10 +645,26 @@ impl SignalProcessor for CyberpunkSubSynth {
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
             let out_sample = folded * a_env;
 
-            for out_ch in outputs.iter_mut() {
-                if i < out_ch.len() {
-                    out_ch[i] = out_sample;
+            // Keep sub-bass (<160 Hz) strictly mono while decorrelating upper drive harmonics
+            if outputs.len() >= 2 {
+                let lp_alpha = (std::f32::consts::TAU * 160.0 / (ctx.sample_rate.max(8000) as f32))
+                    .clamp(0.005, 0.25);
+                self.sub_lp += lp_alpha * (out_sample - self.sub_lp);
+                let hi = out_sample - self.sub_lp;
+                let (hl, hr) = self.room.process_pair(hi);
+                if i < outputs[0].len() {
+                    outputs[0][i] = (self.sub_lp + hl).clamp(-1.0, 1.0);
                 }
+                if i < outputs[1].len() {
+                    outputs[1][i] = (self.sub_lp + hr).clamp(-1.0, 1.0);
+                }
+                for out_ch in outputs.iter_mut().skip(2) {
+                    if i < out_ch.len() {
+                        out_ch[i] = out_sample;
+                    }
+                }
+            } else if i < outputs[0].len() {
+                outputs[0][i] = out_sample;
             }
         }
     }
@@ -867,6 +964,7 @@ pub struct SamplerDevice {
     pub filter: FilterLadder,
     pub vca: VCA,
     pub macro_view: SamplerMacroView,
+    room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
 impl SamplerDevice {
@@ -883,6 +981,7 @@ impl SamplerDevice {
                 amp_release: MacroKnob::new(0.4),
                 gain: MacroKnob::new(0.8),
             },
+            room: crate::stereo_room::StereoRoomDecorrelator::new(167, 277, 0.13, 0.05),
         }
     }
 
@@ -983,11 +1082,7 @@ impl SignalProcessor for SamplerDevice {
                 let vca_out = filtered * env_level * self.macro_view.gain.get_value();
 
                 let dst_idx = offset + i;
-                for out_ch in outputs.iter_mut() {
-                    if dst_idx < out_ch.len() {
-                        out_ch[dst_idx] = vca_out;
-                    }
-                }
+                self.room.write_sample(outputs, dst_idx, vca_out);
             }
             offset += chunk_len;
         }
@@ -1235,5 +1330,56 @@ mod tests {
             max_diff(&a_out_lo, &a_out_pitch) > 1e-3,
             "AtmosphericPadSynth SetParam pitch (id: 3) must alter output"
         );
+    }
+
+    #[test]
+    fn test_composites_stereo_width_and_sub_mono_compatibility_zero_alloc() {
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let on = summoner_core::node::NodeEvent::NoteOn {
+            note: 57,
+            velocity: 0.9,
+        };
+        let mut l = [0.0f32; 512];
+        let mut r = [0.0f32; 512];
+        let side_max = |l: &[f32], r: &[f32]| -> f32 {
+            l.iter()
+                .zip(r.iter())
+                .map(|(a, b)| {
+                    assert!(a.is_finite() && b.is_finite());
+                    assert!((-1.0..=1.0).contains(a) && (-1.0..=1.0).contains(b));
+                    (a - b).abs()
+                })
+                .fold(0.0f32, f32::max)
+        };
+
+        let mut aether = AetherSynth::new(220.0);
+        let mut pluck = PluckSynth::new(220.0);
+        let mut fm = FmOperatorPair::new(220.0, 2.0);
+        let mut glitch = GlitchAetherMachine::new(220.0);
+        let mut sub = CyberpunkSubSynth::new(110.0);
+        let mut bank = MultiSampleBank::new();
+        bank.ensure_default_fallback(48_000);
+        let mut samp = SamplerDevice::new(bank);
+
+        let _guard = AllocGuard::new();
+        for (name, proc_node) in [
+            ("AetherSynth", &mut aether as &mut dyn SignalProcessor),
+            ("PluckSynth", &mut pluck),
+            ("FmOperatorPair", &mut fm),
+            ("GlitchAetherMachine", &mut glitch),
+            ("CyberpunkSubSynth", &mut sub),
+            ("SamplerDevice", &mut samp),
+        ] {
+            l.fill(0.0);
+            r.fill(0.0);
+            proc_node.handle_event(&on, &ctx);
+            proc_node.process_block(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+            proc_node.process_block(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+            let side = side_max(&l, &r);
+            assert!(
+                side > 1e-4,
+                "{name} must emit non-zero stereo width, got side={side}"
+            );
+        }
     }
 }
