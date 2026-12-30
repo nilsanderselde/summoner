@@ -38,6 +38,17 @@ pub enum MembraneInstrumentProfile {
 }
 
 impl MembraneInstrumentProfile {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            0 => Self::TimpaniKettle,
+            1 => Self::ConcertBassDrum,
+            2 => Self::SnareDrum,
+            3 => Self::TomTom,
+            4 => Self::BongosCongas,
+            _ => Self::DjembeFramedrum,
+        }
+    }
+
     /// Returns default fundamental frequency in Hz.
     pub fn default_fundamental_hz(&self) -> f32 {
         match self {
@@ -669,6 +680,20 @@ impl AudioNode for PercussionMembraneNode {
             }
             NodeEvent::SetParam { id: 1, value } => {
                 self.membrane.set_radial_position(value.clamp(0.0, 1.0));
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.membrane.air_cavity_depth = value.clamp(0.0, 1.0);
+                self.membrane.recalculate_modes();
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.membrane.tension_pitch_drop = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.output_gain = value.clamp(0.0, 5.0);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.membrane
+                    .set_instrument(MembraneInstrumentProfile::from_param(value));
             }
             NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }

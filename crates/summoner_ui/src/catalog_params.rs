@@ -16,7 +16,21 @@ pub struct ParamSpec {
 /// Infer a clean UI slider range from a parameter name.
 pub fn param_spec(name: &str) -> ParamSpec {
     let lower = name.to_ascii_lowercase();
-    if lower == "freq"
+    if lower == "tremolo_rate_hz" {
+        ParamSpec {
+            min: 0.2,
+            max: 20.0,
+            logarithmic: false,
+            unit: "Hz",
+        }
+    } else if lower == "flutter_rate_hz" {
+        ParamSpec {
+            min: 0.0,
+            max: 40.0,
+            logarithmic: false,
+            unit: "Hz",
+        }
+    } else if lower == "freq"
         || lower == "frequency"
         || lower == "cutoff"
         || lower.ends_with("_hz")
@@ -80,10 +94,137 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "string_stiffness"
             | "slide"
             | "brassiness"
+            | "cassotto_aperture"
+            | "water_fill"
+            | "tongue_position"
+            | "tongue_height"
+            | "velum_opening"
+            | "lip_opening"
+            | "radial_position"
+            | "air_cavity_depth"
+            | "tension_pitch_drop"
+            | "tube_mix"
+            | "tremolo_depth"
+            | "strike_position"
+            | "mallet_hardness"
+            | "bow_pressure"
+            | "wah_mix"
     ) {
         ParamSpec {
             min: 0.0,
             max: 1.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "profile" {
+        ParamSpec {
+            min: 0.0,
+            max: 5.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "vowel_preset" {
+        ParamSpec {
+            min: 0.0,
+            max: 7.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "unison_detune_cents" {
+        ParamSpec {
+            min: 0.0,
+            max: 5.0,
+            logarithmic: false,
+            unit: "c",
+        }
+    } else if lower == "string_inharmonicity_b" {
+        ParamSpec {
+            min: 0.000_05,
+            max: 0.005,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "cutup_ratio" {
+        ParamSpec {
+            min: 0.15,
+            max: 0.50,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "chiff_duration_ms" {
+        ParamSpec {
+            min: 5.0,
+            max: 80.0,
+            logarithmic: false,
+            unit: "ms",
+        }
+    } else if lower == "tracker_speed" {
+        ParamSpec {
+            min: 0.5,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "bellows_pressure" {
+        ParamSpec {
+            min: -1200.0,
+            max: 1200.0,
+            logarithmic: false,
+            unit: "Pa",
+        }
+    } else if lower == "musette_detune" {
+        ParamSpec {
+            min: 0.0,
+            max: 35.0,
+            logarithmic: false,
+            unit: "c",
+        }
+    } else if lower == "crank_speed" {
+        ParamSpec {
+            min: 0.0,
+            max: 12.56,
+            logarithmic: false,
+            unit: "rad/s",
+        }
+    } else if lower == "spindle_speed" {
+        ParamSpec {
+            min: 0.0,
+            max: 18.84,
+            logarithmic: false,
+            unit: "rad/s",
+        }
+    } else if lower == "chien_clearance" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "mm",
+        }
+    } else if lower == "wrist_acceleration" {
+        ParamSpec {
+            min: 0.0,
+            max: 20.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "open_quotient" {
+        ParamSpec {
+            min: 0.2,
+            max: 0.9,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "speed_quotient" {
+        ParamSpec {
+            min: 0.5,
+            max: 4.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "voicing_amplitude" {
+        ParamSpec {
+            min: 0.0,
+            max: 1.5,
             logarithmic: false,
             unit: "",
         }
@@ -149,13 +290,6 @@ pub fn param_spec(name: &str) -> ParamSpec {
             max: 3.0,
             logarithmic: false,
             unit: "",
-        }
-    } else if lower == "flutter_rate_hz" {
-        ParamSpec {
-            min: 0.0,
-            max: 40.0,
-            logarithmic: false,
-            unit: "Hz",
         }
     } else if lower == "width" || lower == "vowel_morph" || lower == "kit" || lower == "mode" {
         ParamSpec {
@@ -480,7 +614,38 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "tonebar",
             "damper_clunk",
         ],
-        "ConcertGrandPiano" => &["sustain_pedal", "una_corda_pedal", "sostenuto_pedal"],
+        "ConcertGrandPiano" => &[
+            "profile",
+            "sustain_pedal",
+            "una_corda_pedal",
+            "sostenuto_pedal",
+            "unison_detune_cents",
+            "string_inharmonicity_b",
+            "gain",
+        ],
+        "PipeOrgan" => &["gain", "cutup_ratio", "chiff_duration_ms", "tracker_speed"],
+        "FreeReed" => &["bellows_pressure", "cassotto_aperture", "musette_detune"],
+        "Clavinet" => &["gain", "hardness", "damping", "blend", "wah_mix"],
+        "HurdyGurdy" => &["crank_speed", "chien_clearance", "wrist_acceleration"],
+        "GlassArmonica" => &["spindle_speed", "water_fill"],
+        "VocalTract" => &[
+            "vowel_preset",
+            "tongue_position",
+            "tongue_height",
+            "velum_opening",
+            "lip_opening",
+            "gain",
+        ],
+        "GlottalPulse" => &["open_quotient", "speed_quotient", "voicing_amplitude"],
+        "PercussionMembrane" => &[
+            "profile",
+            "radial_position",
+            "air_cavity_depth",
+            "tension_pitch_drop",
+            "gain",
+        ],
+        "StruckIdiophoneResonator" => &["profile", "tube_mix", "tremolo_depth", "tremolo_rate_hz"],
+        "ModalSynthesis" => &["strike_position", "mallet_hardness", "bow_pressure"],
         "TonewheelOrganNode" => &[
             "gain",
             "key_click",

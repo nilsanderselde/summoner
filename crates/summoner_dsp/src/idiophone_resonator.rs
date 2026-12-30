@@ -41,6 +41,17 @@ pub enum IdiophoneInstrumentProfile {
 }
 
 impl IdiophoneInstrumentProfile {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            0 => Self::MarimbaWood,
+            1 => Self::XylophoneRosewood,
+            2 => Self::VibraphoneAluminum,
+            3 => Self::SteelpanTrinidad,
+            4 => Self::KalimbaMbira,
+            _ => Self::GlockenspielBell,
+        }
+    }
+
     /// Returns default fundamental frequency in Hz.
     pub fn default_fundamental_hz(&self) -> f32 {
         match self {
@@ -539,6 +550,20 @@ impl AudioNode for StruckIdiophoneResonatorNode {
             }
             NodeEvent::SetParam { id: 0, value } => {
                 self.resonator.set_frequency(value.clamp(40.0, 4200.0));
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.resonator.tube_mix = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.resonator.tremolo_depth = value.clamp(0.0, 1.0);
+                self.resonator.tremolo_enabled = self.resonator.tremolo_depth > 0.01;
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.resonator.tremolo_rate_hz = value.clamp(0.2, 20.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.resonator
+                    .set_instrument(IdiophoneInstrumentProfile::from_param(value));
             }
             NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
         }

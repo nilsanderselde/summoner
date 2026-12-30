@@ -302,22 +302,33 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "ConcertGrandPiano",
         aliases: &["ConcertGrandPianoNode", "GrandPiano", "GrandPianoModel"],
         create: |config, sample_rate| {
-            let params = &config.params;
+            let p = &config.params;
             let mut node = summoner_dsp::ConcertGrandPianoNode::new(sample_rate);
-            if let Some(&v) = params.get("sustain_pedal") {
-                if v.is_finite() {
-                    node.piano.set_sustain_pedal(v);
-                }
+            if let Some(&v) = p.get("profile").filter(|v| v.is_finite()) {
+                node.piano
+                    .set_profile(summoner_dsp::GrandPianoProfile::from_param(v));
             }
-            if let Some(&v) = params.get("una_corda_pedal") {
-                if v.is_finite() {
-                    node.piano.set_una_corda_pedal(v);
-                }
+            if let Some(&v) = p.get("sustain_pedal").filter(|v| v.is_finite()) {
+                node.piano.set_sustain_pedal(v);
             }
-            if let Some(&v) = params.get("sostenuto_pedal") {
-                if v.is_finite() {
-                    node.piano.set_sostenuto_pedal(v > 0.5);
-                }
+            if let Some(&v) = p.get("una_corda_pedal").filter(|v| v.is_finite()) {
+                node.piano.set_una_corda_pedal(v);
+            }
+            if let Some(&v) = p.get("sostenuto_pedal").filter(|v| v.is_finite()) {
+                node.piano.set_sostenuto_pedal(v > 0.5);
+            }
+            if let Some(&v) = p.get("unison_detune_cents").filter(|v| v.is_finite()) {
+                node.piano.unison_detune_cents = v.clamp(0.0, 5.0);
+            }
+            if let Some(&v) = p.get("string_inharmonicity_b").filter(|v| v.is_finite()) {
+                node.piano.string_inharmonicity_b = v.clamp(0.000_05, 0.005);
+            }
+            if let Some(&v) = p
+                .get("gain")
+                .or_else(|| p.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.master_gain = v.clamp(0.0, 2.0);
             }
             Box::new(node)
         },
@@ -325,14 +336,74 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "PipeOrgan",
         aliases: &["PipeOrganNode", "PipeOrganModel"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::PipeOrganNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::PipeOrganNode::new(sample_rate);
+            if let Some(&v) = p
+                .get("gain")
+                .or_else(|| p.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.organ.master_gain = v.clamp(0.0, 2.0);
+            }
+            if let Some(&v) = p.get("cutup_ratio").filter(|v| v.is_finite()) {
+                node.organ.cutup_ratio = v.clamp(0.15, 0.50);
+            }
+            if let Some(&v) = p.get("chiff_duration_ms").filter(|v| v.is_finite()) {
+                node.organ.chiff_duration_ms = v.clamp(5.0, 80.0);
+            }
+            if let Some(&v) = p.get("tracker_speed").filter(|v| v.is_finite()) {
+                node.organ.tracker_speed = v.clamp(0.5, 2.0);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "Clavinet",
         aliases: &["ClavinetNode", "ClavinetModel"],
-        create: |_config, sample_rate| {
+        create: |config, sample_rate| {
+            let p = &config.params;
             let mut clav = summoner_dsp::Clavinet::new(sample_rate);
             clav.master_level *= 0.42;
+            if let Some(&v) = p
+                .get("gain")
+                .or_else(|| p.get("master_level"))
+                .filter(|v| v.is_finite())
+            {
+                clav.master_level = v.clamp(0.0, 2.0);
+            }
+            if let Some(&v) = p
+                .get("anvil_hardness")
+                .or_else(|| p.get("hardness"))
+                .filter(|v| v.is_finite())
+            {
+                clav.anvil_hardness = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("yarn_damping")
+                .or_else(|| p.get("damping"))
+                .filter(|v| v.is_finite())
+            {
+                clav.yarn_damping = v.clamp(0.0, 1.0);
+                clav.apply_voice_parameters();
+            }
+            if let Some(&v) = p
+                .get("pickup_blend")
+                .or_else(|| p.get("blend"))
+                .filter(|v| v.is_finite())
+            {
+                clav.pickup_blend = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("auto_wah_enabled").filter(|v| v.is_finite()) {
+                clav.auto_wah.enabled = v >= 0.5;
+            }
+            if let Some(&v) = p
+                .get("auto_wah_mix")
+                .or_else(|| p.get("wah_mix"))
+                .filter(|v| v.is_finite())
+            {
+                clav.auto_wah.mix = v.clamp(0.0, 1.0);
+            }
             Box::new(clav)
         },
     },
@@ -597,9 +668,20 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "HurdyGurdy",
         aliases: &["HurdyGurdyNode"],
-        create: |_config, sample_rate| {
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut hg = summoner_dsp::HurdyGurdy::new_instrument(sample_rate);
+            if let Some(&v) = p.get("crank_speed").filter(|v| v.is_finite()) {
+                hg.set_crank_speed(v);
+            }
+            if let Some(&v) = p.get("chien_clearance").filter(|v| v.is_finite()) {
+                hg.set_chien_clearance(v);
+            }
+            if let Some(&v) = p.get("wrist_acceleration").filter(|v| v.is_finite()) {
+                hg.set_wrist_acceleration(v);
+            }
             Box::new(summoner_dsp::StudioStageNode::new(
-                summoner_dsp::HurdyGurdy::new_instrument(sample_rate),
+                hg,
                 0.65,
                 Some((20.0, sample_rate)),
                 Some(summoner_dsp::StereoRoomDecorrelator::new(
@@ -611,9 +693,16 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "GlassArmonica",
         aliases: &["GlassArmonicaNode"],
-        create: |_config, sample_rate| {
+        create: |config, sample_rate| {
+            let p = &config.params;
             let mut arm = summoner_dsp::GlassArmonica::new(sample_rate);
             arm.master_gain *= 0.36;
+            if let Some(&v) = p.get("spindle_speed").filter(|v| v.is_finite()) {
+                arm.set_spindle_speed(v);
+            }
+            if let Some(&v) = p.get("water_fill").filter(|v| v.is_finite()) {
+                arm.set_water_fill(v);
+            }
             Box::new(summoner_dsp::StudioStageNode::new(
                 arm,
                 1.0,
@@ -625,13 +714,74 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "FreeReed",
         aliases: &["FreeReedNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::FreeReedNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::FreeReedNode::new(sample_rate);
+            if let Some(&v) = p
+                .get("bellows_pressure")
+                .or_else(|| p.get("pressure"))
+                .filter(|v| v.is_finite())
+            {
+                node.free_reed.set_bellows_pressure(v);
+            }
+            if let Some(&v) = p.get("cassotto_aperture").filter(|v| v.is_finite()) {
+                node.free_reed.set_cassotto_aperture(v);
+            }
+            if let Some(&v) = p.get("musette_detune").filter(|v| v.is_finite()) {
+                node.free_reed.set_musette_detune(v);
+            }
+            if let Some(&v) = p.get("register_mask").filter(|v| v.is_finite()) {
+                node.free_reed.set_register_mask(v.max(0.0) as u32);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "VocalTract",
         aliases: &["VocalTractNode"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::VocalTractNode::new_midi(sample_rate))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::VocalTractNode::new_midi(sample_rate);
+            if let Some(&v) = p.get("vowel_preset").filter(|v| v.is_finite()) {
+                let preset = match v.round().clamp(0.0, 7.0) as u8 {
+                    0 => summoner_dsp::vocal_tract::VowelPreset::A,
+                    1 => summoner_dsp::vocal_tract::VowelPreset::E,
+                    2 => summoner_dsp::vocal_tract::VowelPreset::I,
+                    3 => summoner_dsp::vocal_tract::VowelPreset::O,
+                    4 => summoner_dsp::vocal_tract::VowelPreset::U,
+                    5 => summoner_dsp::vocal_tract::VowelPreset::Ash,
+                    6 => summoner_dsp::vocal_tract::VowelPreset::OpenO,
+                    _ => summoner_dsp::vocal_tract::VowelPreset::Schwa,
+                };
+                node.tract.set_vowel_preset(preset);
+            }
+            let tp = p
+                .get("tongue_position")
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(node.tract.tongue_position);
+            let th = p
+                .get("tongue_height")
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(node.tract.tongue_height);
+            if p.contains_key("tongue_position") || p.contains_key("tongue_height") {
+                node.tract.update_tongue_articulation(tp, th);
+            }
+            if let Some(&v) = p.get("velum_opening").filter(|v| v.is_finite()) {
+                node.tract.set_velum_opening(v);
+            }
+            if let Some(&v) = p.get("lip_opening").filter(|v| v.is_finite()) {
+                node.tract.set_lip_opening(v);
+            }
+            if let Some(&v) = p
+                .get("gain")
+                .or_else(|| p.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.tract.master_gain = v.clamp(0.0, 3.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
@@ -702,17 +852,51 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "GlottalPulse",
         aliases: &["GlottalPulseNode"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::GlottalPulseNode::new_instrument(sample_rate))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::GlottalPulseNode::new_instrument(sample_rate);
+            if let Some(&v) = p.get("open_quotient").filter(|v| v.is_finite()) {
+                node.pulse.open_quotient = v.clamp(0.2, 0.9);
+            }
+            if let Some(&v) = p.get("speed_quotient").filter(|v| v.is_finite()) {
+                node.pulse.speed_quotient = v.clamp(0.5, 4.0);
+            }
+            if let Some(&v) = p.get("voicing_amplitude").filter(|v| v.is_finite()) {
+                node.pulse.voicing_amplitude = v.clamp(0.0, 1.5);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "PercussionMembrane",
         aliases: &["PercussionMembraneNode"],
-        create: |_config, sample_rate| {
+        create: |config, sample_rate| {
+            let p = &config.params;
             let mut mem =
                 summoner_dsp::percussion_membrane::PercussionMembraneNode::new(sample_rate);
             mem.output_gain = 1.6;
+            if let Some(&v) = p.get("profile").filter(|v| v.is_finite()) {
+                mem.membrane.set_instrument(
+                    summoner_dsp::percussion_membrane::MembraneInstrumentProfile::from_param(v),
+                );
+            }
+            if let Some(&v) = p.get("radial_position").filter(|v| v.is_finite()) {
+                mem.membrane.set_radial_position(v.clamp(0.0, 1.0));
+            }
+            if let Some(&v) = p.get("air_cavity_depth").filter(|v| v.is_finite()) {
+                mem.membrane.air_cavity_depth = v.clamp(0.0, 1.0);
+                mem.membrane.recalculate_modes();
+            }
+            if let Some(&v) = p.get("tension_pitch_drop").filter(|v| v.is_finite()) {
+                mem.membrane.tension_pitch_drop = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("gain")
+                .or_else(|| p.get("output_gain"))
+                .filter(|v| v.is_finite())
+            {
+                mem.output_gain = v.clamp(0.0, 5.0);
+            }
             Box::new(mem)
         },
     },
@@ -887,16 +1071,45 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             "SteelpanModel",
             "GamelanGender",
         ],
-        create: |_config, sample_rate| {
-            Box::new(
-                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new(sample_rate),
-            )
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node =
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new(sample_rate);
+            if let Some(&v) = p.get("profile").filter(|v| v.is_finite()) {
+                node.resonator.set_instrument(
+                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::from_param(v),
+                );
+            }
+            if let Some(&v) = p.get("tube_mix").filter(|v| v.is_finite()) {
+                node.resonator.tube_mix = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("tremolo_depth").filter(|v| v.is_finite()) {
+                node.resonator.tremolo_depth = v.clamp(0.0, 1.0);
+                node.resonator.tremolo_enabled = node.resonator.tremolo_depth > 0.01;
+            }
+            if let Some(&v) = p.get("tremolo_rate_hz").filter(|v| v.is_finite()) {
+                node.resonator.tremolo_rate_hz = v.clamp(0.2, 20.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "ModalSynthesis",
         aliases: &["ModalSynthesisNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::ModalSynthesisNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::ModalSynthesisNode::new(sample_rate);
+            if let Some(&v) = p.get("strike_position").filter(|v| v.is_finite()) {
+                node.engine.strike_position = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("mallet_hardness").filter(|v| v.is_finite()) {
+                node.engine.mallet_hardness = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p.get("bow_pressure").filter(|v| v.is_finite()) {
+                node.engine.bow_pressure = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "DailySubtractiveSynth",

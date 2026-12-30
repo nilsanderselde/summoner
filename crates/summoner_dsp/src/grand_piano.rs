@@ -63,6 +63,17 @@ pub enum GrandPianoProfile {
 }
 
 impl GrandPianoProfile {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::BösendorferImperial,
+            2 => Self::YamahaCFX,
+            3 => Self::IntimateStudio,
+            4 => Self::ImpressionistUnaCorda,
+            5 => Self::PreparedAvantGarde,
+            _ => Self::SteinwayD9Foot,
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Self::SteinwayD9Foot => "Steinway D-274 Concert Grand (9ft)",
@@ -1118,6 +1129,18 @@ impl AudioNode for ConcertGrandPianoNode {
             NodeEvent::SetParam { id: 0, value } => self.piano.set_sustain_pedal(value),
             NodeEvent::SetParam { id: 1, value } => self.piano.set_una_corda_pedal(value),
             NodeEvent::SetParam { id: 2, value } => self.piano.set_sostenuto_pedal(value > 0.5),
+            NodeEvent::SetParam { id: 3, value } => {
+                self.piano.set_profile(GrandPianoProfile::from_param(value));
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.piano.unison_detune_cents = value.clamp(0.0, 5.0);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.piano.string_inharmonicity_b = value.clamp(0.000_05, 0.005);
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.piano.master_gain = value.clamp(0.0, 2.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -1187,5 +1210,27 @@ mod tests {
             max_treble_phantom, 0.0,
             "high treble note C7 must have zero phantom partial energy"
         );
+    }
+
+    #[test]
+    fn test_concert_grand_piano_node_profile_and_physics_set_param() {
+        use summoner_core::node::NodeEvent;
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+        let mut node = ConcertGrandPianoNode::new(48000);
+        let _guard = AllocGuard::new();
+        node.handle_event(&NodeEvent::SetParam { id: 3, value: 2.0 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 4, value: 1.5 }, &ctx);
+        node.handle_event(
+            &NodeEvent::SetParam {
+                id: 5,
+                value: 0.0004,
+            },
+            &ctx,
+        );
+        node.handle_event(&NodeEvent::SetParam { id: 6, value: 0.75 }, &ctx);
+        assert_eq!(node.piano.profile, GrandPianoProfile::YamahaCFX);
+        assert!((node.piano.unison_detune_cents - 1.5).abs() < 1e-6);
+        assert!((node.piano.string_inharmonicity_b - 0.0004).abs() < 1e-6);
+        assert!((node.piano.master_gain - 0.75).abs() < 1e-6);
     }
 }

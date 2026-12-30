@@ -74,6 +74,61 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         category: DeviceCategory::Instrument,
     },
     DevicePreset {
+        kind: "PipeOrgan",
+        label: "Pipe Organ",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "FreeReed",
+        label: "Accordion / Free Reed",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Clavinet",
+        label: "Clavinet",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "SitarNode",
+        label: "Sitar",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "HurdyGurdy",
+        label: "Hurdy-Gurdy",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "GlassArmonica",
+        label: "Glass Armonica",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "VocalTract",
+        label: "Vocal Tract",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "GlottalPulse",
+        label: "Glottal Voice",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "PercussionMembrane",
+        label: "Timpani & Membrane",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "StruckIdiophoneResonator",
+        label: "Marimba & Idiophone",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "ModalSynthesis",
+        label: "Modal Resonator",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
         kind: "BowedString",
         label: "Bowed String",
         category: DeviceCategory::Instrument,
@@ -368,9 +423,71 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("damper_clunk".to_string(), 0.35);
         }
         "ConcertGrandPiano" => {
+            m.insert("profile".to_string(), 0.0);
             m.insert("sustain_pedal".to_string(), 0.0);
             m.insert("una_corda_pedal".to_string(), 0.0);
             m.insert("sostenuto_pedal".to_string(), 0.0);
+            m.insert("unison_detune_cents".to_string(), 0.75);
+            m.insert("string_inharmonicity_b".to_string(), 0.00018);
+            m.insert("gain".to_string(), 1.0);
+        }
+        "PipeOrgan" => {
+            m.insert("gain".to_string(), 0.85);
+            m.insert("cutup_ratio".to_string(), 0.25);
+            m.insert("chiff_duration_ms".to_string(), 25.0);
+            m.insert("tracker_speed".to_string(), 1.0);
+        }
+        "FreeReed" => {
+            m.insert("bellows_pressure".to_string(), 550.0);
+            m.insert("cassotto_aperture".to_string(), 0.45);
+            m.insert("musette_detune".to_string(), 8.0);
+        }
+        "Clavinet" => {
+            m.insert("gain".to_string(), 0.42);
+            m.insert("hardness".to_string(), 0.6);
+            m.insert("damping".to_string(), 0.35);
+            m.insert("blend".to_string(), 0.5);
+            m.insert("wah_mix".to_string(), 0.0);
+        }
+        "HurdyGurdy" => {
+            m.insert("crank_speed".to_string(), 3.2);
+            m.insert("chien_clearance".to_string(), 0.35);
+            m.insert("wrist_acceleration".to_string(), 0.0);
+        }
+        "GlassArmonica" => {
+            m.insert("spindle_speed".to_string(), 4.5);
+            m.insert("water_fill".to_string(), 0.35);
+        }
+        "VocalTract" => {
+            m.insert("vowel_preset".to_string(), 0.0);
+            m.insert("tongue_position".to_string(), 0.5);
+            m.insert("tongue_height".to_string(), 0.5);
+            m.insert("velum_opening".to_string(), 0.0);
+            m.insert("lip_opening".to_string(), 0.6);
+            m.insert("gain".to_string(), 1.0);
+        }
+        "GlottalPulse" => {
+            m.insert("open_quotient".to_string(), 0.55);
+            m.insert("speed_quotient".to_string(), 2.0);
+            m.insert("voicing_amplitude".to_string(), 0.9);
+        }
+        "PercussionMembrane" => {
+            m.insert("profile".to_string(), 4.0);
+            m.insert("radial_position".to_string(), 0.35);
+            m.insert("air_cavity_depth".to_string(), 0.45);
+            m.insert("tension_pitch_drop".to_string(), 0.45);
+            m.insert("gain".to_string(), 1.6);
+        }
+        "StruckIdiophoneResonator" => {
+            m.insert("profile".to_string(), 0.0);
+            m.insert("tube_mix".to_string(), 0.5);
+            m.insert("tremolo_depth".to_string(), 0.0);
+            m.insert("tremolo_rate_hz".to_string(), 4.2);
+        }
+        "ModalSynthesis" => {
+            m.insert("strike_position".to_string(), 0.3);
+            m.insert("mallet_hardness".to_string(), 0.5);
+            m.insert("bow_pressure".to_string(), 0.0);
         }
         "TonewheelOrganNode" => {
             m.insert("gain".to_string(), 1.0);
