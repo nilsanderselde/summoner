@@ -6,6 +6,7 @@
 //! three main views: Sequencer, Mixer, and Devices.
 
 pub mod catalog;
+pub mod catalog_params;
 pub mod command;
 pub mod patterns;
 pub mod session;

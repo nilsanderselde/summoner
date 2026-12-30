@@ -55,6 +55,61 @@ impl BowedInstrument {
         }
     }
 
+    /// Returns 10 literature-calibrated corpus mode specs `(freq_hz, q, gain)`
+    /// (A0, CBR, B1-, B1+, C3, C4, mid-plate, Bridge Hill 1 & 2, upper spruce air).
+    pub fn body_modal_specs(&self) -> [(f32, f32, f32); 10] {
+        match self {
+            Self::Violin => [
+                (275.0, 14.0, 1.00),
+                (405.0, 18.0, 0.55),
+                (460.0, 16.0, 1.15),
+                (545.0, 16.0, 1.25),
+                (710.0, 14.0, 0.65),
+                (980.0, 12.0, 0.70),
+                (1450.0, 10.0, 0.60),
+                (2350.0, 7.5, 1.10),
+                (2850.0, 8.0, 0.95),
+                (3900.0, 6.5, 0.55),
+            ],
+            Self::Viola => [
+                (225.0, 13.0, 1.05),
+                (330.0, 17.0, 0.55),
+                (370.0, 15.0, 1.15),
+                (445.0, 15.0, 1.25),
+                (590.0, 13.0, 0.65),
+                (820.0, 11.5, 0.70),
+                (1180.0, 9.5, 0.60),
+                (1850.0, 7.5, 1.05),
+                (2250.0, 8.0, 0.90),
+                (3100.0, 6.5, 0.50),
+            ],
+            Self::Cello => [
+                (98.0, 12.0, 1.10),
+                (145.0, 16.0, 0.55),
+                (175.0, 15.0, 1.20),
+                (215.0, 15.0, 1.25),
+                (310.0, 13.0, 0.65),
+                (440.0, 11.0, 0.70),
+                (680.0, 9.5, 0.60),
+                (1120.0, 7.5, 1.05),
+                (1450.0, 8.0, 0.85),
+                (2150.0, 6.5, 0.50),
+            ],
+            Self::DoubleBass => [
+                (58.0, 11.0, 1.15),
+                (86.0, 15.0, 0.55),
+                (104.0, 14.0, 1.20),
+                (136.0, 14.0, 1.25),
+                (195.0, 12.0, 0.65),
+                (275.0, 10.5, 0.68),
+                (420.0, 9.0, 0.58),
+                (720.0, 7.0, 0.95),
+                (960.0, 7.5, 0.80),
+                (1450.0, 6.0, 0.45),
+            ],
+        }
+    }
+
     /// Returns 5 body resonance modal frequencies $(A_0, B_1^-, B_1^+, C_3, \text{BridgeHill})$ in Hz.
     pub fn body_modal_frequencies(&self) -> (f32, f32, f32, f32, f32) {
         match self {
@@ -172,8 +227,8 @@ pub struct BowedString {
     pub sample_rate: u32,
     /// Non-linear stick-slip friction solver.
     pub friction_model: FrictionModel,
-    /// 5-mode acoustic body resonator bank.
-    pub body_modes: [BodyResonatorMode; 5],
+    /// 10-mode literature-calibrated acoustic body resonator bank.
+    pub body_modes: [BodyResonatorMode; 10],
 
     #[serde(skip, default = "default_bowed_buffer")]
     nut_delay: [f32; MAX_BOWED_DELAY],
@@ -195,6 +250,10 @@ pub struct BowedString {
     dc_x1: f32,
     #[serde(skip)]
     dc_y1: f32,
+    #[serde(skip)]
+    rosin_rng: u32,
+    #[serde(skip)]
+    rosin_lp: f32,
 }
 
 impl Default for BowedString {
@@ -208,15 +267,11 @@ impl BowedString {
     pub fn new(sample_rate: u32) -> Self {
         let sr = sample_rate.max(8000);
         let instrument = BowedInstrument::Violin;
-        let (f_a0, f_b1m, f_b1p, f_c3, f_br) = instrument.body_modal_frequencies();
-
-        let body_modes = [
-            BodyResonatorMode::new(f_a0, 10.0, 1.2, sr),
-            BodyResonatorMode::new(f_b1m, 14.0, 1.5, sr),
-            BodyResonatorMode::new(f_b1p, 18.0, 1.8, sr),
-            BodyResonatorMode::new(f_c3, 8.0, 0.9, sr),
-            BodyResonatorMode::new(f_br, 4.0, 0.7, sr),
-        ];
+        let specs = instrument.body_modal_specs();
+        let body_modes = std::array::from_fn(|i| {
+            let (f, q, g) = specs[i];
+            BodyResonatorMode::new(f, q, g, sr)
+        });
 
         let mut bowed = Self {
             instrument,
@@ -241,6 +296,8 @@ impl BowedString {
             output_lp_state: 0.0,
             dc_x1: 0.0,
             dc_y1: 0.0,
+            rosin_rng: 0x9E37_79B9,
+            rosin_lp: 0.0,
         };
         bowed.friction_model.set_rosin(instrument.default_rosin());
         bowed
@@ -252,12 +309,10 @@ impl BowedString {
         self.frequency_hz = instrument.default_fundamental_hz();
         self.friction_model.set_rosin(instrument.default_rosin());
 
-        let (f_a0, f_b1m, f_b1p, f_c3, f_br) = instrument.body_modal_frequencies();
-        self.body_modes[0] = BodyResonatorMode::new(f_a0, 10.0, 1.2, self.sample_rate);
-        self.body_modes[1] = BodyResonatorMode::new(f_b1m, 14.0, 1.5, self.sample_rate);
-        self.body_modes[2] = BodyResonatorMode::new(f_b1p, 18.0, 1.8, self.sample_rate);
-        self.body_modes[3] = BodyResonatorMode::new(f_c3, 8.0, 0.9, self.sample_rate);
-        self.body_modes[4] = BodyResonatorMode::new(f_br, 4.0, 0.7, self.sample_rate);
+        let specs = instrument.body_modal_specs();
+        for (i, &(f, q, g)) in specs.iter().enumerate() {
+            self.body_modes[i] = BodyResonatorMode::new(f, q, g, self.sample_rate);
+        }
     }
 
     /// Sets target fundamental pitch in Hz.
@@ -308,6 +363,8 @@ impl BowedString {
         self.output_lp_state = 0.0;
         self.dc_x1 = 0.0;
         self.dc_y1 = 0.0;
+        self.rosin_rng = 0x9E37_79B9;
+        self.rosin_lp = 0.0;
         self.friction_model.reset();
         for mode in &mut self.body_modes {
             mode.reset();
@@ -414,10 +471,24 @@ impl BowedString {
         let v_in_bridge = self.bridge_damping_state;
 
         // 3. Modulate bow velocity and force with external excitation / articulation
-        let eff_bow_vel = (self.bow_velocity + excitation * 0.20).clamp(0.0, 2.0);
+        let base_bow_vel = (self.bow_velocity + excitation * 0.20).clamp(0.0, 2.0);
         // Scale bow force gently down with velocity during onset to stay in Schelleng Helmholtz regime
-        let vel_scale = (eff_bow_vel / 0.35).clamp(0.15, 1.0);
+        let vel_scale = (base_bow_vel / 0.35).clamp(0.15, 1.0);
         let eff_bow_force = (self.bow_force * 0.65 * vel_scale).clamp(0.0, 5.0);
+
+        // Deterministic zero-alloc horsehair rosin stick-slip micro-roughness (~2.4 kHz LP)
+        if self.rosin_rng == 0 {
+            self.rosin_rng = 0x9E37_79B9;
+        }
+        self.rosin_rng ^= self.rosin_rng << 13;
+        self.rosin_rng ^= self.rosin_rng >> 17;
+        self.rosin_rng ^= self.rosin_rng << 5;
+        let raw_rosin = (self.rosin_rng as f32 / u32::MAX as f32) * 2.0 - 1.0;
+        let sr = (self.sample_rate as f32).max(8000.0);
+        let rosin_alpha = (2.0 * PI * 2400.0 / sr).clamp(0.02, 0.45);
+        self.rosin_lp += rosin_alpha * (raw_rosin - self.rosin_lp);
+        let rosin_tex = self.rosin_lp * 0.0045 * (base_bow_vel * eff_bow_force).min(1.5);
+        let eff_bow_vel = (base_bow_vel + rosin_tex).clamp(0.0, 2.0);
 
         // 4. Solve non-linear stick-slip friction scattering junction
         let friction_res =
@@ -434,17 +505,17 @@ impl BowedString {
         // 6. Bridge force transmitted into acoustic body: F_bridge = 2 * Z_0 * v_bridge
         let bridge_driving_force = 2.0 * self.friction_model.params.string_impedance * v_in_bridge;
 
-        // 7. Process through 5-mode acoustic body resonator bank (A0, B1-, B1+, C3, Bridge Hill)
+        // 7. Process through 10-mode acoustic corpus resonator bank
         let mut body_output = 0.0f32;
         for mode in &mut self.body_modes {
             body_output += mode.step(bridge_driving_force);
         }
 
         // 8. Predominantly body-radiated tone preserving the Violin/Cello Bridge Hill (2-3 kHz)
-        //    and bowing shimmer — removed the hardcoded 1350 Hz choke!
+        //    and bowing shimmer
         let smooth_bridge = v_in_bridge * 0.38;
         let mix = (self.body_mix * 0.88).clamp(0.0, 0.88);
-        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.72;
+        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.62;
         let lp_hz = match self.instrument {
             BowedInstrument::Violin => 6200.0,
             BowedInstrument::Viola => 4800.0,
@@ -511,7 +582,12 @@ pub struct BowedStringNode {
 
 impl BowedStringNode {
     pub fn new(sample_rate: u32) -> Self {
+        Self::new_with_instrument(sample_rate, BowedInstrument::Violin)
+    }
+
+    pub fn new_with_instrument(sample_rate: u32, instrument: BowedInstrument) -> Self {
         let mut bowed_string = BowedString::new(sample_rate);
+        bowed_string.set_instrument(instrument);
         bowed_string.set_bow_velocity(0.0);
         Self {
             bowed_string,
@@ -570,6 +646,12 @@ impl AudioNode for BowedStringNode {
             }
             NodeEvent::SetParam { id: 2, value } => {
                 self.bowed_string.vibrato_depth = value.clamp(0.0, 2.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.bowed_string.string_damping = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.bowed_string.body_mix = value.clamp(0.0, 1.0);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -742,5 +824,57 @@ mod tests {
         }
         let mean = (sum / n as f64).abs();
         assert!(mean < 0.01, "BowedString DC offset too high: {mean}");
+    }
+
+    #[test]
+    fn test_bowed_string_10_mode_corpus_and_four_instruments_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48000;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        let mut centroids = Vec::new();
+        for (inst, note) in [
+            (BowedInstrument::Violin, 69),
+            (BowedInstrument::Viola, 57),
+            (BowedInstrument::Cello, 45),
+            (BowedInstrument::DoubleBass, 33),
+        ] {
+            let mut node = BowedStringNode::new_with_instrument(sr, inst);
+            assert_eq!(node.bowed_string.body_modes.len(), 10);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut sum_sq = 0.0f64;
+            let mut diff_sum = 0.0f64;
+            let mut abs_sum = 0.0f64;
+            let mut prev = 0.0f32;
+            let rms = {
+                let _guard = AllocGuard::new();
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.85,
+                    },
+                    &ctx,
+                );
+                for _ in 0..32 {
+                    node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                    for &s in &l {
+                        assert!(s.is_finite());
+                        sum_sq += (s as f64) * (s as f64);
+                        diff_sum += (s - prev).abs() as f64;
+                        abs_sum += s.abs() as f64;
+                        prev = s;
+                    }
+                }
+                (sum_sq / (32.0 * 256.0)).sqrt()
+            };
+            assert!(rms > 0.005, "{inst:?} too quiet: rms={rms}");
+            centroids.push(diff_sum / abs_sum.max(1e-9));
+        }
+        assert!(
+            centroids[0] > centroids[3],
+            "Violin should be brighter than DoubleBass: violin={}, bass={}",
+            centroids[0],
+            centroids[3]
+        );
     }
 }

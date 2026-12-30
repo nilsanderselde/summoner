@@ -181,47 +181,102 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
                 .copied()
                 .map(summoner_dsp::ReedInstrument::from_param)
                 .unwrap_or(summoner_dsp::ReedInstrument::Clarinet);
-            Box::new(summoner_dsp::ReedWoodwindNode::new(sample_rate, inst))
+            let mut node = summoner_dsp::ReedWoodwindNode::new(sample_rate, inst);
+            node.apply_config_params(
+                config
+                    .params
+                    .get("pressure")
+                    .or_else(|| config.params.get("blowing_pressure"))
+                    .copied(),
+                config.params.get("reed_stiffness").copied(),
+                config.params.get("breath_noise").copied(),
+                config.params.get("vibrato_depth").copied(),
+            );
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "Clarinet",
         aliases: &["ClarinetNode", "BassClarinet"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ReedWoodwindNode::new(
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::ReedWoodwindNode::new(
                 sample_rate,
                 summoner_dsp::ReedInstrument::Clarinet,
-            ))
+            );
+            node.apply_config_params(
+                config
+                    .params
+                    .get("pressure")
+                    .or_else(|| config.params.get("blowing_pressure"))
+                    .copied(),
+                config.params.get("reed_stiffness").copied(),
+                config.params.get("breath_noise").copied(),
+                config.params.get("vibrato_depth").copied(),
+            );
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "Saxophone",
         aliases: &["SaxophoneNode", "AltoSax", "TenorSax"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ReedWoodwindNode::new(
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::ReedWoodwindNode::new(
                 sample_rate,
                 summoner_dsp::ReedInstrument::Saxophone,
-            ))
+            );
+            node.apply_config_params(
+                config
+                    .params
+                    .get("pressure")
+                    .or_else(|| config.params.get("blowing_pressure"))
+                    .copied(),
+                config.params.get("reed_stiffness").copied(),
+                config.params.get("breath_noise").copied(),
+                config.params.get("vibrato_depth").copied(),
+            );
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "Oboe",
         aliases: &["OboeNode", "EnglishHorn"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ReedWoodwindNode::new(
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::ReedWoodwindNode::new(
                 sample_rate,
                 summoner_dsp::ReedInstrument::Oboe,
-            ))
+            );
+            node.apply_config_params(
+                config
+                    .params
+                    .get("pressure")
+                    .or_else(|| config.params.get("blowing_pressure"))
+                    .copied(),
+                config.params.get("reed_stiffness").copied(),
+                config.params.get("breath_noise").copied(),
+                config.params.get("vibrato_depth").copied(),
+            );
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "Bassoon",
         aliases: &["BassoonNode", "Contrabassoon"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ReedWoodwindNode::new(
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::ReedWoodwindNode::new(
                 sample_rate,
                 summoner_dsp::ReedInstrument::Bassoon,
-            ))
+            );
+            node.apply_config_params(
+                config
+                    .params
+                    .get("pressure")
+                    .or_else(|| config.params.get("blowing_pressure"))
+                    .copied(),
+                config.params.get("reed_stiffness").copied(),
+                config.params.get("breath_noise").copied(),
+                config.params.get("vibrato_depth").copied(),
+            );
+            Box::new(node)
         },
     },
     // =========================================================================

@@ -79,6 +79,56 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         category: DeviceCategory::Instrument,
     },
     DevicePreset {
+        kind: "Violin",
+        label: "Violin",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Viola",
+        label: "Viola",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Cello",
+        label: "Cello",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "DoubleBass",
+        label: "Double Bass",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Clarinet",
+        label: "Clarinet",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Saxophone",
+        label: "Saxophone",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Oboe",
+        label: "Oboe",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Bassoon",
+        label: "Bassoon",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "Shakuhachi",
+        label: "Shakuhachi",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
+        kind: "WoodwindJet",
+        label: "Woodwind Jet",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
         kind: "Koto",
         label: "Koto",
         category: DeviceCategory::Instrument,
@@ -333,10 +383,37 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("jawari_gap".to_string(), 0.35);
             m.insert("tarab_bleed".to_string(), 0.25);
         }
-        "BowedString" => {
+        "BowedString" | "Violin" | "Viola" | "Cello" | "DoubleBass" => {
             m.insert("bow_force".to_string(), 1.2);
             m.insert("bow_position".to_string(), 0.12);
             m.insert("vibrato_depth".to_string(), 0.0);
+            m.insert("string_damping".to_string(), 0.15);
+            m.insert("body_mix".to_string(), 0.65);
+        }
+        "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" => {
+            m.insert("pressure".to_string(), 0.85);
+            m.insert("reed_stiffness".to_string(), 1.0);
+            let default_breath = match kind {
+                "Saxophone" => 0.065,
+                "Oboe" => 0.035,
+                "Bassoon" => 0.040,
+                _ => 0.045,
+            };
+            m.insert("breath_noise".to_string(), default_breath);
+            m.insert("vibrato_depth".to_string(), 0.14);
+        }
+        "Shakuhachi" => {
+            m.insert("blowing_pressure".to_string(), 850.0);
+            m.insert("meri_kari".to_string(), 0.0);
+            m.insert("embouchure_angle".to_string(), 38.0);
+            m.insert("murai_iki".to_string(), 0.05);
+            m.insert("gain".to_string(), 0.42);
+        }
+        "WoodwindJet" => {
+            m.insert("blowing_pressure".to_string(), 0.85);
+            m.insert("breath_noise".to_string(), 0.08);
+            m.insert("vibrato_depth".to_string(), 0.12);
+            m.insert("flutter_rate_hz".to_string(), 0.0);
         }
         "Koto" => {
             m.insert("oshi_ite".to_string(), 0.0);
@@ -554,451 +631,7 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
     m
 }
 
-/// Slider range and display metadata inferred from a parameter name.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ParamSpec {
-    pub min: f32,
-    pub max: f32,
-    pub logarithmic: bool,
-    pub unit: &'static str,
-}
-
-/// Infer a clean UI slider range from a parameter name.
-pub fn param_spec(name: &str) -> ParamSpec {
-    let lower = name.to_ascii_lowercase();
-    if lower == "freq"
-        || lower == "frequency"
-        || lower == "cutoff"
-        || lower.ends_with("_hz")
-        || lower.ends_with("_freq")
-    {
-        ParamSpec {
-            min: 20.0,
-            max: 20_000.0,
-            logarithmic: true,
-            unit: "Hz",
-        }
-    } else if matches!(
-        lower.as_str(),
-        "mix"
-            | "dry_wet"
-            | "wet_mix"
-            | "room_size"
-            | "damp"
-            | "damping"
-            | "high_damping"
-            | "dispersion_factor"
-            | "feedback"
-            | "resonance"
-            | "depth"
-            | "pw"
-            | "morph"
-            | "warmth"
-            | "blend"
-            | "env_mod"
-            | "accent"
-            | "waveform"
-            | "hardness"
-            | "bark"
-            | "tonebar"
-            | "damper_clunk"
-            | "tarab_bleed"
-            | "key_click"
-            | "crosstalk"
-            | "blur"
-            | "freeze"
-            | "scrub_position"
-            | "spray"
-            | "reverse_probability"
-            | "stereo_spread"
-            | "stereo_width"
-            | "sustain_pedal"
-            | "una_corda_pedal"
-            | "sostenuto_pedal"
-            | "vibrato_depth"
-            | "hiki_iro"
-            | "percussion_enabled"
-            | "maximizer_enabled"
-            | "transformer_iron"
-            | "hysteresis"
-            | "wow_flutter"
-            | "saturation"
-    ) {
-        ParamSpec {
-            min: 0.0,
-            max: 1.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "bow_position" {
-        ParamSpec {
-            min: 0.02,
-            max: 0.5,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "width" || lower == "vowel_morph" || lower == "kit" || lower == "mode" {
-        ParamSpec {
-            min: 0.0,
-            max: 4.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "vibrato_mode" {
-        ParamSpec {
-            min: 0.0,
-            max: 6.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower.starts_with("drawbar_") {
-        ParamSpec {
-            min: 0.0,
-            max: 8.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "semitones" {
-        ParamSpec {
-            min: -24.0,
-            max: 24.0,
-            logarithmic: false,
-            unit: "st",
-        }
-    } else if matches!(
-        lower.as_str(),
-        "shimmer_semitones" | "shimmer" | "formant_shift" | "meend"
-    ) {
-        ParamSpec {
-            min: -12.0,
-            max: 12.0,
-            logarithmic: false,
-            unit: "st",
-        }
-    } else if lower == "drive" {
-        ParamSpec {
-            min: 0.0,
-            max: 10.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "gain" || lower == "output_gain" {
-        ParamSpec {
-            min: 0.0,
-            max: 2.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "delay_time" || lower == "time" {
-        ParamSpec {
-            min: 0.001,
-            max: 2.0,
-            logarithmic: true,
-            unit: "s",
-        }
-    } else if lower == "decay" {
-        ParamSpec {
-            min: 0.04,
-            max: 1.5,
-            logarithmic: false,
-            unit: "s",
-        }
-    } else if lower == "decay_t60_sec" {
-        ParamSpec {
-            min: 0.1,
-            max: 20.0,
-            logarithmic: false,
-            unit: "s",
-        }
-    } else if lower == "rate" {
-        ParamSpec {
-            min: 0.05,
-            max: 20.0,
-            logarithmic: true,
-            unit: "Hz",
-        }
-    } else if lower.starts_with("band_") && lower.ends_with("_gain") {
-        ParamSpec {
-            min: -24.0,
-            max: 24.0,
-            logarithmic: false,
-            unit: "dB",
-        }
-    } else if lower.contains("db")
-        || lower.starts_with("threshold")
-        || lower.ends_with("_threshold")
-    {
-        ParamSpec {
-            min: -60.0,
-            max: 12.0,
-            logarithmic: false,
-            unit: "dB",
-        }
-    } else if lower == "ratio" {
-        ParamSpec {
-            min: 1.0,
-            max: 20.0,
-            logarithmic: false,
-            unit: ":1",
-        }
-    } else if lower == "attack" || lower == "release" || lower == "limiter_release_ms" {
-        ParamSpec {
-            min: 0.5,
-            max: 1000.0,
-            logarithmic: true,
-            unit: "ms",
-        }
-    } else if lower == "grain_size_ms" || lower == "grain_duration_ms" {
-        ParamSpec {
-            min: 5.0,
-            max: 500.0,
-            logarithmic: true,
-            unit: "ms",
-        }
-    } else if lower == "density" {
-        ParamSpec {
-            min: 1.0,
-            max: 250.0,
-            logarithmic: false,
-            unit: "gr/s",
-        }
-    } else if lower == "horn_drum_balance" || lower == "horn_drum_balance_pct" {
-        ParamSpec {
-            min: 0.0,
-            max: 100.0,
-            logarithmic: false,
-            unit: "%",
-        }
-    } else if lower == "bow_force" {
-        ParamSpec {
-            min: 0.0,
-            max: 5.0,
-            logarithmic: false,
-            unit: "N",
-        }
-    } else if lower == "oshi_ite" {
-        ParamSpec {
-            min: 0.0,
-            max: 30.0,
-            logarithmic: false,
-            unit: "N",
-        }
-    } else if lower == "bridge_offset" {
-        ParamSpec {
-            min: -0.2,
-            max: 0.2,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "air_gap" {
-        ParamSpec {
-            min: 0.2,
-            max: 5.0,
-            logarithmic: false,
-            unit: "mm",
-        }
-    } else if lower == "jawari_gap" {
-        ParamSpec {
-            min: 0.0,
-            max: 2.0,
-            logarithmic: false,
-            unit: "mm",
-        }
-    } else if lower == "ground_damping" {
-        ParamSpec {
-            min: 0.001,
-            max: 0.5,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "duffing_nonlinearity" {
-        ParamSpec {
-            min: 0.0,
-            max: 5.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "boundary_tension" {
-        ParamSpec {
-            min: 0.0,
-            max: 2.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "folds" {
-        ParamSpec {
-            min: 1.0,
-            max: 16.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "stages" {
-        ParamSpec {
-            min: 1.0,
-            max: 6.0,
-            logarithmic: false,
-            unit: "",
-        }
-    } else if lower == "bits" || lower == "bit_depth" {
-        ParamSpec {
-            min: 1.0,
-            max: 16.0,
-            logarithmic: false,
-            unit: "bit",
-        }
-    } else if lower == "downsample"
-        || lower == "sample_reduction"
-        || lower == "sample_rate_reduction"
-    {
-        ParamSpec {
-            min: 1.0,
-            max: 32.0,
-            logarithmic: false,
-            unit: "x",
-        }
-    } else {
-        ParamSpec {
-            min: -100.0,
-            max: 100.0,
-            logarithmic: false,
-            unit: "",
-        }
-    }
-}
-
-/// Suggested parameter names for a device kind shown in the Devices `+ Param ▾` menu.
-pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
-    match kind {
-        "EffectDelay" => &["delay_time", "feedback", "damp", "mix"],
-        "EffectReverb" => &["room_size", "damp", "mix"],
-        "PlateTank" => &[
-            "decay_t60_sec",
-            "high_damping",
-            "dispersion_factor",
-            "wet_mix",
-            "stereo_width",
-        ],
-        "SpringLattice" => &["ground_damping", "duffing_nonlinearity", "boundary_tension"],
-        "EffectChorus" => &["rate", "depth", "mix"],
-        "EffectFlanger" => &["rate", "depth", "feedback", "mix"],
-        "EffectPhaser" => &["rate", "depth", "feedback", "stages", "mix"],
-        "FilterSVF" | "FilterLadder" | "FilterComb" | "BiquadFilter" => &["cutoff", "resonance"],
-        "ParametricEqNode" => &[
-            "band_0_freq",
-            "band_0_gain",
-            "band_1_freq",
-            "band_1_gain",
-            "band_2_freq",
-            "band_2_gain",
-            "band_3_freq",
-            "band_3_gain",
-            "band_4_freq",
-            "band_4_gain",
-            "band_5_freq",
-            "band_5_gain",
-            "band_6_freq",
-            "band_6_gain",
-            "band_7_freq",
-            "band_7_gain",
-        ],
-        "FormantMorphFilterNode" => &["vowel_morph", "formant_shift", "resonance", "mix"],
-        "SpectralFreezeNode" => &["freeze", "shimmer_semitones", "blur", "mix"],
-        "GranularCloudNode" => &[
-            "grain_duration_ms",
-            "density",
-            "scrub_position",
-            "spray",
-            "dry_wet",
-            "freeze",
-            "feedback",
-            "reverse_probability",
-            "stereo_spread",
-        ],
-        "RotarySpeakerNode" => &["drive", "horn_drum_balance", "mix"],
-        "RingModulator" => &["freq", "waveform"],
-        "FrequencyShifter" => &["freq"],
-        "PitchShifterNode" => &["semitones", "mix"],
-        "MidSideNode" => &["width"],
-        "CompressorNode" => &["threshold", "ratio", "attack", "release"],
-        "MultibandCompressorNode" => &[
-            "low_mid_freq",
-            "mid_high_freq",
-            "low_threshold",
-            "mid_threshold",
-            "high_threshold",
-        ],
-        "MultibandCompressor8Node" => &[
-            "drive_db",
-            "ceiling_db",
-            "limiter_release_ms",
-            "maximizer_enabled",
-            "mix",
-            "output_gain_db",
-        ],
-        "LimiterNode" => &["threshold", "release"],
-        "NoiseGateNode" => &["threshold", "ratio", "attack", "release"],
-        "DeesserNode" => &["freq", "threshold", "ratio"],
-        "TapeSaturationNode" | "TubeSaturationNode" => &["drive", "warmth", "mix"],
-        "ConsoleEmulationNode" => &["mode", "drive", "warmth", "transformer_iron", "crosstalk"],
-        "DistortionNode" => &["drive", "mix"],
-        "WavefolderNode" => &["drive", "threshold", "folds", "mix"],
-        "BitcrusherNode" => &["bit_depth", "sample_reduction", "mix"],
-        "HarmonicExciterNode" => &["freq", "drive", "mix"],
-        "NamAmpNode" => &["drive", "output_gain", "gate_threshold"],
-        "GainNode" => &["gain"],
-        "OscSaw" | "OscSine" | "OscTriangle" | "OscLFO" => &["freq"],
-        "OscPulse" => &["freq", "pw"],
-        "OscWavetable" => &["freq", "morph"],
-        "FmOperatorPair" => &["freq", "ratio"],
-        "GlitchPercussionSynth" | "GlitchAetherMachine" | "PluckedStringNode" => &["freq"],
-        "DrumMachineDevice" => &["gain", "kit"],
-        "ElectricPianoNode" => &[
-            "gain",
-            "hardness",
-            "air_gap",
-            "bark",
-            "tonebar",
-            "damper_clunk",
-        ],
-        "ConcertGrandPiano" => &["sustain_pedal", "una_corda_pedal", "sostenuto_pedal"],
-        "TonewheelOrganNode" => &[
-            "gain",
-            "key_click",
-            "crosstalk",
-            "percussion_enabled",
-            "vibrato_mode",
-            "drawbar_1",
-            "drawbar_2",
-            "drawbar_3",
-            "drawbar_4",
-            "drawbar_5",
-            "drawbar_6",
-            "drawbar_7",
-            "drawbar_8",
-            "drawbar_9",
-        ],
-        "SitarNode" => &["gain", "meend", "jawari_gap", "tarab_bleed"],
-        "BowedString" => &["bow_force", "bow_position", "vibrato_depth"],
-        "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => {
-            &["pluck_position", "palm_mute", "string_stiffness"]
-        }
-        "WaveguideBrass" => &["blowing_pressure", "lip_tension", "slide", "brassiness"],
-        "Koto" => &["oshi_ite", "hiki_iro", "bridge_offset"],
-        "GranularSynthNode" => &["grain_size_ms", "density", "spray"],
-        "Acid303Synth" => &[
-            "cutoff",
-            "resonance",
-            "env_mod",
-            "decay",
-            "accent",
-            "waveform",
-        ],
-        "AetherSynth" | "PluckSynth" | "AtmosphericPadSynth" | "CyberpunkSubSynth" => {
-            &["freq", "cutoff", "resonance"]
-        }
-        _ => &["freq", "cutoff", "resonance", "drive", "mix", "gain"],
-    }
-}
+pub use crate::catalog_params::{known_params_for_kind, param_spec, ParamSpec};
 
 /// Chromatic pitch-class names.
 pub const NOTE_NAMES: [&str; 12] = [

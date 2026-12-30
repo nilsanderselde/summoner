@@ -357,15 +357,202 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
                     node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
                 }
             }
+            if let Some(&v) = params.get("string_damping") {
+                if v.is_finite() {
+                    node.bowed_string.set_string_damping(v);
+                }
+            }
+            if let Some(&v) = params.get("body_mix") {
+                if v.is_finite() {
+                    node.bowed_string.set_body_mix(v);
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Violin",
+        aliases: &["SoloViolin"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::bowed_string::BowedInstrument::Violin,
+            );
+            if let Some(&v) = params.get("bow_force") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_force(v);
+                }
+            }
+            if let Some(&v) = params.get("bow_position") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_position(v);
+                }
+            }
+            if let Some(&v) = params.get("vibrato_depth") {
+                if v.is_finite() {
+                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
+                }
+            }
+            if let Some(&v) = params.get("string_damping") {
+                if v.is_finite() {
+                    node.bowed_string.set_string_damping(v);
+                }
+            }
+            if let Some(&v) = params.get("body_mix") {
+                if v.is_finite() {
+                    node.bowed_string.set_body_mix(v);
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Viola",
+        aliases: &["SoloViola"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::bowed_string::BowedInstrument::Viola,
+            );
+            if let Some(&v) = params.get("bow_force") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_force(v);
+                }
+            }
+            if let Some(&v) = params.get("bow_position") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_position(v);
+                }
+            }
+            if let Some(&v) = params.get("vibrato_depth") {
+                if v.is_finite() {
+                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
+                }
+            }
+            if let Some(&v) = params.get("string_damping") {
+                if v.is_finite() {
+                    node.bowed_string.set_string_damping(v);
+                }
+            }
+            if let Some(&v) = params.get("body_mix") {
+                if v.is_finite() {
+                    node.bowed_string.set_body_mix(v);
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Cello",
+        aliases: &["SoloCello", "Violoncello"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::bowed_string::BowedInstrument::Cello,
+            );
+            if let Some(&v) = params.get("bow_force") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_force(v);
+                }
+            }
+            if let Some(&v) = params.get("bow_position") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_position(v);
+                }
+            }
+            if let Some(&v) = params.get("vibrato_depth") {
+                if v.is_finite() {
+                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
+                }
+            }
+            if let Some(&v) = params.get("string_damping") {
+                if v.is_finite() {
+                    node.bowed_string.set_string_damping(v);
+                }
+            }
+            if let Some(&v) = params.get("body_mix") {
+                if v.is_finite() {
+                    node.bowed_string.set_body_mix(v);
+                }
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "DoubleBass",
+        aliases: &["Contrabass", "UprightBass"],
+        create: |config, sample_rate| {
+            let params = &config.params;
+            let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::bowed_string::BowedInstrument::DoubleBass,
+            );
+            if let Some(&v) = params.get("bow_force") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_force(v);
+                }
+            }
+            if let Some(&v) = params.get("bow_position") {
+                if v.is_finite() {
+                    node.bowed_string.set_bow_position(v);
+                }
+            }
+            if let Some(&v) = params.get("vibrato_depth") {
+                if v.is_finite() {
+                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
+                }
+            }
+            if let Some(&v) = params.get("string_damping") {
+                if v.is_finite() {
+                    node.bowed_string.set_string_damping(v);
+                }
+            }
+            if let Some(&v) = params.get("body_mix") {
+                if v.is_finite() {
+                    node.bowed_string.set_body_mix(v);
+                }
+            }
             Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "Shakuhachi",
         aliases: &["ShakuhachiNode", "ShakuhachiModel"],
-        create: |_config, sample_rate| {
+        create: |config, sample_rate| {
+            let params = &config.params;
             let mut shaku = summoner_dsp::Shakuhachi::new(sample_rate);
             shaku.master_gain = 0.42;
+            if let Some(&v) = params
+                .get("blowing_pressure")
+                .or_else(|| params.get("pressure"))
+            {
+                if v.is_finite() {
+                    shaku.set_blowing_pressure(v);
+                }
+            }
+            if let Some(&v) = params.get("meri_kari") {
+                if v.is_finite() {
+                    shaku.set_meri_kari(v);
+                }
+            }
+            if let Some(&v) = params.get("embouchure_angle") {
+                if v.is_finite() {
+                    shaku.set_embouchure_angle(v);
+                }
+            }
+            if let Some(&v) = params.get("murai_iki") {
+                if v.is_finite() {
+                    shaku.set_murai_iki(v);
+                }
+            }
+            if let Some(&v) = params.get("gain").or_else(|| params.get("master_gain")) {
+                if v.is_finite() {
+                    shaku.master_gain = v.clamp(0.0, 2.0);
+                }
+            }
             Box::new(summoner_dsp::StudioStageNode::new(
                 shaku,
                 1.0,
@@ -483,8 +670,33 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "WoodwindJet",
         aliases: &["WoodwindJetNode", "WoodwindJetModel", "TurkishNeyModel"],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::WoodwindJetNode::new_midi(sample_rate))
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WoodwindJetNode::new_midi(sample_rate);
+            if let Some(&v) = config
+                .params
+                .get("blowing_pressure")
+                .or_else(|| config.params.get("pressure"))
+            {
+                if v.is_finite() {
+                    node.woodwind.set_blowing_pressure(v.clamp(0.0, 4.0));
+                }
+            }
+            if let Some(&v) = config.params.get("breath_noise") {
+                if v.is_finite() {
+                    node.woodwind.set_breath_noise(v.clamp(0.0, 1.0));
+                }
+            }
+            if let Some(&v) = config.params.get("vibrato_depth") {
+                if v.is_finite() {
+                    node.woodwind.vibrato_depth = v.clamp(0.0, 1.0);
+                }
+            }
+            if let Some(&v) = config.params.get("flutter_rate_hz") {
+                if v.is_finite() {
+                    node.woodwind.flutter_rate_hz = v.clamp(0.0, 40.0);
+                }
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {

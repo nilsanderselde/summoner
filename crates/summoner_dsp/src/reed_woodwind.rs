@@ -112,6 +112,28 @@ impl ReedInstrument {
     }
 
     #[inline]
+    fn upper_formant_hz(self) -> (f32, f32, f32, f32) {
+        // Upper body & bell presence formants (f3_hz, f3_q, f4_hz, f4_q)
+        match self {
+            Self::Clarinet => (2450.0, 2.4, 4100.0, 2.8),
+            Self::Saxophone => (1550.0, 2.1, 3150.0, 2.5),
+            Self::Oboe => (1850.0, 3.4, 3650.0, 3.8),
+            Self::Bassoon => (780.0, 3.0, 1950.0, 3.2),
+        }
+    }
+
+    #[inline]
+    fn tonehole_cutoff_hz(self) -> f32 {
+        // Benade (1976) / Scavone & Smith (1997) open-tonehole lattice cutoff frequency
+        match self {
+            Self::Clarinet => 1550.0,
+            Self::Saxophone => 1250.0,
+            Self::Oboe => 1700.0,
+            Self::Bassoon => 680.0,
+        }
+    }
+
+    #[inline]
     fn body_formant_mix(self) -> f32 {
         match self {
             Self::Clarinet => 0.22,
@@ -210,6 +232,10 @@ pub struct ReedWoodwindNode {
     dc_y1: f32,
     formant1: BandpassBiquad,
     formant2: BandpassBiquad,
+    formant3: BandpassBiquad,
+    formant4: BandpassBiquad,
+    turb_lp: f32,
+    tonehole_lp: f32,
     current_pressure: f32,
     amp_env: f32,
     vibrato_phase: f32,
@@ -248,6 +274,10 @@ impl ReedWoodwindNode {
             dc_y1: 0.0,
             formant1: BandpassBiquad::new(),
             formant2: BandpassBiquad::new(),
+            formant3: BandpassBiquad::new(),
+            formant4: BandpassBiquad::new(),
+            turb_lp: 0.0,
+            tonehole_lp: 0.0,
             current_pressure: 0.0,
             amp_env: 0.0,
             vibrato_phase: 0.0,
@@ -269,10 +299,42 @@ impl ReedWoodwindNode {
         self.reconfigure_formants();
     }
 
+    pub fn apply_config_params(
+        &mut self,
+        pressure: Option<f32>,
+        reed_stiffness: Option<f32>,
+        breath_noise: Option<f32>,
+        vibrato_depth: Option<f32>,
+    ) {
+        if let Some(v) = pressure {
+            if v.is_finite() {
+                self.target_pressure = v.clamp(0.0, 1.4);
+            }
+        }
+        if let Some(v) = reed_stiffness {
+            if v.is_finite() {
+                self.reed_stiffness = v.clamp(0.4, 2.0);
+            }
+        }
+        if let Some(v) = breath_noise {
+            if v.is_finite() {
+                self.breath_noise = v.clamp(0.0, 0.35);
+            }
+        }
+        if let Some(v) = vibrato_depth {
+            if v.is_finite() {
+                self.vibrato_depth = v.clamp(0.0, 1.5);
+            }
+        }
+    }
+
     fn reconfigure_formants(&mut self) {
         let (f1, q1, f2, q2) = self.instrument.body_formant_hz();
+        let (f3, q3, f4, q4) = self.instrument.upper_formant_hz();
         self.formant1.configure(f1, q1, self.sample_rate);
         self.formant2.configure(f2, q2, self.sample_rate);
+        self.formant3.configure(f3, q3, self.sample_rate);
+        self.formant4.configure(f4, q4, self.sample_rate);
     }
 
     #[inline]
@@ -361,9 +423,12 @@ impl ReedWoodwindNode {
             self.back_dc_y1
         };
 
-        // Tongue burst and breath turbulence noise
+        // Tongue burst and band-limited embouchure air turbulence (~1.9 kHz 1-pole LP)
         self.tongue_env *= (-1.0 / (0.008 * sr)).exp();
-        let noise = self.next_noise() * self.breath_noise;
+        let raw_noise = self.next_noise();
+        let turb_alpha = (TAU * 1900.0 / sr).clamp(0.02, 0.45);
+        self.turb_lp += turb_alpha * (raw_noise - self.turb_lp);
+        let noise = self.turb_lp * self.breath_noise;
         let mouth_p = (self.current_pressure + external_exc + self.tongue_env * 0.14).max(0.0);
         let p_in = mouth_p * (1.0 + noise * 0.45);
 
@@ -376,10 +441,18 @@ impl ReedWoodwindNode {
         self.delay[self.write_idx] = if out_bore.is_finite() { out_bore } else { 0.0 };
         self.write_idx = (self.write_idx + 1) % MAX_REED_DELAY;
 
-        // Bell spherical radiation (gentle high-pass blend) + instrument body formants
-        let rad = (self.loss_state - 0.68 * self.rad_prev) * 1.15;
+        // Bell spherical radiation + Benade open-tonehole high-frequency radiation split
+        let th_alpha = (TAU * self.instrument.tonehole_cutoff_hz() / sr).clamp(0.02, 0.55);
+        self.tonehole_lp += th_alpha * (delayed - self.tonehole_lp);
+        let open_hole_rad = (delayed - self.tonehole_lp) * 0.28;
+        let rad = (self.loss_state - 0.68 * self.rad_prev) * 1.15 + open_hole_rad;
         self.rad_prev = self.loss_state;
-        let body = (self.formant1.process(rad) + 0.65 * self.formant2.process(rad)) * 0.9;
+        // 4-formant literature-calibrated body/bell resonant bank
+        let body = (self.formant1.process(rad)
+            + 0.65 * self.formant2.process(rad)
+            + 0.38 * self.formant3.process(rad)
+            + 0.24 * self.formant4.process(rad))
+            * 0.72;
         let mix = self.instrument.body_formant_mix();
         let raw_out = ((1.0 - mix) * rad + mix * body) * self.amp_env;
 
@@ -402,6 +475,10 @@ impl ReedWoodwindNode {
         self.dc_y1 = 0.0;
         self.formant1.reset();
         self.formant2.reset();
+        self.formant3.reset();
+        self.formant4.reset();
+        self.turb_lp = 0.0;
+        self.tonehole_lp = 0.0;
         self.stereo_buf.fill(0.0);
         self.stereo_pos = 0;
     }
@@ -640,6 +717,54 @@ mod tests {
         assert!(
             h3 > h2,
             "Cylindrical clarinet bore should emphasize odd harmonic H3 ({h3}) over even H2 ({h2})"
+        );
+    }
+
+    #[test]
+    fn test_reed_woodwind_four_instruments_4formant_and_tonehole_radiation_zero_alloc() {
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        let mut brightness = Vec::new();
+        for (inst, note) in [
+            (ReedInstrument::Clarinet, 62),
+            (ReedInstrument::Saxophone, 62),
+            (ReedInstrument::Oboe, 62),
+            (ReedInstrument::Bassoon, 46),
+        ] {
+            let mut node = ReedWoodwindNode::new(sr, inst);
+            node.apply_config_params(Some(0.85), Some(1.05), Some(0.05), Some(0.1));
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut diff_sum = 0.0f64;
+            let mut abs_sum = 0.0f64;
+            let mut prev = 0.0f32;
+            {
+                let _guard = AllocGuard::new();
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.9,
+                    },
+                    &ctx,
+                );
+                for _ in 0..32 {
+                    node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                    for &s in &l {
+                        assert!(s.is_finite());
+                        diff_sum += (s - prev).abs() as f64;
+                        abs_sum += s.abs() as f64;
+                        prev = s;
+                    }
+                }
+            }
+            assert!(abs_sum > 1.0, "{inst:?} should be audible");
+            brightness.push(diff_sum / abs_sum.max(1e-9));
+        }
+        assert!(
+            brightness[2] > brightness[3],
+            "Oboe should be brighter than Bassoon: oboe={}, bassoon={}",
+            brightness[2],
+            brightness[3]
         );
     }
 }
