@@ -243,6 +243,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             }
         }
         crate::plugin_ui::show_header_plugin_menu(ui, session, target);
+        crate::node_graph_ui::show_package_menu(ui, session, target);
         if ui
             .add_enabled(
                 state.chain_clipboard.is_some(),
@@ -305,6 +306,31 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 .clicked()
             {
                 session.apply(Command::ToggleTrackFreeze { track_id: tid });
+            }
+            if has_nodes {
+                let pg_id = egui::Id::new(("dev_show_patch_graph", tid));
+                let has_cables = session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == tid)
+                    .is_some_and(|t| !t.connections.is_empty());
+                let mut pg_open = ui.data(|d| d.get_temp::<bool>(pg_id)).unwrap_or(has_cables);
+                let pg_btn =
+                    egui::Button::new(RichText::new("Patch Graph").small().color(if pg_open {
+                        pal.on_accent
+                    } else {
+                        pal.text
+                    }))
+                    .fill(if pg_open { pal.accent } else { pal.surface });
+                if ui
+                    .add(pg_btn)
+                    .on_hover_text("Toggle visual modular patch-cable DAG editor")
+                    .clicked()
+                {
+                    pg_open = !pg_open;
+                    ui.data_mut(|d| d.insert_temp(pg_id, pg_open));
+                }
             }
         }
     });
@@ -789,6 +815,23 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
     }
 
     ui.separator();
+
+    if let DeviceTarget::Track(tid) = target {
+        if !nodes.is_empty() {
+            let pg_id = egui::Id::new(("dev_show_patch_graph", tid));
+            let has_cables = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .is_some_and(|t| !t.connections.is_empty());
+            let pg_open = ui.data(|d| d.get_temp::<bool>(pg_id)).unwrap_or(has_cables);
+            if pg_open {
+                crate::node_graph_ui::show_patch_graph(ui, session, tid, &pal);
+                ui.add_space(6.0);
+            }
+        }
+    }
 
     if nodes.is_empty() {
         ui.centered_and_justified(|ui| {

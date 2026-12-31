@@ -17,6 +17,7 @@ mod session_auto;
 mod session_clips;
 mod session_devices;
 mod session_dispatch;
+mod session_graph;
 mod session_routing;
 mod session_scripts;
 mod session_starter;
@@ -53,6 +54,8 @@ mod mixer;
 mod mixer_master;
 #[cfg(feature = "gui")]
 mod mixer_strip;
+#[cfg(feature = "gui")]
+mod node_graph_ui;
 #[cfg(feature = "gui")]
 mod piano_roll;
 #[cfg(feature = "gui")]

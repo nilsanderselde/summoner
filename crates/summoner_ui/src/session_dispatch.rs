@@ -614,6 +614,35 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         } => {
             crate::session_devices::set_device_plugin_state(project, target, node_idx, plugin_state)
         }
+        Command::AddTrackConnection {
+            track_id,
+            from_node,
+            from_port,
+            to_node,
+            to_port,
+        } => crate::session_graph::add_track_connection(
+            project, track_id, from_node, from_port, to_node, to_port,
+        ),
+        Command::RemoveTrackConnection { track_id, conn_idx } => {
+            crate::session_graph::remove_track_connection(project, track_id, conn_idx)
+        }
+        Command::SetTrackConnections {
+            track_id,
+            connections,
+        } => crate::session_graph::set_track_connections(project, track_id, connections),
+        Command::ApplyTrackGraphPreset { track_id, parallel } => {
+            crate::session_graph::apply_track_graph_preset(project, track_id, parallel)
+        }
+        Command::ImportDevicePackage {
+            target,
+            nodes,
+            connections,
+        } => crate::session_graph::import_device_package_into_target(
+            project,
+            target,
+            nodes,
+            connections,
+        ),
         Command::RandomizeDeviceParams {
             target,
             node_idx,

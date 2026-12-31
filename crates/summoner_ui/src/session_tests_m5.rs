@@ -579,3 +579,145 @@ fn sprint23_warp_markers_gain_envelope_crossfade_and_comping_lanes() {
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn sprint24_modular_dag_connections_cycle_guard_and_graph_runner() {
+    use crate::command::DeviceTarget;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Track(tid),
+        kinds: vec![
+            "OscSine".to_string(),
+            "FilterSVF".to_string(),
+            "GainNode".to_string(),
+        ],
+    }));
+
+    // Parallel split preset: n0:0 -> n1:0 and n0:0 -> n2:0
+    assert!(s.apply(Command::ApplyTrackGraphPreset {
+        track_id: tid,
+        parallel: true,
+    }));
+    assert_eq!(s.project.tracks[0].connections.len(), 2);
+
+    // Self-loop and cycle must be rejected
+    assert!(!s.apply(Command::AddTrackConnection {
+        track_id: tid,
+        from_node: 1,
+        from_port: 0,
+        to_node: 1,
+        to_port: 0,
+    }));
+    assert!(!s.apply(Command::AddTrackConnection {
+        track_id: tid,
+        from_node: 1,
+        from_port: 0,
+        to_node: 0,
+        to_port: 0,
+    }));
+
+    // Valid acyclic edge n1:0 -> n2:0 accepted
+    assert!(s.apply(Command::AddTrackConnection {
+        track_id: tid,
+        from_node: 1,
+        from_port: 0,
+        to_node: 2,
+        to_port: 0,
+    }));
+    assert_eq!(s.project.tracks[0].connections.len(), 3);
+
+    // GraphRunner compiles & processes modular DAG cleanly with zero NaN/Inf
+    let mut runner = summoner_engine::GraphRunner::new(&s.project);
+    let mut out_l = [0.0f32; 64];
+    let mut out_r = [0.0f32; 64];
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut out_l[..], &mut out_r[..]]);
+    assert!(out_l.iter().all(|v| v.is_finite()));
+    assert!(out_r.iter().all(|v| v.is_finite()));
+
+    // Removing middle node prunes dangling cables & shifts indices
+    assert!(s.apply(Command::RemoveDevice {
+        target: DeviceTarget::Track(tid),
+        node_idx: 1,
+    }));
+    assert_eq!(s.project.tracks[0].nodes.len(), 2);
+    assert_eq!(s.project.tracks[0].connections.len(), 1);
+    assert_eq!(s.project.tracks[0].connections[0].from, "n0:0");
+    assert_eq!(s.project.tracks[0].connections[0].to, "n1:0");
+
+    // Moving node remaps cable endpoints & undo restores previous graph
+    assert!(s.apply(Command::MoveDevice {
+        target: DeviceTarget::Track(tid),
+        from_idx: 0,
+        to_idx: 1,
+    }));
+    assert_eq!(s.project.tracks[0].connections[0].from, "n1:0");
+    assert_eq!(s.project.tracks[0].connections[0].to, "n0:0");
+
+    s.undo();
+    assert_eq!(s.project.tracks[0].connections[0].from, "n0:0");
+    s.undo();
+    assert_eq!(s.project.tracks[0].nodes.len(), 3);
+    assert_eq!(s.project.tracks[0].connections.len(), 3);
+}
+
+#[test]
+fn sprint24_summondevice_package_export_import_and_tamper_rejection() {
+    use crate::command::DeviceTarget;
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Track(tid),
+        kinds: vec![
+            "OscSine".to_string(),
+            "FilterSVF".to_string(),
+            "GainNode".to_string(),
+        ],
+    }));
+    assert!(s.apply(Command::ApplyTrackGraphPreset {
+        track_id: tid,
+        parallel: true,
+    }));
+
+    let bytes = crate::session_graph::export_target_to_summondevice_bytes(
+        &s.project,
+        DeviceTarget::Track(tid),
+        "Parallel Osc Rack",
+        "Tester",
+    )
+    .expect("export .summondevice");
+    assert!(!bytes.is_empty());
+
+    let (name, nodes, conns) =
+        crate::session_graph::import_summondevice_bytes(&bytes).expect("import .summondevice");
+    assert_eq!(name, "Parallel Osc Rack");
+    assert_eq!(nodes.len(), 3);
+    assert_eq!(conns.len(), 2);
+
+    // Tampered package (modified payload without updating BLAKE3 checksum) must be rejected
+    let mut tampered = summoner_project::device_package::DevicePackage::import_from_bytes(
+        &bytes,
+        Some(&summoner_project::device_package::DeviceSandbox::default()),
+    )
+    .expect("valid package decodes");
+    tampered.dsp_code.push_str("// injected");
+    let tampered_bytes = tampered.export_to_bytes().expect("export tampered zip");
+    assert!(
+        crate::session_graph::import_summondevice_bytes(&tampered_bytes).is_err(),
+        "BLAKE3 checksum check must reject tampered dsp_code"
+    );
+
+    // Importing into master appends nodes with full undo/redo support
+    let orig_master = s.project.master_nodes.len();
+    assert!(s.apply(Command::ImportDevicePackage {
+        target: DeviceTarget::Master,
+        nodes,
+        connections: conns,
+    }));
+    assert_eq!(s.project.master_nodes.len(), orig_master + 3);
+    s.undo();
+    assert_eq!(s.project.master_nodes.len(), orig_master);
+    s.redo();
+    assert_eq!(s.project.master_nodes.len(), orig_master + 3);
+}

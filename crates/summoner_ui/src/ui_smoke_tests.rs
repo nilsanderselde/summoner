@@ -920,3 +920,59 @@ fn sprint23_audio_clip_warp_env_xfade_and_lanes_render_cleanly() {
         });
     }
 }
+
+#[test]
+fn sprint24_patch_graph_and_package_menu_render_cleanly() {
+    use crate::command::{Command, DeviceTarget};
+    use crate::devices::{self, DevicesState};
+    use std::collections::HashMap;
+
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    session.apply(Command::ApplyDeviceChain {
+        target: DeviceTarget::Track(tid),
+        kinds: vec![
+            "OscSine".to_string(),
+            "FilterSVF".to_string(),
+            "GainNode".to_string(),
+        ],
+    });
+    session.apply(Command::ApplyTrackGraphPreset {
+        track_id: tid,
+        parallel: true,
+    });
+
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        let mut target_master = false;
+        let mut show_picker = false;
+        let mut search = String::new();
+        let mut filter = crate::catalog::DeviceBrowserFilter::All;
+        let mut new_param_names = HashMap::new();
+        let mut chain_clipboard = None;
+        let mut midi_learn_target = None;
+
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let _ = devices::show(
+                    ui,
+                    &mut session,
+                    DevicesState {
+                        selected_track_id: Some(tid),
+                        target_master: &mut target_master,
+                        show_picker: &mut show_picker,
+                        search: &mut search,
+                        filter: &mut filter,
+                        new_param_names: &mut new_param_names,
+                        chain_clipboard: &mut chain_clipboard,
+                        midi_learn_target: &mut midi_learn_target,
+                    },
+                );
+            });
+        });
+    }
+}

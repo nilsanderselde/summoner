@@ -43,6 +43,11 @@ pub fn apply_device_chain(
         })
         .collect();
     *nodes = next_nodes;
+    if let DeviceTarget::Track(tid) = target {
+        if let Some(track) = project.tracks.iter_mut().find(|t| t.id == tid) {
+            track.connections.clear();
+        }
+    }
     true
 }
 
@@ -58,6 +63,11 @@ pub fn replace_device_nodes(
         return false;
     }
     *nodes = next_nodes;
+    if let DeviceTarget::Track(tid) = target {
+        if let Some(track) = project.tracks.iter_mut().find(|t| t.id == tid) {
+            track.connections.clear();
+        }
+    }
     true
 }
 
@@ -230,6 +240,14 @@ pub fn remove_device(project: &mut ProjectConfig, target: DeviceTarget, node_idx
         return false;
     }
     nodes.remove(node_idx);
+    if let DeviceTarget::Track(tid) = target {
+        if let Some(track) = project.tracks.iter_mut().find(|t| t.id == tid) {
+            crate::session_graph::prune_connections_for_removed_node(
+                &mut track.connections,
+                node_idx,
+            );
+        }
+    }
     remap_device_bindings(project, target, |idx| {
         if idx == node_idx {
             None
@@ -256,6 +274,15 @@ pub fn move_device(
     }
     let node = nodes.remove(from_idx);
     nodes.insert(to_idx, node);
+    if let DeviceTarget::Track(tid) = target {
+        if let Some(track) = project.tracks.iter_mut().find(|t| t.id == tid) {
+            crate::session_graph::remap_connections_for_moved_node(
+                &mut track.connections,
+                from_idx,
+                to_idx,
+            );
+        }
+    }
     remap_device_bindings(project, target, |idx| {
         if idx == from_idx {
             Some(to_idx)

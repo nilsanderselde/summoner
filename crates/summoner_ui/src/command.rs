@@ -772,6 +772,30 @@ pub enum Command {
         node_idx: usize,
         plugin_state: Option<summoner_project::schema::PluginStateConfig>,
     },
+    AddTrackConnection {
+        track_id: u64,
+        from_node: usize,
+        from_port: usize,
+        to_node: usize,
+        to_port: usize,
+    },
+    RemoveTrackConnection {
+        track_id: u64,
+        conn_idx: usize,
+    },
+    SetTrackConnections {
+        track_id: u64,
+        connections: Vec<summoner_project::schema::ConnectionConfig>,
+    },
+    ApplyTrackGraphPreset {
+        track_id: u64,
+        parallel: bool,
+    },
+    ImportDevicePackage {
+        target: DeviceTarget,
+        nodes: Vec<summoner_project::schema::NodeConfig>,
+        connections: Vec<summoner_project::schema::ConnectionConfig>,
+    },
     RandomizeDeviceParams {
         target: DeviceTarget,
         node_idx: usize,

@@ -69,6 +69,23 @@ pub fn pick_plugin_scan_dir() -> Option<PathBuf> {
         .pick_folder()
 }
 
+/// Prompt the user to choose a `.summondevice` package to import.
+pub fn open_summondevice() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Import Summoner Device Package (.summondevice)")
+        .add_filter("Summoner Device Package", &["summondevice"])
+        .pick_file()
+}
+
+/// Prompt the user for a destination `.summondevice` package path.
+pub fn save_summondevice(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export Summoner Device Package (.summondevice)")
+        .set_file_name(default_name)
+        .add_filter("Summoner Device Package", &["summondevice"])
+        .save_file()
+}
+
 /// Prompt the user for a folder to export per-track WAV stems into.
 pub fn export_stems_dir() -> Option<PathBuf> {
     rfd::FileDialog::new()

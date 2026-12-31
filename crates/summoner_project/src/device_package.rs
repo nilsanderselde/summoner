@@ -531,6 +531,32 @@ impl DeviceSandbox {
     }
 }
 
+/// Serialized rack layout embedded inside a `.summondevice` bundle asset (`assets/rack.json`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RackPackagePayload {
+    pub nodes: Vec<crate::schema::NodeConfig>,
+    #[serde(default)]
+    pub connections: Vec<crate::schema::ConnectionConfig>,
+}
+
+/// Encode a rack payload (`nodes` + modular DAG `connections`) as JSON bytes for `.summondevice`.
+pub fn encode_rack_package_json(
+    nodes: &[crate::schema::NodeConfig],
+    connections: &[crate::schema::ConnectionConfig],
+) -> Result<Vec<u8>, String> {
+    let payload = RackPackagePayload {
+        nodes: nodes.to_vec(),
+        connections: connections.to_vec(),
+    };
+    serde_json::to_vec_pretty(&payload)
+        .map_err(|e| format!("Failed to serialize rack payload: {e}"))
+}
+
+/// Decode a rack payload (`nodes` + modular DAG `connections`) from JSON bytes.
+pub fn decode_rack_package_json(bytes: &[u8]) -> Result<RackPackagePayload, String> {
+    serde_json::from_slice(bytes).map_err(|e| format!("Corrupt rack payload in .summondevice: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
