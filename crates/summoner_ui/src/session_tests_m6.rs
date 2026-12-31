@@ -408,3 +408,24 @@ fn sprint29_acoustic_articulation_gestures_and_audible_graph_runner() {
         "expected audible acoustic ensemble output, got peak={peak}"
     );
 }
+
+#[test]
+fn sprint30_dirty_flag_tracks_loop_toggle_and_save_clears_it() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(!s.dirty);
+    let initial_loop = s.project.loop_enabled;
+    assert!(s.apply(Command::SetLoopEnabled(!initial_loop)));
+    assert!(s.dirty);
+
+    let temp_toml = std::env::temp_dir().join(format!(
+        "summoner_sprint30_dirty_{}.toml",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let saved_path = s.save(Some(temp_toml.clone())).expect("save session");
+    assert_eq!(saved_path, temp_toml);
+    assert!(!s.dirty);
+    let _ = fs::remove_file(&temp_toml);
+}

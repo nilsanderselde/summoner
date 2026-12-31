@@ -977,12 +977,6 @@ impl eframe::App for App {
         if ctx.style().visuals.dark_mode != self.theme_mode.is_dark() {
             theme::apply(ctx, self.theme_mode);
         }
-        let dirty_mark = if self.session.dirty { "*" } else { "" };
-        let title = format!("Summoner — {}{dirty_mark}", self.session.project.name);
-        if title != self.last_window_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.last_window_title = title;
-        }
         let pal = theme::palette(ctx);
         self.handle_shortcuts(ctx);
 
@@ -1284,6 +1278,14 @@ impl eframe::App for App {
         }
 
         self.sync_engine(ctx);
+
+        let dirty_mark = if self.session.dirty { "*" } else { "" };
+        let title = format!("Summoner — {}{dirty_mark}", self.session.project.name);
+        if title != self.last_window_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            ctx.request_repaint();
+            self.last_window_title = title;
+        }
     }
 }
 

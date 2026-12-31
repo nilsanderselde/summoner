@@ -104,6 +104,17 @@ impl App {
     }
 
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.show_audio_settings = false;
+            self.show_shortcuts = false;
+            self.show_export_options = false;
+            self.show_lua_scripts = false;
+            self.show_asset_manager = false;
+            self.show_history_doctor = false;
+            if let Some(id) = ctx.memory(|m| m.focused()) {
+                ctx.memory_mut(|m| m.surrender_focus(id));
+            }
+        }
         if ctx.wants_keyboard_input() {
             return;
         }
@@ -112,6 +123,13 @@ impl App {
         }
         let mut actions = Vec::new();
         let mut new_view = None;
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab)) {
+            new_view = Some(match self.view {
+                MainView::Sequencer => MainView::Mixer,
+                MainView::Mixer => MainView::Devices,
+                MainView::Devices => MainView::Sequencer,
+            });
+        }
         let mut toggle_mute = false;
         let mut toggle_solo = false;
         let mut toggle_loop = false;
@@ -131,13 +149,6 @@ impl App {
             if i.key_pressed(Key::Num3) {
                 new_view = Some(MainView::Devices);
             }
-            if !i.modifiers.command && i.key_pressed(Key::Tab) {
-                new_view = Some(match self.view {
-                    MainView::Sequencer => MainView::Mixer,
-                    MainView::Mixer => MainView::Devices,
-                    MainView::Devices => MainView::Sequencer,
-                });
-            }
             if i.key_pressed(Key::F1) {
                 actions.push(TransportAction::Shortcuts);
             }
@@ -149,14 +160,6 @@ impl App {
             }
             if i.key_pressed(Key::F4) {
                 actions.push(TransportAction::HistoryDoctor);
-            }
-            if i.key_pressed(Key::Escape) {
-                self.show_audio_settings = false;
-                self.show_shortcuts = false;
-                self.show_export_options = false;
-                self.show_lua_scripts = false;
-                self.show_asset_manager = false;
-                self.show_history_doctor = false;
             }
             if !i.modifiers.command && !self.keys_mode {
                 if i.key_pressed(Key::M) {
