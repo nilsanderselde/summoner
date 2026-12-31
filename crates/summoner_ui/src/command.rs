@@ -172,6 +172,48 @@ pub enum Command {
         clip_idx: usize,
         output_dir: Option<PathBuf>,
     },
+    SetAudioClipWarpMarkers {
+        track_id: u64,
+        clip_idx: usize,
+        warp_markers: Vec<summoner_project::audio_clip::ClipWarpMarker>,
+    },
+    QuantizeAudioClipWarpMarkers {
+        track_id: u64,
+        clip_idx: usize,
+        grid_beats: f64,
+        strength: f32,
+    },
+    SliceAudioClipAtWarpMarkers {
+        track_id: u64,
+        clip_idx: usize,
+    },
+    SetAudioClipGainEnvelope {
+        track_id: u64,
+        clip_idx: usize,
+        points: Vec<summoner_project::audio_clip::GainEnvelopePoint>,
+    },
+    CrossfadeAudioClips {
+        track_id: u64,
+        clip_a_idx: usize,
+        clip_b_idx: usize,
+        crossfade_beats: f64,
+    },
+    SetAudioClipLane {
+        track_id: u64,
+        clip_idx: usize,
+        lane_index: usize,
+    },
+    UpsertTrackArrangerLane {
+        track_id: u64,
+        lane_index: usize,
+        name: String,
+        muted: bool,
+        soloed: bool,
+    },
+    RemoveTrackArrangerLane {
+        track_id: u64,
+        lane_index: usize,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -853,6 +895,12 @@ impl Command {
             Command::SetAudioClipStretchAndOffset {
                 track_id, clip_idx, ..
             } => Some(format!("aclip.{track_id}.{clip_idx}.str")),
+            Command::SetAudioClipWarpMarkers {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.wmark")),
+            Command::SetAudioClipGainEnvelope {
+                track_id, clip_idx, ..
+            } => Some(format!("aclip.{track_id}.{clip_idx}.genv")),
             Command::SetClipTiming {
                 track_id, clip_idx, ..
             } => Some(format!("clip.{track_id}.{clip_idx}.timing")),

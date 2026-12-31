@@ -922,7 +922,15 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 }
 
                 // Interactive audio clips on the arrangement timeline
+                let any_lane_solo = track.arranger_lanes.iter().any(|l| l.soloed);
                 for (aci, aclip) in track.audio_clips.iter().enumerate() {
+                    let lane_silenced = track
+                        .arranger_lanes
+                        .iter()
+                        .find(|l| l.lane_index == aclip.lane_index)
+                        .map(|l| l.muted || (any_lane_solo && !l.soloed))
+                        .unwrap_or(any_lane_solo);
+                    let effectively_muted = aclip.muted || lane_silenced;
                     let ax0 = row_grid_left + aclip.start_beat as f32 * px;
                     let aw = (aclip.duration_beats.max(0.25) as f32 * px).max(16.0);
                     let arect = Rect::from_min_size(
@@ -936,16 +944,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                             Sense::click_and_drag(),
                         )
                         .on_hover_text(format!(
-                            "[WAV] {} (beat {:.1}, {:.1}b)\nClick: select • Drag: move • Right-click: mute",
-                            aclip.name, aclip.start_beat, aclip.duration_beats
+                            "[WAV] {} (beat {:.1}, {:.1}b, L{})\nClick: select • Drag: move • Right-click: mute",
+                            aclip.name, aclip.start_beat, aclip.duration_beats, aclip.lane_index + 1
                         ));
                     let p = ui.painter();
-                    let audio_col = if aclip.muted {
+                    let audio_col = if effectively_muted {
                         pal.mute_amber
                     } else {
                         pal.play_green
                     };
-                    let fill_alpha = if aclip.muted { 0x1e } else { 0x42 };
+                    let fill_alpha = if effectively_muted { 0x1e } else { 0x42 };
                     p.rect_filled(
                         arect,
                         Rounding::same(4.0),
@@ -957,6 +965,35 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         ),
                     );
                     p.rect_stroke(arect, Rounding::same(4.0), Stroke::new(1.0_f32, audio_col));
+                    // Warp marker ticks
+                    let dur_safe = aclip.duration_beats.max(1e-4);
+                    for wm in &aclip.warp_markers {
+                        let frac = (wm.target_beat / dur_safe).clamp(0.0, 1.0) as f32;
+                        let mx = arect.left() + frac * aw;
+                        p.line_segment(
+                            [Pos2::new(mx, arect.top() + 1.0), Pos2::new(mx, arect.bottom() - 1.0)],
+                            Stroke::new(1.2_f32, pal.solo_cyan),
+                        );
+                    }
+                    // Gain envelope polyline
+                    if aclip.gain_envelope.len() >= 2 {
+                        let env_pts: Vec<Pos2> = aclip
+                            .gain_envelope
+                            .iter()
+                            .map(|pt| {
+                                let x_frac = (pt.beat_offset / dur_safe).clamp(0.0, 1.0) as f32;
+                                let y_frac = (pt.gain / 2.0).clamp(0.0, 1.0);
+                                Pos2::new(
+                                    arect.left() + x_frac * aw,
+                                    arect.bottom() - y_frac * arect.height(),
+                                )
+                            })
+                            .collect();
+                        p.add(egui::Shape::line(
+                            env_pts,
+                            Stroke::new(1.2_f32, pal.accent),
+                        ));
+                    }
                     if aclip.fade_in_beats > 0.01 {
                         let fi_w = ((aclip.fade_in_beats as f32) * px).clamp(2.0, aw * 0.5);
                         p.line_segment(
@@ -971,11 +1008,17 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                             Stroke::new(1.0_f32, pal.text_muted),
                         );
                     }
-                    let mut label = if aclip.muted {
+                    let mut label = if effectively_muted {
                         format!("[M] {}", aclip.name)
                     } else {
                         format!("[WAV] {}", aclip.name)
                     };
+                    if aclip.lane_index > 0 {
+                        label.push_str(&format!(" L{}", aclip.lane_index + 1));
+                    }
+                    if aclip.crossfade_with_clip_id.is_some() {
+                        label.push_str(" XF");
+                    }
                     if aclip.is_reversed {
                         label.push_str(" Rev");
                     }
@@ -984,7 +1027,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         egui::Align2::LEFT_CENTER,
                         label,
                         egui::FontId::proportional(10.0),
-                        if aclip.muted { pal.text_muted } else { pal.text },
+                        if effectively_muted { pal.text_muted } else { pal.text },
                     );
                     if aresp.clicked() {
                         *params.selected_track_id = Some(track.id);

@@ -8,7 +8,9 @@ use crate::command::Command;
 use crate::session::Session;
 use crate::theme;
 use egui::{Color32, RichText, Ui};
-use summoner_project::audio_clip::{AudioClipConfig, ClipWarpMode, FadeCurve};
+use summoner_project::audio_clip::{
+    ArrangerLaneConfig, AudioClipConfig, ClipWarpMarker, ClipWarpMode, FadeCurve, GainEnvelopePoint,
+};
 
 fn fade_curve_label(curve: FadeCurve) -> &'static str {
     match curve {
@@ -42,6 +44,125 @@ pub fn show(
         return;
     }
     let pal = theme::palette(ui.ctx());
+    let lanes: Vec<ArrangerLaneConfig> = session
+        .project
+        .tracks
+        .iter()
+        .find(|t| t.id == track_id)
+        .map(|t| t.arranger_lanes.clone())
+        .unwrap_or_default();
+    let max_lane_idx = lanes
+        .iter()
+        .map(|l| l.lane_index)
+        .chain(audio_clips.iter().map(|c| c.lane_index))
+        .max()
+        .unwrap_or(0);
+    let sr = session.project.transport.sample_rate.max(1) as f64;
+    let bpm = session.project.transport.bpm.max(1.0);
+    let clip_summaries: Vec<(usize, String)> = audio_clips
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (i, c.name.clone()))
+        .collect();
+
+    // Comping / arranger lanes strip
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("Lanes:")
+                .small()
+                .strong()
+                .color(pal.text_muted),
+        );
+        if lanes.is_empty() {
+            ui.label(RichText::new("L1 (Main)").small().color(pal.text_muted));
+        } else {
+            for lane in &lanes {
+                egui::Frame::none()
+                    .fill(pal.surface)
+                    .stroke(egui::Stroke::new(1.0_f32, pal.border))
+                    .rounding(egui::Rounding::same(3.0))
+                    .inner_margin(egui::Margin::symmetric(4.0, 1.0))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            ui.label(RichText::new(&lane.name).small().color(pal.text));
+                            let m_btn = egui::Button::new(RichText::new("M").small().color(
+                                if lane.muted {
+                                    pal.on_accent
+                                } else {
+                                    pal.text_muted
+                                },
+                            ))
+                            .fill(if lane.muted {
+                                pal.mute_amber
+                            } else {
+                                pal.card
+                            });
+                            if ui.add(m_btn).on_hover_text("Mute comping lane").clicked() {
+                                session.apply(Command::UpsertTrackArrangerLane {
+                                    track_id,
+                                    lane_index: lane.lane_index,
+                                    name: lane.name.clone(),
+                                    muted: !lane.muted,
+                                    soloed: lane.soloed,
+                                });
+                            }
+                            let s_btn = egui::Button::new(RichText::new("S").small().color(
+                                if lane.soloed {
+                                    pal.on_accent
+                                } else {
+                                    pal.text_muted
+                                },
+                            ))
+                            .fill(if lane.soloed {
+                                pal.solo_cyan
+                            } else {
+                                pal.card
+                            });
+                            if ui.add(s_btn).on_hover_text("Solo comping lane").clicked() {
+                                session.apply(Command::UpsertTrackArrangerLane {
+                                    track_id,
+                                    lane_index: lane.lane_index,
+                                    name: lane.name.clone(),
+                                    muted: lane.muted,
+                                    soloed: !lane.soloed,
+                                });
+                            }
+                            if lane.lane_index > 0
+                                && ui
+                                    .small_button("×")
+                                    .on_hover_text("Remove lane (clips move to Lane 1)")
+                                    .clicked()
+                            {
+                                session.apply(Command::RemoveTrackArrangerLane {
+                                    track_id,
+                                    lane_index: lane.lane_index,
+                                });
+                            }
+                        });
+                    });
+            }
+        }
+        if ui
+            .small_button("+ Lane")
+            .on_hover_text("Add comping take lane")
+            .clicked()
+        {
+            let next_idx = if lanes.is_empty() {
+                1
+            } else {
+                max_lane_idx + 1
+            };
+            session.apply(Command::UpsertTrackArrangerLane {
+                track_id,
+                lane_index: next_idx,
+                name: format!("Lane {}", next_idx + 1),
+                muted: false,
+                soloed: false,
+            });
+        }
+    });
+
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new("Audio:")
@@ -418,8 +539,6 @@ pub fn show(
                         }
 
                         // Non-destructive stretch ratio & start offset (beats)
-                        let sr = session.project.transport.sample_rate.max(1) as f64;
-                        let bpm = session.project.transport.bpm.max(1.0);
                         let mut stretch = if ac.time_stretch_ratio > 0.0 {
                             ac.time_stretch_ratio
                         } else {
@@ -469,6 +588,246 @@ pub fn show(
                                 clip_idx: aci,
                                 time_stretch_ratio: stretch,
                                 offset_beats,
+                            });
+                        }
+
+                        ui.menu_button(format!("L{} v", ac.lane_index + 1), |ui| {
+                            for li in 0..=max_lane_idx.max(1) {
+                                let label = lanes
+                                    .iter()
+                                    .find(|l| l.lane_index == li)
+                                    .map(|l| l.name.clone())
+                                    .unwrap_or_else(|| format!("Lane {}", li + 1));
+                                if ui.selectable_label(ac.lane_index == li, label).clicked() {
+                                    session.apply(Command::SetAudioClipLane {
+                                        track_id,
+                                        clip_idx: aci,
+                                        lane_index: li,
+                                    });
+                                    ui.close_menu();
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text("Assign clip to comping lane");
+
+                        ui.menu_button(format!("Warp ({}) v", ac.warp_markers.len()), |ui| {
+                            let mut markers = ac.warp_markers.clone();
+                            let mut wm_dirty = false;
+                            let mut remove_idx: Option<usize> = None;
+                            for (mi, m) in markers.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    let b_resp = ui.add(
+                                        egui::DragValue::new(&mut m.target_beat)
+                                            .range(0.0..=ac.duration_beats.max(0.25))
+                                            .speed(0.05)
+                                            .fixed_decimals(2)
+                                            .suffix("b"),
+                                    );
+                                    let l_resp = ui.checkbox(&mut m.locked, "Lock");
+                                    if b_resp.changed() || l_resp.changed() {
+                                        wm_dirty = true;
+                                    }
+                                    if ui.small_button("×").clicked() {
+                                        remove_idx = Some(mi);
+                                    }
+                                });
+                            }
+                            if let Some(ri) = remove_idx {
+                                markers.remove(ri);
+                                wm_dirty = true;
+                            }
+                            if wm_dirty {
+                                session.apply(Command::SetAudioClipWarpMarkers {
+                                    track_id,
+                                    clip_idx: aci,
+                                    warp_markers: markers.clone(),
+                                });
+                            }
+                            ui.separator();
+                            if ui.button("+ Marker").clicked() {
+                                let step_b = (ac.duration_beats / (markers.len() + 2) as f64)
+                                    .max(0.25);
+                                let tgt = markers
+                                    .last()
+                                    .map(|m| (m.target_beat + step_b).min(ac.duration_beats))
+                                    .unwrap_or(step_b.min(ac.duration_beats));
+                                let src_frame = ac
+                                    .offset_frames
+                                    .saturating_add((tgt * sr * 60.0 / bpm).round() as u64);
+                                markers.push(ClipWarpMarker {
+                                    source_frame: src_frame,
+                                    target_beat: tgt,
+                                    transient_strength: 1.0,
+                                    locked: false,
+                                });
+                                session.apply(Command::SetAudioClipWarpMarkers {
+                                    track_id,
+                                    clip_idx: aci,
+                                    warp_markers: markers,
+                                });
+                            }
+                            if !ac.warp_markers.is_empty() {
+                                if ui.button("Quantize 1/4").clicked() {
+                                    session.apply(Command::QuantizeAudioClipWarpMarkers {
+                                        track_id,
+                                        clip_idx: aci,
+                                        grid_beats: 1.0,
+                                        strength: 1.0,
+                                    });
+                                }
+                                if ui.button("Quantize 1/16").clicked() {
+                                    session.apply(Command::QuantizeAudioClipWarpMarkers {
+                                        track_id,
+                                        clip_idx: aci,
+                                        grid_beats: 0.25,
+                                        strength: 1.0,
+                                    });
+                                }
+                                if ui.button("Slice @ Markers").clicked() {
+                                    session.apply(Command::SliceAudioClipAtWarpMarkers {
+                                        track_id,
+                                        clip_idx: aci,
+                                    });
+                                    ui.close_menu();
+                                }
+                                if ui.button("Clear Markers").clicked() {
+                                    session.apply(Command::SetAudioClipWarpMarkers {
+                                        track_id,
+                                        clip_idx: aci,
+                                        warp_markers: Vec::new(),
+                                    });
+                                }
+                            }
+                        });
+
+                        ui.menu_button(format!("Env ({}) v", ac.gain_envelope.len()), |ui| {
+                            let dur = ac.duration_beats.max(0.25);
+                            let mut pts = ac.gain_envelope.clone();
+                            let mut env_dirty = false;
+                            let mut rm_pt: Option<usize> = None;
+                            ui.horizontal(|ui| {
+                                if ui.small_button("Cresc").clicked() {
+                                    pts = vec![
+                                        GainEnvelopePoint {
+                                            beat_offset: 0.0,
+                                            gain: 0.2,
+                                        },
+                                        GainEnvelopePoint {
+                                            beat_offset: dur,
+                                            gain: 1.0,
+                                        },
+                                    ];
+                                    env_dirty = true;
+                                }
+                                if ui.small_button("Decresc").clicked() {
+                                    pts = vec![
+                                        GainEnvelopePoint {
+                                            beat_offset: 0.0,
+                                            gain: 1.0,
+                                        },
+                                        GainEnvelopePoint {
+                                            beat_offset: dur,
+                                            gain: 0.2,
+                                        },
+                                    ];
+                                    env_dirty = true;
+                                }
+                                if ui.small_button("Duck").clicked() {
+                                    pts = vec![
+                                        GainEnvelopePoint {
+                                            beat_offset: 0.0,
+                                            gain: 1.0,
+                                        },
+                                        GainEnvelopePoint {
+                                            beat_offset: dur * 0.5,
+                                            gain: 0.25,
+                                        },
+                                        GainEnvelopePoint {
+                                            beat_offset: dur,
+                                            gain: 1.0,
+                                        },
+                                    ];
+                                    env_dirty = true;
+                                }
+                            });
+                            for (pi, pt) in pts.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    let br = ui.add(
+                                        egui::DragValue::new(&mut pt.beat_offset)
+                                            .range(0.0..=dur)
+                                            .speed(0.05)
+                                            .fixed_decimals(2)
+                                            .suffix("b"),
+                                    );
+                                    let gr = ui.add(
+                                        egui::DragValue::new(&mut pt.gain)
+                                            .range(0.0..=2.0)
+                                            .speed(0.02)
+                                            .fixed_decimals(2)
+                                            .prefix("G "),
+                                    );
+                                    if br.changed() || gr.changed() {
+                                        env_dirty = true;
+                                    }
+                                    if ui.small_button("×").clicked() {
+                                        rm_pt = Some(pi);
+                                    }
+                                });
+                            }
+                            if let Some(ri) = rm_pt {
+                                pts.remove(ri);
+                                env_dirty = true;
+                            }
+                            if ui.button("+ Point").clicked() {
+                                let next_b = pts
+                                    .last()
+                                    .map(|p| (p.beat_offset + dur * 0.25).min(dur))
+                                    .unwrap_or(0.0);
+                                pts.push(GainEnvelopePoint {
+                                    beat_offset: next_b,
+                                    gain: 1.0,
+                                });
+                                env_dirty = true;
+                            }
+                            if !ac.gain_envelope.is_empty() && ui.button("Clear Env").clicked() {
+                                pts.clear();
+                                env_dirty = true;
+                            }
+                            if env_dirty {
+                                session.apply(Command::SetAudioClipGainEnvelope {
+                                    track_id,
+                                    clip_idx: aci,
+                                    points: pts,
+                                });
+                            }
+                        });
+
+                        if clip_summaries.len() >= 2 {
+                            let xf_lbl = if ac.crossfade_with_clip_id.is_some() {
+                                "XFade* v"
+                            } else {
+                                "XFade v"
+                            };
+                            ui.menu_button(xf_lbl, |ui| {
+                                for (other_idx, other_name) in &clip_summaries {
+                                    if *other_idx == aci {
+                                        continue;
+                                    }
+                                    ui.menu_button(other_name, |ui| {
+                                        for xbeats in [0.25_f64, 0.5, 1.0, 2.0] {
+                                            if ui.button(format!("{xbeats:.2} beats")).clicked() {
+                                                session.apply(Command::CrossfadeAudioClips {
+                                                    track_id,
+                                                    clip_a_idx: aci,
+                                                    clip_b_idx: *other_idx,
+                                                    crossfade_beats: xbeats,
+                                                });
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    });
+                                }
                             });
                         }
 

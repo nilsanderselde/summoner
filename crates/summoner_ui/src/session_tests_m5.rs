@@ -395,3 +395,187 @@ fn lua_project_scripts_crud_eval_sandbox_and_test_runner() {
     s.redo();
     assert_eq!(s.project.scripts.len(), 1);
 }
+
+#[test]
+fn sprint23_warp_markers_gain_envelope_crossfade_and_comping_lanes() {
+    use summoner_project::audio_clip::{ClipWarpMarker, FadeCurve, GainEnvelopePoint};
+
+    let temp_dir =
+        std::env::temp_dir().join(format!("summoner_s23_audio_lane_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+    let wav_path = temp_dir.join("tone.wav");
+
+    let sr = 44_100u32;
+    let frames: Vec<(f32, f32)> = (0..sr as usize)
+        .map(|i| {
+            let s = (i as f32 * 440.0 * std::f32::consts::TAU / sr as f32).sin() * 0.5;
+            (s, s)
+        })
+        .collect();
+    write_test_stereo_wav(&wav_path, sr, &frames);
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    // Clear MIDI notes so we measure pure audio-clip output energy.
+    s.project.tracks[0].sequence = None;
+    s.project.tracks[0].clips.clear();
+    s.project.tracks.truncate(1);
+
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        file_path: wav_path.to_string_lossy().into_owned(),
+        name: "Take A".to_string(),
+        start_beat: 0.0,
+        duration_beats: 2.0,
+    }));
+    assert!(s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        file_path: wav_path.to_string_lossy().into_owned(),
+        name: "Take B".to_string(),
+        start_beat: 1.5,
+        duration_beats: 2.0,
+    }));
+
+    // 1. Warp markers add -> quantize -> slice -> undo
+    assert!(s.apply(Command::SetAudioClipWarpMarkers {
+        track_id: tid,
+        clip_idx: 0,
+        warp_markers: vec![ClipWarpMarker {
+            source_frame: 11_025,
+            target_beat: 1.07,
+            transient_strength: 1.0,
+            locked: false,
+        }],
+    }));
+    assert!(s.project.tracks[0].audio_clips[0].warp_enabled);
+    assert!(s.apply(Command::QuantizeAudioClipWarpMarkers {
+        track_id: tid,
+        clip_idx: 0,
+        grid_beats: 0.25,
+        strength: 1.0,
+    }));
+    assert!((s.project.tracks[0].audio_clips[0].warp_markers[0].target_beat - 1.0).abs() < 1e-6);
+
+    assert!(s.apply(Command::SliceAudioClipAtWarpMarkers {
+        track_id: tid,
+        clip_idx: 0,
+    }));
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 3);
+    s.undo();
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 2);
+
+    // 2. Crossfade clip 0 <-> clip 1
+    assert!(s.apply(Command::CrossfadeAudioClips {
+        track_id: tid,
+        clip_a_idx: 0,
+        clip_b_idx: 1,
+        crossfade_beats: 0.5,
+    }));
+    let c0_id = s.project.tracks[0].audio_clips[0].id.clone();
+    let c1_id = s.project.tracks[0].audio_clips[1].id.clone();
+    assert_eq!(
+        s.project.tracks[0].audio_clips[0]
+            .crossfade_with_clip_id
+            .as_deref(),
+        Some(c1_id.as_str())
+    );
+    assert_eq!(
+        s.project.tracks[0].audio_clips[1]
+            .crossfade_with_clip_id
+            .as_deref(),
+        Some(c0_id.as_str())
+    );
+    assert_eq!(
+        s.project.tracks[0].audio_clips[0].fade_out_curve,
+        FadeCurve::SCurve
+    );
+
+    // 3. Gain envelope interpolation
+    assert!(s.apply(Command::SetAudioClipGainEnvelope {
+        track_id: tid,
+        clip_idx: 0,
+        points: vec![
+            GainEnvelopePoint {
+                beat_offset: 0.0,
+                gain: 0.0,
+            },
+            GainEnvelopePoint {
+                beat_offset: 1.0,
+                gain: 1.0,
+            },
+        ],
+    }));
+    assert!((s.project.tracks[0].audio_clips[0].gain_at_beat(0.5) - 0.5).abs() < 1e-4);
+
+    // 4. Comping lanes: assign clip 0 to Lane 2 (idx 1), mute both lanes -> GraphRunner silent!
+    assert!(s.apply(Command::SetAudioClipLane {
+        track_id: tid,
+        clip_idx: 0,
+        lane_index: 1,
+    }));
+    assert!(s.project.tracks[0].arranger_lanes.len() >= 2);
+    assert!(s.apply(Command::UpsertTrackArrangerLane {
+        track_id: tid,
+        lane_index: 0,
+        name: "Lane 1".to_string(),
+        muted: true,
+        soloed: false,
+    }));
+    assert!(s.apply(Command::UpsertTrackArrangerLane {
+        track_id: tid,
+        lane_index: 1,
+        name: "Lane 2".to_string(),
+        muted: true,
+        soloed: false,
+    }));
+
+    let render_peak = |proj: &summoner_project::schema::ProjectConfig| -> f32 {
+        let mut runner = summoner_engine::GraphRunner::new(proj);
+        let mut transport = summoner_core::transport::Transport::new(
+            proj.transport.sample_rate,
+            proj.transport.bpm,
+        );
+        transport.play();
+        let mut out_l = [0.0f32; 64];
+        let mut out_r = [0.0f32; 64];
+        let mut peak = 0.0f32;
+        for _ in 0..16 {
+            out_l.fill(0.0);
+            out_r.fill(0.0);
+            let ctx = summoner_core::node::ProcessContext::from_transport(&transport);
+            runner.process_block(64, &ctx, &mut [&mut out_l[..], &mut out_r[..]]);
+            for &v in &out_l {
+                peak = peak.max(v.abs());
+            }
+            transport.advance_frames(64);
+        }
+        peak
+    };
+
+    assert!(
+        render_peak(&s.project) < 1e-6,
+        "muted comping lanes must render silence"
+    );
+
+    // Remove Lane 2 moves clip 0 back to Lane 1; unmuting Lane 1 makes audio audible again.
+    assert!(s.apply(Command::RemoveTrackArrangerLane {
+        track_id: tid,
+        lane_index: 1,
+    }));
+    assert_eq!(s.project.tracks[0].audio_clips[0].lane_index, 0);
+    assert!(s.apply(Command::UpsertTrackArrangerLane {
+        track_id: tid,
+        lane_index: 0,
+        name: "Lane 1".to_string(),
+        muted: false,
+        soloed: false,
+    }));
+    s.project.tracks[0].audio_clips[0].gain_envelope.clear();
+    assert!(
+        render_peak(&s.project) > 0.01,
+        "unmuted comping lane must render audible audio"
+    );
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}

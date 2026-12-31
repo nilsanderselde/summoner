@@ -375,7 +375,17 @@ impl GraphRunner {
             track_mixer_lanes.push(mixer_lanes);
 
             let mut compiled_clips = Vec::with_capacity(tc.audio_clips.len());
+            let any_lane_solo = tc.arranger_lanes.iter().any(|l| l.soloed);
             for clip in &tc.audio_clips {
+                let lane_silenced = tc
+                    .arranger_lanes
+                    .iter()
+                    .find(|l| l.lane_index == clip.lane_index)
+                    .map(|l| l.muted || (any_lane_solo && !l.soloed))
+                    .unwrap_or(any_lane_solo);
+                if lane_silenced {
+                    continue;
+                }
                 let resolved_path = clip.file_path.as_deref().or_else(|| {
                     project
                         .assets

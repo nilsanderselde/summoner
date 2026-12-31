@@ -826,3 +826,97 @@ fn sprint22_modals_plugins_and_light_dark_themes_render_cleanly() {
         });
     }
 }
+
+#[test]
+fn sprint23_audio_clip_warp_env_xfade_and_lanes_render_cleanly() {
+    use crate::command::Command;
+    use summoner_project::audio_clip::{ClipWarpMarker, GainEnvelopePoint};
+
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    session.apply(Command::ImportAudioClip {
+        track_id: tid,
+        file_path: "take_a.wav".to_string(),
+        name: "Take A".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    });
+    session.apply(Command::ImportAudioClip {
+        track_id: tid,
+        file_path: "take_b.wav".to_string(),
+        name: "Take B".to_string(),
+        start_beat: 3.0,
+        duration_beats: 4.0,
+    });
+    session.apply(Command::SetAudioClipWarpMarkers {
+        track_id: tid,
+        clip_idx: 0,
+        warp_markers: vec![ClipWarpMarker {
+            source_frame: 22_050,
+            target_beat: 1.5,
+            transient_strength: 1.0,
+            locked: false,
+        }],
+    });
+    session.apply(Command::SetAudioClipGainEnvelope {
+        track_id: tid,
+        clip_idx: 0,
+        points: vec![
+            GainEnvelopePoint {
+                beat_offset: 0.0,
+                gain: 0.25,
+            },
+            GainEnvelopePoint {
+                beat_offset: 4.0,
+                gain: 1.0,
+            },
+        ],
+    });
+    session.apply(Command::CrossfadeAudioClips {
+        track_id: tid,
+        clip_a_idx: 0,
+        clip_b_idx: 1,
+        crossfade_beats: 1.0,
+    });
+    session.apply(Command::SetAudioClipLane {
+        track_id: tid,
+        clip_idx: 1,
+        lane_index: 1,
+    });
+
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        let mut sel_tid = Some(tid);
+        let mut sel_clip = 0usize;
+        let mut px_per_beat = 56.0f32;
+        let mut seek_beat = None;
+        let clips = session.project.tracks[0].audio_clips.clone();
+
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                crate::audio_clip_bar::show(
+                    ui,
+                    &mut session,
+                    tid,
+                    &clips,
+                    egui::Color32::from_rgb(100, 180, 255),
+                );
+                crate::timeline::show(
+                    ui,
+                    &mut session,
+                    &mut crate::timeline::TimelineParams {
+                        selected_track_id: &mut sel_tid,
+                        selected_clip_idx: &mut sel_clip,
+                        px_per_beat: &mut px_per_beat,
+                        current_beat: 0.5,
+                        seek_beat: &mut seek_beat,
+                    },
+                );
+            });
+        });
+    }
+}

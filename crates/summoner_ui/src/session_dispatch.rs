@@ -179,6 +179,64 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             clip_idx,
             output_dir.as_deref(),
         ),
+        Command::SetAudioClipWarpMarkers {
+            track_id,
+            clip_idx,
+            warp_markers,
+        } => crate::session_audio_ops::set_audio_clip_warp_markers(
+            project,
+            track_id,
+            clip_idx,
+            warp_markers,
+        ),
+        Command::QuantizeAudioClipWarpMarkers {
+            track_id,
+            clip_idx,
+            grid_beats,
+            strength,
+        } => crate::session_audio_ops::quantize_audio_clip_warp_markers(
+            project, track_id, clip_idx, grid_beats, strength,
+        ),
+        Command::SliceAudioClipAtWarpMarkers { track_id, clip_idx } => {
+            crate::session_audio_ops::slice_audio_clip_at_warp_markers(project, track_id, clip_idx)
+        }
+        Command::SetAudioClipGainEnvelope {
+            track_id,
+            clip_idx,
+            points,
+        } => crate::session_audio_ops::set_audio_clip_gain_envelope(
+            project, track_id, clip_idx, points,
+        ),
+        Command::CrossfadeAudioClips {
+            track_id,
+            clip_a_idx,
+            clip_b_idx,
+            crossfade_beats,
+        } => crate::session_audio_ops::crossfade_audio_clips(
+            project,
+            track_id,
+            clip_a_idx,
+            clip_b_idx,
+            crossfade_beats,
+        ),
+        Command::SetAudioClipLane {
+            track_id,
+            clip_idx,
+            lane_index,
+        } => crate::session_audio_ops::set_audio_clip_lane(project, track_id, clip_idx, lane_index),
+        Command::UpsertTrackArrangerLane {
+            track_id,
+            lane_index,
+            name,
+            muted,
+            soloed,
+        } => crate::session_audio_ops::upsert_track_arranger_lane(
+            project, track_id, lane_index, name, muted, soloed,
+        ),
+        Command::RemoveTrackArrangerLane {
+            track_id,
+            lane_index,
+        } => crate::session_audio_ops::remove_track_arranger_lane(project, track_id, lane_index),
         Command::SetTrackSend {
             source_track_id,
             target_return_id,
