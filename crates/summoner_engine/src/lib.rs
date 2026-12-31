@@ -40,7 +40,8 @@ pub use ble_midi_transport::{
 pub use disk_stream::{DiskStreamConfig, DiskStreamHandle, DiskStreamManager};
 pub use graph::{graph_from_project, GraphRunner, NodeFactory};
 pub use latency_probe::{
-    LatencyDetector, LatencyProbeGenerator, RecordingLatencyCompensation, RoundTripLatency,
+    run_loopback_matrix_diagnostic, HardwareLatencyMatrixReport, LatencyDetector,
+    LatencyProbeGenerator, RecordingLatencyCompensation, RoundTripLatency,
 };
 pub use metronome::MetronomeGenerator;
 pub use midi_engine::{

@@ -270,6 +270,19 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ToggleTrackInputMonitoring { track_id } => {
             crate::session_tracks::toggle_track_input_monitoring(project, track_id)
         }
+        Command::ToggleTrackInputEcho { track_id } => {
+            crate::session_tracks::toggle_track_input_echo(project, track_id)
+        }
+        Command::SetTrackHardwareIo {
+            track_id,
+            input_channels,
+            output_channels,
+        } => crate::session_tracks::set_track_hardware_io(
+            project,
+            track_id,
+            input_channels,
+            output_channels,
+        ),
         Command::ToggleTrackAutomationEnabled { track_id } => {
             crate::session_tracks::toggle_track_automation_enabled(project, track_id)
         }

@@ -168,7 +168,7 @@ impl GraphRunner {
             track.tuning_edo = tc.tuning_edo;
             track.tuning_root_hz = tc.tuning_root_hz;
             track.fine_tune_cents = tc.fine_tune_cents;
-            track.input_monitoring = tc.input_monitoring;
+            track.input_monitoring = tc.input_monitoring || tc.input_echo;
             track.armed_for_recording = tc.record_armed;
 
             let effective_sc_src = tc.sidechain_source_track_id.or_else(|| {

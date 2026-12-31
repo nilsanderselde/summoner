@@ -1020,3 +1020,47 @@ fn sprint25_assets_modal_renders_cleanly_in_dark_and_light() {
         });
     }
 }
+
+#[test]
+fn sprint26_audio_settings_with_latency_probe_renders_cleanly() {
+    let session = Session::new(starter_project(), None);
+    let report = summoner_engine::run_loopback_matrix_diagnostic(48_000, 128, 12.0);
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new("audio_settings_input_devices"),
+                Vec::<summoner_engine::AudioDeviceInfo>::new(),
+            );
+            d.insert_temp(
+                egui::Id::new("audio_settings_midi_out_ports"),
+                Vec::<summoner_engine::MidiPortInfo>::new(),
+            );
+            d.insert_temp(egui::Id::new("audio_settings_probe_report"), report.clone());
+        });
+        let mut open = true;
+        let mut settings = summoner_engine::AudioEngineSettings::default();
+        let mut cached_devs = Some(Vec::new());
+        let mut cached_midi = Some(Vec::new());
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let _ = crate::audio_settings::show(
+                ctx,
+                &mut open,
+                &mut settings,
+                &mut cached_devs,
+                &mut cached_midi,
+                crate::audio_settings::EngineStats {
+                    cpu_load_pct: 4.2,
+                    xruns: 0,
+                    reconnects: 0,
+                    project: &session.project,
+                    project_path: None,
+                },
+            );
+        });
+    }
+}

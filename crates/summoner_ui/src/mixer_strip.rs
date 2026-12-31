@@ -521,6 +521,76 @@ pub fn draw_channel_strip(
                             session
                                 .apply(Command::ToggleTrackInputMonitoring { track_id: track.id });
                         }
+                        let mut in_echo = track.input_echo;
+                        if ui
+                            .toggle_value(&mut in_echo, "Input Echo")
+                            .on_hover_text("Monitor live hardware input echo on this track")
+                            .changed()
+                        {
+                            session.apply(Command::ToggleTrackInputEcho { track_id: track.id });
+                        }
+                        let ch_label = |pair: Option<(usize, usize)>| match pair {
+                            None => "Default".to_string(),
+                            Some((l, r)) => format!("{}-{}", l + 1, r + 1),
+                        };
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("HW In").small().color(pal.text_muted));
+                            egui::ComboBox::from_id_source(("mx_hw_in", track.id))
+                                .selected_text(ch_label(track.hardware_input_channels))
+                                .width(66.0)
+                                .show_ui(ui, |ui| {
+                                    for pair in [
+                                        None,
+                                        Some((0, 1)),
+                                        Some((2, 3)),
+                                        Some((4, 5)),
+                                        Some((6, 7)),
+                                    ] {
+                                        if ui
+                                            .selectable_label(
+                                                track.hardware_input_channels == pair,
+                                                ch_label(pair),
+                                            )
+                                            .clicked()
+                                        {
+                                            session.apply(Command::SetTrackHardwareIo {
+                                                track_id: track.id,
+                                                input_channels: pair,
+                                                output_channels: track.hardware_output_channels,
+                                            });
+                                        }
+                                    }
+                                });
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("HW Out").small().color(pal.text_muted));
+                            egui::ComboBox::from_id_source(("mx_hw_out", track.id))
+                                .selected_text(ch_label(track.hardware_output_channels))
+                                .width(66.0)
+                                .show_ui(ui, |ui| {
+                                    for pair in [
+                                        None,
+                                        Some((0, 1)),
+                                        Some((2, 3)),
+                                        Some((4, 5)),
+                                        Some((6, 7)),
+                                    ] {
+                                        if ui
+                                            .selectable_label(
+                                                track.hardware_output_channels == pair,
+                                                ch_label(pair),
+                                            )
+                                            .clicked()
+                                        {
+                                            session.apply(Command::SetTrackHardwareIo {
+                                                track_id: track.id,
+                                                input_channels: track.hardware_input_channels,
+                                                output_channels: pair,
+                                            });
+                                        }
+                                    }
+                                });
+                        });
                     }
                     if !track.is_vca {
                         let mut auto_read =

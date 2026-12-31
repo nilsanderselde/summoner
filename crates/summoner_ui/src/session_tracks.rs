@@ -404,3 +404,30 @@ pub fn set_k_system_scale(project: &mut ProjectConfig, scale: Option<String>) ->
     project.k_system_scale = normalized;
     true
 }
+
+pub fn toggle_track_input_echo(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    track.input_echo = !track.input_echo;
+    true
+}
+
+pub fn set_track_hardware_io(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    input_channels: Option<(usize, usize)>,
+    output_channels: Option<(usize, usize)>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let in_norm = input_channels.map(|(l, r)| (l.min(31), r.min(31)));
+    let out_norm = output_channels.map(|(l, r)| (l.min(31), r.min(31)));
+    if track.hardware_input_channels == in_norm && track.hardware_output_channels == out_norm {
+        return false;
+    }
+    track.hardware_input_channels = in_norm;
+    track.hardware_output_channels = out_norm;
+    true
+}

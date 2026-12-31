@@ -240,6 +240,14 @@ pub enum Command {
     ToggleTrackInputMonitoring {
         track_id: u64,
     },
+    ToggleTrackInputEcho {
+        track_id: u64,
+    },
+    SetTrackHardwareIo {
+        track_id: u64,
+        input_channels: Option<(usize, usize)>,
+        output_channels: Option<(usize, usize)>,
+    },
     ToggleTrackAutomationEnabled {
         track_id: u64,
     },

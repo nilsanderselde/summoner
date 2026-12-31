@@ -850,3 +850,62 @@ sample_path = "pack://test_s25_pack/samples/kick.wav"
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn sprint26_hardware_io_input_echo_and_latency_probe_matrix() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    s.project.tracks[0].sequence = None;
+    s.project.tracks[0].clips.clear();
+    s.project.tracks[0].nodes.clear();
+    s.project.tracks.truncate(1);
+
+    assert!(s.apply(Command::ToggleTrackInputEcho { track_id: tid }));
+    assert!(s.project.tracks[0].input_echo);
+    assert!(s.apply(Command::SetTrackHardwareIo {
+        track_id: tid,
+        input_channels: Some((2, 3)),
+        output_channels: Some((0, 1)),
+    }));
+    assert_eq!(s.project.tracks[0].hardware_input_channels, Some((2, 3)));
+    assert_eq!(s.project.tracks[0].hardware_output_channels, Some((0, 1)));
+
+    // TOML roundtrip preserves hardware I/O & input_echo
+    let toml_text = summoner_project::serialize_project_toml(&s.project).expect("serialize");
+    let reparsed = summoner_project::parse_project_toml(&toml_text).expect("parse");
+    assert!(reparsed.tracks[0].input_echo);
+    assert_eq!(reparsed.tracks[0].hardware_input_channels, Some((2, 3)));
+
+    // GraphRunner routes live hardware input channels (2, 3) when input_echo = true
+    let mut runner = summoner_engine::GraphRunner::new(&s.project);
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    let ch0 = [0.0f32; 64];
+    let ch1 = [0.0f32; 64];
+    let ch2 = [0.5f32; 64];
+    let ch3 = [0.5f32; 64];
+    let mut out_l = [0.0f32; 64];
+    let mut out_r = [0.0f32; 64];
+    runner.process_block_with_input(
+        64,
+        &ctx,
+        Some(&[&ch0[..], &ch1[..], &ch2[..], &ch3[..]]),
+        &mut [&mut out_l[..], &mut out_r[..]],
+    );
+    assert!(
+        out_l.iter().any(|v| v.abs() > 0.01),
+        "input_echo must route hardware channels (2,3) to track output"
+    );
+
+    // Undo / redo roundtrip
+    s.undo();
+    assert!(s.project.tracks[0].hardware_input_channels.is_none());
+    s.redo();
+    assert_eq!(s.project.tracks[0].hardware_input_channels, Some((2, 3)));
+
+    // Hardware loopback matrix diagnostic (parity with summon latency-probe)
+    let report = summoner_engine::run_loopback_matrix_diagnostic(48_000, 128, 12.0);
+    assert!(report.passed, "latency probe failed: {report:?}");
+    assert_eq!(report.midi2_ump_events_verified, 256);
+    assert_eq!(report.ble_midi_events_verified, 64);
+    assert!(report.detection_confidence >= 0.90);
+}
