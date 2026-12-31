@@ -465,6 +465,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "unison_detune_cents" | "unison_detune" | "detune" => Some(4),
             "string_inharmonicity_b" | "inharmonicity" => Some(5),
             "master_gain" | "gain" => Some(6),
+            "duplex_mix" | "duplex" => Some(7),
             _ => None,
         },
         "GlottalPulse" => match lower.as_str() {

@@ -466,6 +466,13 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
                 node.piano.string_inharmonicity_b = v.clamp(0.000_05, 0.005);
             }
             if let Some(&v) = p
+                .get("duplex_mix")
+                .or_else(|| p.get("duplex"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_duplex_mix(v);
+            }
+            if let Some(&v) = p
                 .get("gain")
                 .or_else(|| p.get("master_gain"))
                 .filter(|v| v.is_finite())

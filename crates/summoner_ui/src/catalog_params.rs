@@ -1079,6 +1079,7 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "sostenuto_pedal",
             "unison_detune_cents",
             "string_inharmonicity_b",
+            "duplex_mix",
             "gain",
         ],
         "PipeOrgan" => &["gain", "cutup_ratio", "chiff_duration_ms", "tracker_speed"],

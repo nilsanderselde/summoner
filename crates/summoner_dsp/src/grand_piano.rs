@@ -107,6 +107,48 @@ impl GrandPianoProfile {
             Self::PreparedAvantGarde => (0.6, 3.5, 2.50, 0.00060, 0.90),
         }
     }
+
+    /// 4 literature-calibrated duplex-scale shimmer modes `(freq_hz, q, gain)`.
+    pub fn duplex_specs(&self) -> [(f32, f32, f32); 4] {
+        match self {
+            Self::SteinwayD9Foot => [
+                (2180.0, 65.0, 0.28),
+                (3110.0, 75.0, 0.24),
+                (4186.0, 85.0, 0.20),
+                (5420.0, 90.0, 0.14),
+            ],
+            Self::YamahaCFX => [
+                (2180.0, 65.0, 0.34),
+                (3110.0, 75.0, 0.30),
+                (4186.0, 85.0, 0.26),
+                (5420.0, 90.0, 0.20),
+            ],
+            Self::BösendorferImperial => [
+                (1880.0, 62.0, 0.24),
+                (2680.0, 70.0, 0.20),
+                (3620.0, 80.0, 0.16),
+                (4680.0, 85.0, 0.10),
+            ],
+            Self::IntimateStudio => [
+                (2180.0, 60.0, 0.16),
+                (3110.0, 70.0, 0.14),
+                (4186.0, 80.0, 0.10),
+                (5420.0, 85.0, 0.08),
+            ],
+            Self::ImpressionistUnaCorda => [
+                (2350.0, 72.0, 0.26),
+                (3320.0, 80.0, 0.24),
+                (4440.0, 88.0, 0.20),
+                (5600.0, 92.0, 0.15),
+            ],
+            Self::PreparedAvantGarde => [
+                (1940.0, 78.0, 0.36),
+                (2970.0, 85.0, 0.32),
+                (4310.0, 90.0, 0.28),
+                (5890.0, 96.0, 0.22),
+            ],
+        }
+    }
 }
 
 /// A first-order allpass filter section for stiff-string inharmonic dispersion.
@@ -271,8 +313,8 @@ impl PianoStringWaveguide {
         let eff_gain = self.loop_gain * (1.0 - damper_damping).max(0.01);
         let reflected = dispersed * eff_gain;
 
-        // One-pole lowpass loss filter (small alpha = bright sustain; large alpha = dark)
-        let alpha = self.loss_cutoff_coeff.clamp(0.01, 0.45);
+        // One-pole lowpass loss filter (felt half-pedaling progressively damps highs first)
+        let alpha = (self.loss_cutoff_coeff + damper_damping * 0.55).clamp(0.01, 0.62);
         self.loss_filter_state = (1.0 - alpha) * reflected + alpha * self.loss_filter_state;
 
         // Warm Hunt-Crossley hammer pulse with light velocity-edge bite; inner loop stays
@@ -576,8 +618,9 @@ impl GrandPianoVoice {
             self.damper_position = (self.damper_position - damper_slew).max(target_lift);
         }
 
-        // Damper felt absorption factor [0.0 = no damping, 0.28 = smooth natural felt stop]
-        let damper_damping = (1.0 - self.damper_position) * 0.28;
+        // Convex continuous half-pedaling felt absorption curve
+        let felt_contact = (1.0 - self.damper_position).clamp(0.0, 1.0);
+        let damper_damping = felt_contact.powf(1.55) * 0.30;
 
         // Step hammer dynamics
         let mut avg_string_disp = 0.0;
@@ -681,6 +724,8 @@ pub struct ConcertGrandPiano {
     #[serde(skip, default = "default_sostenuto_keys")]
     pub sostenuto_latch_keys: [bool; TOTAL_PIANO_KEYS],
     pub master_gain: f32,
+    #[serde(default = "default_duplex_mix")]
+    pub duplex_mix: f32,
     pub unison_detune_cents: f32,
     pub string_inharmonicity_b: f32,
     pub sample_rate: u32,
@@ -691,6 +736,8 @@ pub struct ConcertGrandPiano {
     fdn_idx: [usize; 8],
     #[serde(skip)]
     fdn_lp: [f32; 8],
+    #[serde(skip, default = "default_duplex_modes")]
+    duplex_modes: [crate::bowed_string::BodyResonatorMode; 4],
     #[serde(skip)]
     last_bridge_fb: f32,
     #[serde(skip)]
@@ -699,6 +746,10 @@ pub struct ConcertGrandPiano {
     knock_lp: f32,
     #[serde(skip)]
     thud_env: f32,
+    #[serde(skip)]
+    pedal_noise_env: f32,
+    #[serde(skip)]
+    pedal_lp: f32,
     #[serde(skip, default = "default_piano_prng")]
     prng_state: u32,
     #[serde(skip)]
@@ -709,6 +760,18 @@ pub struct ConcertGrandPiano {
     dc_x1_r: f32,
     #[serde(skip)]
     dc_y1_r: f32,
+}
+
+fn default_duplex_mix() -> f32 {
+    0.35
+}
+
+fn default_duplex_modes() -> [crate::bowed_string::BodyResonatorMode; 4] {
+    let specs = GrandPianoProfile::SteinwayD9Foot.duplex_specs();
+    std::array::from_fn(|i| {
+        let (f, q, g) = specs[i];
+        crate::bowed_string::BodyResonatorMode::new(f, q, g, 48000)
+    })
 }
 
 fn default_piano_fdn_buf() -> Box<[[f32; 512]; 8]> {
@@ -762,6 +825,12 @@ impl ConcertGrandPiano {
             GrandPianoVoice::new(sample_rate),
         ];
 
+        let duplex_specs = profile.duplex_specs();
+        let duplex_modes = std::array::from_fn(|i| {
+            let (f, q, g) = duplex_specs[i];
+            crate::bowed_string::BodyResonatorMode::new(f, q, g, sample_rate)
+        });
+
         Self {
             profile,
             soundboard,
@@ -771,17 +840,21 @@ impl ConcertGrandPiano {
             una_corda_pedal: 0.0,
             sostenuto_pedal: false,
             sostenuto_latch_keys: [false; TOTAL_PIANO_KEYS],
-            master_gain: 9.0,
+            master_gain: 1.0,
+            duplex_mix: default_duplex_mix(),
             unison_detune_cents: 0.75,
             string_inharmonicity_b: b,
             sample_rate,
             fdn_buf: default_piano_fdn_buf(),
             fdn_idx: [0; 8],
             fdn_lp: [0.0; 8],
+            duplex_modes,
             last_bridge_fb: 0.0,
             knock_env: 0.0,
             knock_lp: 0.0,
             thud_env: 0.0,
+            pedal_noise_env: 0.0,
+            pedal_lp: 0.0,
             prng_state: default_piano_prng(),
             dc_x1_l: 0.0,
             dc_y1_l: 0.0,
@@ -794,15 +867,31 @@ impl ConcertGrandPiano {
         self.profile = profile;
         let sb_profile = profile.to_soundboard_profile();
         self.soundboard.set_profile(sb_profile);
-        let (_, zb, bleed, b, _) = profile.nominal_physics();
+        let (_, zb, bleed, _) = sb_profile.nominal_physics();
+        let (_, _, detune_cents, b, _) = profile.nominal_physics();
         self.bridge.bridge_impedance = zb;
         self.bridge.sympathetic_bleed = bleed;
+        self.unison_detune_cents = detune_cents;
         self.string_inharmonicity_b = b;
+        let duplex_specs = profile.duplex_specs();
+        for (i, &(f, q, g)) in duplex_specs.iter().enumerate() {
+            self.duplex_modes[i] =
+                crate::bowed_string::BodyResonatorMode::new(f, q, g, self.sample_rate);
+        }
+    }
+
+    /// Set duplex-scale sympathetic shimmer wet mix $[0.0 ..= 1.0]$.
+    pub fn set_duplex_mix(&mut self, mix: f32) {
+        self.duplex_mix = mix.clamp(0.0, 1.0);
     }
 
     /// Set continuous sustain / half-pedaling position $[0.0 ..= 1.0]$.
     pub fn set_sustain_pedal(&mut self, pos: f32) {
-        self.sustain_pedal = pos.clamp(0.0, 1.0);
+        let clamped = pos.clamp(0.0, 1.0);
+        if (clamped - self.sustain_pedal).abs() > 0.18 {
+            self.pedal_noise_env = (self.pedal_noise_env + 0.20).min(0.35);
+        }
+        self.sustain_pedal = clamped;
     }
 
     /// Set continuous Una Corda soft pedal shift $[0.0 ..= 1.0]$.
@@ -959,6 +1048,11 @@ impl ConcertGrandPiano {
             mech += self.knock_lp * self.thud_env * 0.04;
             self.thud_env *= 0.996;
         }
+        if self.pedal_noise_env > 1e-4 {
+            self.pedal_lp = 0.95 * self.pedal_lp + 0.05 * noise;
+            mech += self.pedal_lp * self.pedal_noise_env * 0.03;
+            self.pedal_noise_env *= 0.9975;
+        }
 
         if active_count == 0 && mech.abs() < 1e-6 && self.fdn_lp.iter().all(|v| v.abs() < 1e-6) {
             self.last_bridge_fb = 0.0;
@@ -1011,16 +1105,33 @@ impl ConcertGrandPiano {
                 (h[c] * inv_sqrt8 * fdn_fb + fdn_in * sign * 0.35).clamp(-4.0, 4.0);
             self.fdn_idx[c] = (self.fdn_idx[c] + 1) % FDN_LENS[c];
         }
+        let duplex_in = transmitted_force * 0.25;
+        let d0 = self.duplex_modes[0].step(duplex_in);
+        let d1 = self.duplex_modes[1].step(duplex_in);
+        let d2 = self.duplex_modes[2].step(duplex_in);
+        let d3 = self.duplex_modes[3].step(duplex_in);
+        let duplex_l = d0 + d2;
+        let duplex_r = d1 + d3;
+
         let fdn_l = (rd[0] + rd[2] + rd[4] + rd[6]) * 0.24;
         let fdn_r = (rd[1] + rd[3] + rd[5] + rd[7]) * 0.24;
 
-        let gain = self.master_gain;
-        // Spruce soundboard + FDN diffuse bloom lead the timbre; gentle stereo direct transient adds hammer clarity
-        let raw_l =
-            (sb_l * gain * 0.62 + fdn_l * gain * 0.28 + stereo_l * 0.42 + mech * 0.45).tanh();
-        let raw_r =
-            (sb_r * gain * 0.62 + fdn_r * gain * 0.28 + stereo_r * 0.42 + mech * 0.45).tanh();
-        let r_dc = (1.0 - std::f32::consts::TAU * 12.0 / self.sample_rate.max(1) as f32)
+        let g = self.master_gain * 9.0;
+        let mg = self.master_gain;
+        // Spruce soundboard + FDN diffuse bloom + duplex shimmer lead; stereo direct adds clarity
+        let raw_l = (sb_l * g * 0.62
+            + fdn_l * g * 0.28
+            + duplex_l * self.duplex_mix * mg * 1.4
+            + stereo_l * mg * 0.42
+            + mech * mg * 0.45)
+            .tanh();
+        let raw_r = (sb_r * g * 0.62
+            + fdn_r * g * 0.28
+            + duplex_r * self.duplex_mix * mg * 1.4
+            + stereo_r * mg * 0.42
+            + mech * mg * 0.45)
+            .tanh();
+        let r_dc = (1.0 - std::f32::consts::TAU * 18.0 / self.sample_rate.max(1) as f32)
             .clamp(0.98, 0.9995);
         let dc_l = raw_l - self.dc_x1_l + r_dc * self.dc_y1_l;
         self.dc_x1_l = raw_l;
@@ -1049,9 +1160,14 @@ impl ConcertGrandPiano {
         }
         self.fdn_idx = [0; 8];
         self.fdn_lp = [0.0; 8];
+        for m in &mut self.duplex_modes {
+            m.reset();
+        }
         self.last_bridge_fb = 0.0;
         self.knock_env = 0.0;
         self.thud_env = 0.0;
+        self.pedal_noise_env = 0.0;
+        self.pedal_lp = 0.0;
         self.sostenuto_latch_keys.fill(false);
         self.sostenuto_pedal = false;
         self.dc_x1_l = 0.0;
@@ -1140,6 +1256,9 @@ impl AudioNode for ConcertGrandPianoNode {
             }
             NodeEvent::SetParam { id: 6, value } => {
                 self.piano.master_gain = value.clamp(0.0, 2.0);
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.piano.set_duplex_mix(value);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -1232,5 +1351,142 @@ mod tests {
         assert!((node.piano.unison_detune_cents - 1.5).abs() < 1e-6);
         assert!((node.piano.string_inharmonicity_b - 0.0004).abs() < 1e-6);
         assert!((node.piano.master_gain - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_sprint32_gain_staging_profile_impedance_dc_stereo_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        let mut node = ConcertGrandPianoNode::new(sr);
+        for p in 0..=5 {
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 3,
+                    value: p as f32,
+                },
+                &ctx,
+            );
+            assert!(
+                node.piano.bridge.bridge_impedance >= 300.0,
+                "Profile {p} bridge impedance corrupted: {}",
+                node.piano.bridge.bridge_impedance
+            );
+        }
+        node.handle_event(&NodeEvent::SetParam { id: 3, value: 0.0 }, &ctx);
+        node.handle_event(&NodeEvent::SetParam { id: 6, value: 1.0 }, &ctx);
+        let mut l = [0.0f32; 256];
+        let mut r = [0.0f32; 256];
+        let mut peak = 0.0f32;
+        let mut max_lr = 0.0f32;
+        let mut sum_l = 0.0f64;
+        let mut n = 0usize;
+        {
+            let _guard = AllocGuard::new();
+            for note in [33, 60, 84] {
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.85,
+                    },
+                    &ctx,
+                );
+            }
+            for blk in 0..192 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                for (&sl, &sr_s) in l.iter().zip(r.iter()) {
+                    assert!(sl.is_finite() && sr_s.is_finite());
+                    peak = peak.max(sl.abs().max(sr_s.abs()));
+                    max_lr = max_lr.max((sl - sr_s).abs());
+                    if blk >= 24 {
+                        sum_l += sl as f64;
+                        n += 1;
+                    }
+                }
+            }
+        }
+        let dc = (sum_l / n as f64).abs();
+        assert!(
+            (0.12..=1.0).contains(&peak),
+            "Grand piano peak out of nominal range: {peak}"
+        );
+        assert!(dc < 0.002, "Grand piano DC too high: {dc}");
+        assert!(max_lr > 0.01, "Grand piano should be stereo: {max_lr}");
+    }
+
+    #[test]
+    fn test_sprint32_duplex_shimmer_and_half_pedal_curve() {
+        use summoner_core::node::NodeEvent;
+        fn render_duplex(mix: f32) -> Vec<f32> {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node = ConcertGrandPianoNode::new(sr);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(48 * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(&NodeEvent::SetParam { id: 7, value: mix }, &ctx);
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 72,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..48 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out.extend_from_slice(&l);
+            }
+            out
+        }
+        let dry = render_duplex(0.0);
+        let wet = render_duplex(0.9);
+        let diff = dry
+            .iter()
+            .zip(wet.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(diff > 1e-3, "Expected duplex shimmer delta, got {diff}");
+
+        fn tail_energy(sustain: f32) -> f64 {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node = ConcertGrandPianoNode::new(sr);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 0,
+                    value: sustain,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 60,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..16 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+            }
+            node.handle_event(&NodeEvent::NoteOff { note: 60 }, &ctx);
+            let mut e = 0.0f64;
+            for blk in 0..80 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                if blk >= 32 {
+                    e += l.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>();
+                }
+            }
+            e
+        }
+        let t0 = tail_energy(0.0);
+        let th = tail_energy(0.5);
+        let t1 = tail_energy(1.0);
+        assert!(
+            t0 < th && th < t1,
+            "Expected monotonic half-pedal curve: t0={t0:.5} < th={th:.5} < t1={t1:.5}"
+        );
     }
 }
