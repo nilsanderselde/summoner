@@ -326,10 +326,30 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "NoiseGen",
         aliases: &[],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(NoiseGen::new(
-                summoner_dsp::oscillators::NoiseType::White,
-            )))
+        create: |config, _sample_rate| {
+            let ntype = match config
+                .params
+                .get("noise_type")
+                .or_else(|| config.params.get("type"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .round() as i32
+            {
+                1 => summoner_dsp::oscillators::NoiseType::Pink,
+                2 => summoner_dsp::oscillators::NoiseType::Brown,
+                _ => summoner_dsp::oscillators::NoiseType::White,
+            };
+            let mut noise = NoiseGen::new(ntype);
+            if let Some(&g) = config
+                .params
+                .get("gain")
+                .or_else(|| config.params.get("level"))
+                .filter(|v| v.is_finite())
+            {
+                noise.gain = g.clamp(0.0, 2.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(noise))
         },
     },
     NodeRegistration {

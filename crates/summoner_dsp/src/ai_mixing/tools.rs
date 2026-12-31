@@ -77,6 +77,7 @@ pub struct AutomatedDynamicEqNode {
     pub max_cut_db: f32,
     pub sidechain_threshold: f32,
     eq_state: f32,
+    eq_state_r: f32,
 }
 
 impl Default for AutomatedDynamicEqNode {
@@ -92,23 +93,44 @@ impl AutomatedDynamicEqNode {
             max_cut_db,
             sidechain_threshold,
             eq_state: 0.0,
+            eq_state_r: 0.0,
         }
     }
 
     #[inline]
-    pub fn process_sample_with_sidechain(&mut self, main_in: f32, sidechain_in: f32) -> f32 {
-        let side_level = sidechain_in.abs();
-        let cut_amount = if side_level > self.sidechain_threshold {
-            let ratio =
-                (side_level - self.sidechain_threshold) / (1.0 - self.sidechain_threshold + 1e-6);
-            10.0f32.powf((self.max_cut_db * ratio.clamp(0.0, 1.0)) / 20.0)
+    fn step_channel(
+        main_in: f32,
+        side_level: f32,
+        alpha: f32,
+        cut_db_neg: f32,
+        threshold: f32,
+        state: &mut f32,
+    ) -> f32 {
+        let cut_amount = if side_level > threshold {
+            let ratio = (side_level - threshold) / (1.0 - threshold + 1e-6);
+            10.0f32.powf((cut_db_neg * ratio.clamp(0.0, 1.0)) / 20.0)
         } else {
             1.0
         };
-
-        let notch_filtered = main_in - self.eq_state * (1.0 - cut_amount);
-        self.eq_state = self.eq_state * 0.9 + main_in * 0.1;
+        let notch_filtered = main_in - *state * (1.0 - cut_amount);
+        *state = *state * (1.0 - alpha) + main_in * alpha;
         notch_filtered.clamp(-1.0, 1.0)
+    }
+
+    #[inline]
+    pub fn process_sample_with_sidechain(&mut self, main_in: f32, sidechain_in: f32) -> f32 {
+        let alpha = (2.0 * std::f32::consts::PI * self.notch_frequency_hz.clamp(20.0, 18000.0)
+            / 48_000.0)
+            .clamp(0.005, 0.95);
+        let cut_db_neg = -self.max_cut_db.abs().clamp(0.0, 24.0);
+        Self::step_channel(
+            main_in,
+            sidechain_in.abs(),
+            alpha,
+            cut_db_neg,
+            self.sidechain_threshold,
+            &mut self.eq_state,
+        )
     }
 
     #[inline]
@@ -122,27 +144,52 @@ impl SignalProcessor for AutomatedDynamicEqNode {
         "AutomatedDynamicEqNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
         outputs: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
+        ctx: &ProcessContext,
     ) {
         if inputs.is_empty() || outputs.is_empty() {
             return;
         }
-        let sidechain = if inputs.len() > 1 {
-            inputs[1]
-        } else {
-            inputs[0]
-        };
+        let sr = ctx.sample_rate.max(8000) as f32;
+        let alpha = (2.0 * std::f32::consts::PI * self.notch_frequency_hz.clamp(20.0, 18000.0)
+            / sr)
+            .clamp(0.005, 0.95);
+        let cut_db_neg = -self.max_cut_db.abs().clamp(0.0, 24.0);
+        let thr = self.sidechain_threshold;
         let len = outputs[0].len().min(inputs[0].len());
+        let has_r = inputs.len() > 1;
         for i in 0..len {
-            let sc_val = sidechain.get(i).copied().unwrap_or(0.0);
-            let sample = self.process_sample_with_sidechain(inputs[0][i], sc_val);
-            for out_ch in outputs.iter_mut() {
+            let in_l = inputs[0][i];
+            let in_r = if has_r && i < inputs[1].len() {
+                inputs[1][i]
+            } else {
+                in_l
+            };
+            let side_level = in_l.abs().max(in_r.abs());
+            let out_l =
+                Self::step_channel(in_l, side_level, alpha, cut_db_neg, thr, &mut self.eq_state);
+            let out_r = Self::step_channel(
+                in_r,
+                side_level,
+                alpha,
+                cut_db_neg,
+                thr,
+                &mut self.eq_state_r,
+            );
+            outputs[0][i] = out_l;
+            if outputs.len() > 1 && i < outputs[1].len() {
+                outputs[1][i] = out_r;
+            }
+            for out_ch in outputs.iter_mut().skip(2) {
                 if i < out_ch.len() {
-                    out_ch[i] = sample;
+                    out_ch[i] = out_l;
                 }
             }
         }
@@ -161,7 +208,7 @@ impl AudioNode for AutomatedDynamicEqNode {
             }
             match id {
                 0 => self.notch_frequency_hz = value.clamp(20.0, 20000.0),
-                1 => self.max_cut_db = value.clamp(0.0, 24.0),
+                1 => self.max_cut_db = value.clamp(-24.0, 24.0),
                 2 => self.sidechain_threshold = value.clamp(0.0, 1.0),
                 _ => {}
             }
@@ -608,5 +655,53 @@ impl NeuralRoomAcousticMatcher {
             brightness_ratio: 1.15,
             room_volume_m3: rt60 * 80.0,
         }
+    }
+}
+
+#[cfg(test)]
+mod sprint19_tests {
+    use super::*;
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::NodeEvent;
+
+    #[test]
+    fn test_automated_dynamic_eq_frequency_and_stereo_zero_alloc() {
+        let mut eq = AutomatedDynamicEqNode::default();
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let in_l = [0.8f32; 128];
+        let in_r = [-0.4f32; 128];
+        let mut out_l = [0.0f32; 128];
+        let mut out_r = [0.0f32; 128];
+        {
+            let _guard = AllocGuard::new();
+            SignalProcessor::handle_event(
+                &mut eq,
+                &NodeEvent::SetParam {
+                    id: 0,
+                    value: 1500.0,
+                },
+                &ctx,
+            );
+            SignalProcessor::handle_event(
+                &mut eq,
+                &NodeEvent::SetParam { id: 1, value: 12.0 },
+                &ctx,
+            );
+            SignalProcessor::handle_event(
+                &mut eq,
+                &NodeEvent::SetParam { id: 2, value: 0.1 },
+                &ctx,
+            );
+            eq.process_block(
+                &[&in_l[..], &in_r[..]],
+                &mut [&mut out_l[..], &mut out_r[..]],
+                &ctx,
+            );
+        }
+        assert!(out_l.iter().all(|s| s.is_finite()));
+        assert!(out_r.iter().all(|s| s.is_finite()));
+        // Must cut even with positive max_cut_db and preserve stereo polarity separation.
+        assert!(out_l[127] < 0.78 && out_l[127] > 0.0);
+        assert!(out_r[127] < 0.0);
     }
 }

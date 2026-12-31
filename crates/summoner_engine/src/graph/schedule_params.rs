@@ -203,6 +203,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
         },
         "DdspTimbreTransferNode" => match lower.as_str() {
             "noise_level" | "noise" => Some(0),
+            "harmonic_count" | "harmonics" => Some(1),
             _ => None,
         },
         "SpectralNeuralResynthesizerNode" => match lower.as_str() {
@@ -732,6 +733,163 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "late_gain" | "late" => Some(6),
             _ => None,
         },
+        "NoiseGen" => match lower.as_str() {
+            "noise_type" | "type" => Some(0),
+            "gain" | "level" => Some(1),
+            _ => None,
+        },
+        "VocalHarmonyGeneratorNode" => match lower.as_str() {
+            "harmony_mix" | "mix" | "dry_wet" => Some(0),
+            "harmony_voices" | "voices" => Some(1),
+            "interval_1" => Some(2),
+            "interval_2" => Some(3),
+            _ => None,
+        },
+        "NeuralDereverbNode" => match lower.as_str() {
+            "suppression" | "amount" => Some(0),
+            "release" | "decay" => Some(1),
+            _ => None,
+        },
+        "NeuralSuperResolutionNode" => match lower.as_str() {
+            "brilliance" | "exciter" => Some(0),
+            "mix" | "dry_wet" => Some(1),
+            _ => None,
+        },
+        "SpectrogramArtNode" => match lower.as_str() {
+            "min_freq_hz" | "min_freq" => Some(0),
+            "max_freq_hz" | "max_freq" => Some(1),
+            "pitch_scale" => Some(2),
+            _ => None,
+        },
+        "WaveguideMesh" => match lower.as_str() {
+            "courant" => Some(0),
+            _ => None,
+        },
+        "AmbisonicsBinauralConvolver3D" | "ContinuousSpatialPannerDoppler3D" => {
+            match lower.as_str() {
+                "x" | "pos_x" => Some(0),
+                "y" | "pos_y" => Some(1),
+                "z" | "pos_z" => Some(2),
+                _ => None,
+            }
+        }
+        "SpectralResynthesisEngine" => match lower.as_str() {
+            "fundamental_hz" | "freq" | "frequency" => Some(0),
+            "morph_amount" | "morph" => Some(1),
+            "inharmonicity" => Some(2),
+            "odd_even_balance" => Some(3),
+            "spectral_tilt_db" => Some(4),
+            "formant_shift" => Some(5),
+            "noise_residual_gain" | "noise" => Some(6),
+            _ => None,
+        },
+        "WsolaTimeStretcher" => match lower.as_str() {
+            "pitch_semitones" | "semitones" => Some(0),
+            "stretch_ratio" | "stretch" => Some(1),
+            "grain_ms" => Some(2),
+            "flux" => Some(3),
+            "mix" | "dry_wet" => Some(4),
+            "mode" => Some(5),
+            _ => None,
+        },
+        "QuantumStateVectorOscillator" => match lower.as_str() {
+            "freq" | "frequency" => Some(0),
+            _ => None,
+        },
+        "SubHarmonicQuantumTunnelingFilter" => match lower.as_str() {
+            "barrier_height" | "barrier" => Some(0),
+            "subharmonic_ratio" | "ratio" => Some(1),
+            _ => None,
+        },
+        "RelativisticDopplerShiftNode" => match lower.as_str() {
+            "beta" => Some(0),
+            _ => None,
+        },
+        "StochasticQuantumDecoherenceNoise" => match lower.as_str() {
+            "decoherence_rate" | "rate" => Some(0),
+            _ => None,
+        },
+        "NavierStokesFluidNode" => match lower.as_str() {
+            "viscosity" => Some(0),
+            "pressure_damping" | "damping" => Some(1),
+            "sound_speed" => Some(2),
+            _ => None,
+        },
+        "MolecularVibrationResonatorNode" => match lower.as_str() {
+            "fundamental_hz" | "freq" | "frequency" => Some(0),
+            "lattice" => Some(1),
+            _ => None,
+        },
+        "PlasmaArcSynthesizerNode" => match lower.as_str() {
+            "spark_rate_hz" | "rate" => Some(0),
+            "breakdown_voltage_kv" | "voltage" => Some(1),
+            "plasma_heat" | "heat" => Some(2),
+            _ => None,
+        },
+        "AtmosphericDensityNode" => match lower.as_str() {
+            "pressure_kpa" | "pressure" => Some(0),
+            "temperature_c" | "temp" => Some(1),
+            "helium_ratio" | "helium" => Some(2),
+            _ => None,
+        },
+        "QuantumDotTransducerNode" => match lower.as_str() {
+            "wavelength_nm" | "wavelength" => Some(0),
+            "quantum_yield" | "yield" => Some(1),
+            _ => None,
+        },
+        "AcousticLevitationTrapNode" => match lower.as_str() {
+            "ultrasound_freq_khz" => Some(0),
+            "particle_mass_mg" => Some(1),
+            _ => None,
+        },
+        "SupercriticalFluidNoiseNode" => match lower.as_str() {
+            "critical_temp_k" => Some(0),
+            "critical_pressure_bar" => Some(1),
+            "turbulence_index" => Some(2),
+            _ => None,
+        },
+        "MhdPlasmaWaveModulatorNode" => match lower.as_str() {
+            "magnetic_field_tesla" => Some(0),
+            "plasma_density" => Some(1),
+            "alfven_velocity" => Some(2),
+            _ => None,
+        },
+        "SonoluminescenceSonifierNode" => match lower.as_str() {
+            "drive_freq_hz" | "freq" => Some(0),
+            "bubble_radius_um" => Some(1),
+            _ => None,
+        },
+        "MetamaterialRefractionFilterNode" => match lower.as_str() {
+            "resonance_freq_hz" | "freq" => Some(0),
+            "refractive_index" => Some(1),
+            _ => None,
+        },
+        "IsmShockwaveReverbNode" => match lower.as_str() {
+            "shock_velocity_kms" => Some(0),
+            "blast_radius_pc" => Some(1),
+            _ => None,
+        },
+        "GravitationalWaveChirpNode" => match lower.as_str() {
+            "mass1_solar" => Some(0),
+            "mass2_solar" => Some(1),
+            "chirp_progress" => Some(2),
+            _ => None,
+        },
+        "CasimirVacuumNoiseNode" => match lower.as_str() {
+            "plate_distance_nm" => Some(0),
+            _ => None,
+        },
+        "AcousticCloakingSpatializerNode" => match lower.as_str() {
+            "cloaking_factor" => Some(0),
+            "inner_radius_m" => Some(1),
+            "outer_radius_m" => Some(2),
+            _ => None,
+        },
+        "FusionResonanceSynthNode" => match lower.as_str() {
+            "ion_temperature_kev" => Some(0),
+            "icrf_freq_mhz" => Some(1),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -861,6 +1019,46 @@ mod sprint17_tests {
         );
         assert_eq!(
             resolve_param_id_for_kind(Some("GlitchShuffle"), "shuffle_amount"),
+            0
+        );
+    }
+
+    #[test]
+    fn sprint19_neural_and_experimental_param_resolution() {
+        assert_eq!(
+            resolve_param_id_for_kind(Some("DdspTimbreTransferNode"), "harmonics"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("VocalHarmonyGeneratorNode"), "harmony_voices"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NeuralDereverbNode"), "suppression"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NeuralSuperResolutionNode"), "brilliance"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpectrogramArtNode"), "pitch_scale"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("WsolaTimeStretcher"), "stretch_ratio"),
+            1
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("PlasmaArcSynthesizerNode"), "plasma_heat"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("NavierStokesFluidNode"), "viscosity"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("QuantumStateVectorOscillator"), "freq"),
             0
         );
     }

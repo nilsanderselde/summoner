@@ -153,6 +153,15 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "pulse_width"
             | "active"
             | "shuffle_amount"
+            | "harmony_mix"
+            | "suppression"
+            | "brilliance"
+            | "sidechain_threshold"
+            | "flux"
+            | "morph_amount"
+            | "inharmonicity"
+            | "viscosity"
+            | "noise_level"
     ) {
         ParamSpec {
             min: 0.0,
@@ -491,6 +500,139 @@ pub fn param_spec(name: &str) -> ParamSpec {
             max: 4.0,
             logarithmic: false,
             unit: "",
+        }
+    } else if lower == "pitch_scale" || lower == "stretch_ratio" {
+        ParamSpec {
+            min: 0.25,
+            max: 4.0,
+            logarithmic: true,
+            unit: "x",
+        }
+    } else if lower == "courant" {
+        ParamSpec {
+            min: 0.1,
+            max: 0.68,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "odd_even_balance" {
+        ParamSpec {
+            min: -1.0,
+            max: 1.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "spectral_tilt_db" {
+        ParamSpec {
+            min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "noise_residual_gain" || lower == "plasma_heat" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "spark_rate_hz" {
+        ParamSpec {
+            min: 1.0,
+            max: 2000.0,
+            logarithmic: true,
+            unit: "Hz",
+        }
+    } else if lower == "breakdown_voltage_kv" {
+        ParamSpec {
+            min: 1.0,
+            max: 100.0,
+            logarithmic: false,
+            unit: "kV",
+        }
+    } else if lower == "lattice" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "suppression_db" {
+        ParamSpec {
+            min: -60.0,
+            max: 0.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "target_lufs" {
+        ParamSpec {
+            min: -40.0,
+            max: 0.0,
+            logarithmic: false,
+            unit: "LUFS",
+        }
+    } else if lower == "harmonics" {
+        ParamSpec {
+            min: 1.0,
+            max: 64.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "harmony_voices" {
+        ParamSpec {
+            min: 1.0,
+            max: 4.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "interval_1" || lower == "interval_2" {
+        ParamSpec {
+            min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "st",
+        }
+    } else if lower == "max_cut_db" {
+        ParamSpec {
+            min: -24.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "attack_gain" || lower == "sustain_gain" {
+        ParamSpec {
+            min: 0.5,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "grain_ms" {
+        ParamSpec {
+            min: 10.0,
+            max: 200.0,
+            logarithmic: true,
+            unit: "ms",
+        }
+    } else if lower == "pressure_damping" {
+        ParamSpec {
+            min: 0.8,
+            max: 0.9999,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "sound_speed" {
+        ParamSpec {
+            min: 100.0,
+            max: 2000.0,
+            logarithmic: false,
+            unit: "m/s",
+        }
+    } else if lower == "room_radius" {
+        ParamSpec {
+            min: 0.5,
+            max: 20.0,
+            logarithmic: false,
+            unit: "m",
         }
     } else if lower == "speed" {
         ParamSpec {
@@ -883,6 +1025,38 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         "HarmonicExciterNode" => &["freq", "drive", "mix"],
         "NamAmpNode" => &["drive", "output_gain", "gate_threshold"],
         "GainNode" => &["gain"],
+        "SpectrogramArtNode" => &["min_freq_hz", "max_freq_hz", "pitch_scale"],
+        "WaveguideMesh" => &["courant"],
+        "SpectralResynthesisEngine" => &[
+            "morph_amount",
+            "inharmonicity",
+            "odd_even_balance",
+            "spectral_tilt_db",
+            "noise_residual_gain",
+        ],
+        "QuantumStateVectorOscillator" => &["freq"],
+        "PlasmaArcSynthesizerNode" => &["spark_rate_hz", "breakdown_voltage_kv", "plasma_heat"],
+        "MolecularVibrationResonatorNode" => &["fundamental_hz", "lattice"],
+        "RnnoiseNode" => &["suppression_db"],
+        "AiAutoGainNode" => &["target_lufs"],
+        "DdspTimbreTransferNode" => &["noise_level", "harmonics"],
+        "VocalHarmonyGeneratorNode" => {
+            &["harmony_mix", "harmony_voices", "interval_1", "interval_2"]
+        }
+        "NeuralDereverbNode" => &["suppression", "release"],
+        "NeuralSuperResolutionNode" => &["brilliance", "mix"],
+        "AutomatedDynamicEqNode" => &["notch_frequency_hz", "max_cut_db", "sidechain_threshold"],
+        "NeuralTransientShaperNode" => &["attack_gain", "sustain_gain"],
+        "WsolaTimeStretcher" => &[
+            "pitch_semitones",
+            "stretch_ratio",
+            "grain_ms",
+            "flux",
+            "mix",
+            "mode",
+        ],
+        "NavierStokesFluidNode" => &["viscosity", "pressure_damping", "sound_speed"],
+        "HyperbolicReverbNode" => &["room_radius"],
         "OscSaw" | "OscSine" | "OscTriangle" | "OscLFO" => &["freq"],
         "OscPulse" => &["freq", "pw"],
         "OscWavetable" => &["freq", "morph"],

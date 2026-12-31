@@ -360,6 +360,15 @@ impl AudioNode for SpectrogramArtNode {
                     self.active_note = None;
                 }
             }
+            NodeEvent::SetParam { id, value } if value.is_finite() => match id {
+                0 => self.engine.config.min_freq_hz = value.clamp(20.0, 2000.0),
+                1 => {
+                    let lo = (self.engine.config.min_freq_hz + 100.0).min(19900.0);
+                    self.engine.config.max_freq_hz = value.clamp(lo, 20000.0);
+                }
+                2 => self.pitch_scale = value.clamp(0.25, 4.0),
+                _ => {}
+            },
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -767,5 +776,46 @@ mod tests {
             peak > 0.05,
             "SpectrogramArtNode with default watermark must sound on NoteOn, got {peak}"
         );
+    }
+
+    #[test]
+    fn test_spectrogram_art_set_param_zero_alloc() {
+        use summoner_core::allocator::AllocGuard;
+        use summoner_core::node::NodeEvent;
+
+        let image = SpectrogramImage::default_watermark(32, 16);
+        let mut node = SpectrogramArtNode::new_midi(SpectrogramArtConfig::default(), image);
+        let ctx = ProcessContext::from_transport(&Transport::new(48_000, 120.0));
+        let mut out_l = [0.0f32; 128];
+        let mut out_r = [0.0f32; 128];
+        {
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 0,
+                    value: 120.0,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 1,
+                    value: 8000.0,
+                },
+                &ctx,
+            );
+            node.handle_event(&NodeEvent::SetParam { id: 2, value: 1.5 }, &ctx);
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 60,
+                    velocity: 0.8,
+                },
+                &ctx,
+            );
+            node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+        }
+        assert!((node.engine.config.min_freq_hz - 120.0).abs() < 1e-4);
+        assert!((node.engine.config.max_freq_hz - 8000.0).abs() < 1e-4);
+        assert!(out_l.iter().all(|s| s.is_finite()));
     }
 }

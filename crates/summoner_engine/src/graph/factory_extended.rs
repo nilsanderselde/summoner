@@ -20,9 +20,13 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["Rnnoise"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(summoner_dsp::RnnoiseNode::new(
-                *params.get("suppression").unwrap_or(&-12.0),
-            ))
+            let sup = params
+                .get("suppression_db")
+                .or_else(|| params.get("suppression"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(-12.0);
+            Box::new(summoner_dsp::RnnoiseNode::new(sup))
         },
     },
     NodeRegistration {
@@ -40,33 +44,93 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["DdspTimbreTransfer"],
         create: |config, _sample_rate| {
             let params = &config.params;
-            Box::new(summoner_dsp::DdspTimbreTransferNode::new(
-                *params.get("harmonics").unwrap_or(&32.0) as usize,
-                *params.get("noise").unwrap_or(&0.05),
-            ))
+            let harmonics = params
+                .get("harmonic_count")
+                .or_else(|| params.get("harmonics"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(32.0) as usize;
+            let noise = params
+                .get("noise_level")
+                .or_else(|| params.get("noise"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.05);
+            Box::new(summoner_dsp::DdspTimbreTransferNode::new(harmonics, noise))
         },
     },
     NodeRegistration {
         canonical: "VocalHarmonyGeneratorNode",
         aliases: &["VocalHarmonizer"],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::VocalHarmonyGeneratorNode::default(),
-            ))
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::VocalHarmonyGeneratorNode::default();
+            if let Some(&v) = p
+                .get("harmony_mix")
+                .or_else(|| p.get("mix"))
+                .filter(|v| v.is_finite())
+            {
+                node.harmony_mix = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("harmony_voices")
+                .or_else(|| p.get("voices"))
+                .filter(|v| v.is_finite())
+            {
+                node.harmony_voices = (v.round() as usize).clamp(1, 4);
+            }
+            for (idx, key) in [(0usize, "interval_1"), (1, "interval_2")] {
+                if let Some(&v) = p.get(key).filter(|v| v.is_finite()) {
+                    node.voice_intervals[idx] = v.round().clamp(-24.0, 24.0) as i8;
+                }
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
         canonical: "NeuralDereverbNode",
         aliases: &["NeuralDereverb"],
-        create: |_config, _sample_rate| Box::new(summoner_dsp::NeuralDereverbNode::new()),
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::NeuralDereverbNode::new();
+            if let Some(&v) = p
+                .get("suppression")
+                .or_else(|| p.get("amount"))
+                .filter(|v| v.is_finite())
+            {
+                node.suppression = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("release")
+                .or_else(|| p.get("decay"))
+                .filter(|v| v.is_finite())
+            {
+                node.release = v.clamp(0.90, 0.9995);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "NeuralSuperResolutionNode",
         aliases: &["NeuralSuperResolution"],
-        create: |_config, _sample_rate| {
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::NeuralSuperResolutionNode::new(),
-            ))
+        create: |config, _sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::NeuralSuperResolutionNode::new();
+            if let Some(&v) = p
+                .get("brilliance")
+                .or_else(|| p.get("exciter"))
+                .filter(|v| v.is_finite())
+            {
+                node.brilliance = v.clamp(0.0, 1.0);
+            }
+            if let Some(&v) = p
+                .get("mix")
+                .or_else(|| p.get("dry_wet"))
+                .filter(|v| v.is_finite())
+            {
+                node.mix = v.clamp(0.0, 1.0);
+            }
+            Box::new(ProcessorNodeAdapter::new(node))
         },
     },
     NodeRegistration {
@@ -860,7 +924,24 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "WaveguideMesh",
         aliases: &["WaveguideMeshNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::WaveguideMeshNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WaveguideMeshNode::new(sample_rate);
+            if let Some(&v) = config.params.get("courant").filter(|v| v.is_finite()) {
+                node.mesh.courant = v.clamp(0.10, 0.68);
+            }
+            if let Some(&v) = config.params.get("damping").filter(|v| v.is_finite()) {
+                node.mesh.damping = v.clamp(0.90, 0.9999);
+            }
+            if let Some(&v) = config.params.get("material").filter(|v| v.is_finite()) {
+                let mat = match v.round() as i32 {
+                    0 => summoner_dsp::MeshMaterialProfile::Membrane,
+                    1 => summoner_dsp::MeshMaterialProfile::Plate,
+                    _ => summoner_dsp::MeshMaterialProfile::AcousticBar,
+                };
+                node.mesh.set_material(mat);
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "WoodwindJet",

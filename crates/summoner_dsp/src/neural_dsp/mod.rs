@@ -642,12 +642,12 @@ impl Default for DdspTimbreTransferNode {
 
 impl DdspTimbreTransferNode {
     pub fn new(harmonic_count: usize, noise_level: f32) -> Self {
-        let count = harmonic_count.min(64);
+        let count = harmonic_count.clamp(1, 64);
         Self {
             harmonic_count: count,
             noise_level,
-            phase_acc: vec![0.0; count],
-            phase_acc_r: vec![0.0; count],
+            phase_acc: vec![0.0; 64],
+            phase_acc_r: vec![0.0; 64],
         }
     }
 
@@ -747,9 +747,14 @@ impl AudioNode for DdspTimbreTransferNode {
     }
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
-        if let summoner_core::node::NodeEvent::SetParam { id: 0, value } = *event {
-            if value.is_finite() {
-                self.noise_level = value.clamp(0.0, 1.0);
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.noise_level = value.clamp(0.0, 1.0),
+                1 => self.harmonic_count = (value.round() as usize).clamp(1, self.phase_acc.len()),
+                _ => {}
             }
         }
     }
@@ -857,6 +862,7 @@ impl NeuralIrSynthesizer {
 pub struct VocalHarmonyGeneratorNode {
     pub harmony_voices: usize,
     pub voice_intervals: Vec<i8>, // Semitone offsets
+    pub harmony_mix: f32,
     delay_buffers: Vec<Vec<f32>>,
     delay_buffers_r: Vec<Vec<f32>>,
     write_pos: usize,
@@ -869,13 +875,17 @@ impl Default for VocalHarmonyGeneratorNode {
 }
 
 impl VocalHarmonyGeneratorNode {
-    pub fn new(voices: usize, intervals: Vec<i8>) -> Self {
-        let num_v = voices.min(4);
+    pub fn new(voices: usize, mut intervals: Vec<i8>) -> Self {
+        let max_v = 4;
+        if intervals.len() < max_v {
+            intervals.resize(max_v, 0);
+        }
         Self {
-            harmony_voices: num_v,
+            harmony_voices: voices.min(max_v),
             voice_intervals: intervals,
-            delay_buffers: vec![vec![0.0; 2048]; num_v],
-            delay_buffers_r: vec![vec![0.0; 2048]; num_v],
+            harmony_mix: 0.4,
+            delay_buffers: vec![vec![0.0; 2048]; max_v],
+            delay_buffers_r: vec![vec![0.0; 2048]; max_v],
             write_pos: 0,
         }
     }
@@ -899,7 +909,7 @@ impl VocalHarmonyGeneratorNode {
             let semitone = self.voice_intervals.get(v).copied().unwrap_or(0);
             let delay_samples = (100 + (semitone.unsigned_abs() as usize * 20)) % (buf_len / 2);
             let read_pos = (self.write_pos + buf_len - delay_samples) % buf_len;
-            mixed += buf[read_pos] * 0.4;
+            mixed += buf[read_pos] * self.harmony_mix;
         }
         mixed.clamp(-1.0, 1.0)
     }
@@ -908,6 +918,10 @@ impl VocalHarmonyGeneratorNode {
 impl SignalProcessor for VocalHarmonyGeneratorNode {
     fn name(&self) -> &str {
         "VocalHarmonyGeneratorNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -945,6 +959,32 @@ impl SignalProcessor for VocalHarmonyGeneratorNode {
 impl AudioNode for VocalHarmonyGeneratorNode {
     fn name(&self) -> &str {
         "VocalHarmonyGeneratorNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.harmony_mix = value.clamp(0.0, 1.0),
+                1 => {
+                    self.harmony_voices =
+                        (value.round() as usize).clamp(1, self.delay_buffers.len())
+                }
+                2 => {
+                    if let Some(slot) = self.voice_intervals.get_mut(0) {
+                        *slot = value.round().clamp(-24.0, 24.0) as i8;
+                    }
+                }
+                3 => {
+                    if let Some(slot) = self.voice_intervals.get_mut(1) {
+                        *slot = value.round().clamp(-24.0, 24.0) as i8;
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -1082,6 +1122,8 @@ impl AiMixAssistant {
 /// Real-time neural de-reverberation node.
 #[derive(Debug, Clone)]
 pub struct NeuralDereverbNode {
+    pub suppression: f32,
+    pub release: f32,
     decay_estimator: f32,
 }
 
@@ -1094,6 +1136,8 @@ impl Default for NeuralDereverbNode {
 impl NeuralDereverbNode {
     pub fn new() -> Self {
         Self {
+            suppression: 0.25,
+            release: 0.995,
             decay_estimator: 0.0,
         }
     }
@@ -1104,8 +1148,8 @@ impl NeuralDereverbNode {
             self.decay_estimator = abs_in; // Fast onset attack
             input
         } else {
-            self.decay_estimator *= 0.995; // Suppress reverberant tail
-            input * 0.75
+            self.decay_estimator *= self.release; // Suppress reverberant tail
+            input * (1.0 - self.suppression)
         }
     }
 }
@@ -1113,6 +1157,10 @@ impl NeuralDereverbNode {
 impl SignalProcessor for NeuralDereverbNode {
     fn name(&self) -> &str {
         "NeuralDereverbNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -1124,6 +1172,7 @@ impl SignalProcessor for NeuralDereverbNode {
         if inputs.is_empty() || outputs.is_empty() {
             return;
         }
+        let tail_gain = 1.0 - self.suppression;
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
             let in_l = inputs[0][i];
@@ -1137,8 +1186,8 @@ impl SignalProcessor for NeuralDereverbNode {
                 self.decay_estimator = abs_in;
                 1.0
             } else {
-                self.decay_estimator *= 0.995;
-                0.75
+                self.decay_estimator *= self.release;
+                tail_gain
             };
             outputs[0][i] = in_l * gain;
             if outputs.len() > 1 && i < outputs[1].len() {
@@ -1158,6 +1207,19 @@ impl AudioNode for NeuralDereverbNode {
         "NeuralDereverbNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.suppression = value.clamp(0.0, 1.0),
+                1 => self.release = value.clamp(0.90, 0.9995),
+                _ => {}
+            }
+        }
+    }
+
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
         self.process_block(input, output, ctx);
     }
@@ -1170,6 +1232,8 @@ impl AudioNode for NeuralDereverbNode {
 /// Neural upsampling node doubling sample rate (e.g. 22.05kHz to 44.1kHz) with high-frequency generation.
 #[derive(Debug, Clone)]
 pub struct NeuralSuperResolutionNode {
+    pub brilliance: f32,
+    pub mix: f32,
     prev_sample: f32,
     prev_sample_r: f32,
 }
@@ -1183,6 +1247,8 @@ impl Default for NeuralSuperResolutionNode {
 impl NeuralSuperResolutionNode {
     pub fn new() -> Self {
         Self {
+            brilliance: 0.15,
+            mix: 1.0,
             prev_sample: 0.0,
             prev_sample_r: 0.0,
         }
@@ -1191,7 +1257,7 @@ impl NeuralSuperResolutionNode {
     /// Upsample 1 input sample into 2 output samples with neural high-frequency synthesis.
     pub fn process_upsample(&mut self, input: f32) -> (f32, f32) {
         let interpolated = (self.prev_sample + input) * 0.5;
-        let hf_exciter = (input - self.prev_sample) * 0.15; // Reconstructed high frequency
+        let hf_exciter = (input - self.prev_sample) * self.brilliance; // Reconstructed high frequency
         self.prev_sample = input;
         (interpolated + hf_exciter, input)
     }
@@ -1203,7 +1269,7 @@ impl NeuralSuperResolutionNode {
 
     pub fn process_sample_r(&mut self, input: f32) -> f32 {
         let interpolated = (self.prev_sample_r + input) * 0.5;
-        let hf_exciter = (input - self.prev_sample_r) * 0.15;
+        let hf_exciter = (input - self.prev_sample_r) * self.brilliance;
         self.prev_sample_r = input;
         interpolated + hf_exciter
     }
@@ -1212,6 +1278,10 @@ impl NeuralSuperResolutionNode {
 impl SignalProcessor for NeuralSuperResolutionNode {
     fn name(&self) -> &str {
         "NeuralSuperResolutionNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -1223,6 +1293,8 @@ impl SignalProcessor for NeuralSuperResolutionNode {
         if inputs.is_empty() || outputs.is_empty() {
             return;
         }
+        let dry = 1.0 - self.mix;
+        let wet = self.mix;
         let len = outputs[0].len().min(inputs[0].len());
         for i in 0..len {
             let in_l = inputs[0][i];
@@ -1230,8 +1302,8 @@ impl SignalProcessor for NeuralSuperResolutionNode {
                 .get(1)
                 .and_then(|c| c.get(i).copied())
                 .unwrap_or(in_l);
-            let out_l = self.process_sample(in_l);
-            let out_r = self.process_sample_r(in_r);
+            let out_l = in_l * dry + self.process_sample(in_l) * wet;
+            let out_r = in_r * dry + self.process_sample_r(in_r) * wet;
             outputs[0][i] = out_l;
             if outputs.len() > 1 && i < outputs[1].len() {
                 outputs[1][i] = out_r;
@@ -1248,6 +1320,19 @@ impl SignalProcessor for NeuralSuperResolutionNode {
 impl AudioNode for NeuralSuperResolutionNode {
     fn name(&self) -> &str {
         "NeuralSuperResolutionNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => self.brilliance = value.clamp(0.0, 1.0),
+                1 => self.mix = value.clamp(0.0, 1.0),
+                _ => {}
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {

@@ -223,3 +223,67 @@ fn test_neural_dsp_preserves_stereo_separation() {
     assert!(out_l.iter().any(|v| v.abs() > 0.05));
     assert!(out_r.iter().all(|v| v.abs() < 1e-6));
 }
+
+#[test]
+fn test_sprint19_neural_nodes_set_param_and_zero_alloc() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::NodeEvent;
+
+    let ctx = ProcessContext::new(48_000, 120.0, 0);
+    let in_l = [0.35f32; 128];
+    let in_r = [0.35f32; 128];
+    let mut out_l = [0.0f32; 128];
+    let mut out_r = [0.0f32; 128];
+
+    let mut vh = VocalHarmonyGeneratorNode::default();
+    let mut dr = NeuralDereverbNode::default();
+    let mut nsr = NeuralSuperResolutionNode::default();
+    let mut ddsp = DdspTimbreTransferNode::default();
+    {
+        let _guard = AllocGuard::new();
+        SignalProcessor::handle_event(&mut vh, &NodeEvent::SetParam { id: 0, value: 0.7 }, &ctx);
+        SignalProcessor::handle_event(&mut vh, &NodeEvent::SetParam { id: 1, value: 4.0 }, &ctx);
+        SignalProcessor::handle_event(&mut vh, &NodeEvent::SetParam { id: 2, value: 7.0 }, &ctx);
+        SignalProcessor::process_block(
+            &mut vh,
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+
+        SignalProcessor::handle_event(&mut dr, &NodeEvent::SetParam { id: 0, value: 0.5 }, &ctx);
+        SignalProcessor::handle_event(&mut dr, &NodeEvent::SetParam { id: 1, value: 0.98 }, &ctx);
+        SignalProcessor::process_block(
+            &mut dr,
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+
+        SignalProcessor::handle_event(&mut nsr, &NodeEvent::SetParam { id: 0, value: 0.45 }, &ctx);
+        SignalProcessor::handle_event(&mut nsr, &NodeEvent::SetParam { id: 1, value: 0.8 }, &ctx);
+        SignalProcessor::process_block(
+            &mut nsr,
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+
+        SignalProcessor::handle_event(&mut ddsp, &NodeEvent::SetParam { id: 0, value: 0.1 }, &ctx);
+        SignalProcessor::handle_event(&mut ddsp, &NodeEvent::SetParam { id: 1, value: 48.0 }, &ctx);
+        SignalProcessor::process_block(
+            &mut ddsp,
+            &[&in_l[..], &in_r[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+    }
+    assert!((vh.harmony_mix - 0.7).abs() < 1e-6);
+    assert_eq!(vh.harmony_voices, 4);
+    assert!((dr.suppression - 0.5).abs() < 1e-6);
+    assert!((nsr.brilliance - 0.45).abs() < 1e-6);
+    assert!((nsr.mix - 0.8).abs() < 1e-6);
+    assert_eq!(ddsp.harmonic_count, 48);
+    assert!(out_l.iter().all(|s| s.is_finite()));
+    assert!(out_r.iter().all(|s| s.is_finite()));
+}

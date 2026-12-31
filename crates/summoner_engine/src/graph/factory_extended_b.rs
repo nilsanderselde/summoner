@@ -48,30 +48,77 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "AmbisonicsBinauralConvolver3D",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::AmbisonicsBinauralConvolver3D::new(
-                sample_rate,
-                64,
-            ))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::AmbisonicsBinauralConvolver3D::new(sample_rate, 64);
+            if let Some(&v) = p.get("x").filter(|v| v.is_finite()) {
+                node.encoder.position.x = v.clamp(-50.0, 50.0);
+            }
+            if let Some(&v) = p.get("y").filter(|v| v.is_finite()) {
+                node.encoder.position.y = v.clamp(-50.0, 50.0);
+            }
+            if let Some(&v) = p.get("z").filter(|v| v.is_finite()) {
+                node.encoder.position.z = v.clamp(-50.0, 50.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "ContinuousSpatialPannerDoppler3D",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::ContinuousSpatialPannerDoppler3D::new(
-                sample_rate,
-            ))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::ContinuousSpatialPannerDoppler3D::new(sample_rate);
+            if let Some(&v) = p.get("x").filter(|v| v.is_finite()) {
+                let c = v.clamp(-50.0, 50.0);
+                node.position.x = c;
+                node.target_position.x = c;
+            }
+            if let Some(&v) = p.get("y").filter(|v| v.is_finite()) {
+                let c = v.clamp(-50.0, 50.0);
+                node.position.y = c;
+                node.target_position.y = c;
+            }
+            if let Some(&v) = p.get("z").filter(|v| v.is_finite()) {
+                let c = v.clamp(-50.0, 50.0);
+                node.position.z = c;
+                node.target_position.z = c;
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "MultichannelSpatialPannerNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::MultichannelSpatialPannerNode::new(
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::MultichannelSpatialPannerNode::new(
                 summoner_dsp::SpatialOutputFormat::DolbyAtmos7_1_4,
                 sample_rate as f32,
-            ))
+            );
+            let az = p
+                .get("azimuth_deg")
+                .or_else(|| p.get("azimuth"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            let el = p
+                .get("elevation_deg")
+                .or_else(|| p.get("elevation"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            let dist = p
+                .get("distance_m")
+                .or_else(|| p.get("distance"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(1.0);
+            node.set_position(az, el, dist);
+            if let Some(&v) = p.get("lfe_send").filter(|v| v.is_finite()) {
+                node.lfe_send = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
@@ -149,29 +196,113 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SpectralResynthesisEngine",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::SpectralResynthesisEngine::new(sample_rate))
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::SpectralResynthesisEngine::new(sample_rate);
+            if let Some(&v) = p
+                .get("fundamental_hz")
+                .or_else(|| p.get("freq"))
+                .filter(|v| v.is_finite())
+            {
+                node.set_fundamental(v);
+            }
+            if let Some(&v) = p
+                .get("morph_amount")
+                .or_else(|| p.get("morph"))
+                .filter(|v| v.is_finite())
+            {
+                node.set_morph(v);
+            }
+            if let Some(&v) = p.get("inharmonicity").filter(|v| v.is_finite()) {
+                node.set_inharmonicity(v);
+            }
+            if let Some(&v) = p.get("odd_even_balance").filter(|v| v.is_finite()) {
+                node.set_odd_even_balance(v);
+            }
+            if let Some(&v) = p.get("spectral_tilt_db").filter(|v| v.is_finite()) {
+                node.set_spectral_tilt(v);
+            }
+            if let Some(&v) = p.get("formant_shift").filter(|v| v.is_finite()) {
+                node.set_formant_shift(v);
+            }
+            if let Some(&v) = p
+                .get("noise_residual_gain")
+                .or_else(|| p.get("noise"))
+                .filter(|v| v.is_finite())
+            {
+                node.set_noise_residual_gain(v);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "GenCodeNode",
         aliases: &[],
-        create: |_config, sample_rate| Box::new(summoner_dsp::GenCodeNode::new(sample_rate as f32)),
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::GenCodeNode::new(sample_rate as f32);
+            for idx in 0..8 {
+                let key = format!("param_{idx}");
+                if let Some(&v) = config.params.get(&key).filter(|v| v.is_finite()) {
+                    node.set_param(idx, v);
+                }
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "DcCoupledCvNode",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::DcCoupledCvNode::new(
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::DcCoupledCvNode::new(
                 summoner_dsp::ExpertSleepersModel::Es8,
                 sample_rate as f32,
-            ))
+            );
+            if let Some(&v) = config.params.get("trigger_mode").filter(|v| v.is_finite()) {
+                node.trigger_mode = if v >= 0.5 {
+                    summoner_dsp::TriggerMode::STrig
+                } else {
+                    summoner_dsp::TriggerMode::VTrig
+                };
+            }
+            if let Some(&v) = config.params.get("aux_cv").filter(|v| v.is_finite()) {
+                node.aux_cv_value = v.clamp(-1.0, 1.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
         canonical: "WsolaTimeStretcher",
         aliases: &["ElasticWarpEngine", "RealtimeWarpNode"],
-        create: |_config, sample_rate| Box::new(summoner_dsp::RealtimeWarpNode::new(sample_rate)),
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::RealtimeWarpNode::new(sample_rate);
+            let ctx = summoner_core::node::ProcessContext::new(sample_rate, 120.0, 0);
+            for (id, val) in [
+                (
+                    0u32,
+                    p.get("pitch_semitones")
+                        .or_else(|| p.get("semitones"))
+                        .copied(),
+                ),
+                (
+                    1,
+                    p.get("stretch_ratio").or_else(|| p.get("stretch")).copied(),
+                ),
+                (2, p.get("grain_ms").copied()),
+                (3, p.get("flux").copied()),
+                (4, p.get("mix").or_else(|| p.get("dry_wet")).copied()),
+                (5, p.get("mode").copied()),
+            ] {
+                if let Some(value) = val.filter(|v| v.is_finite()) {
+                    summoner_core::node::AudioNode::handle_event(
+                        &mut node,
+                        &summoner_core::node::NodeEvent::SetParam { id, value },
+                        &ctx,
+                    );
+                }
+            }
+            Box::new(node)
+        },
     },
     NodeRegistration {
         canonical: "SliceSampler",
@@ -514,9 +645,24 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
         canonical: "AutomatedDynamicEqNode",
         aliases: &["AutomatedDynamicEq"],
         create: |config, _sample_rate| {
-            let freq = *config.params.get("freq").unwrap_or(&1000.0);
-            let max_cut = *config.params.get("max_cut_db").unwrap_or(&-6.0);
-            let thresh = *config.params.get("threshold").unwrap_or(&0.25);
+            let p = &config.params;
+            let freq = p
+                .get("notch_frequency_hz")
+                .or_else(|| p.get("freq"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(1000.0);
+            let max_cut = p
+                .get("max_cut_db")
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(-6.0);
+            let thresh = p
+                .get("sidechain_threshold")
+                .or_else(|| p.get("threshold"))
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.25);
             Box::new(summoner_dsp::ai_mixing::AutomatedDynamicEqNode::new(
                 freq, max_cut, thresh,
             ))
@@ -549,18 +695,36 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "SpectrogramArtNode",
         aliases: &["SpectrogramArt"],
-        create: |config, _sample_rate| {
+        create: |config, sample_rate| {
             let mut art_cfg = summoner_dsp::spectrogram_art::SpectrogramArtConfig::default();
-            if let Some(&v) = config.params.get("min_freq") {
+            if let Some(&v) = config
+                .params
+                .get("min_freq_hz")
+                .or_else(|| config.params.get("min_freq"))
+                .filter(|v| v.is_finite())
+            {
                 art_cfg.min_freq_hz = v.clamp(20.0, 2000.0);
             }
-            if let Some(&v) = config.params.get("max_freq") {
+            if let Some(&v) = config
+                .params
+                .get("max_freq_hz")
+                .or_else(|| config.params.get("max_freq"))
+                .filter(|v| v.is_finite())
+            {
                 art_cfg.max_freq_hz = v.clamp(200.0, 20000.0);
             }
             let image = summoner_dsp::spectrogram_art::SpectrogramImage::default_watermark(32, 16);
-            Box::new(summoner_dsp::spectrogram_art::SpectrogramArtNode::new_midi(
-                art_cfg, image,
-            ))
+            let mut node =
+                summoner_dsp::spectrogram_art::SpectrogramArtNode::new_midi(art_cfg, image);
+            if let Some(&v) = config.params.get("pitch_scale").filter(|v| v.is_finite()) {
+                let ctx = summoner_core::node::ProcessContext::new(sample_rate, 120.0, 0);
+                summoner_core::node::AudioNode::handle_event(
+                    &mut node,
+                    &summoner_core::node::NodeEvent::SetParam { id: 2, value: v },
+                    &ctx,
+                );
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {
@@ -645,10 +809,12 @@ pub static EXTENDED_NODE_REGISTRY_B: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "NeuroFatigueDetector",
         aliases: &[],
-        create: |_config, sample_rate| {
-            Box::new(summoner_dsp::neuro_synthesis::NeuroFatigueDetector::new(
-                sample_rate,
-            ))
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::neuro_synthesis::NeuroFatigueDetector::new(sample_rate);
+            if let Some(&v) = config.params.get("fatigue_index").filter(|v| v.is_finite()) {
+                node.fatigue_index = v.clamp(0.0, 1.0);
+            }
+            Box::new(node)
         },
     },
     NodeRegistration {

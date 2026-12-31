@@ -549,6 +549,7 @@ pub enum NoiseType {
 #[derive(Debug)]
 pub struct NoiseGen {
     pub noise_type: NoiseType,
+    pub gain: f32,
     seed: u64,
     b0: f32,
     b1: f32,
@@ -564,6 +565,7 @@ impl NoiseGen {
     pub fn new(noise_type: NoiseType) -> Self {
         Self {
             noise_type,
+            gain: 1.0,
             seed: 0x123456789ABCDEF0,
             b0: 0.0,
             b1: 0.0,
@@ -621,6 +623,25 @@ impl SignalProcessor for NoiseGen {
         "NoiseGen"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            match id {
+                0 => {
+                    self.noise_type = match value.round() as i32 {
+                        1 => NoiseType::Pink,
+                        2 => NoiseType::Brown,
+                        _ => NoiseType::White,
+                    };
+                }
+                1 => self.gain = value.clamp(0.0, 2.0),
+                _ => {}
+            }
+        }
+    }
+
     fn process_block(
         &mut self,
         _inputs: &[&[Sample]],
@@ -631,8 +652,9 @@ impl SignalProcessor for NoiseGen {
             return;
         }
         let num_samples = outputs[0].len();
+        let gain = self.gain;
         for i in 0..num_samples {
-            let val = self.next_sample();
+            let val = self.next_sample() * gain;
             for out_ch in outputs.iter_mut() {
                 if i < out_ch.len() {
                     out_ch[i] = val;
