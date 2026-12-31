@@ -976,3 +976,47 @@ fn sprint24_patch_graph_and_package_menu_render_cleanly() {
         });
     }
 }
+
+#[test]
+fn sprint25_assets_modal_renders_cleanly_in_dark_and_light() {
+    use crate::command::Command;
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    session
+        .project
+        .assets
+        .push(summoner_project::schema::AssetConfig {
+            id: "kick_loop".to_string(),
+            hash: "deadbeef0123456789abcdef".to_string(),
+            path: "missing/kick_loop.wav".to_string(),
+            auto_slice: false,
+            slice_threshold: 0.15,
+        });
+    session.apply(Command::AddLibraryMount {
+        name: "demo_lib".to_string(),
+        path: "missing/demo.spack".to_string(),
+        read_only: true,
+    });
+    session.apply(Command::SetTrackInstrumentPreset {
+        track_id: tid,
+        preset_uri: Some("pack://demo/presets/kit.preset.toml".to_string()),
+    });
+
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        let mut open = true;
+        let mut state = crate::assets_modal::AssetsModalState {
+            verify_report: crate::session_assets::verify_project_assets(&session.project),
+            cached_packs: Some(Vec::new()),
+            status_line: "Verified 0/1 asset(s) OK".to_string(),
+            last_mounts_len: session.project.library_mounts.len(),
+        };
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            crate::assets_modal::show(ctx, &mut open, &mut session, &mut state, Some(tid));
+        });
+    }
+}

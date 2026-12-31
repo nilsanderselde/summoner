@@ -977,6 +977,29 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::SetProjectLuaState(state) => {
             crate::session_scripts::set_project_lua_state(project, state)
         }
+        Command::AddProjectAsset {
+            path,
+            auto_slice,
+            slice_threshold,
+        } => crate::session_assets::add_project_asset(project, path, auto_slice, slice_threshold),
+        Command::RelinkProjectAsset { index, new_path } => {
+            crate::session_assets::relink_project_asset(project, index, new_path)
+        }
+        Command::RemoveProjectAsset { index } => {
+            crate::session_assets::remove_project_asset(project, index)
+        }
+        Command::AddLibraryMount {
+            name,
+            path,
+            read_only,
+        } => crate::session_assets::add_library_mount(project, name, path, read_only),
+        Command::RemoveLibraryMount { index } => {
+            crate::session_assets::remove_library_mount(project, index)
+        }
+        Command::SetTrackInstrumentPreset {
+            track_id,
+            preset_uri,
+        } => crate::session_assets::set_track_instrument_preset(project, track_id, preset_uri),
         Command::ReplaceDeviceNodes { target, nodes } => {
             crate::session_devices::replace_device_nodes(project, target, nodes)
         }

@@ -35,6 +35,7 @@ pub enum TransportAction {
     AudioSettings,
     Shortcuts,
     LuaScripts,
+    AssetManager,
     Open,
     OpenRecent(usize),
     ReloadFromDisk,
@@ -457,6 +458,16 @@ pub fn show(
                 .clicked()
             {
                 action = Some(TransportAction::LuaScripts);
+            }
+            if ui
+                .add(
+                    egui::Button::new(RichText::new("Assets").small())
+                        .min_size(egui::vec2(44.0, 24.0)),
+                )
+                .on_hover_text("Sample packs & project assets manager (F3)")
+                .clicked()
+            {
+                action = Some(TransportAction::AssetManager);
             }
             if state.midi_active {
                 ui.label(RichText::new("MIDI").small().strong().color(pal.play_green))

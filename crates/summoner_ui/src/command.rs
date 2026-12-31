@@ -356,6 +356,30 @@ pub enum Command {
         index: usize,
     },
     SetProjectLuaState(Option<String>),
+    AddProjectAsset {
+        path: String,
+        auto_slice: bool,
+        slice_threshold: f32,
+    },
+    RelinkProjectAsset {
+        index: usize,
+        new_path: String,
+    },
+    RemoveProjectAsset {
+        index: usize,
+    },
+    AddLibraryMount {
+        name: String,
+        path: String,
+        read_only: bool,
+    },
+    RemoveLibraryMount {
+        index: usize,
+    },
+    SetTrackInstrumentPreset {
+        track_id: u64,
+        preset_uri: Option<String>,
+    },
     CycleTrackColor {
         track_id: u64,
     },

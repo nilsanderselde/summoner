@@ -86,6 +86,29 @@ pub fn save_summondevice(default_name: &str) -> Option<PathBuf> {
         .save_file()
 }
 
+/// Prompt the user to choose a `.spack` sample pack archive to mount.
+pub fn open_spack_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Mount Sample Pack (.spack)")
+        .add_filter("Summoner Sample Pack", &["spack"])
+        .pick_file()
+}
+
+/// Prompt the user to choose an external sample library folder to mount.
+pub fn pick_library_mount_dir() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Mount Sample Library Folder")
+        .pick_folder()
+}
+
+/// Prompt the user to choose a track instrument preset (`.preset.toml` or `.sfz`).
+pub fn open_instrument_preset_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Load Track Instrument Preset (.preset.toml / .sfz)")
+        .add_filter("Instrument Preset", &["toml", "sfz"])
+        .pick_file()
+}
+
 /// Prompt the user for a folder to export per-track WAV stems into.
 pub fn export_stems_dir() -> Option<PathBuf> {
     rfd::FileDialog::new()

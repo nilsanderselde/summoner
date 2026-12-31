@@ -721,3 +721,132 @@ fn sprint24_summondevice_package_export_import_and_tamper_rejection() {
     s.redo();
     assert_eq!(s.project.master_nodes.len(), orig_master + 3);
 }
+
+#[test]
+fn sprint25_assets_blake3_verify_relink_spack_mount_and_instrument_preset() {
+    use crate::session_assets::{
+        list_project_pack_summaries, verify_project_assets, AssetCheckStatus,
+    };
+    use summoner_project::library::{write_spack_archive, PackManifest};
+
+    let temp_dir = std::env::temp_dir().join(format!("summoner_s25_assets_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+    let wav_path = temp_dir.join("kick.wav");
+    let spack_path = temp_dir.join("test_s25_pack.spack");
+
+    let sr = 44_100u32;
+    let frames: Vec<(f32, f32)> = (0..1_024)
+        .map(|i| {
+            let s = (i as f32 * 0.1).sin() * 0.5;
+            (s, s)
+        })
+        .collect();
+    write_test_stereo_wav(&wav_path, sr, &frames);
+    let wav_bytes = fs::read(&wav_path).expect("read kick.wav");
+
+    let kit_toml = r#"
+[meta]
+name = "S25 Test Kit"
+version = "1.0"
+instrument_type = "DrumMachineDevice"
+pad_count = 1
+
+[[pads]]
+name = "Kick"
+midi_note = 36
+gain = 1.0
+sample_path = "pack://test_s25_pack/samples/kick.wav"
+"#;
+    let manifest = PackManifest {
+        id: "test_s25_pack".to_string(),
+        name: "S25 Test Pack".to_string(),
+        version: "1.0.0".to_string(),
+        license_spdx: "CC0-1.0".to_string(),
+        ..Default::default()
+    };
+    write_spack_archive(
+        &spack_path,
+        &manifest,
+        "CC0 1.0 Universal",
+        "Test attribution",
+        &[
+            ("samples/kick.wav", &wav_bytes),
+            ("presets/kit.preset.toml", kit_toml.as_bytes()),
+        ],
+    )
+    .expect("write .spack archive");
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+
+    // 1. Add asset & verify BLAKE3 OK
+    assert!(s.apply(Command::AddProjectAsset {
+        path: wav_path.to_string_lossy().into_owned(),
+        auto_slice: false,
+        slice_threshold: 0.15,
+    }));
+    let rep1 = verify_project_assets(&s.project);
+    assert_eq!(rep1.len(), 1);
+    assert!(matches!(rep1[0].2, AssetCheckStatus::Ok { .. }));
+
+    // 2. Modify bytes -> HashMismatch, then Relink -> Ok
+    let mut mod_frames = frames.clone();
+    mod_frames[10] = (0.99, -0.99);
+    write_test_stereo_wav(&wav_path, sr, &mod_frames);
+    let rep2 = verify_project_assets(&s.project);
+    assert!(matches!(rep2[0].2, AssetCheckStatus::HashMismatch { .. }));
+
+    assert!(s.apply(Command::RelinkProjectAsset {
+        index: 0,
+        new_path: wav_path.to_string_lossy().into_owned(),
+    }));
+    let rep3 = verify_project_assets(&s.project);
+    assert!(matches!(rep3[0].2, AssetCheckStatus::Ok { .. }));
+
+    // 3. Mount .spack & inspect summary
+    assert!(s.apply(Command::AddLibraryMount {
+        name: "s25_pack".to_string(),
+        path: spack_path.to_string_lossy().into_owned(),
+        read_only: true,
+    }));
+    let packs = list_project_pack_summaries(&s.project);
+    let found = packs
+        .iter()
+        .find(|p| p.id == "test_s25_pack")
+        .expect("mounted pack discovered");
+    assert_eq!(found.preset_uris.len(), 1);
+    assert_eq!(found.sample_uris.len(), 1);
+
+    // 4. Assign instrument_preset & verify GraphRunner + TOML roundtrip + undo/redo
+    let preset_uri = found.preset_uris[0].clone();
+    assert!(s.apply(Command::SetTrackInstrumentPreset {
+        track_id: tid,
+        preset_uri: Some(preset_uri.clone()),
+    }));
+    let mut runner = summoner_engine::GraphRunner::new(&s.project);
+    let mut out_l = [0.0f32; 64];
+    let mut out_r = [0.0f32; 64];
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut out_l[..], &mut out_r[..]]);
+    assert!(out_l.iter().all(|v| v.is_finite()));
+
+    let toml_text = summoner_project::serialize_project_toml(&s.project).expect("serialize");
+    let reparsed = summoner_project::parse_project_toml(&toml_text).expect("parse");
+    assert_eq!(
+        reparsed.tracks[0].instrument_preset.as_deref(),
+        Some(preset_uri.as_str())
+    );
+    assert_eq!(reparsed.library_mounts.len(), 1);
+    assert_eq!(reparsed.assets.len(), 1);
+
+    s.undo();
+    assert!(s.project.tracks[0].instrument_preset.is_none());
+    s.redo();
+    assert_eq!(
+        s.project.tracks[0].instrument_preset.as_deref(),
+        Some(preset_uri.as_str())
+    );
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}

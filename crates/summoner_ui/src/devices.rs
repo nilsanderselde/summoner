@@ -395,6 +395,29 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     .color(pal.solo_cyan),
             );
         }
+        if let DeviceTarget::Track(tid) = target {
+            if let Some(preset_uri) = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .and_then(|t| t.instrument_preset.clone())
+            {
+                let leaf = preset_uri.rsplit('/').next().unwrap_or(preset_uri.as_str());
+                if ui
+                    .small_button(format!("Preset: {leaf} ×"))
+                    .on_hover_text(format!(
+                        "Track instrument preset: {preset_uri} (click to clear)"
+                    ))
+                    .clicked()
+                {
+                    session.apply(Command::SetTrackInstrumentPreset {
+                        track_id: tid,
+                        preset_uri: None,
+                    });
+                }
+            }
+        }
     });
 
     // Track-level Sidechain Routing strip (backed by GraphRunner sidechain_routes)

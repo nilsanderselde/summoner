@@ -27,6 +27,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+E", "Export audio (WAV / FLAC / MP3 / OGG / AIFF)"),
     ("F1", "Toggle this shortcuts guide"),
     ("F2", "Toggle Lua Scripts & Automation modal"),
+    ("F3", "Toggle Sample Packs & Assets manager"),
     (
         "Double-click slider",
         "Reset fader, pan, width, or device param",

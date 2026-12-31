@@ -56,6 +56,8 @@ pub struct App {
     pub(super) show_export_options: bool,
     pub(super) show_lua_scripts: bool,
     lua_modal: crate::lua_modal::LuaModalState,
+    pub(super) show_asset_manager: bool,
+    assets_modal: crate::assets_modal::AssetsModalState,
     export_options: crate::export_settings::ExportOptions,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
@@ -127,6 +129,8 @@ impl App {
             show_export_options: false,
             show_lua_scripts: false,
             lua_modal: crate::lua_modal::LuaModalState::default(),
+            show_asset_manager: false,
+            assets_modal: crate::assets_modal::AssetsModalState::default(),
             export_options: crate::export_settings::ExportOptions::default(),
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
@@ -328,6 +332,9 @@ impl App {
             }
             TransportAction::LuaScripts => {
                 self.show_lua_scripts = !self.show_lua_scripts;
+            }
+            TransportAction::AssetManager => {
+                self.show_asset_manager = !self.show_asset_manager;
             }
             TransportAction::NewSession => {
                 let proj = session::starter_project();
@@ -1073,6 +1080,13 @@ impl eframe::App for App {
             &mut self.lua_modal,
             self.selected_track_id,
             self.selected_clip_idx,
+        );
+        crate::assets_modal::show(
+            ctx,
+            &mut self.show_asset_manager,
+            &mut self.session,
+            &mut self.assets_modal,
+            self.selected_track_id,
         );
         if let Some(eact) = crate::export_settings::show(
             ctx,
