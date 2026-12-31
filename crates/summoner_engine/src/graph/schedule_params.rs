@@ -890,6 +890,13 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "icrf_freq_mhz" => Some(1),
             _ => None,
         },
+        "PluginNode" | "VstPluginNode" | "ClapPluginNode" => match lower.as_str() {
+            "gain" | "0" => Some(0),
+            "cutoff" | "freq" | "1" => Some(1),
+            "mix" | "dry_wet" | "2" => Some(2),
+            "bypass" | "3" => Some(3),
+            _ => None,
+        },
         _ => None,
     }
 }

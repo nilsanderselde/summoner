@@ -248,6 +248,11 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
                 };
                 node.restore_state(&dsp_ps);
             }
+            for (k, &v) in &config.params {
+                if v.is_finite() {
+                    node.set_parameter_by_name(k, v);
+                }
+            }
             Box::new(node)
         },
     },

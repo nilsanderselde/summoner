@@ -298,6 +298,22 @@ pub enum Command {
         punch_in: Option<f64>,
         punch_out: Option<f64>,
     },
+    AddLuaScript {
+        name: String,
+        script: String,
+    },
+    UpdateLuaScript {
+        index: usize,
+        name: String,
+        script: String,
+        bound_cc: Option<u8>,
+        bound_lane: Option<String>,
+        sandbox_fs: bool,
+    },
+    RemoveLuaScript {
+        index: usize,
+    },
+    SetProjectLuaState(Option<String>),
     CycleTrackColor {
         track_id: u64,
     },
@@ -709,6 +725,11 @@ pub enum Command {
         node_idx: usize,
         path: Option<String>,
     },
+    SetDevicePluginState {
+        target: DeviceTarget,
+        node_idx: usize,
+        plugin_state: Option<summoner_project::schema::PluginStateConfig>,
+    },
     RandomizeDeviceParams {
         target: DeviceTarget,
         node_idx: usize,
@@ -919,6 +940,7 @@ impl Command {
             Command::SetTrackFineTuneCents { track_id, .. } => {
                 Some(format!("track.{track_id}.finetune"))
             }
+            Command::UpdateLuaScript { index, .. } => Some(format!("lua.script.{index}")),
             Command::SetMacroValue { macro_idx, .. } => Some(format!("macro.{macro_idx}.val")),
             _ => None,
         }

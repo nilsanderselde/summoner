@@ -138,6 +138,7 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "decay_norm"
             | "release_norm"
             | "table_pos"
+            | "bypass"
             | "detune_spread"
             | "fm_depth"
             | "harmonic_ratio"
@@ -1210,6 +1211,7 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         "AetherSynth" | "PluckSynth" | "AtmosphericPadSynth" | "CyberpunkSubSynth" => {
             &["freq", "cutoff", "resonance"]
         }
+        "PluginNode" | "VstPluginNode" | "ClapPluginNode" => &["gain", "cutoff", "mix", "bypass"],
         _ => &["freq", "cutoff", "resonance", "drive", "mix", "gain"],
     }
 }

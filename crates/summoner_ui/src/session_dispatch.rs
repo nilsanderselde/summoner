@@ -549,6 +549,13 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             node_idx,
             path,
         } => crate::session_devices::set_device_sample_path(project, target, node_idx, path),
+        Command::SetDevicePluginState {
+            target,
+            node_idx,
+            plugin_state,
+        } => {
+            crate::session_devices::set_device_plugin_state(project, target, node_idx, plugin_state)
+        }
         Command::RandomizeDeviceParams {
             target,
             node_idx,
@@ -864,6 +871,25 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             punch_in,
             punch_out,
         } => crate::session_timeline::set_punch_range(project, punch_in, punch_out),
+        Command::AddLuaScript { name, script } => {
+            crate::session_scripts::add_lua_script(project, name, script)
+        }
+        Command::UpdateLuaScript {
+            index,
+            name,
+            script,
+            bound_cc,
+            bound_lane,
+            sandbox_fs,
+        } => crate::session_scripts::update_lua_script(
+            project, index, name, script, bound_cc, bound_lane, sandbox_fs,
+        ),
+        Command::RemoveLuaScript { index } => {
+            crate::session_scripts::remove_lua_script(project, index)
+        }
+        Command::SetProjectLuaState(state) => {
+            crate::session_scripts::set_project_lua_state(project, state)
+        }
         Command::ReplaceDeviceNodes { target, nodes } => {
             crate::session_devices::replace_device_nodes(project, target, nodes)
         }

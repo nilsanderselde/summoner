@@ -625,6 +625,11 @@ pub const QUICK_EFFECTS: &[DevicePreset] = &[
         label: "Hyperbolic Reverb",
         category: DeviceCategory::Effect,
     },
+    DevicePreset {
+        kind: "PluginNode",
+        label: "Hosted Plugin (VST3/CLAP)",
+        category: DeviceCategory::Effect,
+    },
 ];
 
 /// Category tabs for browsing all registered `NodeFactory` devices.
@@ -802,6 +807,7 @@ impl DeviceBrowserFilter {
                     || low.contains("waveguidemesh")
                     || low.contains("gencode")
                     || low.contains("wasm")
+                    || low.contains("plugin")
             }
         }
     }

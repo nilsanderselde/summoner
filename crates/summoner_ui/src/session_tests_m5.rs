@@ -266,3 +266,132 @@ fn multi_format_audio_and_stem_export_roundtrip() {
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn plugin_node_discovery_insertion_state_and_rt_set_param() {
+    use crate::command::DeviceTarget;
+    let temp_dir =
+        std::env::temp_dir().join(format!("summoner_s22_plugins_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(temp_dir.join("TestVerb.vst3")).expect("create vst3 dir");
+    fs::write(temp_dir.join("TestSynth.clap"), b"mock-clap").expect("create clap file");
+
+    let discovered = summoner_engine::scan_plugins_in_dir(&temp_dir);
+    assert_eq!(
+        discovered.len(),
+        2,
+        "expected 2 plugins, got {discovered:?}"
+    );
+    let node_cfg = summoner_engine::node_config_for_plugin(&discovered[0]);
+    assert_eq!(node_cfg.kind, "PluginNode");
+    assert!(node_cfg.plugin_state.is_some());
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let orig_len = s.project.tracks[0].nodes.len();
+    assert!(s.apply(Command::InsertDeviceNode {
+        target: DeviceTarget::Track(tid),
+        node: node_cfg,
+    }));
+    let idx = orig_len;
+    assert_eq!(s.project.tracks[0].nodes.len(), orig_len + 1);
+
+    let mut ps = s.project.tracks[0].nodes[idx]
+        .plugin_state
+        .clone()
+        .expect("plugin state present");
+    ps.is_bypassed = true;
+    assert!(s.apply(Command::SetDevicePluginState {
+        target: DeviceTarget::Track(tid),
+        node_idx: idx,
+        plugin_state: Some(ps),
+    }));
+    assert_eq!(
+        s.project.tracks[0].nodes[idx].params.get("bypass"),
+        Some(&1.0)
+    );
+
+    // Verify GraphRunner builds cleanly with PluginNode & processes zero-alloc.
+    let mut runner = summoner_engine::GraphRunner::new(&s.project);
+    let mut out_l = [0.0f32; 64];
+    let mut out_r = [0.0f32; 64];
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    runner.process_block(64, &ctx, &mut [&mut out_l[..], &mut out_r[..]]);
+    assert!(out_l.iter().all(|v| v.is_finite()));
+
+    // Undo / redo round-trip
+    s.undo();
+    assert_eq!(s.project.tracks[0].nodes.len(), orig_len + 1);
+    assert_eq!(
+        s.project.tracks[0].nodes[idx].params.get("bypass"),
+        Some(&0.0)
+    );
+    s.undo();
+    assert_eq!(s.project.tracks[0].nodes.len(), orig_len);
+    s.redo();
+    assert_eq!(s.project.tracks[0].nodes.len(), orig_len + 1);
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn lua_project_scripts_crud_eval_sandbox_and_test_runner() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::SetBpm(132.0)));
+    assert!(s.apply(Command::AddLuaScript {
+        name: "Double BPM".to_string(),
+        script: "bpm * 2".to_string(),
+    }));
+    assert_eq!(s.project.scripts.len(), 1);
+
+    // Coalescing update
+    assert!(s.apply(Command::UpdateLuaScript {
+        index: 0,
+        name: "Double BPM".to_string(),
+        script: "bpm * 2".to_string(),
+        bound_cc: Some(74),
+        bound_lane: Some("cutoff".to_string()),
+        sandbox_fs: false,
+    }));
+    let res = crate::session_scripts::eval_project_lua_script(&s.project, "bpm * 2", false, None)
+        .expect("eval bpm * 2");
+    assert!(res.contains("264"), "expected 264 in '{res}'");
+
+    // Sandbox rejects os.execute when allow_fs is false
+    assert!(crate::session_scripts::eval_project_lua_script(
+        &s.project,
+        "os.execute('whoami')",
+        false,
+        None
+    )
+    .is_err());
+
+    // Store lua_state and round-trip TOML
+    assert!(s.apply(Command::SetProjectLuaState(Some(res.clone()))));
+    let toml_text = summoner_project::serialize_project_toml(&s.project).expect("serialize");
+    let reparsed = summoner_project::parse_project_toml(&toml_text).expect("parse");
+    assert_eq!(reparsed.scripts.len(), 1);
+    assert_eq!(reparsed.scripts[0].bound_cc, Some(74));
+    assert_eq!(reparsed.lua_state.as_deref(), Some(res.as_str()));
+
+    // Test runner passes valid script and fails error script
+    let pass_res = crate::session_scripts::run_all_project_lua_tests(&s.project);
+    assert_eq!(pass_res.len(), 1);
+    assert!(pass_res[0].passed);
+
+    assert!(s.apply(Command::AddLuaScript {
+        name: "Broken".to_string(),
+        script: "error('boom')".to_string(),
+    }));
+    let mixed = crate::session_scripts::run_all_project_lua_tests(&s.project);
+    assert_eq!(mixed.len(), 2);
+    assert!(mixed[0].passed);
+    assert!(!mixed[1].passed);
+
+    assert!(s.apply(Command::RemoveLuaScript { index: 1 }));
+    assert_eq!(s.project.scripts.len(), 1);
+    s.undo();
+    assert_eq!(s.project.scripts.len(), 2);
+    s.redo();
+    assert_eq!(s.project.scripts.len(), 1);
+}

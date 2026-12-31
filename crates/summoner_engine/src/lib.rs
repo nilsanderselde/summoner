@@ -18,6 +18,7 @@ pub mod metronome;
 pub mod midi_engine;
 pub mod midi_recorder;
 pub mod pack_loader;
+pub mod plugin_discovery;
 pub mod recorder;
 pub mod ump_transport;
 pub mod virtual_midi;
@@ -49,6 +50,10 @@ pub use midi_engine::{
 pub use midi_recorder::{
     MidiRecordMode, MidiRecorder, QuantizeGrid, RecordedMidiNote, RetrospectiveMidiBuffer,
     StepInputController,
+};
+pub use plugin_discovery::{
+    default_plugin_search_dirs, inspect_plugin_file, node_config_for_plugin, scan_plugins_in_dir,
+    scan_system_plugins, DiscoveredPlugin,
 };
 pub use recorder::{
     AudioInputSource, AudioRecorder, LoopRecordSettings, PunchSettings, RecordState,

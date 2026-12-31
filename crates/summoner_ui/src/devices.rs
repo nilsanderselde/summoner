@@ -242,6 +242,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 }
             }
         }
+        crate::plugin_ui::show_header_plugin_menu(ui, session, target);
         if ui
             .add_enabled(
                 state.chain_clipboard.is_some(),
@@ -941,6 +942,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                         });
                                     }
                                 });
+                                crate::plugin_ui::show_plugin_card_row(
+                                    ui, session, target, i, node, &pal,
+                                );
                                 if catalog::device_supports_sample_bank(&node.kind) {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 4.0;

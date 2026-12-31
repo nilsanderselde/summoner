@@ -34,6 +34,7 @@ pub enum TransportAction {
     ToggleRecord,
     AudioSettings,
     Shortcuts,
+    LuaScripts,
     Open,
     OpenRecent(usize),
     ReloadFromDisk,
@@ -446,6 +447,16 @@ pub fn show(
                 .clicked()
             {
                 action = Some(TransportAction::AudioSettings);
+            }
+            if ui
+                .add(
+                    egui::Button::new(RichText::new("Scripts").small())
+                        .min_size(egui::vec2(48.0, 24.0)),
+                )
+                .on_hover_text("Lua scripts & automation editor (F2)")
+                .clicked()
+            {
+                action = Some(TransportAction::LuaScripts);
             }
             if state.midi_active {
                 ui.label(RichText::new("MIDI").small().strong().color(pal.play_green))

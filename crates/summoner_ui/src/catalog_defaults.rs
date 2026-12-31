@@ -610,6 +610,12 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
         "HyperbolicReverbNode" => {
             m.insert("room_radius".to_string(), 2.5);
         }
+        "PluginNode" | "VstPluginNode" | "ClapPluginNode" => {
+            m.insert("gain".to_string(), 1.0);
+            m.insert("cutoff".to_string(), 1000.0);
+            m.insert("mix".to_string(), 1.0);
+            m.insert("bypass".to_string(), 0.0);
+        }
         _ => {}
     }
     m

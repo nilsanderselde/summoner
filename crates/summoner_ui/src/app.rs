@@ -54,6 +54,8 @@ pub struct App {
     pub(super) show_audio_settings: bool,
     pub(super) show_shortcuts: bool,
     pub(super) show_export_options: bool,
+    pub(super) show_lua_scripts: bool,
+    lua_modal: crate::lua_modal::LuaModalState,
     export_options: crate::export_settings::ExportOptions,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
@@ -123,6 +125,8 @@ impl App {
             show_audio_settings: false,
             show_shortcuts: false,
             show_export_options: false,
+            show_lua_scripts: false,
+            lua_modal: crate::lua_modal::LuaModalState::default(),
             export_options: crate::export_settings::ExportOptions::default(),
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
@@ -321,6 +325,9 @@ impl App {
             }
             TransportAction::Shortcuts => {
                 self.show_shortcuts = !self.show_shortcuts;
+            }
+            TransportAction::LuaScripts => {
+                self.show_lua_scripts = !self.show_lua_scripts;
             }
             TransportAction::NewSession => {
                 let proj = session::starter_project();
@@ -1059,6 +1066,14 @@ impl eframe::App for App {
         }
 
         shortcuts_modal::show(ctx, &mut self.show_shortcuts);
+        crate::lua_modal::show(
+            ctx,
+            &mut self.show_lua_scripts,
+            &mut self.session,
+            &mut self.lua_modal,
+            self.selected_track_id,
+            self.selected_clip_idx,
+        );
         if let Some(eact) = crate::export_settings::show(
             ctx,
             &mut self.show_export_options,

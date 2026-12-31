@@ -449,3 +449,27 @@ pub fn set_device_sample_path(
         }
     }
 }
+
+pub fn set_device_plugin_state(
+    project: &mut ProjectConfig,
+    target: DeviceTarget,
+    node_idx: usize,
+    plugin_state: Option<summoner_project::schema::PluginStateConfig>,
+) -> bool {
+    let Some(nodes) = devices_mut(project, target) else {
+        return false;
+    };
+    let Some(node) = nodes.get_mut(node_idx) else {
+        return false;
+    };
+    if node.plugin_state == plugin_state {
+        return false;
+    }
+    let bypass_val = plugin_state
+        .as_ref()
+        .map(|ps| if ps.is_bypassed { 1.0 } else { 0.0 })
+        .unwrap_or(0.0);
+    node.plugin_state = plugin_state;
+    node.params.insert("bypass".to_string(), bypass_val);
+    true
+}

@@ -24,8 +24,9 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Y / Ctrl+Shift+Z", "Redo edit"),
     ("Ctrl+S / Ctrl+Shift+S", "Save / Save As project (.toml)"),
     ("Ctrl+O", "Open project (.toml)"),
-    ("Ctrl+E", "Export audio (.wav)"),
+    ("Ctrl+E", "Export audio (WAV / FLAC / MP3 / OGG / AIFF)"),
     ("F1", "Toggle this shortcuts guide"),
+    ("F2", "Toggle Lua Scripts & Automation modal"),
     (
         "Double-click slider",
         "Reset fader, pan, width, or device param",

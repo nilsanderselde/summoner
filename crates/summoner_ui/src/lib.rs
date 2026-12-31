@@ -18,6 +18,7 @@ mod session_clips;
 mod session_devices;
 mod session_dispatch;
 mod session_routing;
+mod session_scripts;
 mod session_starter;
 mod session_timeline;
 mod session_tracks;
@@ -43,6 +44,8 @@ mod file_dialog;
 #[cfg(feature = "gui")]
 mod knob;
 #[cfg(feature = "gui")]
+mod lua_modal;
+#[cfg(feature = "gui")]
 mod mini_keyboard;
 #[cfg(feature = "gui")]
 mod mixer;
@@ -52,6 +55,8 @@ mod mixer_master;
 mod mixer_strip;
 #[cfg(feature = "gui")]
 mod piano_roll;
+#[cfg(feature = "gui")]
+mod plugin_ui;
 #[cfg(feature = "gui")]
 mod scope;
 #[cfg(feature = "gui")]

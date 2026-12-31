@@ -54,6 +54,21 @@ pub fn export_clap_dir() -> Option<PathBuf> {
         .pick_folder()
 }
 
+/// Prompt the user to choose a third-party plugin binary or bundle (CLAP / VST3 / LV2 / AU).
+pub fn open_plugin_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Load Audio Plugin (CLAP / VST3 / LV2 / AU)")
+        .add_filter("Audio Plugins", &["clap", "vst3", "dll", "so", "dylib"])
+        .pick_file()
+}
+
+/// Prompt the user for a directory to scan for VST3 / CLAP / LV2 / AU plugins.
+pub fn pick_plugin_scan_dir() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Scan Plugin Directory (VST3 / CLAP / LV2 / AU)")
+        .pick_folder()
+}
+
 /// Prompt the user for a folder to export per-track WAV stems into.
 pub fn export_stems_dir() -> Option<PathBuf> {
     rfd::FileDialog::new()

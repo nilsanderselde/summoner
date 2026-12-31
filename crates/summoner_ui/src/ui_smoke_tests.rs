@@ -751,3 +751,78 @@ fn master_device_automate_param_routes_without_clobbering_selected_track() {
     assert_eq!(seq_mode, SeqEditMode::Automation);
     assert_eq!(view, MainView::Sequencer);
 }
+
+#[test]
+fn sprint22_modals_plugins_and_light_dark_themes_render_cleanly() {
+    use crate::command::{Command, DeviceTarget};
+    use crate::devices::{self, DevicesState};
+    use std::collections::HashMap;
+
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    let fake_plugin = summoner_engine::DiscoveredPlugin {
+        name: "SmokeVerb".to_string(),
+        vendor: "SmokeAudio".to_string(),
+        format: "CLAP".to_string(),
+        path: std::path::PathBuf::from("SmokeVerb.clap"),
+        category: "Reverb".to_string(),
+    };
+    session.apply(Command::InsertDeviceNode {
+        target: DeviceTarget::Track(tid),
+        node: summoner_engine::node_config_for_plugin(&fake_plugin),
+    });
+    session.apply(Command::AddLuaScript {
+        name: "Smoke Script".to_string(),
+        script: "bpm * 2".to_string(),
+    });
+
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+
+        let mut target_master = false;
+        let mut show_picker = true;
+        let mut search = String::new();
+        let mut filter = crate::catalog::DeviceBrowserFilter::Experimental;
+        let mut new_param_names = HashMap::new();
+        let mut chain_clipboard = None;
+        let mut midi_learn_target = None;
+        let mut show_shortcuts = true;
+        let mut show_export = true;
+        let mut export_opts = crate::export_settings::ExportOptions::default();
+        let mut show_lua = true;
+        let mut lua_state = crate::lua_modal::LuaModalState::default();
+
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let _ = devices::show(
+                    ui,
+                    &mut session,
+                    DevicesState {
+                        selected_track_id: Some(tid),
+                        target_master: &mut target_master,
+                        show_picker: &mut show_picker,
+                        search: &mut search,
+                        filter: &mut filter,
+                        new_param_names: &mut new_param_names,
+                        chain_clipboard: &mut chain_clipboard,
+                        midi_learn_target: &mut midi_learn_target,
+                    },
+                );
+            });
+            crate::shortcuts_modal::show(ctx, &mut show_shortcuts);
+            let _ = crate::export_settings::show(ctx, &mut show_export, &mut export_opts);
+            crate::lua_modal::show(
+                ctx,
+                &mut show_lua,
+                &mut session,
+                &mut lua_state,
+                Some(tid),
+                0,
+            );
+        });
+    }
+}
