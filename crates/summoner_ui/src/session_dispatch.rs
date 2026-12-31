@@ -810,6 +810,36 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ApplyDeviceChain { target, kinds } => {
             crate::session_devices::apply_device_chain(project, target, kinds)
         }
+        Command::SetTrackFineTuneCents { track_id, cents } => {
+            crate::session_tracks::set_track_fine_tune_cents(project, track_id, cents)
+        }
+        Command::SetTrackSplitAndLayers {
+            track_id,
+            split_key,
+            layer_target_ids,
+        } => crate::session_tracks::set_track_split_and_layers(
+            project,
+            track_id,
+            split_key,
+            layer_target_ids,
+        ),
+        Command::ToggleTrackSidechainAudition { track_id } => {
+            crate::session_tracks::toggle_track_sidechain_audition(project, track_id)
+        }
+        Command::SetProjectTuningFile(path) => {
+            crate::session_tracks::set_project_tuning_file(project, path)
+        }
+        Command::SetKSystemScale(scale) => {
+            crate::session_tracks::set_k_system_scale(project, scale)
+        }
+        Command::SetLocators {
+            locator_a,
+            locator_b,
+        } => crate::session_timeline::set_locators(project, locator_a, locator_b),
+        Command::SetPunchRange {
+            punch_in,
+            punch_out,
+        } => crate::session_timeline::set_punch_range(project, punch_in, punch_out),
         Command::ReplaceDeviceNodes { target, nodes } => {
             crate::session_devices::replace_device_nodes(project, target, nodes)
         }

@@ -82,10 +82,11 @@ pub(super) fn process_single_track_dsp(
     } else {
         let mut local_ctx = ctx.clone();
         if let Some(edo) = track.tuning_edo {
-            local_ctx.tuning_edo_divisions = edo;
+            local_ctx.tuning_edo_divisions = edo.max(1);
         }
-        if let Some(root_hz) = track.tuning_root_hz {
-            local_ctx.tuning_root_hz = root_hz;
+        if track.tuning_root_hz.is_some() || track.fine_tune_cents.abs() > 1e-4 {
+            let base_hz = track.tuning_root_hz.unwrap_or(ctx.tuning_root_hz);
+            local_ctx.tuning_root_hz = base_hz * 2.0f32.powf(track.fine_tune_cents / 1200.0);
         }
 
         if track.input_monitoring {

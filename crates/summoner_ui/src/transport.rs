@@ -24,6 +24,7 @@ pub enum MainView {
 pub enum TransportAction {
     PlayToggle,
     StopAndRewind,
+    SeekToBeat(f64),
     MetronomeToggle,
     SetMetronomeGain(f32),
     SetCountInBars(u32),
@@ -529,6 +530,141 @@ pub fn show(
             session.apply(Command::SetLoopEnabled(!loop_on));
         }
 
+        let has_punch =
+            session.project.punch_in_beat.is_some() || session.project.punch_out_beat.is_some();
+        let has_loc =
+            session.project.locator_a_beat.is_some() || session.project.locator_b_beat.is_some();
+        let loc_lbl = if has_punch {
+            RichText::new("Loc/Punch*")
+                .small()
+                .strong()
+                .color(Color32::from_rgb(0xef, 0x44, 0x44))
+        } else if has_loc {
+            RichText::new("Loc/Punch").small().color(pal.solo_cyan)
+        } else {
+            RichText::new("Loc/Punch").small().color(pal.text)
+        };
+        ui.menu_button(loc_lbl, |ui| {
+            let q_beat = (state.current_beat.max(0.0) * 4.0).round() / 4.0;
+            let loc_a = session.project.locator_a_beat;
+            let loc_b = session.project.locator_b_beat;
+            ui.label(RichText::new("Locators A / B").small().strong());
+            ui.horizontal(|ui| {
+                if ui.small_button("Set A").clicked() {
+                    session.apply(Command::SetLocators {
+                        locator_a: Some(q_beat),
+                        locator_b: loc_b,
+                    });
+                }
+                if ui
+                    .add_enabled(loc_a.is_some(), egui::Button::new("Go A").small())
+                    .clicked()
+                {
+                    if let Some(a) = loc_a {
+                        action = Some(TransportAction::SeekToBeat(a));
+                    }
+                    ui.close_menu();
+                }
+                if let Some(a) = loc_a {
+                    ui.label(RichText::new(format!("{a:.2}b")).monospace().small());
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.small_button("Set B").clicked() {
+                    session.apply(Command::SetLocators {
+                        locator_a: loc_a,
+                        locator_b: Some(q_beat),
+                    });
+                }
+                if ui
+                    .add_enabled(loc_b.is_some(), egui::Button::new("Go B").small())
+                    .clicked()
+                {
+                    if let Some(b) = loc_b {
+                        action = Some(TransportAction::SeekToBeat(b));
+                    }
+                    ui.close_menu();
+                }
+                if let Some(b) = loc_b {
+                    ui.label(RichText::new(format!("{b:.2}b")).monospace().small());
+                }
+            });
+            ui.horizontal(|ui| {
+                if let (Some(a), Some(b)) = (loc_a, loc_b) {
+                    if b > a && ui.small_button("Loop A..B").clicked() {
+                        session.apply(Command::SetLoopRange { start: a, end: b });
+                        session.apply(Command::SetLoopEnabled(true));
+                    }
+                }
+                if has_loc && ui.small_button("Clear A/B").clicked() {
+                    session.apply(Command::SetLocators {
+                        locator_a: None,
+                        locator_b: None,
+                    });
+                }
+            });
+            ui.separator();
+            let punch_in = session.project.punch_in_beat;
+            let punch_out = session.project.punch_out_beat;
+            ui.label(
+                RichText::new("Punch In / Out (Overdub Gate)")
+                    .small()
+                    .strong(),
+            );
+            ui.horizontal(|ui| {
+                if ui.small_button("In Here").clicked() {
+                    session.apply(Command::SetPunchRange {
+                        punch_in: Some(q_beat),
+                        punch_out,
+                    });
+                }
+                if ui.small_button("Out Here").clicked() {
+                    session.apply(Command::SetPunchRange {
+                        punch_in,
+                        punch_out: Some(q_beat),
+                    });
+                }
+                if ui.small_button("= Loop").clicked() {
+                    session.apply(Command::SetPunchRange {
+                        punch_in: Some(session.project.loop_start_beat),
+                        punch_out: Some(session.project.loop_end_beat),
+                    });
+                }
+                if has_punch && ui.small_button("Clear").clicked() {
+                    session.apply(Command::SetPunchRange {
+                        punch_in: None,
+                        punch_out: None,
+                    });
+                }
+            });
+            if punch_in.is_some() || punch_out.is_some() {
+                ui.horizontal(|ui| {
+                    let mut pi = punch_in.unwrap_or(0.0);
+                    let mut po = punch_out.unwrap_or((pi + 4.0).max(4.0));
+                    let pi_r = ui.add(
+                        egui::DragValue::new(&mut pi)
+                            .range(0.0..=512.0)
+                            .speed(0.5)
+                            .prefix("In ")
+                            .suffix("b"),
+                    );
+                    let po_r = ui.add(
+                        egui::DragValue::new(&mut po)
+                            .range(0.25..=512.0)
+                            .speed(0.5)
+                            .prefix("Out ")
+                            .suffix("b"),
+                    );
+                    if pi_r.changed() || po_r.changed() {
+                        session.apply(Command::SetPunchRange {
+                            punch_in: Some(pi),
+                            punch_out: Some(po),
+                        });
+                    }
+                });
+            }
+        });
+
         let click_label = match state.count_in_bars {
             0 => "Click",
             1 => "Click (1b)",
@@ -660,8 +796,21 @@ pub fn show(
                 format!("{:.1}", state.master_lufs)
             };
             let meter_resp = draw_stereo_meter(ui, state.meter_l, state.meter_r, 128.0, 16.0);
+            let k_info = if let Some(ks) =
+                catalog::parse_k_system_scale(session.project.k_system_scale.as_deref())
+            {
+                let label = session.project.k_system_scale.as_deref().unwrap_or("K");
+                if state.master_lufs <= -69.5 {
+                    format!("  |  {label}: -inf dBr")
+                } else {
+                    let hr = catalog::k_system_headroom(state.master_lufs, ks);
+                    format!("  |  {label}: {hr:+.1} dBr")
+                }
+            } else {
+                String::new()
+            };
             meter_resp.on_hover_text(format!(
-                "Peak: {peak_db} dB  |  {lufs_str} LUFS  |  CPU: {:.1}%",
+                "Peak: {peak_db} dB  |  {lufs_str} LUFS{k_info}  |  CPU: {:.1}%",
                 state.cpu_load_pct
             ));
         });

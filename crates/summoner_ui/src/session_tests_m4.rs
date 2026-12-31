@@ -886,3 +886,89 @@ fn set_device_sample_path_undo_redo_and_graph_runner() {
     });
     assert!(s.project.tracks[0].nodes[node_idx].plugin_state.is_none());
 }
+
+#[test]
+fn sprint20_fine_tune_k_system_locators_punch_scl_split_layers_and_sc_audition() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let tid2 = s.project.tracks[1].id;
+
+    // 1. fine_tune_cents
+    assert!(s.apply(Command::SetTrackFineTuneCents {
+        track_id: tid,
+        cents: 27.5,
+    }));
+    assert!((s.project.tracks[0].fine_tune_cents - 27.5).abs() < 1e-4);
+
+    // 2. k_system_scale
+    assert!(s.apply(Command::SetKSystemScale(Some("k-14".to_string()))));
+    assert_eq!(s.project.k_system_scale.as_deref(), Some("K-14"));
+    assert_eq!(
+        crate::catalog::parse_k_system_scale(s.project.k_system_scale.as_deref()),
+        Some(crate::catalog::KSystemScale::K14)
+    );
+
+    // 3. locators A/B & punch in/out recording gate
+    assert!(s.apply(Command::SetLocators {
+        locator_a: Some(2.0),
+        locator_b: Some(6.0),
+    }));
+    assert_eq!(s.project.locator_a_beat, Some(2.0));
+    assert_eq!(s.project.locator_b_beat, Some(6.0));
+    assert!(s.apply(Command::SetPunchRange {
+        punch_in: Some(1.0),
+        punch_out: Some(3.0),
+    }));
+    assert!(!crate::session_clips::record_live_note_into_clip(
+        &mut s, tid, 0, 0.5, 60, 0.8
+    ));
+    assert!(!crate::session_clips::record_live_note_into_clip(
+        &mut s, tid, 0, 3.0, 60, 0.8
+    ));
+    assert!(crate::session_clips::record_live_note_into_clip(
+        &mut s, tid, 0, 1.5, 64, 0.9
+    ));
+
+    // 4. project.tuning_file
+    assert!(s.apply(Command::SetProjectTuningFile(Some(
+        "scales/19-edo.scl".to_string()
+    ))));
+    assert_eq!(
+        crate::catalog::active_track_tuning_label(None, None, s.project.tuning_file.as_deref()),
+        "Proj: 19-edo.scl"
+    );
+
+    // 5. split_key & layer_target_ids + undo/redo + remove pruning
+    assert!(s.apply(Command::SetTrackSplitAndLayers {
+        track_id: tid,
+        split_key: Some(60),
+        layer_target_ids: vec![tid, tid2, tid2, 999999],
+    }));
+    assert_eq!(s.project.tracks[0].split_key, Some(60));
+    assert_eq!(s.project.tracks[0].layer_target_ids, vec![tid2]);
+    let _runner = summoner_engine::GraphRunner::new(&s.project);
+    s.undo();
+    assert!(s.project.tracks[0].split_key.is_none());
+    s.redo();
+    assert_eq!(s.project.tracks[0].layer_target_ids, vec![tid2]);
+
+    // 6. sidechain_audition syncs with sidechain_routes
+    assert!(s.apply(Command::SetTrackSidechain {
+        dest_track_id: tid,
+        source_track_id: Some(tid2),
+        threshold_db: -18.0,
+        ratio: 4.0,
+        release_ms: 100.0,
+        route_to_aux_input: false,
+    }));
+    assert_eq!(s.project.tracks[0].sidechain_source_track_id, Some(tid2));
+    assert!(s.apply(Command::ToggleTrackSidechainAudition { track_id: tid }));
+    assert!(s.project.tracks[0].sidechain_audition);
+
+    // Removing tid2 prunes layer_target_ids and resets sidechain_audition
+    assert!(s.apply(Command::RemoveTrack { track_id: tid2 }));
+    let src_after = s.project.tracks.iter().find(|t| t.id == tid).unwrap();
+    assert!(src_after.layer_target_ids.is_empty());
+    assert!(src_after.sidechain_source_track_id.is_none());
+    assert!(!src_after.sidechain_audition);
+}

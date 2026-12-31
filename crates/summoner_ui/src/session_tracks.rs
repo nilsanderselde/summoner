@@ -120,6 +120,11 @@ pub fn remove_track(project: &mut ProjectConfig, track_id: u64) -> bool {
     }
     for t in &mut project.tracks {
         t.sends.retain(|s| s.target_track_id != track_id);
+        t.layer_target_ids.retain(|&id| id != track_id);
+        if t.sidechain_source_track_id == Some(track_id) {
+            t.sidechain_source_track_id = None;
+            t.sidechain_audition = false;
+        }
         if t.parent_folder_id == Some(track_id) {
             t.parent_folder_id = None;
         }
@@ -315,4 +320,87 @@ pub fn apply_harmony_to_all_tracks(
         }
     }
     changed
+}
+
+pub fn set_track_fine_tune_cents(project: &mut ProjectConfig, track_id: u64, cents: f32) -> bool {
+    if !cents.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next = cents.clamp(-100.0, 100.0);
+    if (track.fine_tune_cents - next).abs() < 1e-4 {
+        return false;
+    }
+    track.fine_tune_cents = next;
+    true
+}
+
+pub fn set_track_split_and_layers(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    split_key: Option<u8>,
+    layer_target_ids: Vec<u64>,
+) -> bool {
+    let valid_ids: std::collections::HashSet<u64> = project
+        .tracks
+        .iter()
+        .filter(|t| t.id != track_id)
+        .map(|t| t.id)
+        .collect();
+    let mut cleaned = Vec::new();
+    for id in layer_target_ids {
+        if valid_ids.contains(&id) && !cleaned.contains(&id) {
+            cleaned.push(id);
+        }
+    }
+    let next_split = split_key.map(|k| k.min(127));
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.split_key == next_split && track.layer_target_ids == cleaned {
+        return false;
+    }
+    track.split_key = next_split;
+    track.layer_target_ids = cleaned;
+    true
+}
+
+pub fn toggle_track_sidechain_audition(project: &mut ProjectConfig, track_id: u64) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    track.sidechain_audition = !track.sidechain_audition;
+    true
+}
+
+pub fn set_project_tuning_file(project: &mut ProjectConfig, path: Option<String>) -> bool {
+    let cleaned = path.and_then(|p| {
+        let t = p.trim();
+        if t.is_empty() {
+            None
+        } else {
+            Some(t.to_string())
+        }
+    });
+    if project.tuning_file == cleaned {
+        return false;
+    }
+    project.tuning_file = cleaned;
+    true
+}
+
+pub fn set_k_system_scale(project: &mut ProjectConfig, scale: Option<String>) -> bool {
+    let normalized = scale.and_then(|s| match s.trim().to_ascii_uppercase().as_str() {
+        "K-12" | "K12" => Some("K-12".to_string()),
+        "K-14" | "K14" => Some("K-14".to_string()),
+        "K-20" | "K20" => Some("K-20".to_string()),
+        _ => None,
+    });
+    if project.k_system_scale == normalized {
+        return false;
+    }
+    project.k_system_scale = normalized;
+    true
 }

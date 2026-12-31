@@ -150,14 +150,18 @@ pub(super) fn eval_sorted_events_at_frame(
     summoner_project::schema::evaluate_automation_events_at_frame(events, frame)
 }
 
-/// Resolve track-level Scala (`.scl`) tuning from `"preset:<id>"`, preset name, or `.scl` file path.
+/// Resolve track-level Scala (`.scl`) tuning from `"preset:<id>"`, preset name, or `.scl` file path,
+/// falling back to the project-wide `tuning_file` when no track-specific override is set.
 fn resolve_track_scl_tuning(
     tc: &summoner_project::schema::TrackConfig,
+    project_tuning_file: Option<&str>,
 ) -> Option<summoner_harmony::SclTuning> {
-    let raw = tc.tuning_scl_path.as_deref()?.trim();
-    if raw.is_empty() {
-        return None;
-    }
+    let raw = tc
+        .tuning_scl_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| project_tuning_file.map(str::trim).filter(|s| !s.is_empty()))?;
     if let Some(preset_id) = raw.strip_prefix("preset:") {
         let info = summoner_harmony::find_tuning_preset(preset_id)?;
         return summoner_harmony::SclTuning::parse(info.scl_source).ok();
@@ -285,6 +289,22 @@ pub(super) fn build_schedule_with_transport_and_offset(
     transport: &summoner_project::schema::TransportConfig,
     node_offset: usize,
 ) -> Vec<ScheduledEvent> {
+    build_schedule_with_transport_offset_and_tuning(
+        tc,
+        automation_lanes,
+        transport,
+        node_offset,
+        None,
+    )
+}
+
+pub(super) fn build_schedule_with_transport_offset_and_tuning(
+    tc: &summoner_project::schema::TrackConfig,
+    automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
+    transport: &summoner_project::schema::TransportConfig,
+    node_offset: usize,
+    project_tuning_file: Option<&str>,
+) -> Vec<ScheduledEvent> {
     let sample_rate = transport.sample_rate;
     let bpm = transport.bpm;
     let tempo_map = (!transport.tempo_points.is_empty()).then(|| transport.to_tempo_map());
@@ -351,7 +371,7 @@ pub(super) fn build_schedule_with_transport_and_offset(
     let mut pending_notes: Vec<PendingNote> = Vec::new();
     let mut has_notes = false;
     let mut prev_note_hz: Option<f64> = None;
-    let track_scl = resolve_track_scl_tuning(tc);
+    let track_scl = resolve_track_scl_tuning(tc, project_tuning_file);
     for seq in tc.sequence.iter().chain(tc.clips.iter()) {
         let stretch = if seq.time_stretch > 0.0 {
             seq.time_stretch
@@ -483,10 +503,15 @@ pub(super) fn build_schedule_with_transport_and_offset(
                 if has_master_tune {
                     base_hz *= 2.0f64.powf(transport.master_tune_cents as f64 / 1200.0);
                 }
+                let has_fine_tune = tc.fine_tune_cents.abs() > 1e-4;
+                if has_fine_tune {
+                    base_hz *= 2.0f64.powf(tc.fine_tune_cents as f64 / 1200.0);
+                }
                 if !actual_step.mpe_pitch_curve.is_empty()
                     || track_scl.is_some()
                     || has_tuning_auto
                     || has_master_tune
+                    || has_fine_tune
                 {
                     if !actual_step.mpe_pitch_curve.is_empty() {
                         let gate_end = off.max(on + 1);
@@ -870,6 +895,9 @@ pub struct TrackMeta {
     pub pan_law: summoner_core::panner::PanLaw,
     pub stereo_width: f32,
     pub solo_mode: summoner_project::schema::SoloMode,
+    pub split_key: Option<u8>,
+    pub layer_target_indices: [usize; 4],
+    pub layer_target_len: usize,
 }
 
 /// Pre-resolved sidechain dynamic ducking route for zero-allocation RT evaluation (`MIX-2`).

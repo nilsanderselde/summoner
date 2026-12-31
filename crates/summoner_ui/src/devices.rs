@@ -99,9 +99,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                     });
 
                 ui.label(RichText::new("Tuning").small().color(pal.text_muted));
-                let tuning_label = catalog::active_tuning_label(
+                let tuning_label = catalog::active_track_tuning_label(
                     track.tuning_edo,
                     track.tuning_scl_path.as_deref(),
+                    session.project.tuning_file.as_deref(),
                 );
                 egui::ComboBox::from_id_source("dev_tuning")
                     .selected_text(tuning_label)
@@ -118,6 +119,32 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                     root_hz: track.tuning_root_hz,
                                 });
                             }
+                        }
+                        ui.separator();
+                        if ui.button("Load Track .scl...").clicked() {
+                            if let Some(p) = crate::file_dialog::open_scl_file() {
+                                session.apply(Command::SetTrackTuningPreset {
+                                    track_id: tid,
+                                    edo: None,
+                                    scl_path: Some(p.to_string_lossy().to_string()),
+                                    root_hz: track.tuning_root_hz,
+                                });
+                            }
+                            ui.close_menu();
+                        }
+                        if ui.button("Load Project .scl...").clicked() {
+                            if let Some(p) = crate::file_dialog::open_scl_file() {
+                                session.apply(Command::SetProjectTuningFile(Some(
+                                    p.to_string_lossy().to_string(),
+                                )));
+                            }
+                            ui.close_menu();
+                        }
+                        if session.project.tuning_file.is_some()
+                            && ui.button("Clear Project .scl").clicked()
+                        {
+                            session.apply(Command::SetProjectTuningFile(None));
+                            ui.close_menu();
                         }
                     });
 
@@ -137,6 +164,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         track_id: tid,
                         edo: track.tuning_edo,
                         root_hz: Some(root_hz),
+                    });
+                }
+
+                let mut fine = track.fine_tune_cents;
+                let fine_resp = ui
+                    .add(
+                        egui::DragValue::new(&mut fine)
+                            .range(-100.0..=100.0)
+                            .speed(0.5)
+                            .suffix(" c")
+                            .fixed_decimals(1),
+                    )
+                    .on_hover_text("Track fine tune in cents (double-click to reset)");
+                if fine_resp.double_clicked() {
+                    session.apply(Command::SetTrackFineTuneCents {
+                        track_id: tid,
+                        cents: 0.0,
+                    });
+                } else if fine_resp.changed() {
+                    session.apply(Command::SetTrackFineTuneCents {
+                        track_id: tid,
+                        cents: fine,
                     });
                 }
             }
@@ -444,6 +493,26 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         });
                     }
                 }
+
+                let sc_aud = session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == tid)
+                    .is_some_and(|t| t.sidechain_audition);
+                let listen_btn = egui::Button::new(
+                    RichText::new("Listen")
+                        .small()
+                        .color(if sc_aud { pal.on_accent } else { pal.text }),
+                )
+                .fill(if sc_aud { pal.solo_cyan } else { pal.surface });
+                if ui
+                    .add(listen_btn)
+                    .on_hover_text("Audition the incoming sidechain key signal")
+                    .clicked()
+                {
+                    session.apply(Command::ToggleTrackSidechainAudition { track_id: tid });
+                }
             }
 
             ui.separator();
@@ -480,6 +549,98 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                         }
                     }
                 });
+
+            ui.separator();
+            let (cur_split, cur_layers) = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == tid)
+                .map(|t| (t.split_key, t.layer_target_ids.clone()))
+                .unwrap_or((None, Vec::new()));
+            let sl_lbl = match (cur_split, cur_layers.len()) {
+                (Some(sk), n) if n > 0 => {
+                    format!("Split {}->{n}", catalog::midi_note_name(sk as f64))
+                }
+                (Some(sk), _) => format!("Split {}", catalog::midi_note_name(sk as f64)),
+                (None, n) if n > 0 => format!("Layer ({n})"),
+                _ => "Split/Layer".to_string(),
+            };
+            ui.menu_button(RichText::new(sl_lbl).small(), |ui| {
+                ui.label(RichText::new("Keyboard Split Key").small().strong());
+                ui.horizontal(|ui| {
+                    if ui
+                        .selectable_label(cur_split.is_none(), "Off")
+                        .clicked()
+                    {
+                        session.apply(Command::SetTrackSplitAndLayers {
+                            track_id: tid,
+                            split_key: None,
+                            layer_target_ids: cur_layers.clone(),
+                        });
+                    }
+                    for (k, lbl) in [(36u8, "C2"), (48, "C3"), (60, "C4"), (72, "C5")] {
+                        if ui.selectable_label(cur_split == Some(k), lbl).clicked() {
+                            session.apply(Command::SetTrackSplitAndLayers {
+                                track_id: tid,
+                                split_key: Some(k),
+                                layer_target_ids: cur_layers.clone(),
+                            });
+                        }
+                    }
+                });
+                if let Some(sk) = cur_split {
+                    let mut sk_val = sk;
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut sk_val)
+                                .range(0..=127)
+                                .prefix("Note "),
+                        )
+                        .on_hover_text("Notes below play here; notes >= split route to layer targets")
+                        .changed()
+                    {
+                        session.apply(Command::SetTrackSplitAndLayers {
+                            track_id: tid,
+                            split_key: Some(sk_val),
+                            layer_target_ids: cur_layers.clone(),
+                        });
+                    }
+                }
+                ui.separator();
+                ui.label(RichText::new("Layer / Upper-Zone Targets").small().strong());
+                let playable_targets: Vec<(u64, String)> = session
+                    .project
+                    .tracks
+                    .iter()
+                    .filter(|t| {
+                        t.id != tid
+                            && !t.is_vca
+                            && !t.is_return_track
+                            && !t.is_folder_track
+                            && !t.is_bus_track
+                    })
+                    .map(|t| (t.id, t.name.clone()))
+                    .collect();
+                for (oid, oname) in playable_targets {
+                    let mut checked = cur_layers.contains(&oid);
+                    if ui.checkbox(&mut checked, oname).changed() {
+                        let mut next_layers = cur_layers.clone();
+                        if checked {
+                            if !next_layers.contains(&oid) {
+                                next_layers.push(oid);
+                            }
+                        } else {
+                            next_layers.retain(|&id| id != oid);
+                        }
+                        session.apply(Command::SetTrackSplitAndLayers {
+                            track_id: tid,
+                            split_key: cur_split,
+                            layer_target_ids: next_layers,
+                        });
+                    }
+                }
+            });
 
             ui.separator();
             ui.label(RichText::new("Note:").small().color(pal.text_muted));

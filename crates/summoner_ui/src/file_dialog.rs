@@ -59,6 +59,14 @@ pub fn open_sampler_bank_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// Prompt the user to choose a Scala tuning file (`.scl`).
+pub fn open_scl_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Load Scala Tuning (.scl)")
+        .add_filter("Scala Tuning", &["scl"])
+        .pick_file()
+}
+
 /// Prompt the user to choose a Standard MIDI File (`.mid`/`.midi`).
 pub fn open_midi_file() -> Option<PathBuf> {
     rfd::FileDialog::new()

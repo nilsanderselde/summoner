@@ -560,6 +560,76 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 }
             }
 
+            // Punch In / Out range bar on the ruler
+            if session.project.punch_in_beat.is_some() || session.project.punch_out_beat.is_some() {
+                let pi = session.project.punch_in_beat.unwrap_or(0.0);
+                let po = session.project.punch_out_beat.unwrap_or(total_beats);
+                let px0 = ruler_grid_left + pi as f32 * px;
+                let px1 = ruler_grid_left + po.max(pi) as f32 * px;
+                let punch_col = Color32::from_rgb(0xef, 0x44, 0x44);
+                let prect = Rect::from_min_max(
+                    Pos2::new(px0, ruler_rect.bottom() - 5.0),
+                    Pos2::new(px1, ruler_rect.bottom()),
+                );
+                let p = ui.painter();
+                p.rect_filled(
+                    prect,
+                    Rounding::ZERO,
+                    Color32::from_rgba_unmultiplied(0xef, 0x44, 0x44, 0x90),
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(px0, ruler_rect.top()),
+                        Pos2::new(px0, ruler_rect.bottom()),
+                    ],
+                    Stroke::new(1.5_f32, punch_col),
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(px1, ruler_rect.top()),
+                        Pos2::new(px1, ruler_rect.bottom()),
+                    ],
+                    Stroke::new(1.5_f32, punch_col),
+                );
+            }
+
+            // Locators A / B flags on the ruler
+            for (lbl, opt_beat) in [
+                ("A", session.project.locator_a_beat),
+                ("B", session.project.locator_b_beat),
+            ] {
+                if let Some(lb) = opt_beat {
+                    let lx = ruler_grid_left + lb as f32 * px;
+                    let frect = Rect::from_min_size(
+                        Pos2::new(lx, ruler_rect.bottom() - 14.0),
+                        egui::vec2(14.0, 13.0),
+                    );
+                    let p = ui.painter();
+                    p.line_segment(
+                        [
+                            Pos2::new(lx, ruler_rect.top()),
+                            Pos2::new(lx, ruler_rect.bottom()),
+                        ],
+                        Stroke::new(1.5_f32, pal.solo_cyan),
+                    );
+                    p.rect_filled(frect, Rounding::same(2.0), pal.solo_cyan);
+                    p.text(
+                        frect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        lbl,
+                        egui::FontId::monospace(9.0),
+                        pal.on_accent,
+                    );
+                    if ui
+                        .interact(frect, egui::Id::new(("tl_loc", lbl)), Sense::click())
+                        .on_hover_text(format!("Jump to Locator {lbl} ({lb:.2}b)"))
+                        .clicked()
+                    {
+                        *params.seek_beat = Some(lb);
+                    }
+                }
+            }
+
             // Optional Chord progression strip (visible when chords exist)
             if !session.project.transport.chord_track.is_empty() {
                 let (chord_rect, _) =

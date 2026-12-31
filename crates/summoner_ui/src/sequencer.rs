@@ -557,7 +557,11 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
         }
 
         ui.label(RichText::new("Tuning").small().color(pal.text_muted));
-        let tuning_label = catalog::active_tuning_label(edo_opt, scl_opt.as_deref());
+        let tuning_label = catalog::active_track_tuning_label(
+            edo_opt,
+            scl_opt.as_deref(),
+            session.project.tuning_file.as_deref(),
+        );
         egui::ComboBox::from_id_source("seq_tuning")
             .selected_text(tuning_label)
             .width(96.0)
@@ -573,7 +577,54 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                         });
                     }
                 }
+                ui.separator();
+                if ui.button("Load Track .scl...").clicked() {
+                    if let Some(p) = crate::file_dialog::open_scl_file() {
+                        session.apply(Command::SetTrackTuningPreset {
+                            track_id,
+                            edo: None,
+                            scl_path: Some(p.to_string_lossy().to_string()),
+                            root_hz: root_hz_opt,
+                        });
+                    }
+                    ui.close_menu();
+                }
+                if ui.button("Load Project .scl...").clicked() {
+                    if let Some(p) = crate::file_dialog::open_scl_file() {
+                        session.apply(Command::SetProjectTuningFile(Some(
+                            p.to_string_lossy().to_string(),
+                        )));
+                    }
+                    ui.close_menu();
+                }
+                if session.project.tuning_file.is_some()
+                    && ui.button("Clear Project .scl").clicked()
+                {
+                    session.apply(Command::SetProjectTuningFile(None));
+                    ui.close_menu();
+                }
             });
+        let mut fine = session.project.tracks[t_idx].fine_tune_cents;
+        let fine_resp = ui
+            .add(
+                egui::DragValue::new(&mut fine)
+                    .range(-100.0..=100.0)
+                    .speed(0.5)
+                    .fixed_decimals(1)
+                    .suffix(" c"),
+            )
+            .on_hover_text("Track fine tune (cents; double-click to reset)");
+        if fine_resp.double_clicked() {
+            session.apply(Command::SetTrackFineTuneCents {
+                track_id,
+                cents: 0.0,
+            });
+        } else if fine_resp.changed() {
+            session.apply(Command::SetTrackFineTuneCents {
+                track_id,
+                cents: fine,
+            });
+        }
 
         ui.separator();
         ui.menu_button("Fill v", |ui| {

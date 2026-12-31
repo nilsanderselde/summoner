@@ -264,6 +264,28 @@ pub enum Command {
         track_id: u64,
         channel: Option<u8>,
     },
+    SetTrackFineTuneCents {
+        track_id: u64,
+        cents: f32,
+    },
+    SetTrackSplitAndLayers {
+        track_id: u64,
+        split_key: Option<u8>,
+        layer_target_ids: Vec<u64>,
+    },
+    ToggleTrackSidechainAudition {
+        track_id: u64,
+    },
+    SetProjectTuningFile(Option<String>),
+    SetKSystemScale(Option<String>),
+    SetLocators {
+        locator_a: Option<f64>,
+        locator_b: Option<f64>,
+    },
+    SetPunchRange {
+        punch_in: Option<f64>,
+        punch_out: Option<f64>,
+    },
     CycleTrackColor {
         track_id: u64,
     },
@@ -878,6 +900,9 @@ impl Command {
                 param_id,
                 ..
             } => Some(format!("mod.{dest_track_id}.{dest_node_idx}.{param_id}")),
+            Command::SetTrackFineTuneCents { track_id, .. } => {
+                Some(format!("track.{track_id}.finetune"))
+            }
             Command::SetMacroValue { macro_idx, .. } => Some(format!("macro.{macro_idx}.val")),
             _ => None,
         }

@@ -1175,7 +1175,8 @@ impl GraphRunner {
         }
     }
 
-    /// Trigger or release a live audition note directly on `track_idx` without allocating.
+    /// Trigger or release a live audition note directly on `track_idx` (and split/layer targets)
+    /// without heap allocation.
     pub fn send_live_note(
         &mut self,
         track_idx: usize,
@@ -1184,12 +1185,15 @@ impl GraphRunner {
         on: bool,
         ctx: &summoner_core::node::ProcessContext,
     ) {
-        let Some(track) = self.tracks.get_mut(track_idx) else {
+        let Some(meta) = self.track_meta.get(track_idx) else {
             return;
         };
-        let mut track_ctx = ctx.clone();
-        track_ctx.tuning_edo_divisions = track.tuning_edo.unwrap_or(ctx.tuning_edo_divisions);
-        track_ctx.tuning_root_hz = track.tuning_root_hz.unwrap_or(ctx.tuning_root_hz);
+        let split_key = meta.split_key;
+        let layer_targets = meta.layer_target_indices;
+        let layer_len = meta.layer_target_len.min(4);
+        let send_to_source = !on || split_key.is_none_or(|sk| note < sk);
+        let send_to_layers = !on || split_key.is_none_or(|sk| note >= sk);
+
         let ev = if on {
             summoner_core::node::NodeEvent::NoteOn {
                 note,
@@ -1198,8 +1202,34 @@ impl GraphRunner {
         } else {
             summoner_core::node::NodeEvent::NoteOff { note }
         };
-        for node in &mut track.nodes {
-            node.handle_event(&ev, &track_ctx);
+
+        let dispatch = |tracks: &mut [summoner_core::track::Track], idx: usize| {
+            let Some(track) = tracks.get_mut(idx) else {
+                return;
+            };
+            let mut track_ctx = ctx.clone();
+            track_ctx.tuning_edo_divisions =
+                track.tuning_edo.unwrap_or(ctx.tuning_edo_divisions).max(1);
+            let base_hz = track.tuning_root_hz.unwrap_or(ctx.tuning_root_hz);
+            track_ctx.tuning_root_hz = if track.fine_tune_cents.abs() > 1e-4 {
+                base_hz * 2.0f32.powf(track.fine_tune_cents / 1200.0)
+            } else {
+                base_hz
+            };
+            for node in &mut track.nodes {
+                node.handle_event(&ev, &track_ctx);
+            }
+        };
+
+        if send_to_source {
+            dispatch(&mut self.tracks, track_idx);
+        }
+        if send_to_layers {
+            for &t_idx in &layer_targets[..layer_len] {
+                if t_idx != track_idx {
+                    dispatch(&mut self.tracks, t_idx);
+                }
+            }
         }
     }
 }

@@ -177,6 +177,26 @@ pub fn draw_master_strip(
                                     .small()
                                     .color(pal.text_muted),
                             );
+                            if let Some(ks) = crate::catalog::parse_k_system_scale(
+                                session.project.k_system_scale.as_deref(),
+                            ) {
+                                let k_lbl =
+                                    session.project.k_system_scale.as_deref().unwrap_or("K");
+                                let (txt, col) = if master_lufs <= -69.5 {
+                                    (format!("{k_lbl} -inf"), pal.text_muted)
+                                } else {
+                                    let hr = crate::catalog::k_system_headroom(master_lufs, ks);
+                                    let c = if hr > 4.0 {
+                                        pal.meter_red
+                                    } else if hr > 0.0 {
+                                        pal.mute_amber
+                                    } else {
+                                        pal.play_green
+                                    };
+                                    (format!("{k_lbl} {hr:+.1} dBr"), c)
+                                };
+                                ui.label(RichText::new(txt).monospace().small().color(col));
+                            }
                             if peaks.0 >= 0.99 || peaks.1 >= 0.99 {
                                 ui.label(
                                     RichText::new("CLIP")
@@ -189,6 +209,25 @@ pub fn draw_master_strip(
                                 );
                             }
                         });
+                    });
+
+                ui.add_space(6.0);
+                let cur_k = session.project.k_system_scale.as_deref().unwrap_or("dBFS");
+                egui::ComboBox::from_id_source("master_k_system_scale")
+                    .selected_text(format!("Meter: {cur_k}"))
+                    .width(96.0)
+                    .show_ui(ui, |ui| {
+                        for (val, lbl) in [
+                            (None, "dBFS (Peak/LUFS)"),
+                            (Some("K-12"), "K-12 (Broadcast)"),
+                            (Some("K-14"), "K-14 (Pop/EDM)"),
+                            (Some("K-20"), "K-20 (Cinema)"),
+                        ] {
+                            let is_sel = session.project.k_system_scale.as_deref() == val;
+                            if ui.selectable_label(is_sel, lbl).clicked() {
+                                session.apply(Command::SetKSystemScale(val.map(|s| s.to_string())));
+                            }
+                        }
                     });
 
                 ui.add_space(6.0);

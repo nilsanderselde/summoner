@@ -823,6 +823,12 @@ pub fn set_track_sidechain(
         return false;
     }
     project.sidechain_routes = next_routes;
+    if let Some(track) = project.tracks.iter_mut().find(|t| t.id == dest_track_id) {
+        track.sidechain_source_track_id = source_track_id;
+        if source_track_id.is_none() {
+            track.sidechain_audition = false;
+        }
+    }
     true
 }
 

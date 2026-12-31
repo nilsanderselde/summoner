@@ -701,6 +701,16 @@ pub fn record_live_note_into_clip(
     if !beat.is_finite() || !velocity.is_finite() {
         return false;
     }
+    if let Some(pi) = session.project.punch_in_beat {
+        if beat < pi {
+            return false;
+        }
+    }
+    if let Some(po) = session.project.punch_out_beat {
+        if beat >= po {
+            return false;
+        }
+    }
     let Some(track) = session.project.tracks.iter().find(|t| t.id == track_id) else {
         return false;
     };

@@ -327,3 +327,37 @@ pub fn harmonize_timeline(
     project.transport.key_points = next_keys;
     true
 }
+
+pub fn set_locators(
+    project: &mut ProjectConfig,
+    locator_a: Option<f64>,
+    locator_b: Option<f64>,
+) -> bool {
+    let a = locator_a.filter(|v| v.is_finite()).map(|v| v.max(0.0));
+    let b = locator_b.filter(|v| v.is_finite()).map(|v| v.max(0.0));
+    if project.locator_a_beat == a && project.locator_b_beat == b {
+        return false;
+    }
+    project.locator_a_beat = a;
+    project.locator_b_beat = b;
+    true
+}
+
+pub fn set_punch_range(
+    project: &mut ProjectConfig,
+    punch_in: Option<f64>,
+    punch_out: Option<f64>,
+) -> bool {
+    let pi = punch_in.filter(|v| v.is_finite()).map(|v| v.max(0.0));
+    let po = punch_out.filter(|v| v.is_finite()).map(|v| v.max(0.0));
+    let (pi, po) = match (pi, po) {
+        (Some(a), Some(b)) if b <= a => (Some(a), Some(a + 0.5)),
+        other => other,
+    };
+    if project.punch_in_beat == pi && project.punch_out_beat == po {
+        return false;
+    }
+    project.punch_in_beat = pi;
+    project.punch_out_beat = po;
+    true
+}

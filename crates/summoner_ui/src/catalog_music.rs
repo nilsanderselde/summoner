@@ -246,6 +246,58 @@ pub fn active_tuning_label(edo: Option<u32>, scl_path: Option<&str>) -> String {
     "12-TET".to_string()
 }
 
+/// Display label for a track's effective tuning, falling back to `project_tuning_file` when set.
+pub fn active_track_tuning_label(
+    edo: Option<u32>,
+    track_scl: Option<&str>,
+    project_scl: Option<&str>,
+) -> String {
+    if edo.is_some() || track_scl.is_some() {
+        return active_tuning_label(edo, track_scl);
+    }
+    if let Some(p) = project_scl.map(str::trim).filter(|s| !s.is_empty()) {
+        let base = std::path::Path::new(p)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(p);
+        return format!("Proj: {base}");
+    }
+    "12-TET".to_string()
+}
+
+/// Calibrated Bob Katz K-System metering scale (`K-12`, `K-14`, `K-20`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KSystemScale {
+    K12,
+    K14,
+    K20,
+}
+
+impl KSystemScale {
+    pub fn reference_db(self) -> f32 {
+        match self {
+            KSystemScale::K12 => -12.0,
+            KSystemScale::K14 => -14.0,
+            KSystemScale::K20 => -20.0,
+        }
+    }
+}
+
+/// Compute calibrated K-System headroom (`dBr`) relative to `scale`.
+pub fn k_system_headroom(lufs_or_rms_db: f32, scale: KSystemScale) -> f32 {
+    lufs_or_rms_db - scale.reference_db()
+}
+
+/// Parse a project `k_system_scale` string (`"K-12"`, `"K-14"`, `"K-20"`) into `KSystemScale`.
+pub fn parse_k_system_scale(opt: Option<&str>) -> Option<KSystemScale> {
+    match opt?.trim().to_ascii_uppercase().as_str() {
+        "K-12" | "K12" => Some(KSystemScale::K12),
+        "K-14" | "K14" => Some(KSystemScale::K14),
+        "K-20" | "K20" => Some(KSystemScale::K20),
+        _ => None,
+    }
+}
+
 /// Supported time signatures shown in the top transport bar.
 pub const TIME_SIGNATURES: &[&str] = &["4/4", "3/4", "5/4", "6/8", "7/8"];
 

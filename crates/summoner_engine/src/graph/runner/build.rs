@@ -12,10 +12,10 @@ use super::super::pdc::{
     WorkStealingGraphScheduler,
 };
 use super::super::schedule::{
-    build_schedule_with_transport_and_offset, decode_wav_stereo_at_rate, is_mixer_automation_param,
-    parse_master_node_param, parse_node_port, resolve_lane_events_with_transport,
-    resolve_param_id_for_kind, CompiledAudioClip, CompiledMasterAutomationLane,
-    CompiledModulationLink, CompiledSidechainRoute, TrackMeta,
+    build_schedule_with_transport_offset_and_tuning, decode_wav_stereo_at_rate,
+    is_mixer_automation_param, parse_master_node_param, parse_node_port,
+    resolve_lane_events_with_transport, resolve_param_id_for_kind, CompiledAudioClip,
+    CompiledMasterAutomationLane, CompiledModulationLink, CompiledSidechainRoute, TrackMeta,
 };
 use super::super::worker_pool::RtWorkerPool;
 use super::{GraphRunner, TrackFilters, MAX_RUNNER_BLOCK_SIZE};
@@ -95,7 +95,67 @@ impl GraphRunner {
         let mut track_node_offsets = Vec::with_capacity(project.tracks.len());
         let mut decoded_wav_cache: std::collections::HashMap<String, DecodedStereoPair> =
             std::collections::HashMap::new();
-        for tc in &project.tracks {
+        let has_split_or_layer = project
+            .tracks
+            .iter()
+            .any(|t| t.split_key.is_some() || !t.layer_target_ids.is_empty());
+        let effective_tracks: std::borrow::Cow<'_, [summoner_project::schema::TrackConfig]> =
+            if has_split_or_layer {
+                let mut cloned = project.tracks.clone();
+                let mut forwarded: Vec<(u64, summoner_project::schema::SequenceConfig)> =
+                    Vec::new();
+                for src in &mut cloned {
+                    let split = src.split_key;
+                    if split.is_none() && src.layer_target_ids.is_empty() {
+                        continue;
+                    }
+                    let src_id = src.id;
+                    let targets: Vec<u64> = src
+                        .layer_target_ids
+                        .iter()
+                        .copied()
+                        .filter(|&id| id != src_id)
+                        .collect();
+                    if !targets.is_empty() {
+                        for seq in src.sequence.iter().chain(src.clips.iter()) {
+                            let mut copy = seq.clone();
+                            if let Some(sk) = split {
+                                for step in &mut copy.steps {
+                                    if step.active
+                                        && (step.note.round().clamp(0.0, 127.0) as u8) < sk
+                                    {
+                                        step.active = false;
+                                    }
+                                }
+                            }
+                            if copy.steps.iter().any(|s| s.active && !s.muted) {
+                                for &tid in &targets {
+                                    forwarded.push((tid, copy.clone()));
+                                }
+                            }
+                        }
+                    }
+                    if let Some(sk) = split {
+                        for seq in src.sequence.iter_mut().chain(src.clips.iter_mut()) {
+                            for step in &mut seq.steps {
+                                if step.active && step.note.round().clamp(0.0, 127.0) as u8 >= sk {
+                                    step.active = false;
+                                }
+                            }
+                        }
+                    }
+                }
+                for (tid, clip) in forwarded {
+                    if let Some(dst) = cloned.iter_mut().find(|t| t.id == tid) {
+                        dst.clips.push(clip);
+                    }
+                }
+                std::borrow::Cow::Owned(cloned)
+            } else {
+                std::borrow::Cow::Borrowed(&project.tracks)
+            };
+
+        for (t_i, tc) in effective_tracks.iter().enumerate() {
             let mut track = Track::new(tc.id, tc.name.clone(), tc.channels);
             track.gain = tc.gain;
             track.pan = tc.pan;
@@ -107,8 +167,28 @@ impl GraphRunner {
             track.output_gain_db = tc.output_gain_db;
             track.tuning_edo = tc.tuning_edo;
             track.tuning_root_hz = tc.tuning_root_hz;
+            track.fine_tune_cents = tc.fine_tune_cents;
             track.input_monitoring = tc.input_monitoring;
             track.armed_for_recording = tc.record_armed;
+
+            let effective_sc_src = tc.sidechain_source_track_id.or_else(|| {
+                project
+                    .sidechain_routes
+                    .iter()
+                    .find(|r| r.enabled && r.dest_track_id == tc.id)
+                    .map(|r| r.source_track_id)
+            });
+            let mut layer_target_indices = [0usize; 4];
+            let mut layer_target_len = 0usize;
+            for &lid in &project.tracks[t_i].layer_target_ids {
+                if lid == tc.id || layer_target_len >= 4 {
+                    continue;
+                }
+                if let Some(l_idx) = project.tracks.iter().position(|t| t.id == lid) {
+                    layer_target_indices[layer_target_len] = l_idx;
+                    layer_target_len += 1;
+                }
+            }
 
             track_meta.push(TrackMeta {
                 id: tc.id,
@@ -122,7 +202,7 @@ impl GraphRunner {
                 solo_safe: tc.solo_safe,
                 send_to_master: tc.send_to_master,
                 bus_target: tc.bus_target.clone(),
-                sidechain_source_track_id: tc.sidechain_source_track_id,
+                sidechain_source_track_id: effective_sc_src,
                 sidechain_audition: tc.sidechain_audition,
                 sends: tc.sends.clone(),
                 legacy_send_level: tc.send_level,
@@ -135,6 +215,9 @@ impl GraphRunner {
                 pan_law: tc.pan_law,
                 stereo_width: tc.stereo_width,
                 solo_mode: tc.solo_mode,
+                split_key: tc.split_key,
+                layer_target_indices,
+                layer_target_len,
             });
 
             let mut node_offset: usize = 0;
@@ -195,11 +278,12 @@ impl GraphRunner {
                 }
             }
             track_node_offsets.push(node_offset);
-            let events = build_schedule_with_transport_and_offset(
+            let events = build_schedule_with_transport_offset_and_tuning(
                 tc,
                 &expanded_lanes,
                 &project.transport,
                 node_offset,
+                project.tuning_file.as_deref(),
             );
             track.set_schedule(events);
             tracks.push(track);

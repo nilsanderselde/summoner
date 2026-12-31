@@ -252,6 +252,9 @@ impl App {
                 self.engine.set_playing(false);
                 self.engine.seek_frame(0);
             }
+            TransportAction::SeekToBeat(beat) => {
+                self.seek_to_beat(beat);
+            }
             TransportAction::MetronomeToggle => {
                 self.metronome_enabled = !self.metronome_enabled;
                 self.engine.set_metronome_enabled(self.metronome_enabled);

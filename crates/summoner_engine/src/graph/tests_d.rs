@@ -1017,3 +1017,136 @@ fn test_aux_sidechain_route_preserves_bus_right_channel() {
         "aux-input sidechain route must NOT clobber bus R channel, got rms_r={rms_r}"
     );
 }
+
+#[test]
+fn test_sprint20_fine_tune_scl_split_layers_and_sc_audition() {
+    use std::collections::HashMap;
+    use summoner_project::schema::{
+        NodeConfig, ProjectConfig, SequenceConfig, SidechainRouteConfig, TrackConfig,
+        TrackerStepConfig, TransportConfig,
+    };
+
+    let make_step = |note: f64| TrackerStepConfig {
+        active: true,
+        note,
+        velocity: 0.9,
+        gate: 1.0,
+        ..Default::default()
+    };
+
+    // 1. fine_tune_cents shifts scheduled note pitch (SetParam id 0) by 2^(cents/1200)
+    let mut tc_tuned = TrackConfig {
+        id: 1,
+        name: "Tuned".into(),
+        fine_tune_cents: 100.0, // +1 semitone
+        ..Default::default()
+    };
+    tc_tuned.nodes.push(NodeConfig {
+        kind: "OscSine".into(),
+        params: HashMap::new(),
+        plugin_state: None,
+    });
+    tc_tuned.sequence = Some(SequenceConfig {
+        start_beat: 0.0,
+        step_division: 0.5,
+        steps: vec![make_step(69.0)], // A4 = 440 -> +100c = ~466.16 Hz
+        ..Default::default()
+    });
+    let sched = super::schedule::build_schedule_with_transport_offset_and_tuning(
+        &tc_tuned,
+        &[],
+        &TransportConfig::default(),
+        0,
+        None,
+    );
+    let hz_ev = sched.iter().find_map(|e| match e.event {
+        summoner_core::node::NodeEvent::SetParam { id: 0, value } => Some(value),
+        _ => None,
+    });
+    let hz = hz_ev.expect("expected fine-tune pitch SetParam event");
+    assert!(
+        (hz - 466.1638).abs() < 0.25,
+        "expected A#4 ~466.16 Hz for A4+100c, got {hz}"
+    );
+
+    // 2. project.tuning_file Scala .scl fallback applies when track.tuning_scl_path is None
+    let tmp_scl = std::env::temp_dir().join("summoner_sprint20_test.scl");
+    std::fs::write(&tmp_scl, "! sprint20\nTest 1-step\n1\n!\n1200.0\n").unwrap();
+    let sched_scl = super::schedule::build_schedule_with_transport_offset_and_tuning(
+        &TrackConfig {
+            id: 2,
+            name: "Scl".into(),
+            sequence: Some(SequenceConfig {
+                start_beat: 0.0,
+                step_division: 0.5,
+                steps: vec![make_step(70.0)], // 1 step above 69 in 1-note/octave scale = 880 Hz
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        &[],
+        &TransportConfig::default(),
+        0,
+        Some(&tmp_scl.to_string_lossy()),
+    );
+    let _ = std::fs::remove_file(&tmp_scl);
+    let scl_hz = sched_scl
+        .iter()
+        .find_map(|e| match e.event {
+            summoner_core::node::NodeEvent::SetParam { id: 0, value } => Some(value),
+            _ => None,
+        })
+        .expect("expected project.tuning_file SetParam pitch event");
+    assert!(
+        (scl_hz - 880.0).abs() < 0.5,
+        "expected 880 Hz from 1-step 1200c .scl fallback, got {scl_hz}"
+    );
+
+    // 3. split_key & layer_target_ids route live notes with zero alloc + SC audition fallback
+    let mut t_low = TrackConfig {
+        id: 10,
+        name: "Low".into(),
+        split_key: Some(60),
+        layer_target_ids: vec![20],
+        sidechain_audition: true,
+        ..Default::default()
+    };
+    t_low.nodes.push(NodeConfig {
+        kind: "OscSine".into(),
+        params: HashMap::new(),
+        plugin_state: None,
+    });
+
+    let mut t_high = TrackConfig {
+        id: 20,
+        name: "High".into(),
+        ..Default::default()
+    };
+    t_high.nodes.push(NodeConfig {
+        kind: "OscSine".into(),
+        params: HashMap::new(),
+        plugin_state: None,
+    });
+    let proj = ProjectConfig {
+        tracks: vec![t_low, t_high],
+        sidechain_routes: vec![SidechainRouteConfig {
+            source_track_id: 20,
+            dest_track_id: 10,
+            enabled: true,
+            ..Default::default()
+        }],
+        ..ProjectConfig::default()
+    };
+    let mut runner = GraphRunner::new(&proj);
+    assert_eq!(
+        runner.track_meta[0].sidechain_source_track_id,
+        Some(20),
+        "sidechain_audition must fall back to project.sidechain_routes"
+    );
+    let ctx = summoner_core::node::ProcessContext::new(48_000, 120.0, 0);
+    {
+        let _guard = AllocGuard::new();
+        runner.send_live_note(0, 64, 0.8, true, &ctx); // >= split 60 -> routes to track 1 (High)
+        runner.send_live_note(0, 64, 0.0, false, &ctx);
+    }
+}
