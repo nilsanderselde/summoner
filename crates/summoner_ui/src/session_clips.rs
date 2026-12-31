@@ -845,6 +845,38 @@ pub fn generate_clip_pattern(
                 step.active = true;
             }
         }
+        GenerativeAlgo::OnnxMelody => {
+            let active_notes: Vec<u8> = clip
+                .steps
+                .iter()
+                .filter(|s| s.active)
+                .map(|s| s.note.round().clamp(0.0, 127.0) as u8)
+                .collect();
+            let seeds: Vec<u8> = if active_notes.len() >= 3 {
+                let start = (seed as usize) % active_notes.len();
+                (0..3)
+                    .map(|i| active_notes[(start + i) % active_notes.len()])
+                    .collect()
+            } else if !active_notes.is_empty() {
+                active_notes
+            } else {
+                vec![
+                    root.saturating_add(60).min(127),
+                    root.saturating_add(62).min(127),
+                    root.saturating_add(64).min(127),
+                ]
+            };
+            let gen_notes = summoner_sequencer::generate_melody_onnx(&seeds, clip.steps.len());
+            for (step, &n) in clip.steps.iter_mut().zip(gen_notes.iter()) {
+                let next_n = if lock {
+                    catalog::snap_note_to_scale(n as f64, root, &scale)
+                } else {
+                    n as f64
+                };
+                step.note = next_n;
+                step.active = true;
+            }
+        }
         GenerativeAlgo::CellularAutomata { rule, generations } => {
             let mut init: Vec<bool> = clip.steps.iter().map(|s| s.active).collect();
             if !init.iter().any(|&b| b) {

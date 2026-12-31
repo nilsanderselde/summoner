@@ -7,10 +7,11 @@
 use std::path::PathBuf;
 use summoner_project::schema::{ProjectConfig, VoiceMode};
 
-/// Generative clip mutation algorithm matching `summon generate-pattern`.
+/// Generative clip mutation algorithm matching `summon generate-pattern` / `generate-melody`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GenerativeAlgo {
     Markov2,
+    OnnxMelody,
     CellularAutomata { rule: u8, generations: usize },
 }
 
@@ -160,6 +161,17 @@ pub enum Command {
         time_stretch_ratio: f64,
         offset_beats: f64,
     },
+    AutoSliceAudioClip {
+        track_id: u64,
+        clip_idx: usize,
+        threshold: f32,
+        mode: summoner_engine::AudioSliceMode,
+    },
+    StemSplitAudioClip {
+        track_id: u64,
+        clip_idx: usize,
+        output_dir: Option<PathBuf>,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -296,6 +308,10 @@ pub enum Command {
         duration_beats: f64,
         root_note: u8,
         quality: String,
+    },
+    SuggestNextChord {
+        fallback_root: u8,
+        duration_beats: f64,
     },
     RemoveChordEvent {
         index: usize,

@@ -681,6 +681,25 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 });
                 ui.close_menu();
             }
+            if ui
+                .button("Generate Melody (ONNX)")
+                .on_hover_text(
+                    "Neural melody generator from seed notes (matches summon generate-melody)",
+                )
+                .clicked()
+            {
+                *params.rng_seed = params
+                    .rng_seed
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                session.apply(Command::GenerateClipPattern {
+                    track_id,
+                    clip_idx,
+                    algo: GenerativeAlgo::OnnxMelody,
+                    seed: *params.rng_seed,
+                });
+                ui.close_menu();
+            }
             ui.separator();
             for (rule, label) in [
                 (30u8, "CA Rule 30 (chaotic)"),

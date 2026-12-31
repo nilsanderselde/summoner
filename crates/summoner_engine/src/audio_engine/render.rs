@@ -233,6 +233,297 @@ pub fn render_project_to_wav_with_options<P: AsRef<Path>>(
     Ok(frames_processed)
 }
 
+/// Build `summoner_project::export::ExportSettings` carrying project metadata and requested options.
+fn build_project_export_settings(
+    project: &ProjectConfig,
+    sample_rate: u32,
+    bit_depth: u16,
+    target_lufs: Option<f32>,
+    dither: summoner_project::export::DitherMode,
+) -> summoner_project::export::ExportSettings {
+    let mut meta = summoner_project::export::AudioMetadataTags {
+        title: (!project.name.trim().is_empty()).then(|| project.name.clone()),
+        bpm: Some(project.transport.bpm),
+        ..Default::default()
+    };
+    if let Some(ref pm) = project.meta {
+        meta.genre = pm.genre.clone().filter(|s| !s.trim().is_empty());
+        meta.initial_key = pm.key.clone().filter(|s| !s.trim().is_empty());
+        meta.comment = pm.notes.clone().filter(|s| !s.trim().is_empty());
+    }
+    summoner_project::export::ExportSettings {
+        bit_depth: if bit_depth == 24 {
+            summoner_project::export::BitDepth::Bit24
+        } else {
+            summoner_project::export::BitDepth::Bit16
+        },
+        sample_rate,
+        dither,
+        target_lufs,
+        metadata: meta,
+        ..Default::default()
+    }
+}
+
+/// Deterministically render a `ProjectConfig` into an interleaved stereo buffer `[L0, R0, ...]`
+/// honoring sample rate, LUFS normalization, and dithering.
+pub fn render_project_to_audio_buffer(
+    project: &ProjectConfig,
+    options: &WavRenderOptions,
+) -> Result<(Vec<f32>, u32), String> {
+    if options.bit_depth != 16 && options.bit_depth != 24 {
+        return Err(format!(
+            "Unsupported bit depth {}: expected 16 or 24",
+            options.bit_depth
+        ));
+    }
+
+    let overridden_project = options.sample_rate.map(|sr| {
+        let mut p = project.clone();
+        p.transport.sample_rate = sr.max(8_000);
+        p
+    });
+    let active_project = overridden_project.as_ref().unwrap_or(project);
+
+    let sample_rate = active_project.transport.sample_rate;
+    let num_frames = options
+        .explicit_frames
+        .unwrap_or_else(|| default_render_frames(active_project));
+    let mut transport = Transport::new(sample_rate, active_project.transport.bpm);
+    transport.play();
+
+    let mut runner = GraphRunner::new(active_project);
+
+    const CHANNELS: usize = 2;
+    const BLOCK_SIZE: usize = 64;
+    let mut out_buffer = FixedAudioBuffer::<CHANNELS, BLOCK_SIZE>::new();
+    let mut interleaved_buf = Vec::with_capacity(num_frames * CHANNELS);
+    let mut frames_processed: usize = 0;
+
+    while frames_processed < num_frames {
+        let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
+        out_buffer.set_active_frames(block_frames);
+        out_buffer.clear();
+
+        let mut ctx = ProcessContext::from_transport(&transport);
+        ctx.param_bus = options.param_bus.clone();
+
+        {
+            let _guard = AllocGuard::new();
+            let mut out_slices = out_buffer.channels_mut_2();
+            runner.process_block(block_frames, &ctx, &mut out_slices);
+        }
+
+        let ch0 = out_buffer.channel(0);
+        let ch1 = out_buffer.channel(1);
+        for f in 0..block_frames {
+            interleaved_buf.push(ch0[f]);
+            interleaved_buf.push(ch1[f]);
+        }
+
+        transport.advance_frames(block_frames as u64);
+        frames_processed += block_frames;
+    }
+
+    apply_lufs_and_dither(
+        &mut interleaved_buf,
+        options.bit_depth,
+        options.target_lufs,
+        options.dither_mode,
+    );
+
+    Ok((interleaved_buf, sample_rate))
+}
+
+/// Render a `ProjectConfig` to disk in WAV, FLAC, OGG, MP3, or AIFF format.
+/// Delegates `StemExportFormat::Wav` directly to [`render_project_to_wav_with_options`].
+pub fn render_project_to_file_with_format<P: AsRef<Path>>(
+    project: &ProjectConfig,
+    out_path: P,
+    format: summoner_project::export::StemExportFormat,
+    options: &WavRenderOptions,
+) -> Result<usize, String> {
+    if format == summoner_project::export::StemExportFormat::Wav {
+        return render_project_to_wav_with_options(project, out_path, options);
+    }
+    let (samples, sample_rate) = render_project_to_audio_buffer(project, options)?;
+    let frames = samples.len() / 2;
+    let settings = build_project_export_settings(
+        project,
+        sample_rate,
+        options.bit_depth,
+        options.target_lufs,
+        options.dither_mode,
+    );
+    summoner_project::export::write_audio_file_with_settings(
+        out_path.as_ref(),
+        &samples,
+        sample_rate,
+        2,
+        format.extension(),
+        &settings,
+    )?;
+    Ok(frames)
+}
+
+/// Bounce every track (and optional master) in `project` to `out_dir` in WAV, FLAC, OGG, MP3,
+/// or AIFF format in a single full-graph pass.
+pub fn bounce_project_stems_with_format(
+    project: &ProjectConfig,
+    out_dir: &Path,
+    options: &StemBounceOptions,
+    format: summoner_project::export::StemExportFormat,
+) -> Result<StemBounceReport, String> {
+    if format == summoner_project::export::StemExportFormat::Wav {
+        return bounce_project_stems_to_wav(project, out_dir, options);
+    }
+    if options.bit_depth != 16 && options.bit_depth != 24 {
+        return Err(format!(
+            "Unsupported bit depth {}: expected 16 or 24",
+            options.bit_depth
+        ));
+    }
+    std::fs::create_dir_all(out_dir).map_err(|e| {
+        format!(
+            "Failed to create stem output dir '{}': {}",
+            out_dir.display(),
+            e
+        )
+    })?;
+
+    let mut proj_for_rate = project.clone();
+    proj_for_rate.transport.sample_rate = options.sample_rate.max(8_000);
+    for tc in &mut proj_for_rate.tracks {
+        tc.soloed = false;
+    }
+    let sr = proj_for_rate.transport.sample_rate;
+    let bpm_tag = proj_for_rate.transport.bpm.round() as u32;
+    let num_frames = options
+        .explicit_frames
+        .unwrap_or_else(|| default_render_frames(&proj_for_rate));
+    let num_tracks = proj_for_rate.tracks.len();
+    let ext = format.extension();
+    let prefix = options
+        .filename_prefix
+        .as_deref()
+        .map(sanitize_stem_slug)
+        .filter(|s| !s.is_empty());
+
+    let make_name = |idx: usize, label: &str| -> String {
+        let slug = sanitize_stem_slug(label);
+        match &prefix {
+            Some(p) => format!(
+                "{}__{:02}_{}_{}bpm_{}bit_{}hz.{}",
+                p, idx, slug, bpm_tag, options.bit_depth, sr, ext
+            ),
+            None => format!(
+                "{:02}_{}_{}bpm_{}bit_{}hz.{}",
+                idx, slug, bpm_tag, options.bit_depth, sr, ext
+            ),
+        }
+    };
+
+    let stem_files: Vec<std::path::PathBuf> = proj_for_rate
+        .tracks
+        .iter()
+        .enumerate()
+        .map(|(i, tc)| out_dir.join(make_name(i + 1, &tc.name)))
+        .collect();
+
+    let master_file = if let Some(ref mp) = options.master_wav_path {
+        Some(mp.with_extension(ext))
+    } else if options.include_master {
+        Some(out_dir.join(make_name(0, "master")))
+    } else {
+        None
+    };
+
+    const BLOCK_SIZE: usize = 64;
+    let mut runner = GraphRunner::new(&proj_for_rate);
+    let mut transport = Transport::new(sr, proj_for_rate.transport.bpm);
+    transport.play();
+
+    let mut out_l = [0.0f32; BLOCK_SIZE];
+    let mut out_r = [0.0f32; BLOCK_SIZE];
+    let mut stem_bufs: Vec<Vec<f32>> = (0..num_tracks)
+        .map(|_| Vec::with_capacity(num_frames * 2))
+        .collect();
+    let mut master_buf: Option<Vec<f32>> = master_file
+        .as_ref()
+        .map(|_| Vec::with_capacity(num_frames * 2));
+
+    let mut frames_processed = 0usize;
+    while frames_processed < num_frames {
+        let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
+        out_l[..block_frames].fill(0.0);
+        out_r[..block_frames].fill(0.0);
+        let ctx = ProcessContext::from_transport(&transport);
+        {
+            let _guard = AllocGuard::new();
+            runner.process_block(
+                block_frames,
+                &ctx,
+                &mut [&mut out_l[..block_frames], &mut out_r[..block_frames]],
+            );
+        }
+        for (t_idx, buf) in stem_bufs.iter_mut().enumerate() {
+            if let Some((sl, sr_ch)) = runner.track_post_fader_block(t_idx, block_frames) {
+                for f in 0..block_frames {
+                    buf.push(sl[f]);
+                    buf.push(sr_ch[f]);
+                }
+            } else {
+                for _ in 0..block_frames {
+                    buf.push(0.0);
+                    buf.push(0.0);
+                }
+            }
+        }
+        if let Some(ref mut mb) = master_buf {
+            for f in 0..block_frames {
+                mb.push(out_l[f]);
+                mb.push(out_r[f]);
+            }
+        }
+        transport.advance_frames(block_frames as u64);
+        frames_processed += block_frames;
+    }
+
+    let settings = build_project_export_settings(
+        project,
+        sr,
+        options.bit_depth,
+        options.target_lufs,
+        options.dither_mode,
+    );
+    for (path, buf) in stem_files.iter().zip(stem_bufs.iter_mut()) {
+        apply_lufs_and_dither(
+            buf,
+            options.bit_depth,
+            options.target_lufs,
+            options.dither_mode,
+        );
+        summoner_project::export::write_audio_file_with_settings(path, buf, sr, 2, ext, &settings)?;
+    }
+    if let (Some(mp), Some(mut mb)) = (master_file.as_ref(), master_buf) {
+        apply_lufs_and_dither(
+            &mut mb,
+            options.bit_depth,
+            options.target_lufs,
+            options.dither_mode,
+        );
+        summoner_project::export::write_audio_file_with_settings(mp, &mb, sr, 2, ext, &settings)?;
+    }
+
+    Ok(StemBounceReport {
+        stem_files,
+        master_file,
+        frames: num_frames,
+        sample_rate: sr,
+        bit_depth: options.bit_depth,
+    })
+}
+
 /// Deterministically render a `ProjectConfig` to a WAV file on disk using `GraphRunner`.
 pub fn render_project_to_wav<P: AsRef<Path>>(
     project: &ProjectConfig,

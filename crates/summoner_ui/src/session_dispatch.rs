@@ -161,6 +161,24 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             time_stretch_ratio,
             offset_beats,
         ),
+        Command::AutoSliceAudioClip {
+            track_id,
+            clip_idx,
+            threshold,
+            mode,
+        } => {
+            crate::session_audio_ops::auto_slice_clip(project, track_id, clip_idx, threshold, mode)
+        }
+        Command::StemSplitAudioClip {
+            track_id,
+            clip_idx,
+            output_dir,
+        } => crate::session_audio_ops::stem_split_clip(
+            project,
+            track_id,
+            clip_idx,
+            output_dir.as_deref(),
+        ),
         Command::SetTrackSend {
             source_track_id,
             target_return_id,
@@ -799,6 +817,12 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             bars,
             seed,
         } => crate::session_timeline::harmonize_timeline(project, &style, tonic, bars, seed),
+        Command::SuggestNextChord {
+            fallback_root,
+            duration_beats,
+        } => {
+            crate::session_timeline::append_suggested_chord(project, fallback_root, duration_beats)
+        }
         Command::ThinAutomationLane {
             track_id,
             node_idx,

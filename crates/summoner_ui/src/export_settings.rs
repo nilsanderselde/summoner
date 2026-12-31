@@ -6,11 +6,12 @@
 
 use egui::{Context, RichText};
 use summoner_engine::StemBounceOptions;
-use summoner_project::export::DitherMode;
+use summoner_project::export::{DitherMode, StemExportFormat};
 
-/// Persistent UI options passed to WAV and stem export.
+/// Persistent UI options passed to audio and stem export.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ExportOptions {
+    pub format: StemExportFormat,
     pub bit_depth: u16,
     pub sample_rate_override: Option<u32>,
     pub normalize_lufs: Option<f32>,
@@ -21,6 +22,7 @@ pub struct ExportOptions {
 impl Default for ExportOptions {
     fn default() -> Self {
         Self {
+            format: StemExportFormat::Wav,
             bit_depth: 16,
             sample_rate_override: None,
             normalize_lufs: None,
@@ -68,6 +70,18 @@ pub fn show(ctx: &Context, open: &mut bool, opts: &mut ExportOptions) -> Option<
         .default_width(300.0)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
+                ui.label("Format:");
+                for (fmt, label) in [
+                    (StemExportFormat::Wav, "WAV"),
+                    (StemExportFormat::Flac, "FLAC"),
+                    (StemExportFormat::Mp3, "MP3"),
+                    (StemExportFormat::Ogg, "OGG"),
+                    (StemExportFormat::Aiff, "AIFF"),
+                ] {
+                    ui.selectable_value(&mut opts.format, fmt, label);
+                }
+            });
+            ui.horizontal(|ui| {
                 ui.label("Bit Depth:");
                 for bits in [16u16, 24u16] {
                     ui.selectable_value(&mut opts.bit_depth, bits, format!("{bits}-bit PCM"));
@@ -98,7 +112,11 @@ pub fn show(ctx: &Context, open: &mut bool, opts: &mut ExportOptions) -> Option<
             );
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Export WAV...").strong()).clicked() {
+                let fmt_label = opts.format.extension().to_ascii_uppercase();
+                if ui
+                    .button(RichText::new(format!("Export {fmt_label}...")).strong())
+                    .clicked()
+                {
                     action = Some(ExportModalAction::ExportWavNow);
                 }
                 if ui.button("Export Stems...").clicked() {

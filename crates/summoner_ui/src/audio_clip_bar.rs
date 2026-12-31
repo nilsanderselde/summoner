@@ -472,6 +472,55 @@ pub fn show(
                             });
                         }
 
+                        ui.menu_button("Slice v", |ui| {
+                            for (label, threshold, mode) in [
+                                (
+                                    "Auto-Slice (Energy)",
+                                    0.15_f32,
+                                    summoner_engine::AudioSliceMode::EnergyDerivative,
+                                ),
+                                (
+                                    "Auto-Slice (Spectral Flux)",
+                                    0.15_f32,
+                                    summoner_engine::AudioSliceMode::SpectralFlux,
+                                ),
+                                (
+                                    "Auto-Slice (ONNX Neural)",
+                                    0.12_f32,
+                                    summoner_engine::AudioSliceMode::Onnx,
+                                ),
+                            ] {
+                                if ui
+                                    .button(label)
+                                    .on_hover_text(
+                                        "Transient slice audio clip into regions (matches summon auto-slice)",
+                                    )
+                                    .clicked()
+                                {
+                                    session.apply(Command::AutoSliceAudioClip {
+                                        track_id,
+                                        clip_idx: aci,
+                                        threshold,
+                                        mode,
+                                    });
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                        if ui
+                            .small_button("Stems")
+                            .on_hover_text(
+                                "Separate clip into 4 stem tracks: Drums, Bass, Melody, Other (matches summon stem-split)",
+                            )
+                            .clicked()
+                        {
+                            session.apply(Command::StemSplitAudioClip {
+                                track_id,
+                                clip_idx: aci,
+                                output_dir: None,
+                            });
+                        }
+
                         if ui
                             .small_button("×")
                             .on_hover_text("Remove audio clip")

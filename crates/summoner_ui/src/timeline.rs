@@ -62,6 +62,23 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 .map(|t| &t.root_note)
                 .unwrap_or(&0);
             let bar_beats = catalog::beats_per_bar(&session.project.transport.time_signature);
+            let (active_lbl, sug_root, sug_qual) =
+                crate::session_timeline::suggest_next_harmony_chord(&session.project, active_root);
+            let sug_name = catalog::NOTE_NAMES[sug_root as usize % 12];
+            if ui
+                .button(RichText::new(format!("Suggest Next: {sug_name} {sug_qual}")).strong())
+                .on_hover_text(format!(
+                    "Global Harmonic Bus cadence suggestion (active: {active_lbl}; matches summon harmony-suggest)"
+                ))
+                .clicked()
+            {
+                session.apply(Command::SuggestNextChord {
+                    fallback_root: active_root,
+                    duration_beats: bar_beats,
+                });
+                ui.close_menu();
+            }
+            ui.separator();
             ui.menu_button(RichText::new("Progressions >").strong(), |ui| {
                 for prog in catalog::QUICK_CHORD_PROGRESSIONS {
                     if ui.button(prog.label).clicked() {

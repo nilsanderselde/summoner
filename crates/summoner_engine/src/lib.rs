@@ -8,6 +8,7 @@
 
 //! Shared audio rendering engine, node factory, graph runner, and live CPAL stream host.
 
+pub mod audio_clip_ops;
 pub mod audio_engine;
 pub mod ble_midi_transport;
 pub mod disk_stream;
@@ -21,13 +22,15 @@ pub mod recorder;
 pub mod ump_transport;
 pub mod virtual_midi;
 
+pub use audio_clip_ops::{auto_slice_audio_clip, stem_split_audio_clip, AudioSliceMode};
 pub use audio_engine::{
-    backend_to_host_id, bounce_project_stems_to_wav, default_render_frames, freeze_track_in_place,
-    host_id_to_backend, render_project_to_wav, render_project_to_wav_with_options,
-    render_project_track_stems, run_live, spawn_live_engine, spawn_live_engine_with_settings,
-    unfreeze_track, AudioDeviceInfo, AudioDeviceManager, AudioEngineSettings, EngineCommand,
-    LiveEngineHandle, LiveMeterBank, ParamUpdate, StemBounceOptions, StemBounceReport,
-    WavRenderOptions, MAX_LIVE_METER_TRACKS,
+    backend_to_host_id, bounce_project_stems_to_wav, bounce_project_stems_with_format,
+    default_render_frames, freeze_track_in_place, host_id_to_backend,
+    render_project_to_audio_buffer, render_project_to_file_with_format, render_project_to_wav,
+    render_project_to_wav_with_options, render_project_track_stems, run_live, spawn_live_engine,
+    spawn_live_engine_with_settings, unfreeze_track, AudioDeviceInfo, AudioDeviceManager,
+    AudioEngineSettings, EngineCommand, LiveEngineHandle, LiveMeterBank, ParamUpdate,
+    StemBounceOptions, StemBounceReport, WavRenderOptions, MAX_LIVE_METER_TRACKS,
 };
 pub use ble_midi_transport::{
     os_ble_midi_available, probe_ble_midi_endpoints, BleMidiEndpointInfo, BleMidiGattSender,

@@ -43,6 +43,7 @@ pub enum TransportAction {
     ExportStems,
     ExportOptions,
     ExportMidi,
+    ExportClapPlugin,
     ImportAudioClip,
     ImportMidi,
     NewSession,
@@ -147,7 +148,7 @@ pub fn show(
                 ui.close_menu();
             }
             ui.separator();
-            if ui.button("Export WAV...").clicked() {
+            if ui.button("Export Audio / WAV...  (Ctrl+E)").clicked() {
                 action = Some(TransportAction::ExportWav);
                 ui.close_menu();
             }
@@ -161,6 +162,16 @@ pub fn show(
             }
             if ui.button("Export MIDI (.mid)...").clicked() {
                 action = Some(TransportAction::ExportMidi);
+                ui.close_menu();
+            }
+            if ui
+                .button("Export CLAP Plugin...")
+                .on_hover_text(
+                    "Generate standalone Rust CLAP plugin crate from current session (matches summon export-clap)",
+                )
+                .clicked()
+            {
+                action = Some(TransportAction::ExportClapPlugin);
                 ui.close_menu();
             }
             ui.separator();

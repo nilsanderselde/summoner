@@ -24,13 +24,34 @@ pub fn save_toml(default_name: &str) -> Option<PathBuf> {
         .save_file()
 }
 
-/// Prompt the user for a destination `.wav` path for offline audio export.
-pub fn export_wav(default_name: &str) -> Option<PathBuf> {
+/// Prompt the user for a destination audio file path in the selected export format.
+pub fn export_audio(
+    default_name: &str,
+    format: summoner_project::export::StemExportFormat,
+) -> Option<PathBuf> {
+    let ext = format.extension();
+    let label = format!("{} Audio", ext.to_ascii_uppercase());
     rfd::FileDialog::new()
-        .set_title("Export Audio (WAV)")
+        .set_title(format!("Export Audio ({})", ext.to_ascii_uppercase()))
         .set_file_name(default_name)
-        .add_filter("WAV Audio", &["wav"])
+        .add_filter(&label, &[ext])
         .save_file()
+}
+
+/// Prompt the user for a destination `.wav` path for offline audio export.
+#[allow(dead_code)]
+pub fn export_wav(default_name: &str) -> Option<PathBuf> {
+    export_audio(
+        default_name,
+        summoner_project::export::StemExportFormat::Wav,
+    )
+}
+
+/// Prompt the user for a folder to export a generated Rust CLAP plugin crate into.
+pub fn export_clap_dir() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export CLAP Plugin Folder")
+        .pick_folder()
 }
 
 /// Prompt the user for a folder to export per-track WAV stems into.

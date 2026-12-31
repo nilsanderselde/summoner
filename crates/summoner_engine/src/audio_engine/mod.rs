@@ -545,7 +545,8 @@ impl LiveEngineHandle {
 
 mod render;
 pub use render::{
-    bounce_project_stems_to_wav, default_render_frames, freeze_track_in_place,
+    bounce_project_stems_to_wav, bounce_project_stems_with_format, default_render_frames,
+    freeze_track_in_place, render_project_to_audio_buffer, render_project_to_file_with_format,
     render_project_to_wav, render_project_to_wav_with_options, render_project_track_stems,
     unfreeze_track, StemBounceOptions, StemBounceReport, WavRenderOptions,
 };

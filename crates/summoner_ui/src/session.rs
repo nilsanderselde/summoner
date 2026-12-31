@@ -207,3 +207,7 @@ mod tests_ext;
 #[cfg(test)]
 #[path = "session_tests_m3.rs"]
 mod tests_m3;
+
+#[cfg(test)]
+#[path = "session_tests_m5.rs"]
+mod tests_m5;

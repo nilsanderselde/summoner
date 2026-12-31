@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use summoner_core::param_bus::ParamBus;
 use summoner_engine::{
-    bounce_project_stems_to_wav, render_project_to_wav_with_options, spawn_live_engine,
+    bounce_project_stems_with_format, render_project_to_file_with_format, spawn_live_engine,
     spawn_live_engine_with_settings, AudioDeviceInfo, AudioEngineSettings, LiveEngineHandle,
     MidiPortInfo, WavRenderOptions,
 };
@@ -413,12 +413,13 @@ impl App {
                 }
             }
             TransportAction::ExportWav => {
+                let eo = self.export_options;
+                let ext = eo.format.extension();
                 let default_name = format!(
-                    "{}.wav",
+                    "{}.{ext}",
                     crate::app_input::sanitize_filename(&self.session.project.name)
                 );
-                if let Some(path) = file_dialog::export_wav(&default_name) {
-                    let eo = self.export_options;
+                if let Some(path) = file_dialog::export_audio(&default_name, eo.format) {
                     let wopts = WavRenderOptions {
                         sample_rate: eo.sample_rate_override,
                         bit_depth: eo.bit_depth,
@@ -427,10 +428,16 @@ impl App {
                         dither_mode: eo.dither,
                         param_bus: None,
                     };
-                    match render_project_to_wav_with_options(&self.session.project, &path, &wopts) {
+                    match render_project_to_file_with_format(
+                        &self.session.project,
+                        &path,
+                        eo.format,
+                        &wopts,
+                    ) {
                         Ok(frames) => {
                             self.set_status(format!(
-                                "Exported {frames} frames ({}-bit) to {}",
+                                "Exported {frames} frames ({}, {}-bit) to {}",
+                                ext.to_ascii_uppercase(),
                                 eo.bit_depth,
                                 path.display()
                             ));
@@ -445,11 +452,17 @@ impl App {
                     let opts = self
                         .export_options
                         .to_stem_options(self.session.project.transport.sample_rate, Some(prefix));
-                    match bounce_project_stems_to_wav(&self.session.project, &dir, &opts) {
+                    match bounce_project_stems_with_format(
+                        &self.session.project,
+                        &dir,
+                        &opts,
+                        self.export_options.format,
+                    ) {
                         Ok(report) => {
                             self.set_status(format!(
-                                "Exported {} stems to {}",
+                                "Exported {} {} stems to {}",
                                 report.stem_files.len(),
+                                self.export_options.format.extension().to_ascii_uppercase(),
                                 dir.display()
                             ));
                         }
@@ -459,6 +472,23 @@ impl App {
             }
             TransportAction::ExportOptions => {
                 self.show_export_options = !self.show_export_options;
+            }
+            TransportAction::ExportClapPlugin => {
+                if let Some(dir) = file_dialog::export_clap_dir() {
+                    match summoner_project::clap_export::export_project_as_clap_plugin(
+                        &self.session.project,
+                        self.session.path.as_deref(),
+                        &dir,
+                    ) {
+                        Ok(plugin_dir) => {
+                            self.set_status(format!(
+                                "Exported CLAP plugin crate to {}",
+                                plugin_dir.display()
+                            ));
+                        }
+                        Err(e) => self.set_status(format!("CLAP export failed: {e}")),
+                    }
+                }
             }
             TransportAction::ExportMidi => {
                 let default_name = format!(

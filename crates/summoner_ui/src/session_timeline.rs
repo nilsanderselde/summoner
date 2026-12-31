@@ -361,3 +361,143 @@ pub fn set_punch_range(
     project.punch_out_beat = po;
     true
 }
+
+fn chord_notes_from_event(chord: &ChordEventConfig) -> Vec<u8> {
+    let root_pc = chord.root_note % 12;
+    let intervals: &[u8] = if chord.quality.trim().eq_ignore_ascii_case("aug") {
+        &[0, 4, 8]
+    } else {
+        summoner_harmony::quality_intervals(&chord.quality)
+    };
+    let mut notes: Vec<u8> = intervals
+        .iter()
+        .map(|&iv| (60 + root_pc + iv).min(127))
+        .collect();
+    if let Some(bass) = chord.bass_note {
+        let bass_midi = if bass < 12 { 60 + bass } else { bass.min(127) };
+        notes.push(bass_midi);
+    }
+    notes
+}
+
+fn classify_triad(notes: &[u8]) -> (u8, String) {
+    let mut pcs: Vec<u8> = notes.iter().map(|&n| n % 12).collect();
+    pcs.sort_unstable();
+    pcs.dedup();
+    if pcs.is_empty() {
+        return (0, "Maj".to_string());
+    }
+    // Check each pitch class as a candidate root so inversions (e.g. [2, 7, 11] = G Maj) resolve cleanly.
+    for &candidate in &pcs {
+        let rel: Vec<u8> = pcs.iter().map(|&p| (p + 12 - candidate) % 12).collect();
+        if rel.contains(&3) && rel.contains(&7) && rel.contains(&10) {
+            return (candidate, "min7".to_string());
+        }
+        if rel.contains(&4) && rel.contains(&7) && rel.contains(&10) {
+            return (candidate, "dom7".to_string());
+        }
+        if rel.contains(&3) && rel.contains(&7) {
+            return (candidate, "min".to_string());
+        }
+        if rel.contains(&4) && rel.contains(&7) {
+            return (candidate, "Maj".to_string());
+        }
+        if rel.contains(&5) && rel.contains(&7) {
+            return (candidate, "sus4".to_string());
+        }
+    }
+    (pcs[0], "Maj".to_string())
+}
+
+/// Analyze active project harmony via `summoner_harmony::bus::HarmonicContext` (parity with
+/// `summon harmony-suggest`) and return `(current_chord_label, suggested_root_pc, suggested_quality)`.
+pub fn suggest_next_harmony_chord(
+    project: &ProjectConfig,
+    fallback_root: u8,
+) -> (String, u8, String) {
+    let active_root = project
+        .transport
+        .key_points
+        .first()
+        .map(|kp| kp.root_note % 12)
+        .unwrap_or(fallback_root % 12);
+    let scale = project
+        .transport
+        .key_points
+        .first()
+        .map(|kp| summoner_harmony::Scale::get_scale_by_name(&kp.scale_type))
+        .unwrap_or_else(|| summoner_harmony::Scale::get_scale_by_name("Major"));
+
+    // Prefer the latest chord event so repeated clicks progress through a real cadence (e.g. I -> V -> I).
+    let mut raw_notes: Vec<u8> = if let Some(last_chord) = project.transport.chord_track.last() {
+        chord_notes_from_event(last_chord)
+    } else {
+        let mut set = std::collections::BTreeSet::new();
+        for track in &project.tracks {
+            for seq in track.all_sequences() {
+                for step in &seq.steps {
+                    if !step.active
+                        || step.muted
+                        || step.probability <= 0.0
+                        || !step.note.is_finite()
+                    {
+                        continue;
+                    }
+                    let midi = (step.note
+                        + seq.pitch_offset
+                        + step.pitch_offset as f64
+                        + track.midi_transpose as f64)
+                        .round()
+                        .clamp(0.0, 127.0) as u8;
+                    set.insert(midi);
+                }
+            }
+        }
+        if set.is_empty() {
+            vec![
+                60 + active_root,
+                (64 + active_root).min(127),
+                (67 + active_root).min(127),
+            ]
+        } else {
+            set.into_iter().collect()
+        }
+    };
+
+    // Transpose relative to project root so HarmonicContext suggests diatonic I/IV/V in any key.
+    for n in &mut raw_notes {
+        let shifted = *n as i16 - active_root as i16;
+        *n = shifted.clamp(0, 127) as u8;
+    }
+
+    let mut ctx = summoner_harmony::bus::HarmonicContext::new(
+        summoner_harmony::EdoTuning::standard_12_tet(),
+        0,
+        scale,
+    );
+    for &note in &raw_notes {
+        ctx.push_note_on(note);
+    }
+
+    let current_label = ctx.analyze_active_chord();
+    let suggested_rel = ctx.suggest_next_chord_notes();
+    let (rel_root, quality) = classify_triad(&suggested_rel);
+    let suggested_root = (rel_root + active_root) % 12;
+    (current_label, suggested_root, quality)
+}
+
+/// Append the next diatonic cadence chord suggested by `HarmonicContext`.
+pub fn append_suggested_chord(
+    project: &mut ProjectConfig,
+    fallback_root: u8,
+    duration_beats: f64,
+) -> bool {
+    let (_, root_note, quality) = suggest_next_harmony_chord(project, fallback_root);
+    let insert_beat = project
+        .transport
+        .chord_track
+        .last()
+        .map(|c| c.beat + c.duration_beats)
+        .unwrap_or(0.0);
+    add_chord_event(project, insert_beat, duration_beats, root_note, quality)
+}
