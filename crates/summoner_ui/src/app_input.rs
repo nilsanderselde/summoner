@@ -147,12 +147,16 @@ impl App {
             if i.key_pressed(Key::F3) {
                 actions.push(TransportAction::AssetManager);
             }
+            if i.key_pressed(Key::F4) {
+                actions.push(TransportAction::HistoryDoctor);
+            }
             if i.key_pressed(Key::Escape) {
                 self.show_audio_settings = false;
                 self.show_shortcuts = false;
                 self.show_export_options = false;
                 self.show_lua_scripts = false;
                 self.show_asset_manager = false;
+                self.show_history_doctor = false;
             }
             if !i.modifiers.command && !self.keys_mode {
                 if i.key_pressed(Key::M) {

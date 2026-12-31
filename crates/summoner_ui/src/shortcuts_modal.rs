@@ -28,6 +28,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("F1", "Toggle this shortcuts guide"),
     ("F2", "Toggle Lua Scripts & Automation modal"),
     ("F3", "Toggle Sample Packs & Assets manager"),
+    ("F4", "Toggle History, Git Branches & Project Doctor"),
     (
         "Double-click slider",
         "Reset fader, pan, width, or device param",

@@ -96,8 +96,8 @@ def main() -> int:
         for key in ["1", "2", "3", "{TAB}", "{TAB}", "{TAB}"]:
             send_key(win, pid, key, 0.2)
 
-        # 2. Modals: Shortcuts (F1), Lua Scripts (F2), and Sample Packs & Assets (F3)
-        for key in ["{F1}", "{ESC}", "{F2}", "{ESC}", "{F3}", "{ESC}"]:
+        # 2. Modals: Shortcuts (F1), Lua Scripts (F2), Sample Packs & Assets (F3), History & Doctor (F4)
+        for key in ["{F1}", "{ESC}", "{F2}", "{ESC}", "{F3}", "{ESC}", "{F4}", "{ESC}"]:
             send_key(win, pid, key, 0.25)
 
         # 3. Track & transport shortcuts + dirty title check

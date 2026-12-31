@@ -1080,3 +1080,50 @@ fn sprint27_export_options_interop_buttons_render_cleanly() {
         });
     }
 }
+
+#[test]
+fn sprint28_history_and_project_doctor_modal_renders_cleanly() {
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        let mut session = Session::new(
+            starter_project(),
+            Some(std::path::PathBuf::from("session.toml")),
+        );
+        let mut dag =
+            summoner_project::git_dag::GitSessionDag::new(session.project.clone(), "producer");
+        let mut next = session.project.clone();
+        next.transport.bpm = 132.0;
+        dag.create_friendly_milestone("Chorus lift", next);
+        let patch = dag.export_patch();
+
+        let mut state = crate::history_modal::HistoryModalState {
+            dag: Some(dag),
+            warnings: Some(vec![
+                "Legacy schema version 1.0 detected — run Migrate Schema to upgrade to 1.1.0"
+                    .to_string(),
+            ]),
+            repo_status: Some(Ok(summoner_project::git_dag::GitRepoStatus {
+                branch: "master".to_string(),
+                branches: vec!["master".to_string(), "patch/idea-1".to_string()],
+                commits: vec![summoner_project::git_dag::GitCommitSummary {
+                    id: "abcdef1234567890".to_string(),
+                    short_id: "abcdef123456".to_string(),
+                    author: "Summoner DAW".to_string(),
+                    timestamp: 0,
+                    message: "Initial session".to_string(),
+                }],
+            })),
+            patch_preview: Some(patch),
+            status: Some("Ready.".to_string()),
+            ..Default::default()
+        };
+        let mut open = true;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            crate::history_modal::show(ctx, &mut open, &mut session, &mut state);
+        });
+    }
+}

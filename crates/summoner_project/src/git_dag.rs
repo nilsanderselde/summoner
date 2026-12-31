@@ -325,6 +325,215 @@ pub fn redo(repo: &git2::Repository) -> Result<(), git2::Error> {
     }
 }
 
+/// Summary metadata for a single commit in a disk-backed project Git repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitCommitSummary {
+    pub id: String,
+    pub short_id: String,
+    pub author: String,
+    pub timestamp: i64,
+    pub message: String,
+}
+
+/// Snapshot of local branch and commit history for a disk-backed project Git repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitRepoStatus {
+    pub branch: String,
+    pub branches: Vec<String>,
+    pub commits: Vec<GitCommitSummary>,
+}
+
+/// Inspect an existing Git repository at `project_dir` without creating one.
+pub fn inspect_git_repo(project_dir: &std::path::Path) -> Result<GitRepoStatus, String> {
+    let repo = git2::Repository::open(project_dir).map_err(|e| e.to_string())?;
+
+    let mut branches = Vec::new();
+    let iter = repo
+        .branches(Some(git2::BranchType::Local))
+        .map_err(|e| e.to_string())?;
+    for entry in iter.flatten() {
+        if let Ok(Some(name)) = entry.0.name() {
+            branches.push(name.to_string());
+        }
+    }
+    branches.sort();
+
+    let branch = match repo.head() {
+        Ok(head) if head.is_branch() => head.shorthand().unwrap_or("HEAD").to_string(),
+        Ok(_) => "HEAD (detached)".to_string(),
+        Err(_) => "unborn".to_string(),
+    };
+
+    let mut commits = Vec::new();
+    if let Ok(mut revwalk) = repo.revwalk() {
+        let _ = revwalk.set_sorting(git2::Sort::TIME);
+        if revwalk.push_head().is_ok() {
+            for oid in revwalk.take(50).flatten() {
+                if let Ok(commit) = repo.find_commit(oid) {
+                    let id = oid.to_string();
+                    let short_id = id.chars().take(12).collect();
+                    let author = commit.author().name().unwrap_or("unknown").to_string();
+                    let message = commit
+                        .summary()
+                        .ok()
+                        .flatten()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    commits.push(GitCommitSummary {
+                        id,
+                        short_id,
+                        author,
+                        timestamp: commit.time().seconds(),
+                        message,
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(GitRepoStatus {
+        branch,
+        branches,
+        commits,
+    })
+}
+
+/// Initialize (if needed) and commit `project` to `summoner_session.toml` in `project_dir`.
+pub fn git_commit_session(
+    project_dir: &std::path::Path,
+    project: &ProjectConfig,
+    message: &str,
+) -> Result<String, String> {
+    let repo = open_or_init_repo(project_dir).map_err(|e| e.to_string())?;
+    let trimmed = message.trim();
+    let msg = if trimmed.is_empty() {
+        "Session snapshot"
+    } else {
+        trimmed
+    };
+    let oid = commit_project_state(&repo, project, msg).map_err(|e| e.to_string())?;
+    Ok(oid.to_string().chars().take(12).collect())
+}
+
+/// Create and checkout a local branch at the current HEAD commit.
+pub fn git_create_branch(
+    project_dir: &std::path::Path,
+    branch_name: &str,
+) -> Result<String, String> {
+    let name = branch_name.trim();
+    if name.is_empty() {
+        return Err("Branch name cannot be empty.".to_string());
+    }
+    let repo = git2::Repository::open(project_dir).map_err(|e| e.to_string())?;
+    let head_commit = repo
+        .head()
+        .map_err(|e| e.to_string())?
+        .peel_to_commit()
+        .map_err(|e| e.to_string())?;
+    repo.branch(name, &head_commit, true)
+        .map_err(|e| e.to_string())?;
+    let refname = format!("refs/heads/{name}");
+    repo.set_head(&refname).map_err(|e| e.to_string())?;
+    repo.checkout_head(Some(git2::build::CheckoutBuilder::default().force()))
+        .map_err(|e| e.to_string())?;
+    Ok(name.to_string())
+}
+
+/// Checkout an existing local branch and load `summoner_session.toml` if present.
+pub fn git_checkout_branch(
+    project_dir: &std::path::Path,
+    branch_name: &str,
+) -> Result<Option<ProjectConfig>, String> {
+    let name = branch_name.trim();
+    if name.is_empty() {
+        return Err("Branch name cannot be empty.".to_string());
+    }
+    let repo = git2::Repository::open(project_dir).map_err(|e| e.to_string())?;
+    let branch = repo
+        .find_branch(name, git2::BranchType::Local)
+        .map_err(|e| e.to_string())?;
+    let commit = branch.get().peel_to_commit().map_err(|e| e.to_string())?;
+    let has_session = commit
+        .tree()
+        .map_err(|e| e.to_string())?
+        .get_name("summoner_session.toml")
+        .is_some();
+
+    let refname = format!("refs/heads/{name}");
+    repo.set_head(&refname).map_err(|e| e.to_string())?;
+    let mut checkout_opts = git2::build::CheckoutBuilder::default();
+    checkout_opts.force();
+    if has_session {
+        checkout_opts.path("summoner_session.toml");
+    }
+    repo.checkout_tree(commit.as_object(), Some(&mut checkout_opts))
+        .map_err(|e| e.to_string())?;
+
+    let workdir = repo.workdir().unwrap_or_else(|| repo.path());
+    let session_file = workdir.join("summoner_session.toml");
+    if session_file.exists() {
+        let raw = std::fs::read_to_string(&session_file).map_err(|e| e.to_string())?;
+        let proj = ProjectConfig::migrate_schema(&raw)?;
+        Ok(Some(proj))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Undo the latest Git session commit and parse the resulting `summoner_session.toml`.
+pub fn git_undo_session(project_dir: &std::path::Path) -> Result<ProjectConfig, String> {
+    let repo = git2::Repository::open(project_dir).map_err(|e| e.to_string())?;
+    undo(&repo).map_err(|e| e.to_string())?;
+    let workdir = repo.workdir().unwrap_or_else(|| repo.path());
+    let raw = std::fs::read_to_string(workdir.join("summoner_session.toml"))
+        .map_err(|e| e.to_string())?;
+    ProjectConfig::migrate_schema(&raw)
+}
+
+/// Redo the previously undone Git session commit and parse the resulting `summoner_session.toml`.
+pub fn git_redo_session(project_dir: &std::path::Path) -> Result<ProjectConfig, String> {
+    let repo = git2::Repository::open(project_dir).map_err(|e| e.to_string())?;
+    redo(&repo).map_err(|e| e.to_string())?;
+    let workdir = repo.workdir().unwrap_or_else(|| repo.path());
+    let raw = std::fs::read_to_string(workdir.join("summoner_session.toml"))
+        .map_err(|e| e.to_string())?;
+    ProjectConfig::migrate_schema(&raw)
+}
+
+/// Non-destructively read and parse `summoner_session.toml` from a commit matching `commit_id_prefix`.
+pub fn git_checkout_commit_project(
+    project_dir: &std::path::Path,
+    commit_id_prefix: &str,
+) -> Result<ProjectConfig, String> {
+    let prefix = commit_id_prefix.trim();
+    if prefix.is_empty() {
+        return Err("Commit ID prefix cannot be empty.".to_string());
+    }
+    let repo = git2::Repository::open(project_dir).map_err(|e| e.to_string())?;
+    let mut revwalk = repo.revwalk().map_err(|e| e.to_string())?;
+    let _ = revwalk.set_sorting(git2::Sort::TIME);
+    revwalk.push_head().map_err(|e| e.to_string())?;
+
+    let mut target_oid = None;
+    for oid_res in revwalk {
+        let oid = oid_res.map_err(|e| e.to_string())?;
+        if oid.to_string().starts_with(prefix) {
+            target_oid = Some(oid);
+            break;
+        }
+    }
+    let oid = target_oid.ok_or_else(|| format!("Commit '{prefix}' not found."))?;
+    let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
+    let tree = commit.tree().map_err(|e| e.to_string())?;
+    let entry = tree
+        .get_name("summoner_session.toml")
+        .ok_or_else(|| format!("Commit '{prefix}' has no summoner_session.toml."))?;
+    let blob = repo.find_blob(entry.id()).map_err(|e| e.to_string())?;
+    let raw = std::str::from_utf8(blob.content()).map_err(|e| e.to_string())?;
+    ProjectConfig::migrate_schema(raw)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

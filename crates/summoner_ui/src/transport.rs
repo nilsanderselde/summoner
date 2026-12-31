@@ -36,6 +36,7 @@ pub enum TransportAction {
     Shortcuts,
     LuaScripts,
     AssetManager,
+    HistoryDoctor,
     Open,
     OpenRecent(usize),
     ReloadFromDisk,
@@ -357,6 +358,11 @@ pub fn show(
                     );
                 });
                 ui.separator();
+                if ui.button("History & Project Doctor (F4)...").clicked() {
+                    action = Some(TransportAction::HistoryDoctor);
+                    ui.close_menu();
+                }
+                ui.separator();
                 ui.label(
                     RichText::new("Metadata")
                         .small()
@@ -512,6 +518,16 @@ pub fn show(
                 .clicked()
             {
                 action = Some(TransportAction::LuaScripts);
+            }
+            if ui
+                .add(
+                    egui::Button::new(RichText::new("History").small())
+                        .min_size(egui::vec2(46.0, 24.0)),
+                )
+                .on_hover_text("Git session history, branches & project doctor (F4)")
+                .clicked()
+            {
+                action = Some(TransportAction::HistoryDoctor);
             }
             if ui
                 .add(

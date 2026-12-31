@@ -1016,5 +1016,12 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ReplaceDeviceNodes { target, nodes } => {
             crate::session_devices::replace_device_nodes(project, target, nodes)
         }
+        Command::MigrateProjectSchema => crate::session_doctor::migrate_project_in_place(project),
+        Command::NormalizeProjectOrder => {
+            crate::session_doctor::normalize_project_in_place(project)
+        }
+        Command::RestoreProjectSnapshot(snapshot) => {
+            crate::session_doctor::restore_project_snapshot(project, *snapshot)
+        }
     }
 }

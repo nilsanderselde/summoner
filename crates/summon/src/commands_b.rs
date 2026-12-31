@@ -705,83 +705,10 @@ pub(crate) fn resolve_export_stem_preset(
     })
 }
 
-fn cmp_opt_f64(a: Option<f64>, b: Option<f64>) -> std::cmp::Ordering {
-    match (a, b) {
-        (None, None) => std::cmp::Ordering::Equal,
-        (None, Some(_)) => std::cmp::Ordering::Less,
-        (Some(_), None) => std::cmp::Ordering::Greater,
-        (Some(x), Some(y)) => x.total_cmp(&y),
-    }
-}
-
 /// Deterministically sort tracks, clips, automation lanes, timeline points, and routing tables
 /// without altering semantic ordering.
 pub(crate) fn normalize_project_order(proj: &mut summoner_project::ProjectConfig) {
-    proj.tracks.sort_by_key(|t| t.id);
-    for track in &mut proj.tracks {
-        track.clips.sort_by(|a, b| {
-            a.start_beat
-                .total_cmp(&b.start_beat)
-                .then_with(|| a.clip_name.cmp(&b.clip_name))
-                .then_with(|| a.name.cmp(&b.name))
-                .then_with(|| a.step_division.total_cmp(&b.step_division))
-                .then_with(|| a.steps.len().cmp(&b.steps.len()))
-        });
-    }
-    proj.automation_lanes.sort_by(|a, b| {
-        a.track_id
-            .cmp(&b.track_id)
-            .then_with(|| a.node_idx.cmp(&b.node_idx))
-            .then_with(|| a.param_id.cmp(&b.param_id))
-    });
-    proj.markers.sort_by(|a, b| {
-        a.beat
-            .total_cmp(&b.beat)
-            .then_with(|| a.name.cmp(&b.name))
-            .then_with(|| cmp_opt_f64(a.end_beat, b.end_beat))
-    });
-    proj.transport.tempo_points.sort_by(|a, b| {
-        a.beat
-            .total_cmp(&b.beat)
-            .then_with(|| a.bpm.total_cmp(&b.bpm))
-            .then_with(|| a.curve.cmp(&b.curve))
-            .then_with(|| cmp_opt_f64(a.target_bpm, b.target_bpm))
-            .then_with(|| a.ramp_length_beats.total_cmp(&b.ramp_length_beats))
-    });
-    proj.transport.meter_points.sort_by(|a, b| {
-        a.beat
-            .total_cmp(&b.beat)
-            .then_with(|| a.numerator.cmp(&b.numerator))
-            .then_with(|| a.denominator.cmp(&b.denominator))
-    });
-    proj.transport.key_points.sort_by(|a, b| {
-        a.beat
-            .total_cmp(&b.beat)
-            .then_with(|| a.root_note.cmp(&b.root_note))
-            .then_with(|| a.scale_type.cmp(&b.scale_type))
-    });
-    proj.sidechain_routes.sort_by(|a, b| {
-        a.source_track_id
-            .cmp(&b.source_track_id)
-            .then_with(|| a.dest_track_id.cmp(&b.dest_track_id))
-            .then_with(|| a.dest_node_idx.cmp(&b.dest_node_idx))
-            .then_with(|| a.route_to_aux_input.cmp(&b.route_to_aux_input))
-    });
-    proj.modulation_links.sort_by(|a, b| {
-        a.source_track_id
-            .cmp(&b.source_track_id)
-            .then_with(|| a.dest_track_id.cmp(&b.dest_track_id))
-            .then_with(|| a.dest_node_idx.cmp(&b.dest_node_idx))
-            .then_with(|| a.param_id.cmp(&b.param_id))
-    });
-    proj.midi_mappings.sort_by(|a, b| {
-        a.channel
-            .cmp(&b.channel)
-            .then_with(|| a.cc.cmp(&b.cc))
-            .then_with(|| a.track_id.cmp(&b.track_id))
-            .then_with(|| a.param_id.cmp(&b.param_id))
-            .then_with(|| a.device_name.cmp(&b.device_name))
-    });
+    summoner_project::normalize_project_order(proj);
 }
 
 /// Migrate a raw project TOML string via `ProjectConfig::migrate_schema`,

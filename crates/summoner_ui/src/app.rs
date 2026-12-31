@@ -58,6 +58,8 @@ pub struct App {
     lua_modal: crate::lua_modal::LuaModalState,
     pub(super) show_asset_manager: bool,
     assets_modal: crate::assets_modal::AssetsModalState,
+    pub(super) show_history_doctor: bool,
+    history_modal: crate::history_modal::HistoryModalState,
     export_options: crate::export_settings::ExportOptions,
     audio_settings: AudioEngineSettings,
     cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
@@ -131,6 +133,8 @@ impl App {
             lua_modal: crate::lua_modal::LuaModalState::default(),
             show_asset_manager: false,
             assets_modal: crate::assets_modal::AssetsModalState::default(),
+            show_history_doctor: false,
+            history_modal: crate::history_modal::HistoryModalState::default(),
             export_options: crate::export_settings::ExportOptions::default(),
             audio_settings: AudioEngineSettings::default(),
             cached_audio_devices: None,
@@ -335,6 +339,9 @@ impl App {
             }
             TransportAction::AssetManager => {
                 self.show_asset_manager = !self.show_asset_manager;
+            }
+            TransportAction::HistoryDoctor => {
+                self.show_history_doctor = !self.show_history_doctor;
             }
             TransportAction::NewSession => {
                 let proj = session::starter_project();
@@ -1244,6 +1251,12 @@ impl eframe::App for App {
             &mut self.session,
             &mut self.assets_modal,
             self.selected_track_id,
+        );
+        crate::history_modal::show(
+            ctx,
+            &mut self.show_history_doctor,
+            &mut self.session,
+            &mut self.history_modal,
         );
         if let Some(eact) = crate::export_settings::show(
             ctx,

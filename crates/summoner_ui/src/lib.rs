@@ -18,6 +18,7 @@ mod session_auto;
 mod session_clips;
 mod session_devices;
 mod session_dispatch;
+mod session_doctor;
 mod session_graph;
 mod session_interop;
 mod session_routing;
@@ -46,6 +47,8 @@ mod devices;
 mod export_settings;
 #[cfg(feature = "gui")]
 mod file_dialog;
+#[cfg(feature = "gui")]
+mod history_modal;
 #[cfg(feature = "gui")]
 mod knob;
 #[cfg(feature = "gui")]

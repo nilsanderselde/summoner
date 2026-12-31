@@ -898,6 +898,9 @@ pub enum Command {
     },
 
     // Session
+    MigrateProjectSchema,
+    NormalizeProjectOrder,
+    RestoreProjectSnapshot(Box<ProjectConfig>),
     LoadProject {
         project: Box<ProjectConfig>,
         path: Option<PathBuf>,
