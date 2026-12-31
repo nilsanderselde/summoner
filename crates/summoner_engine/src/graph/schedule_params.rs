@@ -161,7 +161,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             _ => None,
         },
         "GlitchShuffle" => match lower.as_str() {
-            "shuffle_amount" | "amount" => Some(0),
+            "shuffle_amount" | "amount" | "shuffle" => Some(0),
             _ => None,
         },
         "TapeStop" => match lower.as_str() {
@@ -693,6 +693,45 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "saturation_drive" | "drive" => Some(9),
             _ => None,
         },
+        "AutoWah" => match lower.as_str() {
+            "base_freq_hz" | "freq" | "frequency" | "cutoff" => Some(0),
+            "mix" | "dry_wet" => Some(1),
+            "resonance_q" | "resonance" | "q" => Some(2),
+            "sensitivity" => Some(3),
+            "sweep_range_octaves" | "sweep_range" | "range" => Some(4),
+            "drive_db" | "drive" => Some(5),
+            _ => None,
+        },
+        "AutoTune" => match lower.as_str() {
+            "correction_speed" | "speed" => Some(0),
+            "formant_preservation" | "formant" => Some(1),
+            "mix" | "dry_wet" => Some(2),
+            _ => None,
+        },
+        "Vocoder" => match lower.as_str() {
+            "formant_shift" | "formant" => Some(0),
+            "release_ms" | "release" => Some(1),
+            "sibilance_mix" | "sibilance" => Some(2),
+            "freeze" => Some(3),
+            "wet_mix" | "mix" | "dry_wet" => Some(4),
+            _ => None,
+        },
+        "BinauralSpatialPannerNode" => match lower.as_str() {
+            "x" | "pos_x" | "azimuth_x" => Some(0),
+            "y" | "pos_y" | "depth_y" => Some(1),
+            "z" | "pos_z" | "height_z" => Some(2),
+            _ => None,
+        },
+        "SpatialRoomNode" => match lower.as_str() {
+            "rt60" | "decay" => Some(0),
+            "dry_wet" | "mix" => Some(1),
+            "damping" | "damp" => Some(2),
+            "room_width" | "width" => Some(3),
+            "room_depth" | "depth" => Some(4),
+            "early_gain" | "early" => Some(5),
+            "late_gain" | "late" => Some(6),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -772,6 +811,57 @@ mod sprint17_tests {
         assert_eq!(
             resolve_param_id_for_kind(Some("MultiChannelSpectralEqualizerNode"), "band_7_gain"),
             7
+        );
+    }
+
+    #[test]
+    fn sprint18_spatial_vocal_glitch_param_resolution() {
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AutoWah"), "base_freq_hz"),
+            0
+        );
+        assert_eq!(resolve_param_id_for_kind(Some("AutoWah"), "drive_db"), 5);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AutoTune"), "correction_speed"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("AutoTune"), "formant_preservation"),
+            1
+        );
+        assert_eq!(resolve_param_id_for_kind(Some("AutoTune"), "mix"), 2);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("Vocoder"), "formant_shift"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("Vocoder"), "sibilance_mix"),
+            2
+        );
+        assert_eq!(resolve_param_id_for_kind(Some("Vocoder"), "mix"), 4);
+        assert_eq!(
+            resolve_param_id_for_kind(Some("BinauralSpatialPannerNode"), "x"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("BinauralSpatialPannerNode"), "z"),
+            2
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpatialRoomNode"), "rt60"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("SpatialRoomNode"), "late_gain"),
+            6
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("GlitchShuffle"), "shuffle"),
+            0
+        );
+        assert_eq!(
+            resolve_param_id_for_kind(Some("GlitchShuffle"), "shuffle_amount"),
+            0
         );
     }
 }

@@ -86,6 +86,17 @@ impl BinauralSpatialPannerNode {
 
     /// Process a block of mono input into binaural stereo output.
     pub fn process_block(&mut self, input: &[Sample], out_l: &mut [Sample], out_r: &mut [Sample]) {
+        self.process_stereo_inputs(input, None, out_l, out_r);
+    }
+
+    /// Process mono or stereo input summed to binaural stereo output with zero heap allocations.
+    pub fn process_stereo_inputs(
+        &mut self,
+        in_l: &[Sample],
+        in_r: Option<&[Sample]>,
+        out_l: &mut [Sample],
+        out_r: &mut [Sample],
+    ) {
         let az = self.position.azimuth(); // -pi to +pi
         let dist = self.position.distance().max(0.1);
         let head_radius = 0.0875; // meters
@@ -94,7 +105,8 @@ impl BinauralSpatialPannerNode {
         // Interaural Time Difference (ITD) Woodworth formula
         let sin_az = az.sin();
         let itd_seconds = (head_radius / speed_of_sound) * (az.abs() + sin_az.abs());
-        let delay_samples = (itd_seconds * self.sample_rate as f32).clamp(0.0, 50.0);
+        let sr = self.sample_rate.max(8000) as f32;
+        let delay_samples = (itd_seconds * sr).clamp(0.0, 50.0);
 
         // Gain & Interaural Level Difference (ILD)
         let dist_gain = 1.0 / dist.max(0.5);
@@ -112,14 +124,17 @@ impl BinauralSpatialPannerNode {
         } else {
             20000.0
         };
-        let alpha_l = (-2.0 * PI * cutoff_l / self.sample_rate as f32).exp();
-        let alpha_r = (-2.0 * PI * cutoff_r / self.sample_rate as f32).exp();
+        let alpha_l = (-2.0 * PI * cutoff_l / sr).exp();
+        let alpha_r = (-2.0 * PI * cutoff_r / sr).exp();
 
-        let num_frames = input.len().min(out_l.len()).min(out_r.len());
+        let num_frames = in_l.len().min(out_l.len()).min(out_r.len());
         let buf_len = self.left_delay_buf.len();
 
         for i in 0..num_frames {
-            let in_s = input[i];
+            let in_s = match in_r {
+                Some(r) if i < r.len() => 0.5 * (in_l[i] + r[i]),
+                _ => in_l[i],
+            };
             let write_head = (self.delay_head + i) % buf_len;
 
             if az >= 0.0 {
@@ -173,17 +188,37 @@ impl AudioNode for BinauralSpatialPannerNode {
         }
     }
 
-    fn process(
-        &mut self,
-        input: &[&[Sample]],
-        output: &mut [&mut [Sample]],
-        _ctx: &ProcessContext,
-    ) {
-        if input.is_empty() || output.len() < 2 {
+    fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
+        if ctx.sample_rate > 0 {
+            self.sample_rate = ctx.sample_rate;
+        }
+        if input.is_empty() || output.is_empty() {
             return;
         }
-        let (out_l, out_r) = output.split_at_mut(1);
-        self.process_block(input[0], out_l[0], out_r[0]);
+        let in_r = input.get(1).copied();
+        if output.len() >= 2 {
+            let (out_l, out_r) = output.split_at_mut(1);
+            self.process_stereo_inputs(input[0], in_r, out_l[0], out_r[0]);
+        } else {
+            let mut scratch_r = [0.0f32; 64];
+            let total = input[0].len().min(output[0].len());
+            let mut offset = 0;
+            while offset < total {
+                let chunk = (total - offset).min(64);
+                let r_slice = in_r.map(|r| &r[offset.min(r.len())..]);
+                let mut scratch_l = [0.0f32; 64];
+                self.process_stereo_inputs(
+                    &input[0][offset..offset + chunk],
+                    r_slice,
+                    &mut scratch_l[..chunk],
+                    &mut scratch_r[..chunk],
+                );
+                for i in 0..chunk {
+                    output[0][offset + i] = 0.5 * (scratch_l[i] + scratch_r[i]);
+                }
+                offset += chunk;
+            }
+        }
     }
 }
 

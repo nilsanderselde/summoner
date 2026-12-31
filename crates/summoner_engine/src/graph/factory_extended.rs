@@ -255,14 +255,42 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         create: |config, sample_rate| {
             let params = &config.params;
             let mut speaker = summoner_dsp::RotarySpeaker::new(sample_rate);
-            if let Some(&drive) = params.get("drive") {
-                speaker.drive_saturation_db = drive;
+            if let Some(&speed_val) = params.get("speed").filter(|v| v.is_finite()) {
+                let speed = match speed_val.round().clamp(0.0, 2.0) as u8 {
+                    0 => summoner_dsp::RotarySpeed::Chorale,
+                    1 => summoner_dsp::RotarySpeed::Brake,
+                    _ => summoner_dsp::RotarySpeed::Tremolo,
+                };
+                speaker.set_speed(speed);
             }
-            if let Some(&mix) = params.get("mix") {
-                speaker.wet_mix = mix;
+            if let Some(&drive) = params
+                .get("drive")
+                .or_else(|| params.get("drive_saturation_db"))
+                .filter(|v| v.is_finite())
+            {
+                speaker.drive_saturation_db = drive.clamp(0.0, 24.0);
             }
-            if let Some(&bal) = params.get("horn_drum_balance") {
-                speaker.horn_drum_balance_pct = bal;
+            if let Some(&mix) = params
+                .get("mix")
+                .or_else(|| params.get("wet_mix"))
+                .or_else(|| params.get("dry_wet"))
+                .filter(|v| v.is_finite())
+            {
+                speaker.wet_mix = mix.clamp(0.0, 1.0);
+            }
+            if let Some(&bal) = params
+                .get("horn_drum_balance")
+                .or_else(|| params.get("horn_drum_balance_pct"))
+                .filter(|v| v.is_finite())
+            {
+                speaker.horn_drum_balance_pct = bal.clamp(0.0, 100.0);
+            }
+            if let Some(&spread) = params
+                .get("mic_spread_deg")
+                .or_else(|| params.get("mic_spread"))
+                .filter(|v| v.is_finite())
+            {
+                speaker.mic_spread_deg = spread.clamp(0.0, 180.0);
             }
             Box::new(summoner_dsp::RotarySpeakerNode { speaker })
         },
@@ -938,8 +966,15 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             if dirty {
                 node.plate.update_parameters();
             }
-            if let Some(&v) = config.params.get("wet_mix") {
-                node.plate.wet_mix = v.clamp(0.0, 1.0);
+            if let Some(&v) = config
+                .params
+                .get("wet_mix")
+                .or_else(|| config.params.get("mix"))
+                .or_else(|| config.params.get("dry_wet"))
+            {
+                if v.is_finite() {
+                    node.plate.wet_mix = v.clamp(0.0, 1.0);
+                }
             }
             if let Some(&v) = config.params.get("stereo_width") {
                 node.plate.stereo_width = v.clamp(0.0, 1.0);

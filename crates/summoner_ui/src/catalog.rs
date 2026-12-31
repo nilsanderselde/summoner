@@ -437,6 +437,111 @@ pub const QUICK_EFFECTS: &[DevicePreset] = &[
         label: "NAM Neural Amp",
         category: DeviceCategory::Effect,
     },
+    DevicePreset {
+        kind: "ConvolutionReverb",
+        label: "Convolution Reverb",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "PlateTank",
+        label: "Plate Reverb",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "SpringLattice",
+        label: "Spring Reverb",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "SpatialRoomNode",
+        label: "3D Spatial Room",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "BinauralSpatialPannerNode",
+        label: "3D Binaural Panner",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "RotarySpeakerNode",
+        label: "Rotary Speaker",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "EffectFlanger",
+        label: "Through-Zero Flanger",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "AutoWah",
+        label: "Envelope Auto-Wah",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "FormantMorphFilterNode",
+        label: "Formant Morph",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "SpectralFreezeNode",
+        label: "Spectral Freeze",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "Vocoder",
+        label: "16-Band Vocoder",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "AutoTune",
+        label: "Scale Auto-Tune",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "VocalPitchFormantCorrectorNode",
+        label: "Vocal Pitch/Formant",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "PitchShifterNode",
+        label: "Pitch Shifter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "FrequencyShifter",
+        label: "Frequency Shifter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "RingModulator",
+        label: "Ring Modulator",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "GlitchGate",
+        label: "Glitch Chopper",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "GlitchStutter",
+        label: "Beat Stutter",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "GlitchShuffle",
+        label: "Micro Shuffle",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "TapeStop",
+        label: "Tape Stop",
+        category: DeviceCategory::Effect,
+    },
+    DevicePreset {
+        kind: "AudioReverse",
+        label: "Reverse Buffer",
+        category: DeviceCategory::Effect,
+    },
 ];
 
 /// Category tabs for browsing all registered `NodeFactory` devices.
@@ -525,6 +630,7 @@ impl DeviceBrowserFilter {
                     || low.contains("formant")
                     || low.contains("wah")
                     || low.contains("comb")
+                    || low.contains("vocoder")
             }
             DeviceBrowserFilter::Dynamics => {
                 low.contains("comp")
@@ -552,6 +658,9 @@ impl DeviceBrowserFilter {
                     || low.contains("spectralfreeze")
                     || low.contains("shifter")
                     || low.contains("ringmod")
+                    || low.contains("autotune")
+                    || low.contains("pitch")
+                    || low.contains("reverse")
             }
             DeviceBrowserFilter::Drive => {
                 low.contains("dist")
@@ -897,9 +1006,71 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("mix".to_string(), 0.5);
         }
         "RotarySpeakerNode" => {
+            m.insert("speed".to_string(), 0.0);
             m.insert("drive".to_string(), 3.0);
             m.insert("horn_drum_balance".to_string(), 50.0);
+            m.insert("mic_spread_deg".to_string(), 120.0);
             m.insert("mix".to_string(), 1.0);
+        }
+        "ConvolutionReverb" => {
+            m.insert("mix".to_string(), 0.3);
+        }
+        "SpatialRoomNode" => {
+            m.insert("rt60".to_string(), 1.8);
+            m.insert("mix".to_string(), 0.45);
+            m.insert("damping".to_string(), 0.45);
+            m.insert("room_width".to_string(), 8.0);
+            m.insert("room_depth".to_string(), 10.0);
+            m.insert("early_gain".to_string(), 0.8);
+            m.insert("late_gain".to_string(), 0.5);
+        }
+        "BinauralSpatialPannerNode" => {
+            m.insert("x".to_string(), 0.0);
+            m.insert("y".to_string(), 1.5);
+            m.insert("z".to_string(), 0.0);
+        }
+        "AutoWah" => {
+            m.insert("base_freq_hz".to_string(), 280.0);
+            m.insert("mix".to_string(), 1.0);
+            m.insert("resonance_q".to_string(), 4.5);
+            m.insert("sensitivity".to_string(), 1.0);
+            m.insert("sweep_range_octaves".to_string(), 3.0);
+            m.insert("drive_db".to_string(), 3.0);
+        }
+        "AutoTune" => {
+            m.insert("correction_speed".to_string(), 0.8);
+            m.insert("formant_preservation".to_string(), 1.0);
+            m.insert("mix".to_string(), 1.0);
+        }
+        "Vocoder" => {
+            m.insert("formant_shift".to_string(), 0.0);
+            m.insert("release_ms".to_string(), 45.0);
+            m.insert("sibilance_mix".to_string(), 0.25);
+            m.insert("freeze".to_string(), 0.0);
+            m.insert("mix".to_string(), 1.0);
+        }
+        "VocalPitchFormantCorrectorNode" => {
+            m.insert("correction_speed".to_string(), 0.8);
+            m.insert("formant_shift".to_string(), 1.0);
+        }
+        "GlitchGate" => {
+            m.insert("rate_hz".to_string(), 8.0);
+            m.insert("pulse_width".to_string(), 0.5);
+        }
+        "GlitchStutter" => {
+            m.insert("active".to_string(), 0.0);
+            m.insert("stutter_len_frames".to_string(), 512.0);
+        }
+        "GlitchShuffle" => {
+            m.insert("shuffle_amount".to_string(), 0.3);
+        }
+        "TapeStop" => {
+            m.insert("active".to_string(), 0.0);
+            m.insert("stop_time_sec".to_string(), 0.5);
+            m.insert("start_time_sec".to_string(), 0.5);
+        }
+        "AudioReverse" => {
+            m.insert("block_size".to_string(), 512.0);
         }
         "RingModulator" => {
             m.insert("freq".to_string(), 100.0);
@@ -1065,6 +1236,7 @@ pub fn device_supports_sample_bank(kind: &str) -> bool {
             | "SliceSampler"
             | "GranularCloudNode"
             | "SamplerNode"
+            | "ConvolutionReverb"
     )
 }
 

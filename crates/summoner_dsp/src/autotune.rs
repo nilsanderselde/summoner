@@ -136,6 +136,11 @@ impl AudioNode for AutoTuneNode {
             match id {
                 0 => self.correction_speed = value.clamp(0.0, 1.0),
                 1 => self.formant_preservation = value >= 0.5,
+                2 => {
+                    let mix = value.clamp(0.0, 1.0);
+                    self.pitch_shifter.mix = mix;
+                    self.pitch_shifter_r.mix = mix;
+                }
                 _ => {}
             }
         }
@@ -145,7 +150,7 @@ impl AudioNode for AutoTuneNode {
         if output.is_empty() || input.is_empty() {
             return;
         }
-        let sample_rate = ctx.sample_rate as f32;
+        let sample_rate = ctx.sample_rate.max(8000) as f32;
         let len = input[0].len().min(output[0].len());
         if len == 0 {
             return;
@@ -182,6 +187,10 @@ impl SignalProcessor for AutoTuneNode {
         "AutoTuneNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -203,5 +212,49 @@ mod tests {
         assert_eq!(node.snap_to_target(61), 60); // C#4 -> C4
         assert_eq!(node.snap_to_target(63), 64); // D#4 -> E4
         assert_eq!(node.snap_to_target(67), 67); // G4 -> G4
+    }
+
+    #[test]
+    fn test_autotune_set_param_and_zero_alloc() {
+        use summoner_core::allocator::AllocGuard;
+        use summoner_core::node::NodeEvent;
+
+        let mut node = AutoTuneNode::default();
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let in_l: Vec<f32> = (0..256)
+            .map(|i| (2.0 * std::f32::consts::PI * 270.0 * i as f32 / 48_000.0).sin() * 0.5)
+            .collect();
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+        {
+            let _guard = AllocGuard::new();
+            SignalProcessor::handle_event(
+                &mut node,
+                &NodeEvent::SetParam { id: 0, value: 0.9 },
+                &ctx,
+            );
+            SignalProcessor::handle_event(
+                &mut node,
+                &NodeEvent::SetParam { id: 1, value: 0.0 },
+                &ctx,
+            );
+            SignalProcessor::handle_event(
+                &mut node,
+                &NodeEvent::SetParam { id: 2, value: 0.75 },
+                &ctx,
+            );
+            SignalProcessor::process_block(
+                &mut node,
+                &[&in_l[..]],
+                &mut [&mut out_l[..], &mut out_r[..]],
+                &ctx,
+            );
+        }
+        assert!((node.correction_speed - 0.9).abs() < 1e-6);
+        assert!(!node.formant_preservation);
+        assert!((node.pitch_shifter.mix - 0.75).abs() < 1e-6);
+        assert!((node.pitch_shifter_r.mix - 0.75).abs() < 1e-6);
+        assert!(out_l.iter().all(|s| s.is_finite()));
+        assert!(out_r.iter().all(|s| s.is_finite()));
     }
 }

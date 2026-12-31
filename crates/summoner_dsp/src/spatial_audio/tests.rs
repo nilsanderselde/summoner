@@ -195,3 +195,47 @@ fn test_continuous_spatial_panner_doppler_3d_360_degree_panning() {
     assert!(interleaved.iter().all(|&s| (-1.0..=1.0).contains(&s)));
     assert!(interleaved.iter().any(|&s| s.abs() > 0.0));
 }
+
+#[test]
+fn test_binaural_spatial_panner_itd_ild_and_stereo_input_zero_alloc() {
+    use summoner_core::node::NodeEvent;
+
+    let mut panner = BinauralSpatialPannerNode::new(48_000);
+    let ctx = ProcessContext::new(48_000, 120.0, 0);
+    let zeros = [0.0f32; 128];
+    let right_only = [0.6f32; 128];
+    let mut out_l = [0.0f32; 128];
+    let mut out_r = [0.0f32; 128];
+    let mut out_l_left = [0.0f32; 128];
+    let mut out_r_left = [0.0f32; 128];
+
+    {
+        let _guard = AllocGuard::new();
+        // Pan hard right: x = 3.0, y = 1.0, z = 0.0
+        panner.handle_event(&NodeEvent::SetParam { id: 0, value: 3.0 }, &ctx);
+        panner.handle_event(&NodeEvent::SetParam { id: 1, value: 1.0 }, &ctx);
+        panner.handle_event(&NodeEvent::SetParam { id: 2, value: 0.0 }, &ctx);
+        // Feed R-only stereo input to verify stereo summing works.
+        panner.process(
+            &[&zeros[..], &right_only[..]],
+            &mut [&mut out_l[..], &mut out_r[..]],
+            &ctx,
+        );
+
+        // Pan hard left: x = -3.0
+        panner.handle_event(&NodeEvent::SetParam { id: 0, value: -3.0 }, &ctx);
+        panner.process(
+            &[&zeros[..], &right_only[..]],
+            &mut [&mut out_l_left[..], &mut out_r_left[..]],
+            &ctx,
+        );
+    }
+
+    let rms_r_pos_l: f32 = (out_l.iter().map(|s| s * s).sum::<f32>() / 128.0).sqrt();
+    let rms_r_pos_r: f32 = (out_r.iter().map(|s| s * s).sum::<f32>() / 128.0).sqrt();
+    assert!(rms_r_pos_r > rms_r_pos_l && rms_r_pos_r > 0.05);
+
+    let rms_l_pos_l: f32 = (out_l_left.iter().map(|s| s * s).sum::<f32>() / 128.0).sqrt();
+    let rms_l_pos_r: f32 = (out_r_left.iter().map(|s| s * s).sum::<f32>() / 128.0).sqrt();
+    assert!(rms_l_pos_l > rms_l_pos_r && rms_l_pos_l > 0.05);
+}

@@ -783,6 +783,22 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                 if catalog::device_supports_sample_bank(&node.kind) {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 4.0;
+                                        let is_ir = node.kind == "ConvolutionReverb";
+                                        let default_lbl = if is_ir {
+                                            "Built-in Hall IR"
+                                        } else {
+                                            "Built-in Bank"
+                                        };
+                                        let hover_lbl = if is_ir {
+                                            "Load impulse response (.wav / .flac / .ogg / .mp3)"
+                                        } else {
+                                            "Load .sfz / .sf2 / .wav / .flac bank"
+                                        };
+                                        let clear_lbl = if is_ir {
+                                            "Revert to built-in hall IR"
+                                        } else {
+                                            "Revert to built-in sample bank"
+                                        };
                                         let bank_label = node
                                             .plugin_state
                                             .as_ref()
@@ -791,13 +807,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                                     .file_name()
                                                     .and_then(|n| n.to_str())
                                             })
-                                            .unwrap_or("Built-in Bank");
+                                            .unwrap_or(default_lbl);
                                         ui.label(
                                             RichText::new(bank_label).small().color(pal.text_muted),
                                         );
                                         if ui
                                             .small_button("Load...")
-                                            .on_hover_text("Load .sfz / .sf2 / .wav / .flac bank")
+                                            .on_hover_text(hover_lbl)
                                             .clicked()
                                         {
                                             if let Some(path) =
@@ -813,7 +829,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                                         if node.plugin_state.is_some()
                                             && ui
                                                 .small_button("x")
-                                                .on_hover_text("Revert to built-in sample bank")
+                                                .on_hover_text(clear_lbl)
                                                 .clicked()
                                         {
                                             session.apply(Command::SetDeviceSamplePath {

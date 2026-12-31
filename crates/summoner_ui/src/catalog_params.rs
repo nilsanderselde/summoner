@@ -30,6 +30,20 @@ pub fn param_spec(name: &str) -> ParamSpec {
             logarithmic: false,
             unit: "Hz",
         }
+    } else if lower == "rate_hz" {
+        ParamSpec {
+            min: 0.1,
+            max: 40.0,
+            logarithmic: true,
+            unit: "Hz",
+        }
+    } else if lower == "base_freq_hz" {
+        ParamSpec {
+            min: 60.0,
+            max: 4000.0,
+            logarithmic: true,
+            unit: "Hz",
+        }
     } else if lower == "freq"
         || lower == "frequency"
         || lower == "cutoff"
@@ -133,6 +147,12 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "portamento"
             | "isp_protection"
             | "master_dry_wet"
+            | "correction_speed"
+            | "formant_preservation"
+            | "sibilance_mix"
+            | "pulse_width"
+            | "active"
+            | "shuffle_amount"
     ) {
         ParamSpec {
             min: 0.0,
@@ -472,6 +492,90 @@ pub fn param_spec(name: &str) -> ParamSpec {
             logarithmic: false,
             unit: "",
         }
+    } else if lower == "speed" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "mic_spread_deg" {
+        ParamSpec {
+            min: 0.0,
+            max: 180.0,
+            logarithmic: false,
+            unit: "deg",
+        }
+    } else if lower == "rt60" {
+        ParamSpec {
+            min: 0.1,
+            max: 20.0,
+            logarithmic: true,
+            unit: "s",
+        }
+    } else if lower == "room_width" || lower == "room_depth" {
+        ParamSpec {
+            min: 2.0,
+            max: 50.0,
+            logarithmic: false,
+            unit: "m",
+        }
+    } else if lower == "early_gain" || lower == "late_gain" || lower == "sensitivity" {
+        ParamSpec {
+            min: 0.0,
+            max: 2.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "x" || lower == "y" || lower == "z" {
+        ParamSpec {
+            min: -20.0,
+            max: 20.0,
+            logarithmic: false,
+            unit: "m",
+        }
+    } else if lower == "resonance_q" {
+        ParamSpec {
+            min: 0.5,
+            max: 12.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "sweep_range_octaves" {
+        ParamSpec {
+            min: 0.5,
+            max: 6.0,
+            logarithmic: false,
+            unit: "oct",
+        }
+    } else if lower == "drive_db" {
+        ParamSpec {
+            min: 0.0,
+            max: 24.0,
+            logarithmic: false,
+            unit: "dB",
+        }
+    } else if lower == "stutter_len_frames" {
+        ParamSpec {
+            min: 64.0,
+            max: 4095.0,
+            logarithmic: false,
+            unit: "smp",
+        }
+    } else if lower == "block_size" {
+        ParamSpec {
+            min: 64.0,
+            max: 2048.0,
+            logarithmic: false,
+            unit: "smp",
+        }
+    } else if lower == "stop_time_sec" || lower == "start_time_sec" {
+        ParamSpec {
+            min: 0.05,
+            max: 5.0,
+            logarithmic: true,
+            unit: "s",
+        }
     } else if lower.contains("db")
         || lower.starts_with("threshold")
         || lower.ends_with("_threshold")
@@ -681,7 +785,46 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "reverse_probability",
             "stereo_spread",
         ],
-        "RotarySpeakerNode" => &["drive", "horn_drum_balance", "mix"],
+        "RotarySpeakerNode" => &[
+            "speed",
+            "drive",
+            "horn_drum_balance",
+            "mic_spread_deg",
+            "mix",
+        ],
+        "ConvolutionReverb" => &["mix"],
+        "SpatialRoomNode" => &[
+            "rt60",
+            "mix",
+            "damping",
+            "room_width",
+            "room_depth",
+            "early_gain",
+            "late_gain",
+        ],
+        "BinauralSpatialPannerNode" => &["x", "y", "z"],
+        "AutoWah" => &[
+            "base_freq_hz",
+            "mix",
+            "resonance_q",
+            "sensitivity",
+            "sweep_range_octaves",
+            "drive_db",
+        ],
+        "AutoTune" => &["correction_speed", "formant_preservation", "mix"],
+        "Vocoder" => &[
+            "formant_shift",
+            "release_ms",
+            "sibilance_mix",
+            "freeze",
+            "mix",
+        ],
+        "VocalPitchFormantCorrectorNode" => &["correction_speed", "formant_shift"],
+        "GlitchGate" => &["rate_hz", "pulse_width"],
+        "GlitchStutter" => &["active", "stutter_len_frames"],
+        "GlitchShuffle" => &["shuffle_amount"],
+        "TapeStop" => &["active", "stop_time_sec", "start_time_sec"],
+        "AudioReverse" => &["block_size"],
         "RingModulator" => &["freq", "waveform"],
         "FrequencyShifter" => &["freq"],
         "PitchShifterNode" => &["semitones", "mix"],

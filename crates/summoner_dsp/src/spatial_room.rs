@@ -367,6 +367,10 @@ impl SignalProcessor for SpatialRoomNode {
         "SpatialRoomNode"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],
@@ -511,8 +515,19 @@ impl AudioNode for SpatialRoomNode {
                 return;
             }
             match id {
-                0 => self.set_rt60(value.clamp(0.05, 10.0)),
+                0 => self.set_rt60(value.clamp(0.1, 20.0)),
                 1 => self.dry_wet = value.clamp(0.0, 1.0),
+                2 => self.damping = value.clamp(0.0, 0.98),
+                3 => {
+                    let w = value.clamp(2.0, 50.0);
+                    self.set_room_dimensions(w, self.room_depth, self.room_height);
+                }
+                4 => {
+                    let d = value.clamp(2.0, 50.0);
+                    self.set_room_dimensions(self.room_width, d, self.room_height);
+                }
+                5 => self.early_gain = value.clamp(0.0, 2.0),
+                6 => self.late_gain = value.clamp(0.0, 2.0),
                 _ => {}
             }
         }
@@ -584,5 +599,45 @@ mod tests {
         }
 
         assert!(out_l.iter().any(|s| *s != 0.0));
+    }
+
+    #[test]
+    fn test_spatial_room_extended_set_param_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+
+        let mut room = SpatialRoomNode::new(48_000);
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let in_l = [0.2f32; 128];
+        let in_r = [0.2f32; 128];
+        let mut out_l = [0.0f32; 128];
+        let mut out_r = [0.0f32; 128];
+        {
+            let _guard = AllocGuard::new();
+            for (id, value) in [
+                (0, 3.2),
+                (1, 0.75),
+                (2, 0.6),
+                (3, 14.0),
+                (4, 18.0),
+                (5, 1.1),
+                (6, 0.9),
+            ] {
+                SignalProcessor::handle_event(&mut room, &NodeEvent::SetParam { id, value }, &ctx);
+            }
+            room.process_block(
+                &[&in_l[..], &in_r[..]],
+                &mut [&mut out_l[..], &mut out_r[..]],
+                &ctx,
+            );
+        }
+        assert!((room.rt60_seconds - 3.2).abs() < 1e-5);
+        assert!((room.dry_wet - 0.75).abs() < 1e-5);
+        assert!((room.damping - 0.6).abs() < 1e-5);
+        assert!((room.room_width - 14.0).abs() < 1e-5);
+        assert!((room.room_depth - 18.0).abs() < 1e-5);
+        assert!((room.early_gain - 1.1).abs() < 1e-5);
+        assert!((room.late_gain - 0.9).abs() < 1e-5);
+        assert!(out_l.iter().all(|s| s.is_finite()));
+        assert!(out_r.iter().all(|s| s.is_finite()));
     }
 }

@@ -336,6 +336,35 @@ impl ConvolutionReverbNode {
         }
     }
 
+    /// Generate a deterministic, ear-safe ~42 ms early-reflection + hall tail impulse response.
+    pub fn default_hall_ir(sample_rate: u32) -> Vec<f32> {
+        let len = (sample_rate.max(8000) as usize / 24).clamp(256, 2048);
+        let mut ir = vec![0.0f32; len];
+        let mut state: u32 = 0x517C_C1B7;
+        for (k, sample) in ir.iter_mut().enumerate() {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let white = ((state >> 9) as f32 / ((1u32 << 23) as f32)) * 2.0 - 1.0;
+            let t = k as f32 / len as f32;
+            let env = (-t * 5.2).exp();
+            *sample = white * env * 0.25;
+        }
+        // Distinct early reflections for realistic chamber depth.
+        for &(frac, gain) in &[(0.04, 0.34), (0.09, -0.26), (0.17, 0.21), (0.29, -0.15)] {
+            let idx = ((len as f32 * frac) as usize).min(len - 1);
+            ir[idx] += gain;
+        }
+        ir[0] = 0.55;
+        // Energy-normalize tail (excluding direct tap) so RMS stays ear-safe.
+        let energy: f32 = ir.iter().map(|s| s * s).sum();
+        if energy > 1.0 {
+            let scale = 1.0 / energy.sqrt();
+            for s in &mut ir {
+                *s *= scale;
+            }
+        }
+        ir
+    }
+
     pub fn process_sample(&mut self, input: f32) -> f32 {
         self.process_stereo_sample(input, input).0
     }
@@ -476,6 +505,37 @@ mod tests {
         assert_eq!(out2, 0.5);
         let out3 = conv.process_sample(0.0);
         assert_eq!(out3, 0.25);
+    }
+
+    #[test]
+    fn test_convolution_reverb_default_hall_ir_and_zero_alloc() {
+        use summoner_core::allocator::AllocGuard;
+
+        let ir = ConvolutionReverbNode::default_hall_ir(48_000);
+        assert!(ir.len() >= 256 && ir.len() <= 2048);
+        let mut conv = ConvolutionReverbNode::new(ir, 0.35);
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+        let mut in_l = [0.0f32; 256];
+        let mut in_r = [0.0f32; 256];
+        in_l[0] = 1.0;
+        in_r[0] = 0.8;
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+        {
+            let _guard = AllocGuard::new();
+            conv.process_block(
+                &[&in_l[..], &in_r[..]],
+                &mut [&mut out_l[..], &mut out_r[..]],
+                &ctx,
+            );
+        }
+        let tail_energy: f32 = out_l[10..].iter().map(|s| s.abs()).sum();
+        assert!(
+            tail_energy > 0.05,
+            "expected rich IR tail, got {tail_energy}"
+        );
+        assert!(out_l.iter().all(|s| s.is_finite()));
+        assert!(out_r.iter().all(|s| s.is_finite()));
     }
 
     #[test]
