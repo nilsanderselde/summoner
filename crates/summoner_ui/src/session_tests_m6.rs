@@ -254,3 +254,157 @@ fn sprint28_project_doctor_dag_and_git_branches_roundtrip() {
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn sprint29_acoustic_articulation_gestures_and_audible_graph_runner() {
+    use crate::session_articulation::{AcousticFamily, ArticulationGesturePreset};
+    use summoner_core::node::ProcessContext;
+    use summoner_engine::GraphRunner;
+    use summoner_project::schema::ProjectConfig;
+
+    let mut proj = ProjectConfig {
+        name: "Acoustic Ensemble".to_string(),
+        ..Default::default()
+    };
+    proj.transport.sample_rate = 48_000;
+    proj.transport.bpm = 120.0;
+
+    let mut s = Session::new(proj, None);
+    let specs = [
+        (
+            "Violin",
+            "Violin",
+            69.0,
+            AcousticFamily::BowedStrings,
+            ArticulationGesturePreset::StringsPonticelloSweep,
+            "bow_position",
+        ),
+        (
+            "Clarinet",
+            "Clarinet",
+            62.0,
+            AcousticFamily::Woodwinds,
+            ArticulationGesturePreset::WoodwindDoubleTongue,
+            "blowing_pressure",
+        ),
+        (
+            "Piano",
+            "ConcertGrandPiano",
+            60.0,
+            AcousticFamily::GrandPiano,
+            ArticulationGesturePreset::PianoChopinNocturne,
+            "sustain_pedal",
+        ),
+        (
+            "Guitar",
+            "AcousticGuitar",
+            55.0,
+            AcousticFamily::PluckedStrings,
+            ArticulationGesturePreset::PluckPalmMute,
+            "palm_mute",
+        ),
+        (
+            "Organ",
+            "PipeOrgan",
+            48.0,
+            AcousticFamily::PipeOrgan,
+            ArticulationGesturePreset::OrganGothicCrescendo,
+            "cutup_ratio",
+        ),
+    ];
+
+    let mut track_ids = Vec::new();
+    for (label, kind, note, family, preset, check_key) in specs {
+        assert_eq!(AcousticFamily::detect(Some(kind)), Some(family));
+        assert!(s.apply(Command::AddTrack {
+            name: label.to_string(),
+            instrument: kind.to_string(),
+        }));
+        let tid = s.project.tracks.last().unwrap().id;
+        track_ids.push(tid);
+        assert!(s.apply(Command::AddClip {
+            track_id: tid,
+            start_beat: 0.0,
+            steps: 16,
+            step_division: 0.25,
+        }));
+        for step_idx in [0, 4, 8, 12] {
+            s.apply(Command::SetStepActive {
+                track_id: tid,
+                clip_idx: 0,
+                step_idx,
+                active: true,
+            });
+            s.apply(Command::SetStepNote {
+                track_id: tid,
+                clip_idx: 0,
+                step_idx,
+                note,
+            });
+        }
+        assert!(s.apply(Command::ApplyArticulationGesture {
+            track_id: tid,
+            clip_idx: 0,
+            preset,
+        }));
+        let clip = super::track_clip(s.project.tracks.last().unwrap(), 0).unwrap();
+        let vals: Vec<f32> = clip
+            .steps
+            .iter()
+            .map(|st| *st.param_locks.get(check_key).expect("param lock present"))
+            .collect();
+        assert_eq!(vals.len(), 16);
+        assert!(
+            vals.iter().all(|v| v.is_finite()),
+            "{label} {check_key} non-finite"
+        );
+        let min_v = vals.iter().copied().fold(f32::INFINITY, f32::min);
+        let max_v = vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            max_v > min_v || preset == ArticulationGesturePreset::OrganGothicCrescendo,
+            "{label} {check_key} should vary across clip steps ({min_v}..={max_v})"
+        );
+    }
+
+    // Preserve fx.* lock when clearing articulation locks, and verify undo restores them
+    let violin_id = track_ids[0];
+    s.apply(Command::SetStepParamLock {
+        track_id: violin_id,
+        clip_idx: 0,
+        step_idx: 0,
+        param: "fx.glide".to_string(),
+        value: Some(0.5),
+    });
+    assert!(s.apply(Command::ClearClipArticulationLocks {
+        track_id: violin_id,
+        clip_idx: 0,
+    }));
+    let v_clip = super::track_clip(&s.project.tracks[0], 0).unwrap();
+    assert!(!v_clip.steps[0].param_locks.contains_key("bow_position"));
+    assert_eq!(v_clip.steps[0].param_locks.get("fx.glide"), Some(&0.5));
+    assert!(s.undo());
+    let v_clip_restored = super::track_clip(&s.project.tracks[0], 0).unwrap();
+    assert!(v_clip_restored.steps[0]
+        .param_locks
+        .contains_key("bow_position"));
+
+    // Verify audible finite output from all 5 physical-modeling instruments in GraphRunner
+    let mut runner = GraphRunner::new(&s.project);
+    let mut out_l = vec![0.0f32; 512];
+    let mut out_r = vec![0.0f32; 512];
+    let mut peak = 0.0f32;
+    for blk in 0..24u64 {
+        out_l.fill(0.0);
+        out_r.fill(0.0);
+        let ctx = ProcessContext::new(48_000, 120.0, blk * 512);
+        runner.process_block(512, &ctx, &mut [&mut out_l, &mut out_r]);
+        for (&l, &r) in out_l.iter().zip(out_r.iter()) {
+            assert!(l.is_finite() && r.is_finite(), "non-finite sample");
+            peak = peak.max(l.abs().max(r.abs()));
+        }
+    }
+    assert!(
+        peak > 1e-4,
+        "expected audible acoustic ensemble output, got peak={peak}"
+    );
+}

@@ -1127,3 +1127,78 @@ fn sprint28_history_and_project_doctor_modal_renders_cleanly() {
         });
     }
 }
+
+#[test]
+fn sprint29_piano_roll_articulation_matrix_and_expr_lane_render_cleanly() {
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        use crate::command::Command;
+        let mut session = Session::new(starter_project(), None);
+        session.apply(Command::AddTrack {
+            name: "Solo Violin".to_string(),
+            instrument: "Violin".to_string(),
+        });
+        let tid = session.project.tracks.last().unwrap().id;
+        session.apply(Command::AddClip {
+            track_id: tid,
+            start_beat: 0.0,
+            steps: 16,
+            step_division: 0.25,
+        });
+        session.apply(Command::SetStepActive {
+            track_id: tid,
+            clip_idx: 0,
+            step_idx: 0,
+            active: true,
+        });
+        session.apply(Command::ApplyArticulationGesture {
+            track_id: tid,
+            clip_idx: 0,
+            preset: crate::session_articulation::ArticulationGesturePreset::StringsPonticelloSweep,
+        });
+        let clip = crate::session::track_clip(session.project.tracks.last().unwrap(), 0)
+            .unwrap()
+            .clone();
+        let mut base_octave = 4;
+        let mut scale_fold = false;
+        let mut paint_state = None;
+        let mut audition_note = None;
+
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::piano_roll::show(
+                        ui,
+                        &mut session,
+                        crate::piano_roll::PianoRollCtx {
+                            track_id: tid,
+                            clip_idx: 0,
+                            clip: &clip,
+                            track_color: egui::Color32::LIGHT_BLUE,
+                            track_instrument_kind: Some("Violin"),
+                            root_note: 0,
+                            scale_type: "Minor",
+                            playhead_step: Some(0),
+                            base_octave: &mut base_octave,
+                            scale_fold: &mut scale_fold,
+                            paint_state: &mut paint_state,
+                            audition_note: &mut audition_note,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}

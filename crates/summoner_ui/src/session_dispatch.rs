@@ -1016,6 +1016,16 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ReplaceDeviceNodes { target, nodes } => {
             crate::session_devices::replace_device_nodes(project, target, nodes)
         }
+        Command::ApplyArticulationGesture {
+            track_id,
+            clip_idx,
+            preset,
+        } => crate::session_articulation::apply_articulation_gesture(
+            project, track_id, clip_idx, preset,
+        ),
+        Command::ClearClipArticulationLocks { track_id, clip_idx } => {
+            crate::session_articulation::clear_articulation_locks(project, track_id, clip_idx)
+        }
         Command::MigrateProjectSchema => crate::session_doctor::migrate_project_in_place(project),
         Command::NormalizeProjectOrder => {
             crate::session_doctor::normalize_project_in_place(project)

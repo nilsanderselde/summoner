@@ -12,6 +12,7 @@ pub mod catalog_params;
 pub mod command;
 pub mod patterns;
 pub mod session;
+mod session_articulation;
 mod session_assets;
 mod session_audio_ops;
 mod session_auto;

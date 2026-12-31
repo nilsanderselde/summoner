@@ -898,6 +898,15 @@ pub enum Command {
     },
 
     // Session
+    ApplyArticulationGesture {
+        track_id: u64,
+        clip_idx: usize,
+        preset: crate::session_articulation::ArticulationGesturePreset,
+    },
+    ClearClipArticulationLocks {
+        track_id: u64,
+        clip_idx: usize,
+    },
     MigrateProjectSchema,
     NormalizeProjectOrder,
     RestoreProjectSnapshot(Box<ProjectConfig>),

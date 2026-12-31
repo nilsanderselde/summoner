@@ -932,23 +932,30 @@ fn show_clip_editor(ui: &mut Ui, session: &mut Session, params: &mut SequencerPa
                 audition_note: params.audition_note,
             },
         ),
-        SeqEditMode::PianoRoll => piano_roll::show(
-            ui,
-            session,
-            PianoRollCtx {
-                track_id,
-                clip_idx,
-                clip: &clip_snapshot,
-                track_color: t_col,
-                root_note,
-                scale_type: &scale_type,
-                playhead_step,
-                base_octave: params.piano_roll_octave,
-                scale_fold: params.piano_roll_fold,
-                paint_state: params.paint_state,
-                audition_note: params.audition_note,
-            },
-        ),
+        SeqEditMode::PianoRoll => {
+            let track_instrument_kind = session.project.tracks[t_idx]
+                .nodes
+                .first()
+                .map(|n| n.kind.clone());
+            piano_roll::show(
+                ui,
+                session,
+                PianoRollCtx {
+                    track_id,
+                    clip_idx,
+                    clip: &clip_snapshot,
+                    track_color: t_col,
+                    track_instrument_kind: track_instrument_kind.as_deref(),
+                    root_note,
+                    scale_type: &scale_type,
+                    playhead_step,
+                    base_octave: params.piano_roll_octave,
+                    scale_fold: params.piano_roll_fold,
+                    paint_state: params.paint_state,
+                    audition_note: params.audition_note,
+                },
+            );
+        }
         SeqEditMode::Automation => automation_view::show(
             ui,
             session,

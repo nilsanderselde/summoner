@@ -22,6 +22,7 @@ pub struct PianoRollCtx<'a> {
     pub clip_idx: usize,
     pub clip: &'a SequenceConfig,
     pub track_color: Color32,
+    pub track_instrument_kind: Option<&'a str>,
     pub root_note: u8,
     pub scale_type: &'a str,
     pub playhead_step: Option<usize>,
@@ -41,6 +42,7 @@ enum LaneMode {
     Velocity,
     Gate,
     Probability,
+    Expression,
 }
 
 impl LaneMode {
@@ -49,6 +51,7 @@ impl LaneMode {
             Self::Velocity => "VEL",
             Self::Gate => "GATE",
             Self::Probability => "PROB",
+            Self::Expression => "EXPR",
         }
     }
 
@@ -57,6 +60,7 @@ impl LaneMode {
             Self::Velocity => "Vel",
             Self::Gate => "Gate",
             Self::Probability => "Prob",
+            Self::Expression => "Expr",
         }
     }
 
@@ -65,6 +69,7 @@ impl LaneMode {
             Self::Velocity => step.velocity.clamp(0.0, 1.0),
             Self::Gate => step.gate.clamp(0.0, 1.0),
             Self::Probability => step.probability.clamp(0.0, 1.0),
+            Self::Expression => 0.0,
         }
     }
 
@@ -73,8 +78,65 @@ impl LaneMode {
             Self::Velocity => track_color,
             Self::Gate => pal.accent,
             Self::Probability => pal.solo_cyan,
+            Self::Expression => pal.play_green,
         }
     }
+}
+
+fn default_expr_param(track_instrument_kind: Option<&str>, clip: &SequenceConfig) -> String {
+    if let Some(fam) = crate::session_articulation::AcousticFamily::detect(track_instrument_kind) {
+        if let Some(&(k, _, _, _)) = fam.expression_params().first() {
+            return k.to_string();
+        }
+    }
+    for step in &clip.steps {
+        if let Some(k) = step.param_locks.keys().find(|k| !k.starts_with("fx.")) {
+            return k.clone();
+        }
+    }
+    "bow_force".to_string()
+}
+
+fn collect_expr_param_options(
+    track_instrument_kind: Option<&str>,
+    clip: &SequenceConfig,
+    current: &str,
+) -> Vec<(String, String)> {
+    fn push_unique(out: &mut Vec<(String, String)>, key: &str, label: &str) {
+        if !out.iter().any(|(k, _)| k == key) {
+            out.push((key.to_string(), label.to_string()));
+        }
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    if let Some(fam) = crate::session_articulation::AcousticFamily::detect(track_instrument_kind) {
+        for &(k, lbl, _, _) in fam.expression_params() {
+            push_unique(&mut out, k, lbl);
+        }
+    }
+    for step in &clip.steps {
+        for k in step.param_locks.keys() {
+            if !k.starts_with("fx.") {
+                let short = crate::session_articulation::AcousticFamily::ALL
+                    .iter()
+                    .flat_map(|f| f.expression_params().iter())
+                    .find(|&&(ek, _, _, _)| ek == k.as_str())
+                    .map(|&(_, lbl, _, _)| lbl)
+                    .unwrap_or(k.as_str());
+                push_unique(&mut out, k, short);
+            }
+        }
+    }
+    if out.is_empty() {
+        for &(k, lbl, _, _) in
+            crate::session_articulation::AcousticFamily::BowedStrings.expression_params()
+        {
+            push_unique(&mut out, k, lbl);
+        }
+    }
+    if !current.is_empty() && !out.iter().any(|(k, _)| k == current) {
+        out.push((current.to_string(), current.to_string()));
+    }
+    out
 }
 
 fn apply_lane_edit(
@@ -110,12 +172,21 @@ fn apply_lane_edit(
                 probability: norm.clamp(0.0, 1.0),
             });
         }
+        LaneMode::Expression => {}
     }
 }
 
 /// Render a 2-octave interactive Piano Roll with scale highlighting and drag-painting.
 pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
     let pal = theme::palette(ui.ctx());
+    let lane_id = egui::Id::new("piano_roll_lane_mode");
+    let mut lane_mode = ui
+        .data_mut(|d| d.get_temp::<LaneMode>(lane_id))
+        .unwrap_or_default();
+    let expr_param_id = egui::Id::new(("piano_roll_expr_param", ctx.track_id));
+    let mut expr_param = ui
+        .data_mut(|d| d.get_temp::<String>(expr_param_id))
+        .unwrap_or_else(|| default_expr_param(ctx.track_instrument_kind, ctx.clip));
     // Compact octave & transpose controls
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Octave").small().color(pal.text_muted));
@@ -181,6 +252,63 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                     });
                     ui.close_menu();
                 }
+            }
+        });
+        ui.menu_button("Artic v", |ui| {
+            use crate::session_articulation::{AcousticFamily, ArticulationGesturePreset};
+            let detected = AcousticFamily::detect(ctx.track_instrument_kind);
+            if let Some(fam) = detected {
+                ui.label(
+                    RichText::new(format!("{} (Track)", fam.label()))
+                        .small()
+                        .strong()
+                        .color(pal.accent),
+                );
+                for &preset in ArticulationGesturePreset::presets_for(fam) {
+                    if ui.button(preset.label()).clicked() {
+                        session.apply(Command::ApplyArticulationGesture {
+                            track_id: ctx.track_id,
+                            clip_idx: ctx.clip_idx,
+                            preset,
+                        });
+                        lane_mode = LaneMode::Expression;
+                        expr_param = preset.primary_param().to_string();
+                        ui.data_mut(|d| {
+                            d.insert_temp(lane_id, lane_mode);
+                            d.insert_temp(expr_param_id, expr_param.clone());
+                        });
+                        ui.close_menu();
+                    }
+                }
+                ui.separator();
+            }
+            for &fam in AcousticFamily::ALL {
+                ui.menu_button(fam.label(), |ui| {
+                    for &preset in ArticulationGesturePreset::presets_for(fam) {
+                        if ui.button(preset.label()).clicked() {
+                            session.apply(Command::ApplyArticulationGesture {
+                                track_id: ctx.track_id,
+                                clip_idx: ctx.clip_idx,
+                                preset,
+                            });
+                            lane_mode = LaneMode::Expression;
+                            expr_param = preset.primary_param().to_string();
+                            ui.data_mut(|d| {
+                                d.insert_temp(lane_id, lane_mode);
+                                d.insert_temp(expr_param_id, expr_param.clone());
+                            });
+                            ui.close_menu();
+                        }
+                    }
+                });
+            }
+            ui.separator();
+            if ui.button("Clear Articulation Locks").clicked() {
+                session.apply(Command::ClearClipArticulationLocks {
+                    track_id: ctx.track_id,
+                    clip_idx: ctx.clip_idx,
+                });
+                ui.close_menu();
             }
         });
         ui.separator();
@@ -424,6 +552,13 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             egui::FontId::monospace(8.5),
                             pal.on_accent,
                         );
+                        if !step.param_locks.is_empty() {
+                            p.circle_filled(
+                                Pos2::new(nrect.right() - 3.0, nrect.top() + 3.0),
+                                1.8,
+                                pal.play_green,
+                            );
+                        }
                     }
                 } else if step.muted {
                     let midi = step.note.round() as i32;
@@ -540,18 +675,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 }
             }
 
-            // Velocity / Gate / Probability lane directly beneath the note grid
+            // Velocity / Gate / Probability / Expression lane directly beneath the note grid
             ui.add_space(6.0);
-            let lane_id = egui::Id::new("piano_roll_lane_mode");
-            let mut lane_mode = ui
-                .data_mut(|d| d.get_temp::<LaneMode>(lane_id))
-                .unwrap_or_default();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Lane").small().color(pal.text_muted));
                 let modes = [
                     (LaneMode::Velocity, "Edit step velocity (5% - 100%)"),
                     (LaneMode::Gate, "Edit step gate length (5% - 100%)"),
                     (LaneMode::Probability, "Edit step probability (0% - 100%)"),
+                    (
+                        LaneMode::Expression,
+                        "Edit acoustic articulation / param lock lane (right-click bar to clear)",
+                    ),
                 ];
                 for (idx, (mode, tip)) in modes.into_iter().enumerate() {
                     if idx > 0 {
@@ -576,12 +711,31 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         ui.data_mut(|d| d.insert_temp(lane_id, lane_mode));
                     }
                 }
-                ui.label(
-                    RichText::new("Click or drag bars to edit")
-                        .small()
-                        .color(pal.text_muted),
-                );
+                if lane_mode == LaneMode::Expression {
+                    let options = collect_expr_param_options(
+                        ctx.track_instrument_kind,
+                        ctx.clip,
+                        &expr_param,
+                    );
+                    ui.separator();
+                    for (key, lbl) in options {
+                        if ui.selectable_label(expr_param == key, lbl).clicked() {
+                            expr_param = key;
+                            ui.data_mut(|d| d.insert_temp(expr_param_id, expr_param.clone()));
+                        }
+                    }
+                } else {
+                    ui.label(
+                        RichText::new("Click or drag bars to edit")
+                            .small()
+                            .color(pal.text_muted),
+                    );
+                }
             });
+
+            let (expr_min, expr_max) =
+                crate::session_articulation::AcousticFamily::expression_param_range(&expr_param);
+            let expr_span = (expr_max - expr_min).max(1e-6);
 
             let vel_h = 36.0;
             let (vel_rect, vel_resp) =
@@ -596,8 +750,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             vp.text(
                 Pos2::new(vel_rect.left() + 6.0, vel_rect.center().y),
                 egui::Align2::LEFT_CENTER,
-                lane_mode.tag(),
-                egui::FontId::monospace(9.5),
+                if lane_mode == LaneMode::Expression {
+                    let short = crate::session_articulation::AcousticFamily::ALL
+                        .iter()
+                        .flat_map(|f| f.expression_params().iter())
+                        .find(|&&(k, _, _, _)| k == expr_param.as_str())
+                        .map(|&(_, lbl, _, _)| lbl)
+                        .unwrap_or("EXPR");
+                    short
+                } else {
+                    lane_mode.tag()
+                },
+                egui::FontId::monospace(9.0),
                 if lane_mode == LaneMode::Velocity {
                     pal.text_muted
                 } else {
@@ -607,14 +771,28 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             let max_bar_h = (vel_rect.height() - 6.0).max(1.0);
             for (si, step) in ctx.clip.steps.iter().enumerate() {
                 let x = vel_rect.left() + KEY_W + si as f32 * COL_W;
-                let norm = lane_mode.step_value(step);
-                let bar_h = (max_bar_h * norm).max(if norm > 0.0 { 2.0 } else { 1.5 });
+                let (norm, has_lock) = if lane_mode == LaneMode::Expression {
+                    if let Some(&v) = step.param_locks.get(&expr_param) {
+                        (((v - expr_min) / expr_span).clamp(0.0, 1.0), true)
+                    } else {
+                        (0.0, false)
+                    }
+                } else {
+                    (lane_mode.step_value(step), false)
+                };
+                let bar_h = (max_bar_h * norm).max(if norm > 0.0 || has_lock { 2.0 } else { 1.5 });
                 let brect = Rect::from_min_max(
                     Pos2::new(x + 6.0, vel_rect.bottom() - 3.0 - bar_h),
                     Pos2::new(x + COL_W - 6.0, vel_rect.bottom() - 3.0),
                 );
                 let fill = if step.muted {
                     pal.mute_amber
+                } else if lane_mode == LaneMode::Expression {
+                    if has_lock {
+                        pal.play_green
+                    } else {
+                        pal.surface
+                    }
                 } else if step.active {
                     lane_mode.color(ctx.track_color, &pal)
                 } else {
@@ -629,19 +807,50 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         if si >= 0 && (si as usize) < ctx.clip.steps.len() {
                             let val =
                                 ((vel_rect.bottom() - 3.0 - pos.y) / max_bar_h).clamp(0.0, 1.0);
-                            apply_lane_edit(
-                                session,
-                                lane_mode,
-                                ctx.track_id,
-                                ctx.clip_idx,
-                                si as usize,
-                                val,
-                            );
+                            if lane_mode == LaneMode::Expression {
+                                let mapped = (expr_min + val * expr_span).clamp(expr_min, expr_max);
+                                session.apply(Command::SetStepParamLock {
+                                    track_id: ctx.track_id,
+                                    clip_idx: ctx.clip_idx,
+                                    step_idx: si as usize,
+                                    param: expr_param.clone(),
+                                    value: Some(mapped),
+                                });
+                            } else {
+                                apply_lane_edit(
+                                    session,
+                                    lane_mode,
+                                    ctx.track_id,
+                                    ctx.clip_idx,
+                                    si as usize,
+                                    val,
+                                );
+                            }
                         }
                     }
                 }
             }
-            vel_resp.on_hover_text("Click or drag bars to edit the selected lane");
+            if lane_mode == LaneMode::Expression && vel_resp.secondary_clicked() {
+                if let Some(pos) = vel_resp.interact_pointer_pos() {
+                    if pos.x >= vel_rect.left() + KEY_W {
+                        let si = ((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize;
+                        if si >= 0 && (si as usize) < ctx.clip.steps.len() {
+                            session.apply(Command::SetStepParamLock {
+                                track_id: ctx.track_id,
+                                clip_idx: ctx.clip_idx,
+                                step_idx: si as usize,
+                                param: expr_param.clone(),
+                                value: None,
+                            });
+                        }
+                    }
+                }
+            }
+            vel_resp.on_hover_text(if lane_mode == LaneMode::Expression {
+                "Click or drag bars to paint parameter locks; right-click to clear"
+            } else {
+                "Click or drag bars to edit the selected lane"
+            });
         });
 }
 
@@ -696,6 +905,7 @@ mod tests {
                             clip_idx: 0,
                             clip: &clip,
                             track_color: Color32::LIGHT_BLUE,
+                            track_instrument_kind: Some("Violin"),
                             root_note: 0,
                             scale_type: "Minor",
                             playhead_step: Some(0),
