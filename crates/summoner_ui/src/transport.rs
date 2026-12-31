@@ -46,6 +46,15 @@ pub enum TransportAction {
     ExportOptions,
     ExportMidi,
     ExportClapPlugin,
+    ExportMusicXml,
+    ImportMusicXml,
+    ExportAaf,
+    ImportAaf,
+    ExportAdmBwf,
+    ExportWaveformPng,
+    ExportSpectrogramPng,
+    ExportPianoRollPng,
+    ExportLayoutPdf,
     ImportAudioClip,
     ImportMidi,
     NewSession,
@@ -176,6 +185,41 @@ pub fn show(
                 action = Some(TransportAction::ExportClapPlugin);
                 ui.close_menu();
             }
+            ui.menu_button("Export Score & Media >", |ui| {
+                if ui.button("MusicXML Score (.musicxml)...").clicked() {
+                    action = Some(TransportAction::ExportMusicXml);
+                    ui.close_menu();
+                }
+                if ui.button("AAF / OMF Session (.aaf.xml)...").clicked() {
+                    action = Some(TransportAction::ExportAaf);
+                    ui.close_menu();
+                }
+                if ui
+                    .button("Dolby Atmos ADM-BWF (.adm.wav)...")
+                    .on_hover_text("Spatial ADM-BWF WAV export (matches summon export-adm)")
+                    .clicked()
+                {
+                    action = Some(TransportAction::ExportAdmBwf);
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button("Waveform Image (.png)...").clicked() {
+                    action = Some(TransportAction::ExportWaveformPng);
+                    ui.close_menu();
+                }
+                if ui.button("Spectrogram Image (.png)...").clicked() {
+                    action = Some(TransportAction::ExportSpectrogramPng);
+                    ui.close_menu();
+                }
+                if ui.button("Piano Roll Image (.png)...").clicked() {
+                    action = Some(TransportAction::ExportPianoRollPng);
+                    ui.close_menu();
+                }
+                if ui.button("Project Layout (.pdf)...").clicked() {
+                    action = Some(TransportAction::ExportLayoutPdf);
+                    ui.close_menu();
+                }
+            });
             ui.separator();
             if ui.button("Import Audio Clip...").clicked() {
                 action = Some(TransportAction::ImportAudioClip);
@@ -185,6 +229,16 @@ pub fn show(
                 action = Some(TransportAction::ImportMidi);
                 ui.close_menu();
             }
+            ui.menu_button("Import Score / AAF >", |ui| {
+                if ui.button("Import MusicXML (.musicxml)...").clicked() {
+                    action = Some(TransportAction::ImportMusicXml);
+                    ui.close_menu();
+                }
+                if ui.button("Import AAF Session (.aaf.xml)...").clicked() {
+                    action = Some(TransportAction::ImportAaf);
+                    ui.close_menu();
+                }
+            });
         });
 
         let undo_btn = ui.add_enabled(session.can_undo(), egui::Button::new("Undo"));

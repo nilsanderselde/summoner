@@ -19,6 +19,7 @@ mod session_clips;
 mod session_devices;
 mod session_dispatch;
 mod session_graph;
+mod session_interop;
 mod session_routing;
 mod session_scripts;
 mod session_starter;

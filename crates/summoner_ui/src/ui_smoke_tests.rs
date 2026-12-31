@@ -1064,3 +1064,19 @@ fn sprint26_audio_settings_with_latency_probe_renders_cleanly() {
         });
     }
 }
+
+#[test]
+fn sprint27_export_options_interop_buttons_render_cleanly() {
+    for mode in [
+        crate::theme::ThemeMode::Dark,
+        crate::theme::ThemeMode::Light,
+    ] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, mode);
+        let mut open = true;
+        let mut opts = crate::export_settings::ExportOptions::default();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let _ = crate::export_settings::show(ctx, &mut open, &mut opts);
+        });
+    }
+}

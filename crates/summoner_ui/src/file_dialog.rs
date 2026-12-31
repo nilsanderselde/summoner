@@ -109,6 +109,60 @@ pub fn open_instrument_preset_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+pub fn save_musicxml(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export MusicXML Score")
+        .set_file_name(default_name)
+        .add_filter("MusicXML", &["musicxml", "xml"])
+        .save_file()
+}
+
+pub fn open_musicxml() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Import MusicXML Score")
+        .add_filter("MusicXML", &["musicxml", "xml"])
+        .pick_file()
+}
+
+pub fn save_aaf_xml(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export AAF / OMF Session XML")
+        .set_file_name(default_name)
+        .add_filter("AAF XML", &["xml", "aaf"])
+        .save_file()
+}
+
+pub fn open_aaf_xml() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Import AAF / OMF Session XML")
+        .add_filter("AAF XML", &["xml", "aaf"])
+        .pick_file()
+}
+
+pub fn save_adm_bwf(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export Dolby Atmos ADM-BWF (.adm.wav)")
+        .set_file_name(default_name)
+        .add_filter("ADM-BWF WAV", &["wav"])
+        .save_file()
+}
+
+pub fn save_png(title: &str, default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title(title)
+        .set_file_name(default_name)
+        .add_filter("PNG Image", &["png"])
+        .save_file()
+}
+
+pub fn save_pdf(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Export Project Layout PDF")
+        .set_file_name(default_name)
+        .add_filter("PDF Document", &["pdf"])
+        .save_file()
+}
+
 /// Prompt the user for a folder to export per-track WAV stems into.
 pub fn export_stems_dir() -> Option<PathBuf> {
     rfd::FileDialog::new()

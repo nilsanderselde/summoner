@@ -909,3 +909,70 @@ fn sprint26_hardware_io_input_echo_and_latency_probe_matrix() {
     assert_eq!(report.ble_midi_events_verified, 64);
     assert!(report.detection_confidence >= 0.90);
 }
+
+#[test]
+fn sprint27_musicxml_aaf_adm_bwf_png_and_pdf_exports() {
+    use crate::session_interop::*;
+
+    let temp_dir =
+        std::env::temp_dir().join(format!("summoner_s27_interop_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    s.apply(Command::ImportAudioClip {
+        track_id: tid,
+        file_path: "dummy.wav".to_string(),
+        name: "Lead Stem".to_string(),
+        start_beat: 0.0,
+        duration_beats: 4.0,
+    });
+
+    // 1. MusicXML round-trip
+    let mxml_path = temp_dir.join("score.musicxml");
+    export_project_musicxml_file(&s.project, &mxml_path).expect("export musicxml");
+    let mxml_txt = fs::read_to_string(&mxml_path).expect("read musicxml");
+    assert!(mxml_txt.contains("<score-partwise"));
+    let re_mxml = import_project_musicxml_file(&mxml_path).expect("import musicxml");
+    assert!(!re_mxml.tracks.is_empty());
+
+    // 2. AAF XML round-trip
+    let aaf_path = temp_dir.join("session.aaf.xml");
+    export_project_aaf_file(&s.project, &aaf_path).expect("export aaf");
+    let aaf_txt = fs::read_to_string(&aaf_path).expect("read aaf");
+    assert!(aaf_txt.starts_with("<?xml") || aaf_txt.contains('<'));
+    let re_aaf = import_project_aaf_file(&aaf_path).expect("import aaf");
+    assert!(!re_aaf.tracks.is_empty());
+
+    // 3. Dolby Atmos ADM-BWF WAV
+    let adm_path = temp_dir.join("spatial.adm.wav");
+    export_project_adm_bwf_file(&s.project, &adm_path).expect("export adm-bwf");
+    let adm_bytes = fs::read(&adm_path).expect("read adm-bwf");
+    assert!(adm_bytes.starts_with(b"RIFF"));
+    assert!(adm_bytes.windows(4).any(|w| w == b"WAVE"));
+    assert!(adm_bytes.windows(4).any(|w| w == b"axml"));
+
+    // 4. Waveform / Spectrogram / Piano Roll PNGs
+    let png_sig: &[u8] = b"\x89PNG\r\n\x1a\n";
+    let wave_path = temp_dir.join("wave.png");
+    export_project_waveform_png_file(&s.project, &wave_path, Some(1_024)).expect("wave png");
+    assert!(fs::read(&wave_path).unwrap().starts_with(png_sig));
+
+    let spec_path = temp_dir.join("spec.png");
+    export_project_spectrogram_png_file(&s.project, &spec_path, Some(1_024)).expect("spec png");
+    assert!(fs::read(&spec_path).unwrap().starts_with(png_sig));
+
+    let roll_path = temp_dir.join("roll.png");
+    export_project_piano_roll_png_file(&s.project, &roll_path).expect("roll png");
+    assert!(fs::read(&roll_path).unwrap().starts_with(png_sig));
+
+    // 5. Project Layout PDF
+    let pdf_path = temp_dir.join("layout.pdf");
+    export_project_layout_pdf_file(&s.project, &pdf_path).expect("layout pdf");
+    let pdf_bytes = fs::read(&pdf_path).unwrap();
+    assert!(pdf_bytes.starts_with(b"%PDF-1.4"));
+    assert!(pdf_bytes.windows(5).any(|w| w == b"%%EOF"));
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}

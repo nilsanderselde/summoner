@@ -53,8 +53,15 @@ impl ExportOptions {
 /// Action emitted by the Export Options modal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportModalAction {
-    ExportWavNow,
-    ExportStemsNow,
+    Wav,
+    Stems,
+    MusicXml,
+    Aaf,
+    AdmBwf,
+    WaveformPng,
+    SpectrogramPng,
+    PianoRollPng,
+    LayoutPdf,
 }
 
 /// Render the Export Options modal window. Returns any triggered action.
@@ -117,10 +124,27 @@ pub fn show(ctx: &Context, open: &mut bool, opts: &mut ExportOptions) -> Option<
                     .button(RichText::new(format!("Export {fmt_label}...")).strong())
                     .clicked()
                 {
-                    action = Some(ExportModalAction::ExportWavNow);
+                    action = Some(ExportModalAction::Wav);
                 }
                 if ui.button("Export Stems...").clicked() {
-                    action = Some(ExportModalAction::ExportStemsNow);
+                    action = Some(ExportModalAction::Stems);
+                }
+            });
+            ui.separator();
+            ui.label(RichText::new("Score, Post-Production & Visual Export:").small());
+            ui.horizontal_wrapped(|ui| {
+                for (lbl, act) in [
+                    ("MusicXML", ExportModalAction::MusicXml),
+                    ("AAF", ExportModalAction::Aaf),
+                    ("ADM-BWF", ExportModalAction::AdmBwf),
+                    ("Wave PNG", ExportModalAction::WaveformPng),
+                    ("Spec PNG", ExportModalAction::SpectrogramPng),
+                    ("Roll PNG", ExportModalAction::PianoRollPng),
+                    ("Layout PDF", ExportModalAction::LayoutPdf),
+                ] {
+                    if ui.small_button(lbl).clicked() {
+                        action = Some(act);
+                    }
                 }
             });
         });

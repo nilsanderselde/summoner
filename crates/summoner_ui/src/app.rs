@@ -504,6 +504,163 @@ impl App {
                     }
                 }
             }
+            TransportAction::ExportMusicXml => {
+                let def = format!(
+                    "{}.musicxml",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_musicxml(&def) {
+                    match crate::session_interop::export_project_musicxml_file(
+                        &self.session.project,
+                        &path,
+                    ) {
+                        Ok(()) => {
+                            self.set_status(format!("Exported MusicXML to {}", path.display()))
+                        }
+                        Err(e) => self.set_status(format!("MusicXML export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ImportMusicXml => {
+                if let Some(path) = file_dialog::open_musicxml() {
+                    match crate::session_interop::import_project_musicxml_file(&path) {
+                        Ok(proj) => {
+                            self.engine.set_playing(false);
+                            self.engine.seek_frame(0);
+                            self.session.apply(Command::LoadProject {
+                                project: Box::new(proj),
+                                path: None,
+                            });
+                            self.selected_track_id =
+                                self.session.project.tracks.first().map(|t| t.id);
+                            self.selected_clip_idx = 0;
+                            self.device_target_master = false;
+                            self.set_status(format!("Imported MusicXML {}", path.display()));
+                        }
+                        Err(e) => self.set_status(format!("MusicXML import failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ExportAaf => {
+                let def = format!(
+                    "{}.aaf.xml",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_aaf_xml(&def) {
+                    match crate::session_interop::export_project_aaf_file(
+                        &self.session.project,
+                        &path,
+                    ) {
+                        Ok(()) => self.set_status(format!("Exported AAF to {}", path.display())),
+                        Err(e) => self.set_status(format!("AAF export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ImportAaf => {
+                if let Some(path) = file_dialog::open_aaf_xml() {
+                    match crate::session_interop::import_project_aaf_file(&path) {
+                        Ok(proj) => {
+                            self.engine.set_playing(false);
+                            self.engine.seek_frame(0);
+                            self.session.apply(Command::LoadProject {
+                                project: Box::new(proj),
+                                path: None,
+                            });
+                            self.selected_track_id =
+                                self.session.project.tracks.first().map(|t| t.id);
+                            self.selected_clip_idx = 0;
+                            self.device_target_master = false;
+                            self.set_status(format!("Imported AAF {}", path.display()));
+                        }
+                        Err(e) => self.set_status(format!("AAF import failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ExportAdmBwf => {
+                let def = format!(
+                    "{}.adm.wav",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_adm_bwf(&def) {
+                    match crate::session_interop::export_project_adm_bwf_file(
+                        &self.session.project,
+                        &path,
+                    ) {
+                        Ok(()) => {
+                            self.set_status(format!("Exported ADM-BWF to {}", path.display()))
+                        }
+                        Err(e) => self.set_status(format!("ADM-BWF export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ExportWaveformPng => {
+                let def = format!(
+                    "{}_waveform.png",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_png("Export Waveform PNG", &def) {
+                    match crate::session_interop::export_project_waveform_png_file(
+                        &self.session.project,
+                        &path,
+                        None,
+                    ) {
+                        Ok(()) => {
+                            self.set_status(format!("Exported waveform PNG to {}", path.display()))
+                        }
+                        Err(e) => self.set_status(format!("Waveform PNG export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ExportSpectrogramPng => {
+                let def = format!(
+                    "{}_spectrogram.png",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_png("Export Spectrogram PNG", &def) {
+                    match crate::session_interop::export_project_spectrogram_png_file(
+                        &self.session.project,
+                        &path,
+                        None,
+                    ) {
+                        Ok(()) => self
+                            .set_status(format!("Exported spectrogram PNG to {}", path.display())),
+                        Err(e) => self.set_status(format!("Spectrogram PNG export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ExportPianoRollPng => {
+                let def = format!(
+                    "{}_piano_roll.png",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_png("Export Piano Roll PNG", &def) {
+                    match crate::session_interop::export_project_piano_roll_png_file(
+                        &self.session.project,
+                        &path,
+                    ) {
+                        Ok(()) => self
+                            .set_status(format!("Exported piano roll PNG to {}", path.display())),
+                        Err(e) => self.set_status(format!("Piano roll PNG export failed: {e}")),
+                    }
+                }
+            }
+            TransportAction::ExportLayoutPdf => {
+                let def = format!(
+                    "{}_layout.pdf",
+                    crate::app_input::sanitize_filename(&self.session.project.name)
+                );
+                if let Some(path) = file_dialog::save_pdf(&def) {
+                    match crate::session_interop::export_project_layout_pdf_file(
+                        &self.session.project,
+                        &path,
+                    ) {
+                        Ok(()) => {
+                            self.set_status(format!("Exported layout PDF to {}", path.display()))
+                        }
+                        Err(e) => self.set_status(format!("Layout PDF export failed: {e}")),
+                    }
+                }
+            }
             TransportAction::ExportMidi => {
                 let default_name = format!(
                     "{}.mid",
@@ -1093,14 +1250,19 @@ impl eframe::App for App {
             &mut self.show_export_options,
             &mut self.export_options,
         ) {
-            match eact {
-                crate::export_settings::ExportModalAction::ExportWavNow => {
-                    self.handle_action(TransportAction::ExportWav);
-                }
-                crate::export_settings::ExportModalAction::ExportStemsNow => {
-                    self.handle_action(TransportAction::ExportStems);
-                }
-            }
+            use crate::export_settings::ExportModalAction;
+            let mapped = match eact {
+                ExportModalAction::Wav => TransportAction::ExportWav,
+                ExportModalAction::Stems => TransportAction::ExportStems,
+                ExportModalAction::MusicXml => TransportAction::ExportMusicXml,
+                ExportModalAction::Aaf => TransportAction::ExportAaf,
+                ExportModalAction::AdmBwf => TransportAction::ExportAdmBwf,
+                ExportModalAction::WaveformPng => TransportAction::ExportWaveformPng,
+                ExportModalAction::SpectrogramPng => TransportAction::ExportSpectrogramPng,
+                ExportModalAction::PianoRollPng => TransportAction::ExportPianoRollPng,
+                ExportModalAction::LayoutPdf => TransportAction::ExportLayoutPdf,
+            };
+            self.handle_action(mapped);
         }
 
         if ctx.input(|i| i.pointer.any_released()) {
