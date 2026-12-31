@@ -27,6 +27,7 @@ const ALL_EXPRESSION_KEYS: &[&str] = &[
     "bow_position",
     "vibrato_depth",
     "string_damping",
+    "sympathetic_mix",
     "blowing_pressure",
     "breath_noise",
     "flutter_rate_hz",
@@ -83,6 +84,7 @@ impl AcousticFamily {
                 ("bow_position", "BowPos", 0.02, 0.50),
                 ("vibrato_depth", "Vib", 0.0, 2.0),
                 ("string_damping", "Damp", 0.0, 1.0),
+                ("sympathetic_mix", "Symp", 0.0, 1.0),
             ],
             Self::Woodwinds => &[
                 ("blowing_pressure", "Press", 0.05, 3.0),

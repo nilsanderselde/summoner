@@ -14,6 +14,34 @@ use super::factory::NodeRegistration;
 
 use summoner_dsp::traits::ProcessorNodeAdapter;
 
+fn apply_bowed_params(
+    node: &mut summoner_dsp::BowedStringNode,
+    params: &std::collections::HashMap<String, f32>,
+) {
+    if let Some(&v) = params.get("bow_force").filter(|v| v.is_finite()) {
+        node.bowed_string.set_bow_force(v);
+    }
+    if let Some(&v) = params.get("bow_position").filter(|v| v.is_finite()) {
+        node.bowed_string.set_bow_position(v);
+    }
+    if let Some(&v) = params.get("vibrato_depth").filter(|v| v.is_finite()) {
+        node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
+    }
+    if let Some(&v) = params.get("string_damping").filter(|v| v.is_finite()) {
+        node.bowed_string.set_string_damping(v);
+    }
+    if let Some(&v) = params.get("body_mix").filter(|v| v.is_finite()) {
+        node.bowed_string.set_body_mix(v);
+    }
+    if let Some(&v) = params
+        .get("sympathetic_mix")
+        .or_else(|| params.get("sympathetic"))
+        .filter(|v| v.is_finite())
+    {
+        node.bowed_string.set_sympathetic_mix(v);
+    }
+}
+
 pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "RnnoiseNode",
@@ -525,33 +553,8 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "BowedString",
         aliases: &["BowedStringNode", "BowedStringModel"],
         create: |config, sample_rate| {
-            let params = &config.params;
             let mut node = summoner_dsp::BowedStringNode::new(sample_rate);
-            if let Some(&v) = params.get("bow_force") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_force(v);
-                }
-            }
-            if let Some(&v) = params.get("bow_position") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_position(v);
-                }
-            }
-            if let Some(&v) = params.get("vibrato_depth") {
-                if v.is_finite() {
-                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
-                }
-            }
-            if let Some(&v) = params.get("string_damping") {
-                if v.is_finite() {
-                    node.bowed_string.set_string_damping(v);
-                }
-            }
-            if let Some(&v) = params.get("body_mix") {
-                if v.is_finite() {
-                    node.bowed_string.set_body_mix(v);
-                }
-            }
+            apply_bowed_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -559,36 +562,11 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "Violin",
         aliases: &["SoloViolin"],
         create: |config, sample_rate| {
-            let params = &config.params;
             let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
                 sample_rate,
                 summoner_dsp::bowed_string::BowedInstrument::Violin,
             );
-            if let Some(&v) = params.get("bow_force") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_force(v);
-                }
-            }
-            if let Some(&v) = params.get("bow_position") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_position(v);
-                }
-            }
-            if let Some(&v) = params.get("vibrato_depth") {
-                if v.is_finite() {
-                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
-                }
-            }
-            if let Some(&v) = params.get("string_damping") {
-                if v.is_finite() {
-                    node.bowed_string.set_string_damping(v);
-                }
-            }
-            if let Some(&v) = params.get("body_mix") {
-                if v.is_finite() {
-                    node.bowed_string.set_body_mix(v);
-                }
-            }
+            apply_bowed_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -596,36 +574,11 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "Viola",
         aliases: &["SoloViola"],
         create: |config, sample_rate| {
-            let params = &config.params;
             let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
                 sample_rate,
                 summoner_dsp::bowed_string::BowedInstrument::Viola,
             );
-            if let Some(&v) = params.get("bow_force") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_force(v);
-                }
-            }
-            if let Some(&v) = params.get("bow_position") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_position(v);
-                }
-            }
-            if let Some(&v) = params.get("vibrato_depth") {
-                if v.is_finite() {
-                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
-                }
-            }
-            if let Some(&v) = params.get("string_damping") {
-                if v.is_finite() {
-                    node.bowed_string.set_string_damping(v);
-                }
-            }
-            if let Some(&v) = params.get("body_mix") {
-                if v.is_finite() {
-                    node.bowed_string.set_body_mix(v);
-                }
-            }
+            apply_bowed_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -633,36 +586,11 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "Cello",
         aliases: &["SoloCello", "Violoncello"],
         create: |config, sample_rate| {
-            let params = &config.params;
             let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
                 sample_rate,
                 summoner_dsp::bowed_string::BowedInstrument::Cello,
             );
-            if let Some(&v) = params.get("bow_force") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_force(v);
-                }
-            }
-            if let Some(&v) = params.get("bow_position") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_position(v);
-                }
-            }
-            if let Some(&v) = params.get("vibrato_depth") {
-                if v.is_finite() {
-                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
-                }
-            }
-            if let Some(&v) = params.get("string_damping") {
-                if v.is_finite() {
-                    node.bowed_string.set_string_damping(v);
-                }
-            }
-            if let Some(&v) = params.get("body_mix") {
-                if v.is_finite() {
-                    node.bowed_string.set_body_mix(v);
-                }
-            }
+            apply_bowed_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -670,36 +598,11 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         canonical: "DoubleBass",
         aliases: &["Contrabass", "UprightBass"],
         create: |config, sample_rate| {
-            let params = &config.params;
             let mut node = summoner_dsp::BowedStringNode::new_with_instrument(
                 sample_rate,
                 summoner_dsp::bowed_string::BowedInstrument::DoubleBass,
             );
-            if let Some(&v) = params.get("bow_force") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_force(v);
-                }
-            }
-            if let Some(&v) = params.get("bow_position") {
-                if v.is_finite() {
-                    node.bowed_string.set_bow_position(v);
-                }
-            }
-            if let Some(&v) = params.get("vibrato_depth") {
-                if v.is_finite() {
-                    node.bowed_string.vibrato_depth = v.clamp(0.0, 2.0);
-                }
-            }
-            if let Some(&v) = params.get("string_damping") {
-                if v.is_finite() {
-                    node.bowed_string.set_string_damping(v);
-                }
-            }
-            if let Some(&v) = params.get("body_mix") {
-                if v.is_finite() {
-                    node.bowed_string.set_body_mix(v);
-                }
-            }
+            apply_bowed_params(&mut node, &config.params);
             Box::new(node)
         },
     },

@@ -119,6 +119,68 @@ impl BowedInstrument {
             Self::DoubleBass => (60.0, 100.0, 140.0, 280.0, 800.0),
         }
     }
+
+    /// Characteristic string mechanical wave impedance $Z_0$ (Cremer 1984 / Schelleng 1973).
+    pub fn string_impedance(&self) -> f32 {
+        match self {
+            Self::Violin => 0.42,
+            Self::Viola => 0.56,
+            Self::Cello => 0.88,
+            Self::DoubleBass => 1.35,
+        }
+    }
+
+    /// Standard open-string fundamental frequencies (Hz) for sympathetic resonance bank.
+    pub fn open_string_frequencies(&self) -> [f32; 4] {
+        match self {
+            Self::Violin => [196.0, 293.66, 440.0, 659.25],
+            Self::Viola => [130.81, 196.0, 293.66, 440.0],
+            Self::Cello => [65.41, 98.0, 146.83, 220.0],
+            Self::DoubleBass => [41.20, 55.0, 73.42, 98.0],
+        }
+    }
+
+    /// First-order allpass string bending-stiffness dispersion coefficient.
+    pub fn dispersion_allpass(&self) -> f32 {
+        match self {
+            Self::Violin => 0.04,
+            Self::Viola => 0.06,
+            Self::Cello => 0.09,
+            Self::DoubleBass => 0.14,
+        }
+    }
+
+    /// Nominal Guettler (2002) Helmholtz corner establishment time in seconds.
+    pub fn nominal_attack_sec(&self) -> f32 {
+        match self {
+            Self::Violin => 0.032,
+            Self::Viola => 0.042,
+            Self::Cello => 0.062,
+            Self::DoubleBass => 0.090,
+        }
+    }
+
+    /// Schelleng (1973) bow-force window scaling coupled with instrument impedance ratio.
+    pub fn schelleng_force_scale(&self, bow_position_beta: f32) -> f32 {
+        let beta_scale = (0.12 / bow_position_beta.clamp(0.03, 0.45))
+            .powf(0.55)
+            .clamp(0.55, 1.95);
+        let z_scale = (self.string_impedance() / 0.50).powf(0.65);
+        beta_scale * z_scale
+    }
+}
+
+fn default_sympathetic_mix() -> f32 {
+    0.35
+}
+
+fn default_one() -> f32 {
+    1.0
+}
+
+fn default_sympathetic_modes() -> [BodyResonatorMode; 4] {
+    let freqs = BowedInstrument::Violin.open_string_frequencies();
+    std::array::from_fn(|i| BodyResonatorMode::new(freqs[i], 220.0, 1.0, 48000))
 }
 
 /// A second-order resonant bandpass biquad section for acoustic body modeling.
@@ -219,6 +281,9 @@ pub struct BowedString {
     pub string_damping: f32,
     /// Acoustic instrument body resonator mix [0.0 ..= 1.0].
     pub body_mix: f32,
+    /// Open-string sympathetic resonance wet mix [0.0 ..= 1.0].
+    #[serde(default = "default_sympathetic_mix")]
+    pub sympathetic_mix: f32,
     /// Vibrato depth in semitones [0.0 ..= 2.0].
     pub vibrato_depth: f32,
     /// Vibrato rate in Hz [0.5 ..= 15.0].
@@ -229,6 +294,8 @@ pub struct BowedString {
     pub friction_model: FrictionModel,
     /// 10-mode literature-calibrated acoustic body resonator bank.
     pub body_modes: [BodyResonatorMode; 10],
+    #[serde(skip, default = "default_sympathetic_modes")]
+    sympathetic_modes: [BodyResonatorMode; 4],
 
     #[serde(skip, default = "default_bowed_buffer")]
     nut_delay: [f32; MAX_BOWED_DELAY],
@@ -243,7 +310,13 @@ pub struct BowedString {
     #[serde(skip)]
     nut_damping_state: f32,
     #[serde(skip)]
+    dispersion_x1: f32,
+    #[serde(skip)]
+    dispersion_y1: f32,
+    #[serde(skip)]
     vibrato_phase: f32,
+    #[serde(skip, default = "default_one")]
+    vibrato_onset_env: f32,
     #[serde(skip)]
     output_lp_state: f32,
     #[serde(skip)]
@@ -273,6 +346,10 @@ impl BowedString {
             BodyResonatorMode::new(f, q, g, sr)
         });
 
+        let symp_freqs = instrument.open_string_frequencies();
+        let sympathetic_modes =
+            std::array::from_fn(|i| BodyResonatorMode::new(symp_freqs[i], 220.0, 1.0, sr));
+
         let mut bowed = Self {
             instrument,
             frequency_hz: instrument.default_fundamental_hz(),
@@ -281,18 +358,23 @@ impl BowedString {
             bow_position: 0.12, // Normale bowing position
             string_damping: 0.15,
             body_mix: 0.65,
+            sympathetic_mix: default_sympathetic_mix(),
             vibrato_depth: 0.0,
             vibrato_rate: 5.5,
             sample_rate: sr,
             friction_model: FrictionModel::new(sr),
             body_modes,
+            sympathetic_modes,
             nut_delay: [0.0; MAX_BOWED_DELAY],
             bridge_delay: [0.0; MAX_BOWED_DELAY],
             nut_write_idx: 0,
             bridge_write_idx: 0,
             bridge_damping_state: 0.0,
             nut_damping_state: 0.0,
+            dispersion_x1: 0.0,
+            dispersion_y1: 0.0,
             vibrato_phase: 0.0,
+            vibrato_onset_env: 1.0,
             output_lp_state: 0.0,
             dc_x1: 0.0,
             dc_y1: 0.0,
@@ -300,18 +382,24 @@ impl BowedString {
             rosin_lp: 0.0,
         };
         bowed.friction_model.set_rosin(instrument.default_rosin());
+        bowed.friction_model.params.string_impedance = instrument.string_impedance();
         bowed
     }
 
-    /// Sets the instrument preset profile and reconfigures body modes and rosin.
+    /// Sets the instrument preset profile and reconfigures body modes, sympathetic strings, and rosin.
     pub fn set_instrument(&mut self, instrument: BowedInstrument) {
         self.instrument = instrument;
         self.frequency_hz = instrument.default_fundamental_hz();
         self.friction_model.set_rosin(instrument.default_rosin());
+        self.friction_model.params.string_impedance = instrument.string_impedance();
 
         let specs = instrument.body_modal_specs();
         for (i, &(f, q, g)) in specs.iter().enumerate() {
             self.body_modes[i] = BodyResonatorMode::new(f, q, g, self.sample_rate);
+        }
+        let symp_freqs = instrument.open_string_frequencies();
+        for (i, &f) in symp_freqs.iter().enumerate() {
+            self.sympathetic_modes[i] = BodyResonatorMode::new(f, 220.0, 1.0, self.sample_rate);
         }
     }
 
@@ -345,6 +433,11 @@ impl BowedString {
         self.body_mix = mix.clamp(0.0, 1.0);
     }
 
+    /// Sets open-string sympathetic resonance wet mix [0.0 ..= 1.0].
+    pub fn set_sympathetic_mix(&mut self, mix: f32) {
+        self.sympathetic_mix = mix.clamp(0.0, 1.0);
+    }
+
     /// Sets vibrato depth in semitones and rate in Hz.
     pub fn set_vibrato(&mut self, depth_semitones: f32, rate_hz: f32) {
         self.vibrato_depth = depth_semitones.clamp(0.0, 2.0);
@@ -359,7 +452,10 @@ impl BowedString {
         self.bridge_write_idx = 0;
         self.bridge_damping_state = 0.0;
         self.nut_damping_state = 0.0;
+        self.dispersion_x1 = 0.0;
+        self.dispersion_y1 = 0.0;
         self.vibrato_phase = 0.0;
+        self.vibrato_onset_env = 1.0;
         self.output_lp_state = 0.0;
         self.dc_x1 = 0.0;
         self.dc_y1 = 0.0;
@@ -367,6 +463,9 @@ impl BowedString {
         self.rosin_lp = 0.0;
         self.friction_model.reset();
         for mode in &mut self.body_modes {
+            mode.reset();
+        }
+        for mode in &mut self.sympathetic_modes {
             mode.reset();
         }
     }
@@ -413,49 +512,62 @@ impl BowedString {
         ((c3 * frac + c2) * frac + c1) * frac + c0
     }
 
-    /// Computes effective total period and dual-delay lengths in fractional samples.
+    /// Computes effective total period, dual-delay lengths in fractional samples, and instantaneous vibrato LFO.
     #[inline]
-    fn compute_delays(&mut self) -> (f32, f32) {
+    fn compute_delays(&mut self) -> (f32, f32, f32) {
         let sr = self.sample_rate as f32;
         let dt = 1.0 / sr;
 
         // Delayed organic vibrato (fades in naturally with subtle rate drift like a human left hand)
-        let vib_pitch_mult = if self.vibrato_depth > 0.0 {
+        let eff_vib_depth = self.vibrato_depth * self.vibrato_onset_env.clamp(0.0, 1.0);
+        let (vib_pitch_mult, vib_lfo) = if eff_vib_depth > 0.0 {
             let drift = 1.0 + 0.04 * (self.vibrato_phase * 0.37 * 2.0 * PI).sin();
-            let vib_lfo = (self.vibrato_phase * 2.0 * PI).sin();
+            let lfo = (self.vibrato_phase * 2.0 * PI).sin();
             self.vibrato_phase = (self.vibrato_phase + self.vibrato_rate * drift * dt) % 100.0;
-            2.0f32.powf((self.vibrato_depth * vib_lfo) / 12.0)
+            (2.0f32.powf((eff_vib_depth * lfo) / 12.0), lfo)
         } else {
-            1.0
+            (1.0, 0.0)
         };
 
         let f0_eff = (self.frequency_hz * vib_pitch_mult).clamp(20.0, sr * 0.45);
         let total_period = sr / f0_eff;
 
         let beta = self.bow_position.clamp(0.02, 0.50);
-        // Compensate 1-pole nut (a=0.28 -> ~0.39) and bridge (a~0.48 -> ~0.92) LP phase delays
+        // Compensate 1-pole nut (a=0.28 -> ~0.39), bridge (a~0.48 -> ~0.92), and dispersion allpass group delays
         let damp_coeff = (0.38 + 0.44 * self.string_damping).clamp(0.25, 0.88);
         let lp_delay_nut = 0.28 / (1.0 - 0.28);
         let lp_delay_bridge = damp_coeff / (1.0 - damp_coeff);
+        let disp_a = self.instrument.dispersion_allpass();
+        let allpass_delay = (1.0 - disp_a) / (1.0 + disp_a);
         let d_bridge =
             (total_period * beta - lp_delay_bridge).clamp(2.0, (MAX_BOWED_DELAY / 2 - 4) as f32);
-        let d_nut = (total_period * (1.0 - beta) - lp_delay_nut)
+        let d_nut = (total_period * (1.0 - beta) - lp_delay_nut - allpass_delay)
             .clamp(2.0, (MAX_BOWED_DELAY / 2 - 4) as f32);
 
-        (d_nut, d_bridge)
+        (d_nut, d_bridge, vib_lfo)
     }
 
     /// Computes and returns the next output audio sample.
     #[inline]
     pub fn process_sample(&mut self, excitation: f32) -> Sample {
-        let (d_nut, d_bridge) = self.compute_delays();
+        let (d_nut, d_bridge, vib_lfo) = self.compute_delays();
 
         // 1. Read wave returning from nut section (reflected with phase inversion -1.0)
         let nut_wave_raw = Self::read_fractional_delay(&self.nut_delay, self.nut_write_idx, d_nut);
         let nut_loss = 0.998;
         let nut_wave_reflected = -nut_loss * nut_wave_raw;
+        // 1st-order stiffness dispersion allpass (string bending inharmonicity)
+        let disp_a = self.instrument.dispersion_allpass();
+        let dispersed =
+            disp_a * nut_wave_reflected + self.dispersion_x1 - disp_a * self.dispersion_y1;
+        self.dispersion_x1 = nut_wave_reflected;
+        self.dispersion_y1 = if dispersed.is_finite() {
+            dispersed
+        } else {
+            0.0
+        };
         // Mild nut damping lowpass
-        self.nut_damping_state = 0.72 * nut_wave_reflected + 0.28 * self.nut_damping_state;
+        self.nut_damping_state = 0.72 * self.dispersion_y1 + 0.28 * self.nut_damping_state;
         let v_in_nut = self.nut_damping_state;
 
         // 2. Read wave returning from bridge section (reflected with phase inversion -1.0 and bridge damping)
@@ -470,11 +582,11 @@ impl BowedString {
             (1.0 - damp_coeff) * bridge_wave_reflected + damp_coeff * self.bridge_damping_state;
         let v_in_bridge = self.bridge_damping_state;
 
-        // 3. Modulate bow velocity and force with external excitation / articulation
+        // 3. Modulate bow velocity and force with external excitation / Schelleng Helmholtz window
         let base_bow_vel = (self.bow_velocity + excitation * 0.20).clamp(0.0, 2.0);
-        // Scale bow force gently down with velocity during onset to stay in Schelleng Helmholtz regime
         let vel_scale = (base_bow_vel / 0.35).clamp(0.15, 1.0);
-        let eff_bow_force = (self.bow_force * 0.65 * vel_scale).clamp(0.0, 5.0);
+        let schelleng = self.instrument.schelleng_force_scale(self.bow_position);
+        let eff_bow_force = (self.bow_force * 0.65 * vel_scale * schelleng).clamp(0.0, 6.0);
 
         // Deterministic zero-alloc horsehair rosin stick-slip micro-roughness (~2.4 kHz LP)
         if self.rosin_rng == 0 {
@@ -502,20 +614,30 @@ impl BowedString {
         self.bridge_delay[self.bridge_write_idx] = friction_res.out_bridge;
         self.bridge_write_idx = (self.bridge_write_idx + 1) % MAX_BOWED_DELAY;
 
-        // 6. Bridge force transmitted into acoustic body: F_bridge = 2 * Z_0 * v_bridge
-        let bridge_driving_force = 2.0 * self.friction_model.params.string_impedance * v_in_bridge;
+        // 6. Impedance-normalized bridge force into corpus & sympathetic bank
+        let bridge_driving_force = v_in_bridge;
 
-        // 7. Process through 10-mode acoustic corpus resonator bank
+        // 7. Process through 10-mode acoustic corpus resonator bank + 4 open-string sympathetic resonators
         let mut body_output = 0.0f32;
         for mode in &mut self.body_modes {
             body_output += mode.step(bridge_driving_force);
         }
+        let mut symp_sum = 0.0f32;
+        let symp_in = bridge_driving_force * 0.022;
+        for mode in &mut self.sympathetic_modes {
+            symp_sum += mode.step(symp_in);
+        }
 
-        // 8. Predominantly body-radiated tone preserving the Violin/Cello Bridge Hill (2-3 kHz)
-        //    and bowing shimmer
+        // 8. Predominantly body-radiated tone preserving Bridge Hill (2-3 kHz),
+        //    open-string sympathetic bloom, and subtle amplitude/timbral vibrato
         let smooth_bridge = v_in_bridge * 0.38;
         let mix = (self.body_mix * 0.88).clamp(0.0, 0.88);
-        let blended = (1.0 - mix) * smooth_bridge + mix * body_output * 0.62;
+        let vib_am =
+            1.0 + 0.03 * vib_lfo * self.vibrato_depth * self.vibrato_onset_env.clamp(0.0, 1.0);
+        let blended = ((1.0 - mix) * smooth_bridge
+            + mix * body_output * 0.62
+            + symp_sum * self.sympathetic_mix * 0.45)
+            * vib_am;
         let lp_hz = match self.instrument {
             BowedInstrument::Violin => 6200.0,
             BowedInstrument::Viola => 4800.0,
@@ -523,7 +645,8 @@ impl BowedString {
             BowedInstrument::DoubleBass => 2200.0,
         };
         let lp_alpha = (2.0 * PI * lp_hz / (self.sample_rate as f32).max(8000.0)).clamp(0.05, 0.65);
-        self.output_lp_state += lp_alpha * (blended - self.output_lp_state);
+        let shaped = (blended * 0.78).tanh() * 0.90;
+        self.output_lp_state += lp_alpha * (shaped - self.output_lp_state);
         let dc_out = self.output_lp_state - self.dc_x1 + 0.995 * self.dc_y1;
         self.dc_x1 = self.output_lp_state;
         self.dc_y1 = dc_out;
@@ -574,6 +697,9 @@ pub struct BowedStringNode {
     target_bow_vel: f32,
     current_bow_vel: f32,
     amp_env: f32,
+    onset_samples_remaining: u32,
+    onset_samples_total: u32,
+    onset_bite_amp: f32,
     out_dc_x1: f32,
     out_dc_y1: f32,
     stereo_buf: [f32; 512],
@@ -596,6 +722,9 @@ impl BowedStringNode {
             target_bow_vel: 0.0,
             current_bow_vel: 0.0,
             amp_env: 0.0,
+            onset_samples_remaining: 0,
+            onset_samples_total: 1,
+            onset_bite_amp: 0.0,
             out_dc_x1: 0.0,
             out_dc_y1: 0.0,
             stereo_buf: [0.0; 512],
@@ -627,8 +756,14 @@ impl AudioNode for BowedStringNode {
                     return;
                 }
                 let freq = ctx.note_to_hz(note as i32);
+                let sr = ctx.sample_rate.max(8000) as f32;
                 self.bowed_string.set_frequency(freq);
+                self.bowed_string.vibrato_onset_env = 0.0;
                 self.target_bow_vel = (0.18 + vel * 0.42).clamp(0.0, 1.2);
+                let catch_samples = (0.012 * sr).max(1.0) as u32;
+                self.onset_samples_remaining = catch_samples;
+                self.onset_samples_total = catch_samples;
+                self.onset_bite_amp = (vel * 0.09).clamp(0.0, 0.12);
                 self.active_note = Some(note);
                 self.gate = true;
             }
@@ -653,6 +788,9 @@ impl AudioNode for BowedStringNode {
             NodeEvent::SetParam { id: 4, value } => {
                 self.bowed_string.body_mix = value.clamp(0.0, 1.0);
             }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.bowed_string.set_sympathetic_mix(value);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -669,20 +807,29 @@ impl AudioNode for BowedStringNode {
             return;
         }
 
-        let sr = ctx.sample_rate.max(8000) as f32;
-        if self.bowed_string.sample_rate != ctx.sample_rate.max(8000) {
-            self.bowed_string.sample_rate = ctx.sample_rate.max(8000);
+        let sr_u32 = ctx.sample_rate.max(8000);
+        let sr = sr_u32 as f32;
+        if self.bowed_string.sample_rate != sr_u32 {
+            self.bowed_string.sample_rate = sr_u32;
             for m in &mut self.bowed_string.body_modes {
-                m.recalculate(self.bowed_string.sample_rate);
+                m.recalculate(sr_u32);
             }
-            self.bowed_string.friction_model.sample_rate = self.bowed_string.sample_rate;
+            for m in &mut self.bowed_string.sympathetic_modes {
+                m.recalculate(sr_u32);
+            }
+            self.bowed_string.friction_model.sample_rate = sr_u32;
         }
-        let atk_coeff = 1.0 - (-1.0 / (0.045 * sr)).exp();
+        let vel_norm = (self.target_bow_vel / 0.60).clamp(0.0, 1.0);
+        let atk_sec = (self.bowed_string.instrument.nominal_attack_sec()
+            * (1.25 - 0.55 * vel_norm))
+            .clamp(0.016, 0.120);
+        let atk_coeff = 1.0 - (-1.0 / (atk_sec * sr)).exp();
         let bow_rel_coeff = 1.0 - (-1.0 / (0.055 * sr)).exp();
-        // Let string & body resonate naturally after bow lift (slow gentle tail fade)
-        let tail_coeff = 1.0 - (-1.0 / (0.280 * sr)).exp();
+        // Let string, corpus, and sympathetic open strings bloom naturally after bow lift
+        let tail_coeff = 1.0 - (-1.0 / (0.360 * sr)).exp();
+        let vib_onset_step = 1.0 / (0.18 * sr);
 
-        let r_dc = (1.0 - 2.0 * PI * 18.0 / sr).clamp(0.990, 0.9995);
+        let r_dc = (1.0 - 2.0 * PI * 24.0 / sr).clamp(0.985, 0.9995);
         let tap_l = ((0.0047 * sr) as usize).clamp(16, 511);
         let tap_r = ((0.0073 * sr) as usize).clamp(24, 511);
         for i in 0..frames {
@@ -692,12 +839,23 @@ impl AudioNode for BowedStringNode {
             let env_target = if self.gate { 1.0 } else { 0.0 };
             self.amp_env += (env_target - self.amp_env) * e_coeff;
             self.bowed_string.bow_velocity = self.current_bow_vel;
+            if self.gate && self.bowed_string.vibrato_onset_env < 1.0 {
+                self.bowed_string.vibrato_onset_env =
+                    (self.bowed_string.vibrato_onset_env + vib_onset_step).min(1.0);
+            }
 
-            let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
+            let mut excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len()
+            {
                 input[0][i]
             } else {
                 0.0
             };
+            if self.onset_samples_remaining > 0 {
+                let progress =
+                    self.onset_samples_remaining as f32 / self.onset_samples_total.max(1) as f32;
+                excitation += self.onset_bite_amp * progress;
+                self.onset_samples_remaining -= 1;
+            }
             let raw = self.bowed_string.process_sample(excitation) * self.amp_env;
             // Post-envelope DC blocker removes sub-18 Hz residual from asymmetric Helmholtz wave shaping
             let dc = raw - self.out_dc_x1 + r_dc * self.out_dc_y1;
@@ -875,6 +1033,170 @@ mod tests {
             "Violin should be brighter than DoubleBass: violin={}, bass={}",
             centroids[0],
             centroids[3]
+        );
+    }
+
+    fn estimate_pitch_autocorr(samples: &[f32], sample_rate: f32, target_hz: f32) -> f32 {
+        let min_lag = ((sample_rate / (target_hz * 1.35)).floor() as usize).max(4);
+        let max_lag = ((sample_rate / (target_hz * 0.65)).ceil() as usize)
+            .min(samples.len().saturating_sub(8));
+        let mut best_lag = min_lag;
+        let mut best_corr = f64::NEG_INFINITY;
+        for lag in min_lag..=max_lag {
+            let n = samples.len() - lag;
+            let mut corr = 0.0f64;
+            for i in 0..n {
+                corr += (samples[i] as f64) * (samples[i + lag] as f64);
+            }
+            if corr > best_corr {
+                best_corr = corr;
+                best_lag = lag;
+            }
+        }
+        sample_rate / best_lag as f32
+    }
+
+    #[test]
+    fn test_sprint31_all_four_instruments_pitch_dc_headroom_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        for (inst, note, target_hz) in [
+            (BowedInstrument::Violin, 69, 440.0f32),
+            (BowedInstrument::Viola, 57, 220.0),
+            (BowedInstrument::Cello, 45, 110.0),
+            (BowedInstrument::DoubleBass, 33, 55.0),
+        ] {
+            let mut node = BowedStringNode::new_with_instrument(sr, inst);
+            let mut buf_l = [0.0f32; 256];
+            let mut buf_r = [0.0f32; 256];
+            let mut steady = Vec::with_capacity(96 * 256);
+            {
+                let _guard = AllocGuard::new();
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.85,
+                    },
+                    &ctx,
+                );
+                for id in 0..=5 {
+                    let val = match id {
+                        0 => 1.25,
+                        1 => 0.12,
+                        2 => 0.0,
+                        3 => 0.15,
+                        4 => 0.72,
+                        _ => 0.35,
+                    };
+                    node.handle_event(&NodeEvent::SetParam { id, value: val }, &ctx);
+                }
+                for blk in 0..160 {
+                    node.process(&[], &mut [&mut buf_l[..], &mut buf_r[..]], &ctx);
+                    for &s in &buf_l {
+                        assert!(s.is_finite() && s.abs() <= 1.0);
+                    }
+                    if blk >= 64 {
+                        steady.extend_from_slice(&buf_l);
+                    }
+                }
+                node.handle_event(&NodeEvent::NoteOff { note }, &ctx);
+            }
+            let n = steady.len() as f64;
+            let dc = (steady.iter().map(|&s| s as f64).sum::<f64>() / n).abs();
+            let rms = (steady.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / n).sqrt();
+            let est_hz = estimate_pitch_autocorr(&steady, sr as f32, target_hz);
+            let cents = (1200.0 * (est_hz / target_hz).log2()).abs();
+            assert!(dc < 0.002, "{inst:?} DC too high: {dc}");
+            assert!(rms > 0.015, "{inst:?} steady RMS too low: {rms}");
+            assert!(
+                cents <= 35.0,
+                "{inst:?} pitch off by {cents:.1}c (est={est_hz:.2} Hz, target={target_hz:.2} Hz)"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sprint31_ponticello_brighter_than_tasto_and_violin_brighter_than_bass() {
+        fn hf_ratio(inst: BowedInstrument, beta: f32, note: u8) -> f64 {
+            use summoner_core::node::NodeEvent;
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node = BowedStringNode::new_with_instrument(sr, inst);
+            node.handle_event(&NodeEvent::SetParam { id: 1, value: beta }, &ctx);
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut prev = 0.0f32;
+            let mut diff_sum = 0.0f64;
+            let mut abs_sum = 0.0f64;
+            for blk in 0..48 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                if blk >= 16 {
+                    for &s in &l {
+                        diff_sum += (s - prev).abs() as f64;
+                        abs_sum += s.abs() as f64;
+                        prev = s;
+                    }
+                }
+            }
+            diff_sum / abs_sum.max(1e-9)
+        }
+        let pont = hf_ratio(BowedInstrument::Violin, 0.05, 69);
+        let tasto = hf_ratio(BowedInstrument::Violin, 0.30, 69);
+        assert!(
+            pont > tasto,
+            "Sul ponticello ({pont:.4}) must be brighter than sul tasto ({tasto:.4})"
+        );
+        let violin = hf_ratio(BowedInstrument::Violin, 0.12, 69);
+        let bass = hf_ratio(BowedInstrument::DoubleBass, 0.12, 33);
+        assert!(
+            violin > bass,
+            "Violin ({violin:.4}) must be brighter than DoubleBass ({bass:.4})"
+        );
+    }
+
+    #[test]
+    fn test_sprint31_sympathetic_open_string_resonance_rings_and_automates() {
+        use summoner_core::node::NodeEvent;
+        fn render_with_symp(mix: f32) -> Vec<f32> {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node = BowedStringNode::new_with_instrument(sr, BowedInstrument::Violin);
+            let mut out = Vec::with_capacity(40 * 256);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let _guard = AllocGuard::new();
+            node.handle_event(&NodeEvent::SetParam { id: 5, value: mix }, &ctx);
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 69, // A4 matches open A string
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..40 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out.extend_from_slice(&l);
+            }
+            out
+        }
+        let dry = render_with_symp(0.0);
+        let wet = render_with_symp(0.9);
+        let max_diff = dry
+            .iter()
+            .zip(wet.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_diff > 1e-3,
+            "Expected measurable sympathetic resonance delta, got {max_diff}"
         );
     }
 }

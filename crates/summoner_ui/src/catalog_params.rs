@@ -1127,6 +1127,7 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "vibrato_depth",
             "string_damping",
             "body_mix",
+            "sympathetic_mix",
         ],
         "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => {
             &["pluck_position", "palm_mute", "string_stiffness"]

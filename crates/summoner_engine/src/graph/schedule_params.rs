@@ -429,6 +429,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "vibrato_depth" | "vibrato" => Some(2),
             "string_damping" | "damping" => Some(3),
             "body_mix" | "body" => Some(4),
+            "sympathetic_mix" | "sympathetic" => Some(5),
             _ => None,
         },
         "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" => {
