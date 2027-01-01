@@ -534,6 +534,30 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
                 node.piano.set_duplex_mix(v);
             }
             if let Some(&v) = p
+                .get("sympathetic_resonance")
+                .or_else(|| p.get("sympathetic"))
+                .or_else(|| p.get("sympathetic_mix"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_sympathetic_resonance(v);
+            }
+            if let Some(&v) = p
+                .get("mic_perspective")
+                .or_else(|| p.get("perspective"))
+                .or_else(|| p.get("audience_mic"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_mic_perspective(v);
+            }
+            if let Some(&v) = p
+                .get("damper_resonance")
+                .or_else(|| p.get("release_resonance"))
+                .or_else(|| p.get("key_release"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_damper_resonance(v);
+            }
+            if let Some(&v) = p
                 .get("gain")
                 .or_else(|| p.get("master_gain"))
                 .filter(|v| v.is_finite())

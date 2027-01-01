@@ -21,11 +21,13 @@ use summoner_core::audio::Sample;
 use summoner_core::node::{AudioNode, ProcessContext};
 
 mod profiles;
+mod sympathetic;
 #[cfg(test)]
 mod tests;
 
 use profiles::default_sostenuto_keys;
 pub use profiles::*;
+pub use sympathetic::{BinauralPerspective, SympatheticStringBank};
 
 /// A polyphonic voice modeling a single grand piano note with 1, 2, or 3 coupled string unisons.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,6 +66,10 @@ pub struct GrandPianoVoice {
     cached_vel_key: f32,
     #[serde(skip)]
     cached_vel_scale: f32,
+    #[serde(skip)]
+    restrike_damp_samples: u16,
+    #[serde(skip)]
+    restrike_damp_amt: f32,
 }
 
 fn default_hammer_hist() -> [f32; 96] {
@@ -106,6 +112,8 @@ impl Default for GrandPianoVoice {
             cached_detune_ratios: default_detune_ratios(),
             cached_vel_key: -1.0,
             cached_vel_scale: 0.0,
+            restrike_damp_samples: 0,
+            restrike_damp_amt: 0.0,
         }
     }
 }
@@ -333,13 +341,18 @@ impl GrandPianoVoice {
 
         // Convex continuous half-pedaling felt absorption curve
         let felt_contact = (1.0 - self.damper_position).clamp(0.0, 1.0);
-        let damper_damping = if felt_contact == 0.0 {
+        let mut damper_damping = if felt_contact == 0.0 {
             0.0
         } else if felt_contact == 1.0 {
             0.30
         } else {
             felt_contact.powf(1.55) * 0.30
         };
+        // Brief felt-contact damping during velocity-scaled re-strike energy transfer
+        if self.restrike_damp_samples > 0 {
+            self.restrike_damp_samples -= 1;
+            damper_damping = (damper_damping + self.restrike_damp_amt).min(0.45);
+        }
 
         // Step hammer dynamics
         let mut avg_string_disp = 0.0;
@@ -448,6 +461,39 @@ impl GrandPianoVoice {
     pub fn note_off(&mut self) {
         self.is_key_down = false;
     }
+
+    /// Velocity-scaled felt re-strike preserving existing vibrating string energy.
+    pub fn restrike(&mut self, velocity: f32, una_corda_shift: f32) {
+        self.velocity = velocity.clamp(0.0, 1.0);
+        self.is_key_down = true;
+        self.is_active = true;
+        self.damper_position = 1.0;
+        self.hammer.una_corda_shift = una_corda_shift;
+        self.restrike_damp_samples =
+            ((self.sample_rate as f32 * 0.0012).round() as u16).clamp(12, 160);
+        self.restrike_damp_amt = (0.04 + (1.0 - self.velocity) * 0.12).clamp(0.02, 0.18);
+        let strike_mps = 0.15 + self.velocity.powf(1.6) * 6.0;
+        self.hammer.trigger_strike(strike_mps);
+    }
+
+    /// Quadrature peak string displacement energy across active unisons (immune to zero crossings).
+    #[inline]
+    pub fn current_energy(&self) -> f32 {
+        if !self.is_active || self.num_unisons == 0 {
+            return 0.0;
+        }
+        let quarter_period = ((self.sample_rate as f32 / self.frequency_hz.max(20.0)) * 0.25)
+            .clamp(2.0, (MAX_PIANO_DELAY - 6) as f32);
+        let mut sum = 0.0f32;
+        for s in self.strings.iter().take(self.num_unisons) {
+            let quad = s
+                .loss_filter_state
+                .abs()
+                .max(s.read_delay(quarter_period).abs());
+            sum += quad;
+        }
+        sum / self.num_unisons as f32
+    }
 }
 
 /// 88-Key Physical Modeling Concert Grand Piano Synthesizer.
@@ -465,6 +511,12 @@ pub struct ConcertGrandPiano {
     pub master_gain: f32,
     #[serde(default = "default_duplex_mix")]
     pub duplex_mix: f32,
+    #[serde(default)]
+    pub sympathetic_resonance: f32,
+    #[serde(default)]
+    pub mic_perspective: f32,
+    #[serde(default)]
+    pub damper_resonance: f32,
     pub unison_detune_cents: f32,
     pub string_inharmonicity_b: f32,
     pub sample_rate: u32,
@@ -499,6 +551,18 @@ pub struct ConcertGrandPiano {
     dc_x1_r: f32,
     #[serde(skip)]
     dc_y1_r: f32,
+    #[serde(skip, default = "default_sympathetic_bank")]
+    sympathetic_bank: SympatheticStringBank,
+    #[serde(skip, default = "default_binaural")]
+    binaural: BinauralPerspective,
+}
+
+fn default_sympathetic_bank() -> SympatheticStringBank {
+    SympatheticStringBank::new(48_000)
+}
+
+fn default_binaural() -> BinauralPerspective {
+    BinauralPerspective::new(48_000)
 }
 
 fn default_duplex_mix() -> f32 {
@@ -581,6 +645,9 @@ impl ConcertGrandPiano {
             sostenuto_latch_keys: [false; TOTAL_PIANO_KEYS],
             master_gain: 1.0,
             duplex_mix: default_duplex_mix(),
+            sympathetic_resonance: 0.0,
+            mic_perspective: 0.0,
+            damper_resonance: 0.0,
             unison_detune_cents: 0.75,
             string_inharmonicity_b: b,
             sample_rate,
@@ -599,6 +666,8 @@ impl ConcertGrandPiano {
             dc_y1_l: 0.0,
             dc_x1_r: 0.0,
             dc_y1_r: 0.0,
+            sympathetic_bank: SympatheticStringBank::new(sample_rate),
+            binaural: BinauralPerspective::new(sample_rate),
         }
     }
 
@@ -622,6 +691,21 @@ impl ConcertGrandPiano {
     /// Set duplex-scale sympathetic shimmer wet mix $[0.0 ..= 1.0]$.
     pub fn set_duplex_mix(&mut self, mix: f32) {
         self.duplex_mix = mix.clamp(0.0, 1.0);
+    }
+
+    /// Set pitch-accurate sympathetic open-string bank wet mix $[0.0 ..= 1.0]$.
+    pub fn set_sympathetic_resonance(&mut self, mix: f32) {
+        self.sympathetic_resonance = mix.clamp(0.0, 1.0);
+    }
+
+    /// Set binaural microphone perspective (`0.0` = Player, `1.0` = Audience).
+    pub fn set_mic_perspective(&mut self, perspective: f32) {
+        self.mic_perspective = perspective.clamp(0.0, 1.0);
+    }
+
+    /// Set key-release damper resonance bloom mix $[0.0 ..= 1.0]$.
+    pub fn set_damper_resonance(&mut self, mix: f32) {
+        self.damper_resonance = mix.clamp(0.0, 1.0);
     }
 
     /// Set continuous sustain / half-pedaling position $[0.0 ..= 1.0]$.
@@ -682,6 +766,22 @@ impl ConcertGrandPiano {
             return;
         }
 
+        // Velocity-scaled felt re-strike when this MIDI note is already ringing
+        if let Some(existing_idx) = self
+            .voices
+            .iter()
+            .position(|v| v.is_active && v.note_number == clamped_note)
+        {
+            self.voices[existing_idx].restrike(vel, self.una_corda_pedal);
+            let key_idx =
+                (clamped_note.saturating_sub(MIN_PIANO_NOTE) as usize).min(TOTAL_PIANO_KEYS - 1);
+            if self.sostenuto_pedal && self.sostenuto_latch_keys[key_idx] {
+                self.voices[existing_idx].is_sostenuto_held = true;
+            }
+            self.knock_env = (self.knock_env + vel.powf(1.5) * 0.42).min(0.65);
+            return;
+        }
+
         // Find inactive voice, or oldest voice to steal
         let mut selected_idx = 0;
         let mut max_age = 0;
@@ -733,7 +833,15 @@ impl ConcertGrandPiano {
     pub fn note_off(&mut self, note: u8) {
         for voice in &mut self.voices {
             if voice.is_active && voice.note_number == note {
+                let age_sec = voice.age_samples as f32 / self.sample_rate.max(8_000) as f32;
+                let residual = voice.current_energy();
+                let norm_energy =
+                    (residual * 40.0).max(voice.velocity * (-age_sec / 2.2).exp() * 0.6);
                 voice.note_off();
+                if note < 89 && self.sustain_pedal < 0.85 {
+                    self.sympathetic_bank
+                        .notify_key_release(norm_energy, self.damper_resonance);
+                }
                 if note < 89 && self.sustain_pedal < 0.25 {
                     self.thud_env = (self.thud_env + 0.14).min(0.35);
                 }
@@ -756,9 +864,13 @@ impl ConcertGrandPiano {
         let mut stereo_l = 0.0f32;
         let mut stereo_r = 0.0f32;
         let mut active_count = 0;
+        let mut held_pc_mask = 0u16;
 
         for voice in &mut self.voices {
             if voice.is_active {
+                if voice.is_key_down || voice.is_sostenuto_held {
+                    held_pc_mask |= 1u16 << (voice.note_number % 12);
+                }
                 let f = voice.process_sample_coupled(self.sustain_pedal, sympathetic_fb);
                 total_bridge_force += f;
                 // Natural concert-grand perspective: bass left, treble right
@@ -797,7 +909,11 @@ impl ConcertGrandPiano {
             self.pedal_noise_env *= 0.9975;
         }
 
-        if active_count == 0 && mech.abs() < 1e-6 && self.fdn_lp.iter().all(|v| v.abs() < 1e-6) {
+        if active_count == 0
+            && mech.abs() < 1e-6
+            && self.fdn_lp.iter().all(|v| v.abs() < 1e-6)
+            && self.sympathetic_bank.is_quiet()
+        {
             self.last_bridge_fb = 0.0;
             return (0.0, 0.0);
         }
@@ -859,21 +975,34 @@ impl ConcertGrandPiano {
         let fdn_l = (rd[0] + rd[2] + rd[4] + rd[6]) * 0.24;
         let fdn_r = (rd[1] + rd[3] + rd[5] + rd[7]) * 0.24;
 
+        let (symp_l, symp_r) = self.sympathetic_bank.step(
+            transmitted_force,
+            self.sustain_pedal,
+            held_pc_mask,
+            self.sympathetic_resonance,
+            self.damper_resonance,
+        );
+
         let g = self.master_gain * 9.0;
         let mg = self.master_gain;
         // Spruce soundboard + FDN diffuse bloom + duplex shimmer lead; stereo direct adds clarity
-        let raw_l = (sb_l * g * 0.62
+        let pre_l = sb_l * g * 0.62
             + fdn_l * g * 0.28
             + duplex_l * self.duplex_mix * mg * 1.4
             + stereo_l * mg * 0.42
-            + mech * mg * 0.45)
-            .tanh();
-        let raw_r = (sb_r * g * 0.62
+            + mech * mg * 0.45
+            + symp_l * mg * 0.95;
+        let pre_r = sb_r * g * 0.62
             + fdn_r * g * 0.28
             + duplex_r * self.duplex_mix * mg * 1.4
             + stereo_r * mg * 0.42
-            + mech * mg * 0.45)
-            .tanh();
+            + mech * mg * 0.45
+            + symp_r * mg * 0.95;
+        let (persp_l, persp_r) =
+            self.binaural
+                .process(pre_l, pre_r, fdn_l * g, fdn_r * g, self.mic_perspective);
+        let raw_l = persp_l.tanh();
+        let raw_r = persp_r.tanh();
         let r_dc = (1.0 - std::f32::consts::TAU * 18.0 / self.sample_rate.max(1) as f32)
             .clamp(0.98, 0.9995);
         let dc_l = raw_l - self.dc_x1_l + r_dc * self.dc_y1_l;
@@ -917,6 +1046,8 @@ impl ConcertGrandPiano {
         self.dc_y1_l = 0.0;
         self.dc_x1_r = 0.0;
         self.dc_y1_r = 0.0;
+        self.sympathetic_bank.reset();
+        self.binaural.reset();
     }
 }
 
@@ -1002,6 +1133,15 @@ impl AudioNode for ConcertGrandPianoNode {
             }
             NodeEvent::SetParam { id: 7, value } => {
                 self.piano.set_duplex_mix(value);
+            }
+            NodeEvent::SetParam { id: 8, value } => {
+                self.piano.set_sympathetic_resonance(value);
+            }
+            NodeEvent::SetParam { id: 9, value } => {
+                self.piano.set_mic_perspective(value);
+            }
+            NodeEvent::SetParam { id: 10, value } => {
+                self.piano.set_damper_resonance(value);
             }
             NodeEvent::SetParam { .. } => {}
         }

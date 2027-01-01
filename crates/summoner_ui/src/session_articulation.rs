@@ -44,6 +44,9 @@ const ALL_EXPRESSION_KEYS: &[&str] = &[
     "sostenuto_pedal",
     "unison_detune_cents",
     "duplex_mix",
+    "sympathetic_resonance",
+    "mic_perspective",
+    "damper_resonance",
     "pluck_position",
     "palm_mute",
     "string_stiffness",
@@ -124,6 +127,8 @@ impl AcousticFamily {
                 ("sostenuto_pedal", "Sost", 0.0, 1.0),
                 ("unison_detune_cents", "Detune", 0.0, 5.0),
                 ("duplex_mix", "Duplex", 0.0, 1.0),
+                ("sympathetic_resonance", "Symp", 0.0, 1.0),
+                ("mic_perspective", "Persp", 0.0, 1.0),
             ],
             Self::PluckedStrings => &[
                 ("pluck_position", "Pluck", 0.05, 0.50),

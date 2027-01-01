@@ -47,6 +47,9 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("sostenuto_pedal".to_string(), 0.0);
             m.insert("unison_detune_cents".to_string(), 0.75);
             m.insert("string_inharmonicity_b".to_string(), 0.00018);
+            m.insert("sympathetic_resonance".to_string(), 0.45);
+            m.insert("mic_perspective".to_string(), 0.0);
+            m.insert("damper_resonance".to_string(), 0.35);
             m.insert("gain".to_string(), 1.0);
         }
         "PipeOrgan" => {

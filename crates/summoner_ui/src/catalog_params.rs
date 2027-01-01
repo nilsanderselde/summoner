@@ -95,6 +95,9 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "sustain_pedal"
             | "una_corda_pedal"
             | "sostenuto_pedal"
+            | "sympathetic_resonance"
+            | "mic_perspective"
+            | "damper_resonance"
             | "vibrato_depth"
             | "hiki_iro"
             | "percussion_enabled"
@@ -1107,6 +1110,9 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "unison_detune_cents",
             "string_inharmonicity_b",
             "duplex_mix",
+            "sympathetic_resonance",
+            "mic_perspective",
+            "damper_resonance",
             "gain",
         ],
         "PipeOrgan" => &[
