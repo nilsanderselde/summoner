@@ -354,6 +354,34 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 });
             }
             ui.separator();
+            let ks_count = session
+                .project
+                .tracks
+                .iter()
+                .find(|t| t.id == ctx.track_id)
+                .map(|t| t.keyswitches.len())
+                .unwrap_or(0);
+            let ks_fam = detected.unwrap_or(AcousticFamily::BowedStrings);
+            if ui
+                .button(format!("Load Keyswitches (C0-E0, {ks_count})"))
+                .clicked()
+            {
+                session.apply(Command::SetTrackKeyswitches {
+                    track_id: ctx.track_id,
+                    keyswitches: crate::session_articulation::default_keyswitches_for_family(
+                        ks_fam,
+                    ),
+                });
+                ui.close_menu();
+            }
+            if ks_count > 0 && ui.button("Clear Keyswitches").clicked() {
+                session.apply(Command::SetTrackKeyswitches {
+                    track_id: ctx.track_id,
+                    keyswitches: Vec::new(),
+                });
+                ui.close_menu();
+            }
+            ui.separator();
             if ui.button("Clear Articulation Locks").clicked() {
                 session.apply(Command::ClearClipArticulationLocks {
                     track_id: ctx.track_id,
@@ -492,6 +520,27 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         egui::FontId::monospace(9.0),
                         lbl_col,
                     );
+                }
+                if let Some(ks) = session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|t| t.id == ctx.track_id)
+                    .and_then(|t| t.keyswitches.iter().find(|k| k.note as i32 == midi))
+                {
+                    let badge_rect = Rect::from_min_size(
+                        Pos2::new(key_rect.right() - 18.0, key_rect.top() + 2.0),
+                        egui::vec2(16.0, ROW_H - 4.0),
+                    );
+                    p.rect_filled(badge_rect, Rounding::same(2.0), pal.mute_amber);
+                    p.text(
+                        badge_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "KS",
+                        egui::FontId::monospace(7.5),
+                        pal.on_accent,
+                    );
+                    let _ = ks;
                 }
 
                 // Grid lane background

@@ -1366,3 +1366,91 @@ fn sprint36_mixer_fft_spectrum_lufs_history_and_k_system_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint37_orchestral_templates_and_keyswitch_piano_roll_render_cleanly() {
+    use crate::session_starter::SessionTemplate;
+    let scope = crate::scope::ScopeBuffer::new();
+    let telemetry = summoner_engine::MasterTelemetrySnapshot::default();
+    for mode in [theme::ThemeMode::Dark, theme::ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        let mut session = Session::new(SessionTemplate::ChamberPianoTrio.build(), None);
+        let tid = session.project.tracks[0].id;
+        let clip = crate::session::track_clip(&session.project.tracks[0], 0)
+            .unwrap()
+            .clone();
+        for mut base_octave in [0i32, 4i32] {
+            let mut scale_fold = false;
+            let mut paint_state = None;
+            let mut audition_note = None;
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        crate::piano_roll::show(
+                            ui,
+                            &mut session,
+                            crate::piano_roll::PianoRollCtx {
+                                track_id: tid,
+                                clip_idx: 0,
+                                clip: &clip,
+                                track_color: egui::Color32::GOLD,
+                                track_instrument_kind: Some("ConcertGrandPiano"),
+                                root_note: 0,
+                                scale_type: "Minor",
+                                playhead_step: Some(0),
+                                base_octave: &mut base_octave,
+                                scale_fold: &mut scale_fold,
+                                paint_state: &mut paint_state,
+                                audition_note: &mut audition_note,
+                            },
+                        );
+                    });
+                },
+            );
+            assert!(!out.shapes.is_empty());
+        }
+        let mut selected = Some(tid);
+        let mut snapshots = [None, None, None, None];
+        let mut morph_t = 0.0;
+        let collapsed = std::collections::HashSet::new();
+        let mut midi_learn = None;
+        let out_mix = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let _ = mixer::show(
+                        ui,
+                        &mut session,
+                        &mut selected,
+                        MixerMeters {
+                            track_peaks: &[(0.4, 0.4), (0.3, 0.25), (0.3, 0.35), (0.2, 0.2)],
+                            master_peaks: (0.55, 0.52),
+                            master_lufs: -18.0,
+                            telemetry,
+                            scope: &scope,
+                            snapshots: &mut snapshots,
+                            morph_t: &mut morph_t,
+                            collapsed_folders: &collapsed,
+                            midi_learn_target: &mut midi_learn,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out_mix.shapes.is_empty());
+    }
+}

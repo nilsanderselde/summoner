@@ -176,6 +176,9 @@ pub enum SessionTemplate {
     Starter,
     ClubGroove,
     MicrotonalAmbient,
+    StringQuartet,
+    ChamberPianoTrio,
+    BrassAndWindsEnsemble,
     Empty,
 }
 
@@ -184,6 +187,9 @@ impl SessionTemplate {
         SessionTemplate::Starter,
         SessionTemplate::ClubGroove,
         SessionTemplate::MicrotonalAmbient,
+        SessionTemplate::StringQuartet,
+        SessionTemplate::ChamberPianoTrio,
+        SessionTemplate::BrassAndWindsEnsemble,
         SessionTemplate::Empty,
     ];
 
@@ -192,6 +198,9 @@ impl SessionTemplate {
             SessionTemplate::Starter => "Starter Session",
             SessionTemplate::ClubGroove => "Club Groove (128 BPM)",
             SessionTemplate::MicrotonalAmbient => "Microtonal Ambient (BP)",
+            SessionTemplate::StringQuartet => "String Quartet (92 BPM)",
+            SessionTemplate::ChamberPianoTrio => "Chamber Piano Trio (84 BPM)",
+            SessionTemplate::BrassAndWindsEnsemble => "Brass & Winds Ensemble (108 BPM)",
             SessionTemplate::Empty => "Empty Session",
         }
     }
@@ -201,6 +210,9 @@ impl SessionTemplate {
             SessionTemplate::Starter => starter_project(),
             SessionTemplate::ClubGroove => club_groove_project(),
             SessionTemplate::MicrotonalAmbient => microtonal_ambient_project(),
+            SessionTemplate::StringQuartet => string_quartet_project(),
+            SessionTemplate::ChamberPianoTrio => chamber_piano_trio_project(),
+            SessionTemplate::BrassAndWindsEnsemble => brass_and_winds_ensemble_project(),
             SessionTemplate::Empty => empty_project(),
         }
     }
@@ -399,6 +411,492 @@ fn microtonal_ambient_project() -> ProjectConfig {
         ],
         ..Default::default()
     }
+}
+
+fn add_hall_reverb_return(proj: &mut ProjectConfig, name: &str, track_ids: &[(u64, f32)]) {
+    let ret_id = proj.create_return_track(name);
+    if let Some(ret) = proj.tracks.iter_mut().find(|t| t.id == ret_id) {
+        ret.color = Some(TRACK_PALETTE[2]);
+        let mut p = catalog::default_params_for_kind("EffectReverb");
+        p.insert("mix".to_string(), 1.0);
+        ret.nodes.push(NodeConfig {
+            kind: "EffectReverb".to_string(),
+            params: p,
+            plugin_state: None,
+        });
+    }
+    for &(tid, amt) in track_ids {
+        proj.add_track_send(tid, ret_id, amt, false);
+    }
+}
+
+fn melody_clip(
+    name: &str,
+    step_division: f64,
+    notes: &[(usize, f64, f32, f32)],
+    steps: usize,
+) -> SequenceConfig {
+    let mut c = empty_clip(0.0, steps, step_division, name);
+    for &(idx, note, vel, gate) in notes {
+        if let Some(st) = c.steps.get_mut(idx) {
+            st.active = true;
+            st.note = note;
+            st.velocity = vel;
+            st.gate = gate;
+        }
+    }
+    c
+}
+
+fn string_quartet_project() -> ProjectConfig {
+    use crate::session_articulation::{default_keyswitches_for_family, AcousticFamily};
+    let ks = default_keyswitches_for_family(AcousticFamily::BowedStrings);
+    let mut proj = ProjectConfig {
+        name: "String Quartet".to_string(),
+        transport: TransportConfig {
+            bpm: 92.0,
+            sample_rate: 48_000,
+            time_signature: "4/4".to_string(),
+            ..Default::default()
+        },
+        loop_enabled: true,
+        loop_start_beat: 0.0,
+        loop_end_beat: 8.0,
+        k_system_scale: Some("K-20".to_string()),
+        tracks: vec![
+            TrackConfig {
+                id: 1,
+                name: "Violin I".to_string(),
+                gain: 0.72,
+                pan: -0.38,
+                color: Some(TRACK_PALETTE[0]),
+                root_note: 2,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Violin".to_string(),
+                    params: catalog::default_params_for_kind("Violin"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Vln I Cantabile",
+                    0.5,
+                    &[
+                        (0, 74.0, 0.80, 0.92),
+                        (2, 77.0, 0.84, 0.92),
+                        (4, 79.0, 0.86, 0.92),
+                        (6, 76.0, 0.78, 0.88),
+                        (8, 74.0, 0.82, 0.92),
+                        (10, 72.0, 0.75, 0.90),
+                        (12, 74.0, 0.88, 0.95),
+                    ],
+                    16,
+                )],
+                keyswitches: ks.clone(),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "Violin II".to_string(),
+                gain: 0.68,
+                pan: -0.14,
+                color: Some(TRACK_PALETTE[5]),
+                root_note: 2,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Violin".to_string(),
+                    params: catalog::default_params_for_kind("Violin"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Vln II Harmony",
+                    0.5,
+                    &[
+                        (0, 69.0, 0.72, 0.94),
+                        (4, 70.0, 0.74, 0.94),
+                        (8, 67.0, 0.70, 0.94),
+                        (12, 69.0, 0.76, 0.95),
+                    ],
+                    16,
+                )],
+                keyswitches: ks.clone(),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 3,
+                name: "Viola".to_string(),
+                gain: 0.70,
+                pan: 0.16,
+                color: Some(TRACK_PALETTE[3]),
+                root_note: 2,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Viola".to_string(),
+                    params: catalog::default_params_for_kind("Viola"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Viola Inner",
+                    0.5,
+                    &[
+                        (0, 62.0, 0.74, 0.95),
+                        (4, 65.0, 0.76, 0.95),
+                        (8, 64.0, 0.72, 0.95),
+                        (12, 62.0, 0.78, 0.95),
+                    ],
+                    16,
+                )],
+                keyswitches: ks.clone(),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 4,
+                name: "Cello".to_string(),
+                gain: 0.74,
+                pan: 0.42,
+                color: Some(TRACK_PALETTE[1]),
+                root_note: 2,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Cello".to_string(),
+                    params: catalog::default_params_for_kind("Cello"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Cello Bass",
+                    0.5,
+                    &[
+                        (0, 50.0, 0.84, 0.96),
+                        (4, 46.0, 0.80, 0.96),
+                        (8, 48.0, 0.82, 0.96),
+                        (12, 50.0, 0.86, 0.96),
+                    ],
+                    16,
+                )],
+                keyswitches: ks,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    add_hall_reverb_return(
+        &mut proj,
+        "Concert Hall",
+        &[(1, 0.28), (2, 0.26), (3, 0.26), (4, 0.24)],
+    );
+    proj
+}
+
+fn chamber_piano_trio_project() -> ProjectConfig {
+    use crate::session_articulation::{default_keyswitches_for_family, AcousticFamily};
+    let mut piano_params = catalog::default_params_for_kind("ConcertGrandPiano");
+    piano_params.insert("duplex_mix".to_string(), 0.42);
+    let mut piano_clip = empty_clip(0.0, 12, 0.5, "Grand Chords");
+    for (idx, bass, chords, vel) in [
+        (0usize, 48.0, &[60.0, 63.0, 67.0][..], 0.82),
+        (3, 44.0, &[56.0, 60.0, 63.0], 0.78),
+        (6, 46.0, &[58.0, 62.0, 65.0], 0.80),
+        (9, 43.0, &[55.0, 59.0, 62.0], 0.84),
+    ] {
+        let st = &mut piano_clip.steps[idx];
+        st.active = true;
+        st.note = bass;
+        st.chord_notes = chords.to_vec();
+        st.velocity = vel;
+        st.gate = 0.94;
+    }
+
+    let str_ks = default_keyswitches_for_family(AcousticFamily::BowedStrings);
+    let mut proj = ProjectConfig {
+        name: "Chamber Piano Trio".to_string(),
+        transport: TransportConfig {
+            bpm: 84.0,
+            sample_rate: 48_000,
+            time_signature: "3/4".to_string(),
+            ..Default::default()
+        },
+        loop_enabled: true,
+        loop_start_beat: 0.0,
+        loop_end_beat: 6.0,
+        k_system_scale: Some("K-20".to_string()),
+        tracks: vec![
+            TrackConfig {
+                id: 1,
+                name: "Concert Grand".to_string(),
+                gain: 0.78,
+                pan: 0.0,
+                color: Some(TRACK_PALETTE[6]),
+                root_note: 0,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "ConcertGrandPiano".to_string(),
+                    params: piano_params,
+                    plugin_state: None,
+                }],
+                clips: vec![piano_clip],
+                keyswitches: default_keyswitches_for_family(AcousticFamily::GrandPiano),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "Solo Violin".to_string(),
+                gain: 0.70,
+                pan: -0.30,
+                color: Some(TRACK_PALETTE[0]),
+                root_note: 0,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Violin".to_string(),
+                    params: catalog::default_params_for_kind("Violin"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Vln Solo",
+                    0.5,
+                    &[
+                        (0, 72.0, 0.82, 0.92),
+                        (2, 75.0, 0.86, 0.92),
+                        (3, 74.0, 0.78, 0.90),
+                        (6, 70.0, 0.80, 0.92),
+                        (9, 71.0, 0.84, 0.94),
+                    ],
+                    12,
+                )],
+                keyswitches: str_ks.clone(),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 3,
+                name: "Solo Cello".to_string(),
+                gain: 0.72,
+                pan: 0.32,
+                color: Some(TRACK_PALETTE[1]),
+                root_note: 0,
+                scale_type: "Minor".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Cello".to_string(),
+                    params: catalog::default_params_for_kind("Cello"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Cello Counter",
+                    0.5,
+                    &[
+                        (0, 55.0, 0.76, 0.95),
+                        (3, 56.0, 0.78, 0.95),
+                        (6, 53.0, 0.74, 0.95),
+                        (9, 55.0, 0.82, 0.95),
+                    ],
+                    12,
+                )],
+                keyswitches: str_ks,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    add_hall_reverb_return(
+        &mut proj,
+        "Chamber Hall",
+        &[(1, 0.22), (2, 0.28), (3, 0.26)],
+    );
+    proj
+}
+
+fn brass_and_winds_ensemble_project() -> ProjectConfig {
+    use crate::session_articulation::{default_keyswitches_for_family, AcousticFamily};
+    let brass_ks = default_keyswitches_for_family(AcousticFamily::Brass);
+    let wind_ks = default_keyswitches_for_family(AcousticFamily::Woodwinds);
+    let mut proj = ProjectConfig {
+        name: "Brass & Winds Ensemble".to_string(),
+        transport: TransportConfig {
+            bpm: 108.0,
+            sample_rate: 48_000,
+            time_signature: "4/4".to_string(),
+            ..Default::default()
+        },
+        loop_enabled: true,
+        loop_start_beat: 0.0,
+        loop_end_beat: 8.0,
+        k_system_scale: Some("K-20".to_string()),
+        tracks: vec![
+            TrackConfig {
+                id: 1,
+                name: "Trumpet".to_string(),
+                gain: 0.62,
+                pan: -0.32,
+                color: Some(TRACK_PALETTE[6]),
+                root_note: 10,
+                scale_type: "Major".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Trumpet".to_string(),
+                    params: catalog::default_params_for_kind("Trumpet"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Tpt Fanfare",
+                    0.5,
+                    &[
+                        (0, 70.0, 0.86, 0.75),
+                        (2, 74.0, 0.88, 0.82),
+                        (4, 77.0, 0.90, 0.90),
+                        (8, 75.0, 0.82, 0.82),
+                        (12, 74.0, 0.85, 0.92),
+                    ],
+                    16,
+                )],
+                keyswitches: brass_ks.clone(),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 2,
+                name: "French Horn".to_string(),
+                gain: 0.68,
+                pan: -0.12,
+                color: Some(TRACK_PALETTE[3]),
+                root_note: 10,
+                scale_type: "Major".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "FrenchHorn".to_string(),
+                    params: catalog::default_params_for_kind("FrenchHorn"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Horn Chorale",
+                    0.5,
+                    &[
+                        (0, 62.0, 0.80, 0.94),
+                        (4, 65.0, 0.82, 0.94),
+                        (8, 63.0, 0.78, 0.94),
+                        (12, 62.0, 0.82, 0.94),
+                    ],
+                    16,
+                )],
+                keyswitches: brass_ks,
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 3,
+                name: "Trombone".to_string(),
+                gain: 0.66,
+                pan: 0.18,
+                color: Some(TRACK_PALETTE[7]),
+                root_note: 10,
+                scale_type: "Major".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Trombone".to_string(),
+                    params: catalog::default_params_for_kind("Trombone"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Tbn Tenor",
+                    0.5,
+                    &[
+                        (0, 58.0, 0.78, 0.92),
+                        (4, 57.0, 0.76, 0.92),
+                        (8, 55.0, 0.78, 0.92),
+                        (12, 58.0, 0.80, 0.92),
+                    ],
+                    16,
+                )],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 4,
+                name: "Tuba".to_string(),
+                gain: 0.70,
+                pan: 0.38,
+                color: Some(TRACK_PALETTE[4]),
+                root_note: 10,
+                scale_type: "Major".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Tuba".to_string(),
+                    params: catalog::default_params_for_kind("Tuba"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Tuba Foundation",
+                    0.5,
+                    &[
+                        (0, 46.0, 0.85, 0.94),
+                        (4, 41.0, 0.82, 0.94),
+                        (8, 43.0, 0.84, 0.94),
+                        (12, 46.0, 0.86, 0.94),
+                    ],
+                    16,
+                )],
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 5,
+                name: "Clarinet".to_string(),
+                gain: 0.68,
+                pan: -0.22,
+                color: Some(TRACK_PALETTE[5]),
+                root_note: 10,
+                scale_type: "Major".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Clarinet".to_string(),
+                    params: catalog::default_params_for_kind("Clarinet"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Cla Run",
+                    0.5,
+                    &[
+                        (1, 67.0, 0.74, 0.82),
+                        (3, 70.0, 0.78, 0.82),
+                        (5, 72.0, 0.80, 0.85),
+                        (9, 70.0, 0.76, 0.82),
+                        (13, 69.0, 0.78, 0.88),
+                    ],
+                    16,
+                )],
+                keyswitches: wind_ks.clone(),
+                ..Default::default()
+            },
+            TrackConfig {
+                id: 6,
+                name: "Bassoon".to_string(),
+                gain: 0.68,
+                pan: 0.24,
+                color: Some(TRACK_PALETTE[1]),
+                root_note: 10,
+                scale_type: "Major".to_string(),
+                nodes: vec![NodeConfig {
+                    kind: "Bassoon".to_string(),
+                    params: catalog::default_params_for_kind("Bassoon"),
+                    plugin_state: None,
+                }],
+                clips: vec![melody_clip(
+                    "Bsn Line",
+                    0.5,
+                    &[
+                        (0, 50.0, 0.78, 0.90),
+                        (4, 53.0, 0.80, 0.90),
+                        (8, 51.0, 0.76, 0.90),
+                        (12, 50.0, 0.80, 0.90),
+                    ],
+                    16,
+                )],
+                keyswitches: wind_ks,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    add_hall_reverb_return(
+        &mut proj,
+        "Symphony Hall",
+        &[
+            (1, 0.26),
+            (2, 0.30),
+            (3, 0.28),
+            (4, 0.22),
+            (5, 0.26),
+            (6, 0.24),
+        ],
+    );
+    proj
 }
 
 fn empty_project() -> ProjectConfig {

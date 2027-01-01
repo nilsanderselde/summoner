@@ -1026,6 +1026,10 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ClearClipArticulationLocks { track_id, clip_idx } => {
             crate::session_articulation::clear_articulation_locks(project, track_id, clip_idx)
         }
+        Command::SetTrackKeyswitches {
+            track_id,
+            keyswitches,
+        } => crate::session_articulation::set_track_keyswitches(project, track_id, keyswitches),
         Command::ToggleStepChordNote {
             track_id,
             clip_idx,

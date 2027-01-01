@@ -276,6 +276,24 @@ impl App {
         if self.session.project.tracks[track_idx].nodes.is_empty() {
             return;
         }
+        // Intercept silent articulation keyswitch triggers
+        if let Some(ks) = self.session.project.tracks[track_idx]
+            .keyswitches
+            .iter()
+            .find(|k| k.note == note)
+            .cloned()
+        {
+            for (param, value) in ks.params {
+                self.session.apply(Command::SetDeviceParam {
+                    target: crate::command::DeviceTarget::Track(track_id),
+                    node_idx: 0,
+                    param,
+                    value,
+                });
+            }
+            self.set_status(format!("Keyswitch: {}", ks.label));
+            return;
+        }
         if let Some((prev_idx, prev_note, _)) = self.pending_note_off.take() {
             self.engine.audition_note(prev_idx, prev_note, 0.0, false);
         }
@@ -368,6 +386,26 @@ impl App {
                     if let Some((t_idx, ch_filter)) = active_midi_track {
                         if ch_filter.is_none_or(|f| ch + 1 == f) {
                             let vel_f = vel as f32 / 127.0;
+                            if vel > 0 {
+                                if let Some(ks) = self.session.project.tracks[t_idx]
+                                    .keyswitches
+                                    .iter()
+                                    .find(|k| k.note == note)
+                                    .cloned()
+                                {
+                                    let tid = self.session.project.tracks[t_idx].id;
+                                    for (param, value) in ks.params {
+                                        self.session.apply(Command::SetDeviceParam {
+                                            target: crate::command::DeviceTarget::Track(tid),
+                                            node_idx: 0,
+                                            param,
+                                            value,
+                                        });
+                                    }
+                                    self.set_status(format!("Keyswitch: {}", ks.label));
+                                    continue;
+                                }
+                            }
                             self.engine.audition_note(t_idx, note, vel_f, true);
                             if vel > 0 && self.record_armed && is_playing {
                                 if let Some(tid) = self.selected_track_id {

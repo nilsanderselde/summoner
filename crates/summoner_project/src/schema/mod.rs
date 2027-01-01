@@ -1024,6 +1024,20 @@ pub struct TrackConfig {
     /// Deterministic voice handling policy (`Poly`, `Mono`, or `Legato`).
     #[serde(default)]
     pub voice_mode: VoiceMode,
+    /// Optional articulation keyswitches mapping silent trigger notes (e.g. C0=12..E0=16)
+    /// to physical-modeling parameter overrides emitted at the trigger frame.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyswitches: Vec<KeyswitchConfig>,
+}
+
+/// Articulation keyswitch mapping a silent trigger MIDI note to parameter overrides.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct KeyswitchConfig {
+    pub note: u8,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default, serialize_with = "serialize_sorted_f32_map")]
+    pub params: HashMap<String, f32>,
 }
 
 /// Auxiliary send routing configuration.
@@ -1112,6 +1126,7 @@ impl Default for TrackConfig {
             solo_mode: SoloMode::default(),
             instrument_preset: None,
             voice_mode: VoiceMode::default(),
+            keyswitches: Vec::new(),
         }
     }
 }

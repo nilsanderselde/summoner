@@ -907,6 +907,10 @@ pub enum Command {
         track_id: u64,
         clip_idx: usize,
     },
+    SetTrackKeyswitches {
+        track_id: u64,
+        keyswitches: Vec<summoner_project::schema::KeyswitchConfig>,
+    },
     ToggleStepChordNote {
         track_id: u64,
         clip_idx: usize,

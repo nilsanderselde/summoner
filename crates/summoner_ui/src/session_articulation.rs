@@ -16,6 +16,7 @@ use summoner_sequencer::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AcousticFamily {
     BowedStrings,
+    Brass,
     Woodwinds,
     GrandPiano,
     PluckedStrings,
@@ -28,6 +29,10 @@ const ALL_EXPRESSION_KEYS: &[&str] = &[
     "vibrato_depth",
     "string_damping",
     "sympathetic_mix",
+    "lip_tension",
+    "breath_pressure",
+    "bell_brightness",
+    "mute",
     "blowing_pressure",
     "breath_noise",
     "flutter_rate_hz",
@@ -50,6 +55,7 @@ const ALL_EXPRESSION_KEYS: &[&str] = &[
 impl AcousticFamily {
     pub const ALL: &'static [AcousticFamily] = &[
         Self::BowedStrings,
+        Self::Brass,
         Self::Woodwinds,
         Self::GrandPiano,
         Self::PluckedStrings,
@@ -59,6 +65,7 @@ impl AcousticFamily {
     pub fn label(self) -> &'static str {
         match self {
             Self::BowedStrings => "Bowed Strings",
+            Self::Brass => "Brass",
             Self::Woodwinds => "Woodwinds",
             Self::GrandPiano => "Grand Piano",
             Self::PluckedStrings => "Plucked Strings",
@@ -69,6 +76,7 @@ impl AcousticFamily {
     pub fn detect(node_kind: Option<&str>) -> Option<Self> {
         match node_kind? {
             "BowedString" | "Violin" | "Viola" | "Cello" | "DoubleBass" => Some(Self::BowedStrings),
+            "WaveguideBrass" | "Trumpet" | "FrenchHorn" | "Trombone" | "Tuba" => Some(Self::Brass),
             "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" | "WoodwindJet"
             | "Shakuhachi" => Some(Self::Woodwinds),
             "ConcertGrandPiano" => Some(Self::GrandPiano),
@@ -89,6 +97,13 @@ impl AcousticFamily {
                 ("vibrato_depth", "Vib", 0.0, 2.0),
                 ("string_damping", "Damp", 0.0, 1.0),
                 ("sympathetic_mix", "Symp", 0.0, 1.0),
+            ],
+            Self::Brass => &[
+                ("lip_tension", "Lip", 0.1, 2.5),
+                ("breath_pressure", "Air", 0.1, 2.5),
+                ("bell_brightness", "Bright", 0.0, 1.0),
+                ("mute", "Mute", 0.0, 3.0),
+                ("vibrato_depth", "Vib", 0.0, 1.5),
             ],
             Self::Woodwinds => &[
                 ("blowing_pressure", "Press", 0.05, 3.0),
@@ -145,6 +160,12 @@ pub enum ArticulationGesturePreset {
     StringsSpiccato,
     StringsTremolo,
     StringsPonticelloSweep,
+    // Brass
+    BrassOpenLegato,
+    BrassMarcatoFanfare,
+    BrassStraightMute,
+    BrassHarmonJazz,
+    BrassCupWarm,
     // Woodwinds
     WoodwindLegato,
     WoodwindStaccato,
@@ -177,6 +198,13 @@ const BOWED_PRESETS: &[ArticulationGesturePreset] = &[
     ArticulationGesturePreset::StringsSpiccato,
     ArticulationGesturePreset::StringsTremolo,
     ArticulationGesturePreset::StringsPonticelloSweep,
+];
+const BRASS_PRESETS: &[ArticulationGesturePreset] = &[
+    ArticulationGesturePreset::BrassOpenLegato,
+    ArticulationGesturePreset::BrassMarcatoFanfare,
+    ArticulationGesturePreset::BrassStraightMute,
+    ArticulationGesturePreset::BrassHarmonJazz,
+    ArticulationGesturePreset::BrassCupWarm,
 ];
 const WOODWIND_PRESETS: &[ArticulationGesturePreset] = &[
     ArticulationGesturePreset::WoodwindLegato,
@@ -216,6 +244,11 @@ impl ArticulationGesturePreset {
             | Self::StringsSpiccato
             | Self::StringsTremolo
             | Self::StringsPonticelloSweep => AcousticFamily::BowedStrings,
+            Self::BrassOpenLegato
+            | Self::BrassMarcatoFanfare
+            | Self::BrassStraightMute
+            | Self::BrassHarmonJazz
+            | Self::BrassCupWarm => AcousticFamily::Brass,
             Self::WoodwindLegato
             | Self::WoodwindStaccato
             | Self::WoodwindDoubleTongue
@@ -246,6 +279,11 @@ impl ArticulationGesturePreset {
             Self::StringsSpiccato => "Spiccato Bouncing",
             Self::StringsTremolo => "Tremolo Rapid",
             Self::StringsPonticelloSweep => "Ponticello -> Tasto",
+            Self::BrassOpenLegato => "Open Legato",
+            Self::BrassMarcatoFanfare => "Marcato Fanfare",
+            Self::BrassStraightMute => "Straight Mute",
+            Self::BrassHarmonJazz => "Harmon Jazz",
+            Self::BrassCupWarm => "Cup Mute Warm",
             Self::WoodwindLegato => "Legato Cantabile",
             Self::WoodwindStaccato => "Staccato Tongued",
             Self::WoodwindDoubleTongue => "Double-Tongue Flutter",
@@ -276,6 +314,8 @@ impl ArticulationGesturePreset {
             }
             Self::StringsTremolo => "vibrato_depth",
             Self::StringsPonticelloSweep => "bow_position",
+            Self::BrassOpenLegato | Self::BrassMarcatoFanfare => "breath_pressure",
+            Self::BrassStraightMute | Self::BrassHarmonJazz | Self::BrassCupWarm => "mute",
             Self::WoodwindLegato | Self::WoodwindStaccato | Self::WoodwindOverblow => {
                 "blowing_pressure"
             }
@@ -298,6 +338,7 @@ impl ArticulationGesturePreset {
     pub fn presets_for(family: AcousticFamily) -> &'static [Self] {
         match family {
             AcousticFamily::BowedStrings => BOWED_PRESETS,
+            AcousticFamily::Brass => BRASS_PRESETS,
             AcousticFamily::Woodwinds => WOODWIND_PRESETS,
             AcousticFamily::GrandPiano => PIANO_PRESETS,
             AcousticFamily::PluckedStrings => PLUCK_PRESETS,
@@ -397,6 +438,51 @@ pub fn apply_articulation_gesture(
                     step.gate = 0.30;
                 } else if preset == ArticulationGesturePreset::StringsMartele {
                     step.gate = 0.65;
+                }
+            }
+        }
+        ArticulationGesturePreset::BrassOpenLegato
+        | ArticulationGesturePreset::BrassMarcatoFanfare
+        | ArticulationGesturePreset::BrassStraightMute
+        | ArticulationGesturePreset::BrassHarmonJazz
+        | ArticulationGesturePreset::BrassCupWarm => {
+            let n = clip.steps.len().max(1);
+            for (idx, step) in clip.steps.iter_mut().enumerate() {
+                let phase = idx as f32 / n as f32;
+                let swell = 0.5 + 0.5 * (std::f32::consts::PI * phase).sin();
+                let (mute, lip, air, bright, vib, gate, vel_scale) = match preset {
+                    ArticulationGesturePreset::BrassOpenLegato => (
+                        0.0,
+                        1.0,
+                        0.85 + 0.45 * swell,
+                        0.55 + 0.25 * swell,
+                        0.35,
+                        0.94,
+                        0.90,
+                    ),
+                    ArticulationGesturePreset::BrassMarcatoFanfare => {
+                        (0.0, 1.25, 1.45, 0.88, 0.15, 0.55, 1.0)
+                    }
+                    ArticulationGesturePreset::BrassStraightMute => {
+                        (1.0, 1.10, 1.05 + 0.25 * swell, 0.72, 0.25, 0.78, 0.86)
+                    }
+                    ArticulationGesturePreset::BrassHarmonJazz => {
+                        (2.0, 1.05, 0.92 + 0.20 * swell, 0.68, 0.55, 0.70, 0.82)
+                    }
+                    ArticulationGesturePreset::BrassCupWarm => {
+                        (3.0, 0.95, 0.78 + 0.30 * swell, 0.38, 0.42, 0.88, 0.78)
+                    }
+                    _ => unreachable!(),
+                };
+                step.param_locks.insert("mute".to_string(), mute);
+                step.param_locks.insert("lip_tension".to_string(), lip);
+                step.param_locks.insert("breath_pressure".to_string(), air);
+                step.param_locks
+                    .insert("bell_brightness".to_string(), bright);
+                step.param_locks.insert("vibrato_depth".to_string(), vib);
+                step.gate = gate;
+                if step.active {
+                    step.velocity = (step.velocity * 0.5 + vel_scale * 0.5).clamp(0.2, 1.0);
                 }
             }
         }
@@ -686,4 +772,142 @@ pub fn clear_articulation_locks(
         }
     }
     removed
+}
+
+fn make_ks(
+    note: u8,
+    label: &str,
+    pairs: &[(&str, f32)],
+) -> summoner_project::schema::KeyswitchConfig {
+    let mut params = std::collections::HashMap::new();
+    for &(k, v) in pairs {
+        params.insert(k.to_string(), v);
+    }
+    summoner_project::schema::KeyswitchConfig {
+        note,
+        label: label.to_string(),
+        params,
+    }
+}
+
+/// Curated articulation keyswitches mapped to silent trigger notes `C0 (12) .. E0 (16)`.
+pub fn default_keyswitches_for_family(
+    fam: AcousticFamily,
+) -> Vec<summoner_project::schema::KeyswitchConfig> {
+    match fam {
+        AcousticFamily::BowedStrings => vec![
+            make_ks(12, "Legato", &[("bow_force", 1.15), ("bow_position", 0.14)]),
+            make_ks(13, "Martele", &[("bow_force", 2.0), ("bow_position", 0.10)]),
+            make_ks(
+                14,
+                "Spiccato",
+                &[("bow_force", 1.5), ("string_damping", 0.35)],
+            ),
+            make_ks(
+                15,
+                "Sul Ponticello",
+                &[("bow_position", 0.04), ("bow_force", 1.25)],
+            ),
+            make_ks(
+                16,
+                "Sul Tasto",
+                &[("bow_position", 0.28), ("bow_force", 0.65)],
+            ),
+        ],
+        AcousticFamily::Brass => vec![
+            make_ks(12, "Open", &[("mute", 0.0), ("bell_brightness", 0.55)]),
+            make_ks(
+                13,
+                "Marcato",
+                &[
+                    ("mute", 0.0),
+                    ("breath_pressure", 1.35),
+                    ("bell_brightness", 0.85),
+                ],
+            ),
+            make_ks(14, "Straight Mute", &[("mute", 1.0)]),
+            make_ks(15, "Harmon Mute", &[("mute", 2.0)]),
+            make_ks(16, "Cup Mute", &[("mute", 3.0)]),
+        ],
+        AcousticFamily::Woodwinds => vec![
+            make_ks(12, "Legato", &[("subtone", 0.0), ("register_vent", 0.0)]),
+            make_ks(
+                13,
+                "Staccato",
+                &[("blowing_pressure", 1.45), ("key_click", 0.6)],
+            ),
+            make_ks(14, "Register Vent", &[("register_vent", 0.85)]),
+            make_ks(15, "Subtone", &[("subtone", 0.85)]),
+            make_ks(16, "Flutter", &[("flutter_rate_hz", 18.0)]),
+        ],
+        AcousticFamily::GrandPiano => vec![
+            make_ks(
+                12,
+                "Concert",
+                &[("sustain_pedal", 0.45), ("una_corda_pedal", 0.0)],
+            ),
+            make_ks(13, "Half-Pedal", &[("sustain_pedal", 0.65)]),
+            make_ks(
+                14,
+                "Una Corda",
+                &[("una_corda_pedal", 1.0), ("sustain_pedal", 0.5)],
+            ),
+            make_ks(15, "Dry Staccato", &[("sustain_pedal", 0.0)]),
+            make_ks(
+                16,
+                "Duplex Shimmer",
+                &[("duplex_mix", 0.75), ("sustain_pedal", 0.9)],
+            ),
+        ],
+        AcousticFamily::PluckedStrings => vec![
+            make_ks(
+                12,
+                "Fingerstyle",
+                &[("palm_mute", 0.0), ("pluck_position", 0.22)],
+            ),
+            make_ks(13, "Palm Mute", &[("palm_mute", 0.8)]),
+            make_ks(14, "Ponticello", &[("pluck_position", 0.08)]),
+            make_ks(15, "Sul Tasto", &[("pluck_position", 0.42)]),
+            make_ks(16, "Bright Pick", &[("string_stiffness", 0.7)]),
+        ],
+        AcousticFamily::PipeOrgan => vec![
+            make_ks(
+                12,
+                "Plenum",
+                &[("cutup_ratio", 0.30), ("chiff_duration_ms", 25.0)],
+            ),
+            make_ks(
+                13,
+                "Baroque",
+                &[("cutup_ratio", 0.24), ("chiff_duration_ms", 38.0)],
+            ),
+            make_ks(
+                14,
+                "Flute Soft",
+                &[("cutup_ratio", 0.44), ("chiff_duration_ms", 14.0)],
+            ),
+            make_ks(15, "Chiff Bold", &[("chiff_duration_ms", 62.0)]),
+            make_ks(
+                16,
+                "Romantic Swell",
+                &[("tracker_speed", 0.35), ("cutup_ratio", 0.36)],
+            ),
+        ],
+    }
+}
+
+/// Replace the articulation keyswitch map on `track_id`.
+pub fn set_track_keyswitches(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    keyswitches: Vec<summoner_project::schema::KeyswitchConfig>,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    if track.keyswitches == keyswitches {
+        return false;
+    }
+    track.keyswitches = keyswitches;
+    true
 }

@@ -667,3 +667,177 @@ fn sprint35_polyphonic_chords_voicings_voice_leading_and_lane_curves() {
         "expected polyphonic chord RMS ({rms_chord}) > single note RMS ({rms_single})"
     );
 }
+
+#[test]
+fn sprint37_orchestral_templates_brass_articulations_and_keyswitches() {
+    use crate::session_articulation::{
+        default_keyswitches_for_family, AcousticFamily, ArticulationGesturePreset,
+    };
+    use crate::session_starter::SessionTemplate;
+    use summoner_core::node::ProcessContext;
+    use summoner_engine::GraphRunner;
+
+    // 1. All 3 new orchestral templates build & render audible, finite, DC-bounded audio
+    for tpl in [
+        SessionTemplate::StringQuartet,
+        SessionTemplate::ChamberPianoTrio,
+        SessionTemplate::BrassAndWindsEnsemble,
+    ] {
+        let proj = tpl.build();
+        assert_eq!(proj.k_system_scale.as_deref(), Some("K-20"));
+        assert!(proj.tracks.iter().any(|t| t.is_return_track));
+        assert!(proj.tracks.iter().any(|t| !t.keyswitches.is_empty()));
+        if tpl == SessionTemplate::ChamberPianoTrio {
+            assert!(proj.tracks[0].clips[0]
+                .steps
+                .iter()
+                .any(|st| !st.chord_notes.is_empty()));
+        }
+        let mut runner = GraphRunner::new(&proj);
+        let mut l = vec![0.0f32; 512];
+        let mut r = vec![0.0f32; 512];
+        let mut sum_sq = 0.0f64;
+        let mut sum_dc = 0.0f64;
+        let blocks = 24usize;
+        for blk in 0..blocks {
+            l.fill(0.0);
+            r.fill(0.0);
+            let ctx = ProcessContext::new(
+                proj.transport.sample_rate,
+                proj.transport.bpm,
+                blk as u64 * 512,
+            );
+            runner.process_block(512, &ctx, &mut [&mut l, &mut r]);
+            for (&a, &b) in l.iter().zip(&r) {
+                assert!(
+                    a.is_finite() && b.is_finite(),
+                    "{} non-finite output",
+                    tpl.label()
+                );
+                let m = 0.5 * (a + b) as f64;
+                sum_sq += m * m;
+                sum_dc += m;
+            }
+        }
+        let n = (blocks * 512) as f64;
+        let rms = (sum_sq / n).sqrt();
+        let dc = (sum_dc / n).abs();
+        assert!(
+            rms > 1e-3,
+            "{} should be audible, got rms={rms}",
+            tpl.label()
+        );
+        assert!(dc < 0.01, "{} |DC| too high: {dc}", tpl.label());
+    }
+
+    // 2. AcousticFamily::Brass detection + all 5 Brass articulation presets + undoable keyswitches
+    for kind in [
+        "WaveguideBrass",
+        "Trumpet",
+        "FrenchHorn",
+        "Trombone",
+        "Tuba",
+    ] {
+        assert_eq!(
+            AcousticFamily::detect(Some(kind)),
+            Some(AcousticFamily::Brass)
+        );
+    }
+    let mut s = Session::new(SessionTemplate::Empty.build(), None);
+    assert!(s.apply(Command::AddTrack {
+        name: "Solo Trumpet".to_string(),
+        instrument: "Trumpet".to_string(),
+    }));
+    let tid = s.project.tracks.last().unwrap().id;
+    assert!(s.apply(Command::AddClip {
+        track_id: tid,
+        start_beat: 0.0,
+        steps: 8,
+        step_division: 0.5,
+    }));
+    for &preset in ArticulationGesturePreset::presets_for(AcousticFamily::Brass) {
+        assert!(s.apply(Command::ApplyArticulationGesture {
+            track_id: tid,
+            clip_idx: 0,
+            preset,
+        }));
+        let st = &super::track_clip(s.project.tracks.last().unwrap(), 0)
+            .unwrap()
+            .steps[0];
+        assert!(st.param_locks.contains_key("mute"));
+        assert!(st.param_locks.contains_key("breath_pressure"));
+    }
+    let brass_ks = default_keyswitches_for_family(AcousticFamily::Brass);
+    assert_eq!(brass_ks.len(), 5);
+    assert!(s.apply(Command::SetTrackKeyswitches {
+        track_id: tid,
+        keyswitches: brass_ks.clone(),
+    }));
+    assert_eq!(s.project.tracks.last().unwrap().keyswitches.len(), 5);
+    assert!(s.undo());
+    assert!(s.project.tracks.last().unwrap().keyswitches.is_empty());
+    assert!(s.redo());
+    assert_eq!(s.project.tracks.last().unwrap().keyswitches.len(), 5);
+
+    // 3. Keyswitch scheduling: silent MIDI 14 (Straight Mute) vs MIDI 12 (Open) changes Trumpet output
+    let render_with_ks = |ks_midi: f64| -> Vec<f32> {
+        let mut p = s.project.clone();
+        // Remove empty Track 1 so only Solo Trumpet sounds
+        p.tracks.retain(|t| t.id == tid);
+        let clip = super::track_clip_mut(&mut p.tracks[0], 0).unwrap();
+        for st in &mut clip.steps {
+            st.active = false;
+            st.param_locks.clear();
+        }
+        clip.steps[0].active = true;
+        clip.steps[0].note = ks_midi;
+        clip.steps[1].active = true;
+        clip.steps[1].note = 67.0;
+        clip.steps[1].velocity = 0.85;
+        clip.steps[1].gate = 0.95;
+
+        let mut runner = GraphRunner::new(&p);
+        let mut l = vec![0.0f32; 512];
+        let mut r = vec![0.0f32; 512];
+        let mut mono = Vec::with_capacity(512 * 36);
+        for blk in 0..36u64 {
+            l.fill(0.0);
+            r.fill(0.0);
+            let ctx = ProcessContext::new(48_000, 120.0, blk * 512);
+            runner.process_block(512, &ctx, &mut [&mut l, &mut r]);
+            for (&a, &b) in l.iter().zip(&r) {
+                mono.push(0.5 * (a + b));
+            }
+        }
+        mono
+    };
+    let open_buf = render_with_ks(12.0);
+    let mute_buf = render_with_ks(14.0);
+    let rms_open = (open_buf
+        .iter()
+        .map(|&x| (x as f64) * (x as f64))
+        .sum::<f64>()
+        / open_buf.len() as f64)
+        .sqrt();
+    let rms_mute = (mute_buf
+        .iter()
+        .map(|&x| (x as f64) * (x as f64))
+        .sum::<f64>()
+        / mute_buf.len() as f64)
+        .sqrt();
+    let rms_diff = (open_buf
+        .iter()
+        .zip(&mute_buf)
+        .map(|(&a, &b)| ((a - b) as f64).powi(2))
+        .sum::<f64>()
+        / open_buf.len() as f64)
+        .sqrt();
+    assert!(
+        rms_open > 1e-3 && rms_mute > 1e-3,
+        "open={rms_open}, mute={rms_mute}"
+    );
+    assert!(
+        rms_diff > 1e-3,
+        "keyswitch Straight Mute (14) must alter Trumpet output vs Open (12), diff={rms_diff}"
+    );
+}

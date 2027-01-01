@@ -401,12 +401,6 @@ pub(super) fn build_schedule_with_transport_offset_and_tuning(
                 continue;
             }
 
-            has_notes = true;
-            let raw_base_note = actual_step.note
-                + seq.pitch_offset
-                + actual_step.pitch_offset as f64
-                + tc.midi_transpose as f64;
-
             let swing_beats = if i % 2 == 1 {
                 (actual_step.swing as f64).clamp(-0.5, 0.5) * effective_step_division
             } else {
@@ -414,6 +408,71 @@ pub(super) fn build_schedule_with_transport_offset_and_tuning(
             };
             let micro_beats = (actual_step.micro_shift as f64 / 100.0) * effective_step_division;
             let base_beat = seq.start_beat + rel_step_beat + swing_beats + micro_beats;
+
+            // Silent articulation keyswitch trigger (zero overhead when tc.keyswitches is empty).
+            if !tc.keyswitches.is_empty() {
+                let step_midi = actual_step.note.round().clamp(0.0, 127.0) as u8;
+                if let Some(ks) = tc.keyswitches.iter().find(|k| k.note == step_midi) {
+                    let ks_on = beat_to_frame_with_tempo_map(
+                        base_beat,
+                        sample_rate,
+                        bpm,
+                        tempo_map.as_ref(),
+                    );
+                    let mut ks_params: Vec<(&String, &f32)> = ks.params.iter().collect();
+                    ks_params.sort_by(|a, b| a.0.cmp(b.0));
+                    for (param_name, &param_val) in ks_params {
+                        let (target_node, clean_param) =
+                            summoner_project::schema::AutomationLaneConfig::parse_node_param_prefix(
+                                param_name,
+                            );
+                        if let Some(node_idx) = target_node {
+                            let target_kind = tc.nodes.get(node_idx).map(|n| n.kind.as_str());
+                            events.push(ScheduledEvent::for_node(
+                                ks_on,
+                                node_idx + node_offset,
+                                NodeEvent::SetParam {
+                                    id: resolve_param_id_for_kind(target_kind, clean_param),
+                                    value: param_val,
+                                },
+                            ));
+                        } else {
+                            let mut matched_kind_node = false;
+                            for (node_idx, node) in tc.nodes.iter().enumerate() {
+                                if let Some(id) =
+                                    resolve_kind_specific_param_id(&node.kind, clean_param)
+                                {
+                                    events.push(ScheduledEvent::for_node(
+                                        ks_on,
+                                        node_idx + node_offset,
+                                        NodeEvent::SetParam {
+                                            id,
+                                            value: param_val,
+                                        },
+                                    ));
+                                    matched_kind_node = true;
+                                }
+                            }
+                            if !matched_kind_node {
+                                events.push(ScheduledEvent::broadcast(
+                                    ks_on,
+                                    NodeEvent::SetParam {
+                                        id: resolve_param_id(clean_param),
+                                        value: param_val,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            has_notes = true;
+            let raw_base_note = actual_step.note
+                + seq.pitch_offset
+                + actual_step.pitch_offset as f64
+                + tc.midi_transpose as f64;
             let ratchet_count = actual_step.ratchet.max(1);
             let sub_step_beats = effective_step_division / ratchet_count as f64;
 
