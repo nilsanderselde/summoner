@@ -30,6 +30,8 @@ mod session_timeline;
 mod session_tracks;
 
 #[cfg(feature = "gui")]
+mod analyzer;
+#[cfg(feature = "gui")]
 mod app;
 #[cfg(feature = "gui")]
 mod app_actions;

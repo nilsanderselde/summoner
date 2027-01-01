@@ -30,8 +30,8 @@ pub use audio_engine::{
     render_project_to_audio_buffer, render_project_to_file_with_format, render_project_to_wav,
     render_project_to_wav_with_options, render_project_track_stems, run_live, spawn_live_engine,
     spawn_live_engine_with_settings, unfreeze_track, AudioDeviceInfo, AudioDeviceManager,
-    AudioEngineSettings, EngineCommand, LiveEngineHandle, LiveMeterBank, ParamUpdate,
-    StemBounceOptions, StemBounceReport, WavRenderOptions, MAX_LIVE_METER_TRACKS,
+    AudioEngineSettings, EngineCommand, LiveEngineHandle, LiveMeterBank, MasterTelemetrySnapshot,
+    ParamUpdate, StemBounceOptions, StemBounceReport, WavRenderOptions, MAX_LIVE_METER_TRACKS,
 };
 pub use ble_midi_transport::{
     os_ble_midi_available, probe_ble_midi_endpoints, BleMidiEndpointInfo, BleMidiGattSender,

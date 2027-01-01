@@ -29,11 +29,41 @@ use summoner_project::schema::ProjectConfig;
 /// Maximum number of tracks exposed through [`LiveMeterBank`].
 pub const MAX_LIVE_METER_TRACKS: usize = 64;
 
+/// Lock-free snapshot of master bus peaks, EBU R128 loudness, true peak, and stereo phase correlation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MasterTelemetrySnapshot {
+    pub peak_l: f32,
+    pub peak_r: f32,
+    pub true_peak_db: f32,
+    pub momentary_lufs: f32,
+    pub short_term_lufs: f32,
+    pub integrated_lufs: f32,
+    pub phase_correlation: f32,
+}
+
+impl Default for MasterTelemetrySnapshot {
+    fn default() -> Self {
+        Self {
+            peak_l: 0.0,
+            peak_r: 0.0,
+            true_peak_db: -120.0,
+            momentary_lufs: -70.0,
+            short_term_lufs: -70.0,
+            integrated_lufs: -70.0,
+            phase_correlation: 1.0,
+        }
+    }
+}
+
 /// Lock-free, zero-allocation meter bank populated by the real-time audio callback.
 pub struct LiveMeterBank {
     master_peak_l: AtomicU32,
     master_peak_r: AtomicU32,
     master_lufs_milli: AtomicI32,
+    master_short_term_lufs_milli: AtomicI32,
+    master_integrated_lufs_milli: AtomicI32,
+    master_true_peak_db_milli: AtomicI32,
+    master_phase_corr_milli: AtomicI32,
     track_peak_l: [AtomicU32; MAX_LIVE_METER_TRACKS],
     track_peak_r: [AtomicU32; MAX_LIVE_METER_TRACKS],
 }
@@ -50,6 +80,10 @@ impl LiveMeterBank {
             master_peak_l: AtomicU32::new(0),
             master_peak_r: AtomicU32::new(0),
             master_lufs_milli: AtomicI32::new(-70_000),
+            master_short_term_lufs_milli: AtomicI32::new(-70_000),
+            master_integrated_lufs_milli: AtomicI32::new(-70_000),
+            master_true_peak_db_milli: AtomicI32::new(-120_000),
+            master_phase_corr_milli: AtomicI32::new(1_000),
             track_peak_l: std::array::from_fn(|_| AtomicU32::new(0)),
             track_peak_r: std::array::from_fn(|_| AtomicU32::new(0)),
         }
@@ -64,6 +98,16 @@ impl LiveMeterBank {
         self.master_peak_r.fetch_max(mr, Ordering::Relaxed);
         let lufs = (runner.telemetry.momentary_lufs.clamp(-120.0, 24.0) * 1000.0) as i32;
         self.master_lufs_milli.store(lufs, Ordering::Relaxed);
+        let s_lufs = (runner.telemetry.short_term_lufs.clamp(-120.0, 24.0) * 1000.0) as i32;
+        self.master_short_term_lufs_milli
+            .store(s_lufs, Ordering::Relaxed);
+        let i_lufs = (runner.telemetry.integrated_lufs.clamp(-120.0, 24.0) * 1000.0) as i32;
+        self.master_integrated_lufs_milli
+            .store(i_lufs, Ordering::Relaxed);
+        let tp = (runner.telemetry.true_peak_db.clamp(-120.0, 24.0) * 1000.0) as i32;
+        self.master_true_peak_db_milli.store(tp, Ordering::Relaxed);
+        let corr = (runner.telemetry.phase_correlation.clamp(-1.0, 1.0) * 1000.0) as i32;
+        self.master_phase_corr_milli.store(corr, Ordering::Relaxed);
 
         for (i, tm) in runner
             .track_telemetry
@@ -88,6 +132,21 @@ impl LiveMeterBank {
     /// Read the most recent momentary LUFS value.
     pub fn master_lufs(&self) -> f32 {
         self.master_lufs_milli.load(Ordering::Relaxed) as f32 / 1000.0
+    }
+
+    /// Read full master telemetry snapshot without resetting peak accumulators.
+    pub fn master_telemetry(&self) -> MasterTelemetrySnapshot {
+        MasterTelemetrySnapshot {
+            peak_l: self.master_peak_l.load(Ordering::Relaxed) as f32 / 10_000.0,
+            peak_r: self.master_peak_r.load(Ordering::Relaxed) as f32 / 10_000.0,
+            true_peak_db: self.master_true_peak_db_milli.load(Ordering::Relaxed) as f32 / 1000.0,
+            momentary_lufs: self.master_lufs_milli.load(Ordering::Relaxed) as f32 / 1000.0,
+            short_term_lufs: self.master_short_term_lufs_milli.load(Ordering::Relaxed) as f32
+                / 1000.0,
+            integrated_lufs: self.master_integrated_lufs_milli.load(Ordering::Relaxed) as f32
+                / 1000.0,
+            phase_correlation: self.master_phase_corr_milli.load(Ordering::Relaxed) as f32 / 1000.0,
+        }
     }
 
     /// Read and reset accumulated stereo peaks for `track_idx`.
@@ -502,6 +561,10 @@ impl LiveEngineHandle {
 
     pub fn master_lufs(&self) -> f32 {
         self.meters.master_lufs()
+    }
+
+    pub fn master_telemetry(&self) -> MasterTelemetrySnapshot {
+        self.meters.master_telemetry()
     }
 
     pub fn take_track_peaks(&self, track_idx: usize) -> (f32, f32) {

@@ -72,6 +72,7 @@ pub struct App {
     new_param_names: HashMap<usize, String>,
     master_peaks: (f32, f32),
     master_lufs: f32,
+    master_telemetry: summoner_engine::MasterTelemetrySnapshot,
     track_peaks: Vec<(f32, f32)>,
     scope: ScopeBuffer,
     status_message: Option<(String, Instant)>,
@@ -147,6 +148,7 @@ impl App {
             new_param_names: HashMap::new(),
             master_peaks: (0.0, 0.0),
             master_lufs: -70.0,
+            master_telemetry: summoner_engine::MasterTelemetrySnapshot::default(),
             track_peaks: vec![(0.0, 0.0); track_count],
             scope: ScopeBuffer::new(),
             status_message: None,
@@ -303,7 +305,15 @@ impl App {
         let (ml, mr) = self.engine.take_master_peaks();
         self.master_peaks.0 = (self.master_peaks.0 * 0.88).max(ml).clamp(0.0, 1.5);
         self.master_peaks.1 = (self.master_peaks.1 * 0.88).max(mr).clamp(0.0, 1.5);
-        self.master_lufs = self.engine.master_lufs();
+        let mut telem = self.engine.master_telemetry();
+        telem.peak_l = self.master_peaks.0;
+        telem.peak_r = self.master_peaks.1;
+        self.master_lufs = telem.momentary_lufs;
+        self.master_telemetry = telem;
+        self.scope
+            .set_sample_rate(self.session.project.transport.sample_rate);
+        self.scope
+            .push_loudness(telem.momentary_lufs, telem.short_term_lufs);
 
         let track_len = self.session.project.tracks.len();
         if self.track_peaks.len() != track_len {
@@ -593,6 +603,7 @@ impl eframe::App for App {
                         track_peaks: &self.track_peaks,
                         master_peaks: self.master_peaks,
                         master_lufs: self.master_lufs,
+                        telemetry: self.master_telemetry,
                         scope: &self.scope,
                         snapshots: &mut self.mixer_snapshots,
                         morph_t: &mut self.mixer_morph_t,

@@ -295,6 +295,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     track_peaks: &[(0.4, 0.3), (0.6, 0.5)],
                     master_peaks: (0.7, 0.65),
                     master_lufs: -12.4,
+                    telemetry: summoner_engine::MasterTelemetrySnapshot::default(),
                     scope: &scope,
                     snapshots: &mut mixer_snapshots,
                     morph_t: &mut mixer_morph_t,
@@ -368,6 +369,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                     track_peaks: &[(0.4, 0.3), (0.6, 0.5)],
                     master_peaks: (0.7, 0.65),
                     master_lufs: -12.4,
+                    telemetry: summoner_engine::MasterTelemetrySnapshot::default(),
                     scope: &scope,
                     snapshots: &mut mixer_snapshots,
                     morph_t: &mut mixer_morph_t,
@@ -396,6 +398,7 @@ fn all_main_views_render_cleanly_in_headless_egui() {
                         track_peaks: &[(0.5, 0.4), (0.3, 0.3), (0.4, 0.4), (0.2, 0.2)],
                         master_peaks: (0.6, 0.6),
                         master_lufs: -13.0,
+                        telemetry: summoner_engine::MasterTelemetrySnapshot::default(),
                         scope: &scope,
                         snapshots: &mut mixer_snapshots,
                         morph_t: &mut mixer_morph_t,
@@ -1283,6 +1286,78 @@ fn sprint35_piano_roll_polyphonic_chords_and_curve_tools_render_cleanly() {
                             scale_fold: &mut scale_fold,
                             paint_state: &mut paint_state,
                             audition_note: &mut audition_note,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}
+
+#[test]
+fn sprint36_mixer_fft_spectrum_lufs_history_and_k_system_render_cleanly() {
+    let mut scope = crate::scope::ScopeBuffer::new();
+    scope.set_sample_rate(48_000);
+    let sig: Vec<f32> = (0..1024)
+        .map(|i| {
+            let t = i as f32 / 48_000.0;
+            (std::f32::consts::TAU * 440.0 * t).sin() * 0.45
+                + (std::f32::consts::TAU * 2000.0 * t).sin() * 0.25
+        })
+        .collect();
+    scope.push_slice(&sig[..512]);
+    scope.push_slice(&sig[512..]);
+    for i in 0..80 {
+        let m = -18.0 + (i as f32 * 0.15).sin() * 4.5;
+        scope.push_loudness(m, m - 0.8);
+    }
+
+    let telemetry = summoner_engine::MasterTelemetrySnapshot {
+        peak_l: 0.72,
+        peak_r: 0.68,
+        true_peak_db: -1.2,
+        momentary_lufs: -14.2,
+        short_term_lufs: -14.8,
+        integrated_lufs: -15.1,
+        phase_correlation: 0.84,
+    };
+
+    for mode in [theme::ThemeMode::Dark, theme::ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        let mut session = Session::new(starter_project(), None);
+        session.project.k_system_scale = Some("K-14".to_string());
+        let mut selected = session.project.tracks.first().map(|t| t.id);
+        let mut snapshots = [None, None, None, None];
+        let mut morph_t = 0.0;
+        let collapsed = std::collections::HashSet::new();
+        let mut midi_learn = None;
+
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let _ = mixer::show(
+                        ui,
+                        &mut session,
+                        &mut selected,
+                        MixerMeters {
+                            track_peaks: &[(0.5, 0.45), (0.4, 0.35)],
+                            master_peaks: (0.72, 0.68),
+                            master_lufs: -14.2,
+                            telemetry,
+                            scope: &scope,
+                            snapshots: &mut snapshots,
+                            morph_t: &mut morph_t,
+                            collapsed_folders: &collapsed,
+                            midi_learn_target: &mut midi_learn,
                         },
                     );
                 });

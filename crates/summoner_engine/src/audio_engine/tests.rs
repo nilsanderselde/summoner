@@ -683,3 +683,63 @@ fn test_freeze_track_in_place_does_not_double_apply_master_fx_or_trim() {
         "frozen playback RMS must match unfrozen without double attenuation: frozen={frozen_rms}, unfrozen={unfrozen_rms}"
     );
 }
+
+#[test]
+fn test_sprint36_live_meter_bank_records_full_master_telemetry() {
+    use summoner_project::schema::{NodeConfig, SequenceConfig, TrackConfig, TrackerStepConfig};
+
+    let mut project = ProjectConfig::default();
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".to_string(),
+        channels: 2,
+        gain: 0.7,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        sequence: Some(SequenceConfig {
+            steps: vec![TrackerStepConfig {
+                note: 69.0,
+                velocity: 0.9,
+                gate: 0.95,
+                active: true,
+                ..Default::default()
+            }],
+            step_division: 1.0,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
+
+    let mut runner = GraphRunner::new(&project);
+    let bank = LiveMeterBank::new();
+    let mut l = vec![0.0f32; 512];
+    let mut r = vec![0.0f32; 512];
+    for blk in 0..8u64 {
+        l.fill(0.0);
+        r.fill(0.0);
+        let ctx = ProcessContext::new(48_000, 120.0, blk * 512);
+        runner.process_block(512, &ctx, &mut [&mut l, &mut r]);
+        bank.record_from_runner(&runner);
+    }
+
+    let snap = bank.master_telemetry();
+    assert!(snap.momentary_lufs.is_finite());
+    assert!(snap.short_term_lufs.is_finite());
+    assert!(snap.integrated_lufs.is_finite());
+    assert!(
+        snap.true_peak_db > -60.0 && snap.true_peak_db.is_finite(),
+        "expected audible true_peak_db > -60.0, got {}",
+        snap.true_peak_db
+    );
+    assert!(
+        (-1.0..=1.0).contains(&snap.phase_correlation),
+        "phase_correlation out of range: {}",
+        snap.phase_correlation
+    );
+}

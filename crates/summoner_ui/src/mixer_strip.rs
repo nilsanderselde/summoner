@@ -900,8 +900,25 @@ pub(super) fn draw_stereo_vertical_meter(
     height: f32,
     segments: usize,
 ) {
+    draw_stereo_vertical_meter_with_scale(ui, peak_l, peak_r, width, height, segments, None, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_stereo_vertical_meter_with_scale(
+    ui: &mut Ui,
+    peak_l: f32,
+    peak_r: f32,
+    width: f32,
+    height: f32,
+    segments: usize,
+    k_scale: Option<&str>,
+    show_scale: bool,
+) {
     let pal = theme::palette(ui.ctx());
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+    let ruler_w = if show_scale { 22.0 } else { 0.0 };
+    let (full_rect, _) =
+        ui.allocate_exact_size(egui::vec2(width + ruler_w, height), Sense::hover());
+    let rect = Rect::from_min_size(full_rect.min, egui::vec2(width, height));
     let p = ui.painter();
     // Recessed dark LED meter trough
     p.rect_filled(rect, Rounding::same(3.5), Color32::from_rgb(8, 11, 15));
@@ -941,6 +958,56 @@ pub(super) fn draw_stereo_vertical_meter(
                     Color32::from_rgba_unmultiplied(255, 255, 255, 14),
                 );
             }
+        }
+    }
+
+    if show_scale {
+        let rx = rect.right() + 2.0;
+        let ticks: &[(f32, &str, bool)] = match k_scale {
+            Some("K-12") => &[
+                (1.0, "+12", false),
+                (0.75, "0K", true),
+                (0.50, "-6", false),
+                (0.25, "-18", false),
+            ],
+            Some("K-14") => &[
+                (1.0, "+14", false),
+                (0.70, "0K", true),
+                (0.45, "-6", false),
+                (0.20, "-18", false),
+            ],
+            Some("K-20") => &[
+                (1.0, "+20", false),
+                (0.60, "0K", true),
+                (0.35, "-6", false),
+                (0.15, "-18", false),
+            ],
+            _ => &[
+                (1.0, "0", false),
+                (0.75, "-6", false),
+                (0.50, "-12", false),
+                (0.25, "-24", false),
+                (0.06, "-48", false),
+            ],
+        };
+        for &(frac, label, is_ref) in ticks {
+            let y = rect.bottom() - 2.0 - frac * (rect.height() - 4.0);
+            let tick_col = if is_ref {
+                pal.play_green
+            } else {
+                pal.text_muted
+            };
+            p.line_segment(
+                [Pos2::new(rx - 1.0, y), Pos2::new(rx + 2.5, y)],
+                Stroke::new(if is_ref { 1.2_f32 } else { 0.7_f32 }, tick_col),
+            );
+            p.text(
+                Pos2::new(rx + 3.5, y),
+                egui::Align2::LEFT_CENTER,
+                label,
+                egui::FontId::monospace(7.0),
+                tick_col,
+            );
         }
     }
 }

@@ -16,6 +16,7 @@ pub fn draw_master_strip(
     session: &mut Session,
     peaks: (f32, f32),
     master_lufs: f32,
+    telemetry: &summoner_engine::MasterTelemetrySnapshot,
     scope: &ScopeBuffer,
     height: f32,
 ) -> Option<MixerAction> {
@@ -102,13 +103,20 @@ pub fn draw_master_strip(
                 scope::draw(ui, scope, egui::vec2(124.0, 44.0));
                 ui.add_space(8.0);
 
-                let fader_h = (height - 280.0).clamp(96.0, 240.0);
+                let fader_h = (height - 310.0).clamp(84.0, 224.0);
                 ui.horizontal(|ui| {
-                    ui.add_space(14.0);
-                    crate::mixer_strip::draw_stereo_vertical_meter(
-                        ui, peaks.0, peaks.1, 26.0, fader_h, 24,
+                    ui.add_space(6.0);
+                    crate::mixer_strip::draw_stereo_vertical_meter_with_scale(
+                        ui,
+                        peaks.0,
+                        peaks.1,
+                        24.0,
+                        fader_h,
+                        24,
+                        session.project.k_system_scale.as_deref(),
+                        true,
                     );
-                    ui.add_space(12.0);
+                    ui.add_space(6.0);
                     let mut trim = session.project.transport.master_trim_db;
                     let (changed, reset) = crate::knob::console_fader(
                         ui,
@@ -167,15 +175,51 @@ pub fn draw_master_strip(
                                 .color(pal.play_green),
                             );
                             let lufs_txt = if master_lufs <= -69.5 {
-                                "-inf LUFS".to_string()
+                                "M -inf LUFS".to_string()
                             } else {
-                                format!("{master_lufs:.1} LUFS")
+                                format!("M {master_lufs:.1} LUFS")
                             };
                             ui.label(
                                 RichText::new(lufs_txt)
                                     .monospace()
                                     .small()
                                     .color(pal.text_muted),
+                            );
+                            let s_txt = if telemetry.short_term_lufs <= -69.5 {
+                                "S -inf | I -inf".to_string()
+                            } else {
+                                format!(
+                                    "S {:.1} | I {:.1}",
+                                    telemetry.short_term_lufs, telemetry.integrated_lufs
+                                )
+                            };
+                            ui.label(
+                                RichText::new(s_txt)
+                                    .monospace()
+                                    .small()
+                                    .color(pal.text_muted),
+                            );
+                            if telemetry.true_peak_db > -119.0 {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "TP {:+.1} dBTP",
+                                        telemetry.true_peak_db
+                                    ))
+                                    .monospace()
+                                    .small()
+                                    .color(
+                                        if telemetry.true_peak_db >= -0.1 {
+                                            pal.meter_red
+                                        } else {
+                                            pal.solo_cyan
+                                        },
+                                    ),
+                                );
+                            }
+                            crate::analyzer::draw_phase_correlation_bar(
+                                ui,
+                                telemetry.phase_correlation,
+                                108.0,
                             );
                             if let Some(ks) = crate::catalog::parse_k_system_scale(
                                 session.project.k_system_scale.as_deref(),
