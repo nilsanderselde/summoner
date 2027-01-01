@@ -52,6 +52,8 @@ const ALL_EXPRESSION_KEYS: &[&str] = &[
     "cutup_ratio",
     "chiff_duration_ms",
     "tracker_speed",
+    "tremulant_depth",
+    "chest_width",
 ];
 
 impl AcousticFamily {
@@ -80,7 +82,7 @@ impl AcousticFamily {
             "BowedString" | "Violin" | "Viola" | "Cello" | "DoubleBass" => Some(Self::BowedStrings),
             "WaveguideBrass" | "Trumpet" | "FrenchHorn" | "Trombone" | "Tuba" => Some(Self::Brass),
             "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" | "WoodwindJet"
-            | "Shakuhachi" => Some(Self::Woodwinds),
+            | "Flute" | "Recorder" | "Shakuhachi" => Some(Self::Woodwinds),
             "ConcertGrandPiano" => Some(Self::GrandPiano),
             "CommutedPluckedString" | "AcousticGuitar" | "ClassicalGuitar" | "Banjo" => {
                 Some(Self::PluckedStrings)
@@ -134,6 +136,8 @@ impl AcousticFamily {
                 ("cutup_ratio", "Cutup", 0.15, 0.50),
                 ("chiff_duration_ms", "Chiff", 5.0, 80.0),
                 ("tracker_speed", "Track", 0.0, 1.0),
+                ("tremulant_depth", "Trem", 0.0, 0.5),
+                ("chest_width", "Width", 0.0, 1.0),
             ],
         }
     }

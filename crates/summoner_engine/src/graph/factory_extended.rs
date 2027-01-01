@@ -545,6 +545,27 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
             if let Some(&v) = p.get("tracker_speed").filter(|v| v.is_finite()) {
                 node.organ.tracker_speed = v.clamp(0.5, 2.0);
             }
+            if let Some(&v) = p.get("profile").filter(|v| v.is_finite()) {
+                node.organ
+                    .set_profile(summoner_dsp::PipeOrganProfile::from_param(v));
+            }
+            if let Some(&v) = p
+                .get("tremulant_depth")
+                .or_else(|| p.get("tremulant"))
+                .filter(|v| v.is_finite())
+            {
+                node.organ.set_tremulant_depth(v);
+            }
+            if let Some(&v) = p.get("tremulant_rate_hz").filter(|v| v.is_finite()) {
+                node.organ.set_tremulant_rate_hz(v);
+            }
+            if let Some(&v) = p
+                .get("chest_width")
+                .or_else(|| p.get("width"))
+                .filter(|v| v.is_finite())
+            {
+                node.organ.chest_width = v.clamp(0.0, 1.0);
+            }
             Box::new(node)
         },
     },
@@ -688,6 +709,16 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
                 if v.is_finite() {
                     shaku.master_gain = v.clamp(0.0, 2.0);
                 }
+            }
+            if let Some(&v) = params
+                .get("jet_distance_mm")
+                .or_else(|| params.get("jet_distance"))
+                .filter(|v| v.is_finite())
+            {
+                shaku.set_jet_distance_mm(v);
+            }
+            if let Some(&v) = params.get("profile").filter(|v| v.is_finite()) {
+                shaku.set_profile(summoner_dsp::ShakuhachiProfile::from_param(v));
             }
             Box::new(summoner_dsp::StudioStageNode::new(
                 shaku,

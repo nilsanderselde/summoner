@@ -123,6 +123,8 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "tension_pitch_drop"
             | "tube_mix"
             | "tremolo_depth"
+            | "overblow"
+            | "chest_width"
             | "strike_position"
             | "mallet_hardness"
             | "bow_pressure"
@@ -306,6 +308,20 @@ pub fn param_spec(name: &str) -> ParamSpec {
             max: 0.9,
             logarithmic: false,
             unit: "",
+        }
+    } else if lower == "breath_tilt" {
+        ParamSpec {
+            min: -1.0,
+            max: 1.0,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "jet_distance_mm" {
+        ParamSpec {
+            min: 2.0,
+            max: 25.0,
+            logarithmic: false,
+            unit: "mm",
         }
     } else if lower == "speed_quotient" {
         ParamSpec {
@@ -1093,7 +1109,16 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "duplex_mix",
             "gain",
         ],
-        "PipeOrgan" => &["gain", "cutup_ratio", "chiff_duration_ms", "tracker_speed"],
+        "PipeOrgan" => &[
+            "gain",
+            "cutup_ratio",
+            "chiff_duration_ms",
+            "tracker_speed",
+            "tremulant_depth",
+            "tremulant_rate_hz",
+            "profile",
+            "chest_width",
+        ],
         "FreeReed" => &["bellows_pressure", "cassotto_aperture", "musette_detune"],
         "Clavinet" => &["gain", "hardness", "damping", "blend", "wah_mix"],
         "HurdyGurdy" => &["crank_speed", "chien_clearance", "wrist_acceleration"],
@@ -1184,13 +1209,17 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "meri_kari",
             "embouchure_angle",
             "murai_iki",
+            "jet_distance_mm",
+            "profile",
             "gain",
         ],
-        "WoodwindJet" => &[
+        "WoodwindJet" | "Flute" | "Recorder" => &[
             "blowing_pressure",
             "breath_noise",
             "vibrato_depth",
             "flutter_rate_hz",
+            "overblow",
+            "breath_tilt",
         ],
         "Koto" => &["oshi_ite", "hiki_iro", "bridge_offset"],
         "GranularSynthNode" => &["grain_size_ms", "density", "spray"],

@@ -67,6 +67,44 @@ fn apply_idiophone_params(
     }
 }
 
+fn apply_woodwind_jet_params(
+    node: &mut summoner_dsp::WoodwindJetNode,
+    params: &std::collections::HashMap<String, f32>,
+) {
+    use summoner_core::node::{AudioNode, NodeEvent, ProcessContext};
+    let dummy_ctx = ProcessContext::new(48_000, 120.0, 0);
+    if let Some(&v) = params
+        .get("blowing_pressure")
+        .or_else(|| params.get("pressure"))
+        .filter(|v| v.is_finite())
+    {
+        node.woodwind.set_blowing_pressure(v.clamp(0.0, 4.0));
+    }
+    if let Some(&v) = params.get("breath_noise").filter(|v| v.is_finite()) {
+        node.handle_event(&NodeEvent::SetParam { id: 2, value: v }, &dummy_ctx);
+    }
+    if let Some(&v) = params.get("vibrato_depth").filter(|v| v.is_finite()) {
+        node.woodwind.vibrato_depth = v.clamp(0.0, 1.0);
+    }
+    if let Some(&v) = params.get("flutter_rate_hz").filter(|v| v.is_finite()) {
+        node.woodwind.flutter_rate_hz = v.clamp(0.0, 40.0);
+    }
+    if let Some(&v) = params
+        .get("overblow")
+        .or_else(|| params.get("register"))
+        .filter(|v| v.is_finite())
+    {
+        node.overblow = v.clamp(0.0, 1.0);
+    }
+    if let Some(&v) = params
+        .get("breath_tilt")
+        .or_else(|| params.get("tilt"))
+        .filter(|v| v.is_finite())
+    {
+        node.breath_tilt = v.clamp(-1.0, 1.0);
+    }
+}
+
 pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "TapeSaturationNode",
@@ -478,30 +516,31 @@ pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
         aliases: &["WoodwindJetNode", "WoodwindJetModel", "TurkishNeyModel"],
         create: |config, sample_rate| {
             let mut node = summoner_dsp::WoodwindJetNode::new_midi(sample_rate);
-            if let Some(&v) = config
-                .params
-                .get("blowing_pressure")
-                .or_else(|| config.params.get("pressure"))
-            {
-                if v.is_finite() {
-                    node.woodwind.set_blowing_pressure(v.clamp(0.0, 4.0));
-                }
-            }
-            if let Some(&v) = config.params.get("breath_noise") {
-                if v.is_finite() {
-                    node.woodwind.set_breath_noise(v.clamp(0.0, 1.0));
-                }
-            }
-            if let Some(&v) = config.params.get("vibrato_depth") {
-                if v.is_finite() {
-                    node.woodwind.vibrato_depth = v.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&v) = config.params.get("flutter_rate_hz") {
-                if v.is_finite() {
-                    node.woodwind.flutter_rate_hz = v.clamp(0.0, 40.0);
-                }
-            }
+            apply_woodwind_jet_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Flute",
+        aliases: &["FluteNode", "ConcertFlute"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WoodwindJetNode::new_midi_with_profile(
+                sample_rate,
+                summoner_dsp::woodwind_jet::WoodwindInstrumentProfile::FluteC,
+            );
+            apply_woodwind_jet_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Recorder",
+        aliases: &["RecorderNode", "BaroqueRecorder"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WoodwindJetNode::new_midi_with_profile(
+                sample_rate,
+                summoner_dsp::woodwind_jet::WoodwindInstrumentProfile::RecorderAlto,
+            );
+            apply_woodwind_jet_params(&mut node, &config.params);
             Box::new(node)
         },
     },

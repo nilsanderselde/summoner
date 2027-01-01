@@ -446,12 +446,14 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
                 _ => None,
             }
         }
-        "WoodwindJet" => match lower.as_str() {
+        "WoodwindJet" | "Flute" | "Recorder" => match lower.as_str() {
             "freq" | "frequency" => Some(0),
             "blowing_pressure" | "pressure" => Some(1),
             "breath_noise" | "breath" | "noise" => Some(2),
             "vibrato_depth" | "vibrato" => Some(3),
             "flutter_rate_hz" | "flutter" => Some(4),
+            "overblow" | "register" => Some(5),
+            "breath_tilt" | "tilt" => Some(6),
             _ => None,
         },
         "Koto" => match lower.as_str() {
@@ -618,6 +620,10 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "cutup_ratio" | "cutup" => Some(1),
             "chiff_duration_ms" | "chiff_duration" | "chiff" => Some(2),
             "tracker_speed" => Some(3),
+            "tremulant_depth" | "tremulant" => Some(4),
+            "tremulant_rate_hz" => Some(5),
+            "profile" => Some(6),
+            "chest_width" | "width" => Some(7),
             _ => None,
         },
         "Shakuhachi" => match lower.as_str() {
@@ -626,6 +632,8 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "embouchure_angle" | "embouchure" => Some(2),
             "murai_iki" => Some(3),
             "master_gain" | "gain" => Some(4),
+            "jet_distance_mm" | "jet_distance" => Some(5),
+            "profile" => Some(6),
             _ => None,
         },
         "HurdyGurdy" => match lower.as_str() {
