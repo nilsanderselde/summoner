@@ -174,6 +174,16 @@ def main() -> int:
         post_vk(win, pid, 0x20, 0.2, "SPACE_STOP")
         post_vk(win, pid, 0x24, 0.2, "HOME")
 
+        # 6. Post-playback view cycle (Sequencer -> Mixer -> Devices -> Sequencer) & loop restore
+        for vk, pause_s, lbl in [
+            (0x31, 0.2, "SEQ_RETURN"),
+            (0x32, 0.2, "MIXER_CHECK"),
+            (0x33, 0.2, "DEVICES_CHECK"),
+            (0x31, 0.2, "SEQ_FINAL"),
+            (ord("L"), 0.2, "L_RESTORE"),
+        ]:
+            post_vk(win, pid, vk, pause_s, lbl)
+
         assert_same_pid(win, pid, "final visibility check")
         if not win.is_visible():
             print(f"ERROR: Window for PID {pid} lost visibility", file=sys.stderr)
