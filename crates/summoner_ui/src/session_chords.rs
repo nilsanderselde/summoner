@@ -141,6 +141,7 @@ pub enum LaneTarget {
     Velocity,
     Gate,
     Probability,
+    MicroTiming,
     Expression(String),
 }
 
@@ -510,6 +511,14 @@ pub fn apply_lane_curve(
                     changed = true;
                 }
             }
+            LaneTarget::MicroTiming => {
+                let next = ((norm.clamp(0.0, 1.0) - 0.5) * 100.0).round() as i32;
+                let next = next.clamp(-50, 50);
+                if step.micro_shift != next {
+                    step.micro_shift = next;
+                    changed = true;
+                }
+            }
             LaneTarget::Expression(param) => {
                 let (pmin, pmax) = AcousticFamily::expression_param_range(param);
                 let next = (pmin + norm * (pmax - pmin)).clamp(pmin, pmax);
@@ -849,4 +858,118 @@ pub fn identify_step_chord(
         notes.push(cn.round() as i32);
     }
     identify_chord(&notes, key_root, scale_type)
+}
+
+/// Apply a deterministic batch transform (transpose, move/copy, gate scale, micro-timing nudge,
+/// velocity ramp, or delete) to a selected set of steps inside a clip.
+#[allow(clippy::too_many_arguments)]
+pub fn transform_selected_steps(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    clip_idx: usize,
+    step_indices: &[usize],
+    semitone_delta: i32,
+    step_shift: isize,
+    copy: bool,
+    gate_scale: f32,
+    micro_delta: i32,
+    velocity_ramp: Option<(f32, f32)>,
+    delete: bool,
+) -> bool {
+    if step_indices.is_empty() || !gate_scale.is_finite() {
+        return false;
+    }
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let Some(clip) = track_clip_mut(track, clip_idx) else {
+        return false;
+    };
+    let n = clip.steps.len();
+    if n == 0 {
+        return false;
+    }
+    let mut valid: Vec<usize> = step_indices.iter().copied().filter(|&i| i < n).collect();
+    valid.sort_unstable();
+    valid.dedup();
+    if valid.is_empty() {
+        return false;
+    }
+
+    if delete {
+        let mut changed = false;
+        for &idx in &valid {
+            let st = &mut clip.steps[idx];
+            if st.active || !st.chord_notes.is_empty() {
+                st.active = false;
+                st.chord_notes.clear();
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    let mut transformed: Vec<(usize, TrackerStepConfig)> = Vec::with_capacity(valid.len());
+    let span = valid.len().saturating_sub(1) as f32;
+    let mut changed = false;
+    for (pos, &idx) in valid.iter().enumerate() {
+        let mut st = clip.steps[idx].clone();
+        let orig = st.clone();
+        if semitone_delta != 0 {
+            st.note = (st.note + semitone_delta as f64).clamp(0.0, 127.0);
+            for cn in &mut st.chord_notes {
+                *cn = (*cn + semitone_delta as f64).clamp(0.0, 127.0);
+            }
+        }
+        if (gate_scale - 1.0).abs() > 1e-4 {
+            st.gate = (st.gate * gate_scale).clamp(0.05, 1.0);
+        }
+        if micro_delta != 0 {
+            st.micro_shift = (st.micro_shift + micro_delta).clamp(-50, 50);
+        }
+        if let Some((v0, v1)) = velocity_ramp {
+            if v0.is_finite() && v1.is_finite() {
+                let t = if span > 0.0 { pos as f32 / span } else { 1.0 };
+                st.velocity = (v0 + (v1 - v0) * t).clamp(0.05, 1.0);
+            }
+        }
+        if st != orig {
+            changed = true;
+        }
+        transformed.push((idx, st));
+    }
+
+    if step_shift != 0 {
+        let dests: Vec<(usize, TrackerStepConfig)> = transformed
+            .into_iter()
+            .filter_map(|(idx, st)| {
+                let dst = idx as isize + step_shift;
+                if dst >= 0 && (dst as usize) < n {
+                    Some((dst as usize, st))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if dests.is_empty() {
+            return false;
+        }
+        if !copy {
+            for &idx in &valid {
+                clip.steps[idx].active = false;
+                clip.steps[idx].chord_notes.clear();
+            }
+        }
+        for (dst, st) in dests {
+            clip.steps[dst] = st;
+        }
+        return true;
+    }
+
+    if changed {
+        for (idx, st) in transformed {
+            clip.steps[idx] = st;
+        }
+    }
+    changed
 }

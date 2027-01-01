@@ -72,6 +72,8 @@ mod node_graph_ui;
 #[cfg(feature = "gui")]
 mod piano_roll;
 #[cfg(feature = "gui")]
+mod piano_roll_tools;
+#[cfg(feature = "gui")]
 mod plugin_ui;
 #[cfg(feature = "gui")]
 mod scope;

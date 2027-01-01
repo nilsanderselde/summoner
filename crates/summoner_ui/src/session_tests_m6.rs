@@ -1161,3 +1161,91 @@ fn sprint45_section_markers_move_rename_and_tempo_meter_editing() {
     assert_eq!(s.project.transport.meter_points.len(), 1);
     assert_eq!(s.project.transport.meter_points[0].numerator, 7);
 }
+
+#[test]
+fn sprint47_piano_roll_selection_transform_velocity_ramp_and_micro_timing() {
+    use crate::session_chords::{LaneCurveShape, LaneTarget};
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let t0 = &mut s.project.tracks[0];
+    let clip = t0.clips.first_mut().or(t0.sequence.as_mut()).expect("clip");
+    clip.steps[0].active = true;
+    clip.steps[0].note = 60.0;
+    clip.steps[0].chord_notes = vec![64.0, 67.0];
+    clip.steps[0].gate = 0.8;
+    clip.steps[2].active = true;
+    clip.steps[2].note = 62.0;
+    clip.steps[2].gate = 0.8;
+
+    // 1. Transpose + Staccato gate scale + micro-timing nudge + crescendo ramp
+    assert!(s.apply(Command::TransformSelectedSteps {
+        track_id: tid,
+        clip_idx: 0,
+        step_indices: vec![0, 2],
+        semitone_delta: 2,
+        step_shift: 0,
+        copy: false,
+        gate_scale: 0.6,
+        micro_delta: -5,
+        velocity_ramp: Some((0.35, 0.95)),
+        delete: false,
+    }));
+    let clip = s.project.tracks[0]
+        .clips
+        .first()
+        .or(s.project.tracks[0].sequence.as_ref())
+        .unwrap();
+    assert!((clip.steps[0].note - 62.0).abs() < 1e-6);
+    assert_eq!(clip.steps[0].chord_notes, vec![66.0, 69.0]);
+    assert!((clip.steps[0].gate - 0.48).abs() < 1e-4);
+    assert_eq!(clip.steps[0].micro_shift, -5);
+    assert!((clip.steps[0].velocity - 0.35).abs() < 1e-4);
+    assert!((clip.steps[2].velocity - 0.95).abs() < 1e-4);
+
+    // 2. Move right by 1 step, then copy-duplicate right by 1
+    assert!(s.apply(Command::TransformSelectedSteps {
+        track_id: tid,
+        clip_idx: 0,
+        step_indices: vec![0, 2],
+        semitone_delta: 0,
+        step_shift: 1,
+        copy: false,
+        gate_scale: 1.0,
+        micro_delta: 0,
+        velocity_ramp: None,
+        delete: false,
+    }));
+    let clip = s.project.tracks[0]
+        .clips
+        .first()
+        .or(s.project.tracks[0].sequence.as_ref())
+        .unwrap();
+    assert!(!clip.steps[0].active && clip.steps[1].active && clip.steps[3].active);
+    assert!(s.undo());
+    let clip = s.project.tracks[0]
+        .clips
+        .first()
+        .or(s.project.tracks[0].sequence.as_ref())
+        .unwrap();
+    assert!(clip.steps[0].active && clip.steps[2].active);
+
+    // 3. ApplyLaneCurve on MicroTiming maps 0..1 -> -50..+50
+    assert!(s.apply(Command::ApplyLaneCurve {
+        track_id: tid,
+        clip_idx: 0,
+        target: LaneTarget::MicroTiming,
+        start_step: 0,
+        end_step: 4,
+        start_val: 0.2,
+        end_val: 0.8,
+        shape: LaneCurveShape::Line,
+    }));
+    let clip = s.project.tracks[0]
+        .clips
+        .first()
+        .or(s.project.tracks[0].sequence.as_ref())
+        .unwrap();
+    assert_eq!(clip.steps[0].micro_shift, -30);
+    assert_eq!(clip.steps[4].micro_shift, 30);
+}

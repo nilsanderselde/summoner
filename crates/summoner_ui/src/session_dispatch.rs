@@ -1120,6 +1120,30 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         } => crate::session_chords::apply_lane_curve(
             project, track_id, clip_idx, &target, start_step, end_step, start_val, end_val, shape,
         ),
+        Command::TransformSelectedSteps {
+            track_id,
+            clip_idx,
+            step_indices,
+            semitone_delta,
+            step_shift,
+            copy,
+            gate_scale,
+            micro_delta,
+            velocity_ramp,
+            delete,
+        } => crate::session_chords::transform_selected_steps(
+            project,
+            track_id,
+            clip_idx,
+            &step_indices,
+            semitone_delta,
+            step_shift,
+            copy,
+            gate_scale,
+            micro_delta,
+            velocity_ramp,
+            delete,
+        ),
         Command::MigrateProjectSchema => crate::session_doctor::migrate_project_in_place(project),
         Command::NormalizeProjectOrder => {
             crate::session_doctor::normalize_project_in_place(project)

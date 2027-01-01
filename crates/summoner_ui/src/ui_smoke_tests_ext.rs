@@ -980,3 +980,70 @@ fn sprint45_timeline_draggable_markers_tempo_ramps_and_meters_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint47_piano_roll_selection_bar_and_micro_timing_lane_render_cleanly() {
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    let t0 = &mut session.project.tracks[0];
+    if let Some(clip) = t0.clips.first_mut().or(t0.sequence.as_mut()) {
+        if clip.steps.len() >= 4 {
+            clip.steps[0].active = true;
+            clip.steps[0].micro_shift = -12;
+            clip.steps[2].active = true;
+            clip.steps[2].micro_shift = 18;
+        }
+    }
+    let clip = session.project.tracks[0]
+        .clips
+        .first()
+        .or(session.project.tracks[0].sequence.as_ref())
+        .expect("clip")
+        .clone();
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(("pr_selected_steps", tid, 0usize)),
+                vec![0usize, 2usize],
+            );
+        });
+        let mut base_octave = 3i32;
+        let mut scale_fold = false;
+        let mut paint_state = None;
+        let mut audition_note = None;
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::piano_roll::show(
+                        ui,
+                        &mut session,
+                        crate::piano_roll::PianoRollCtx {
+                            track_id: tid,
+                            clip_idx: 0,
+                            clip: &clip,
+                            track_color: egui::Color32::LIGHT_BLUE,
+                            track_instrument_kind: Some("ConcertGrandPiano"),
+                            root_note: 0,
+                            scale_type: "Major",
+                            playhead_step: Some(0),
+                            base_octave: &mut base_octave,
+                            scale_fold: &mut scale_fold,
+                            paint_state: &mut paint_state,
+                            audition_note: &mut audition_note,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}
