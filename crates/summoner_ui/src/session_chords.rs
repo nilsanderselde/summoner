@@ -523,3 +523,330 @@ pub fn apply_lane_curve(
     }
     changed
 }
+
+/// Real-time chord analysis result for a polyphonic Piano Roll step stack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdentifiedChord {
+    pub root_pc: u8,
+    pub bass_pc: u8,
+    pub symbol: String,
+    pub roman: String,
+    pub out_of_scale_count: usize,
+}
+
+struct ChordTemplate {
+    quality: &'static str,
+    roman_suffix: &'static str,
+    is_minor_or_dim: bool,
+    intervals: &'static [u8],
+}
+
+const CHORD_TEMPLATES: &[ChordTemplate] = &[
+    // 13th chords
+    ChordTemplate {
+        quality: "maj13",
+        roman_suffix: "maj13",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 11, 2, 9],
+    },
+    ChordTemplate {
+        quality: "maj13",
+        roman_suffix: "maj13",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 11, 2, 9],
+    },
+    ChordTemplate {
+        quality: "13",
+        roman_suffix: "13",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 10, 2, 9],
+    },
+    ChordTemplate {
+        quality: "13",
+        roman_suffix: "13",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 10, 2, 9],
+    },
+    ChordTemplate {
+        quality: "13",
+        roman_suffix: "13",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 10, 9],
+    },
+    ChordTemplate {
+        quality: "m13",
+        roman_suffix: "13",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7, 10, 2, 9],
+    },
+    ChordTemplate {
+        quality: "m13",
+        roman_suffix: "13",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 10, 2, 9],
+    },
+    // 9th chords
+    ChordTemplate {
+        quality: "maj9",
+        roman_suffix: "maj9",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 11, 2],
+    },
+    ChordTemplate {
+        quality: "9",
+        roman_suffix: "9",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 10, 2],
+    },
+    ChordTemplate {
+        quality: "m9",
+        roman_suffix: "9",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7, 10, 2],
+    },
+    ChordTemplate {
+        quality: "add9",
+        roman_suffix: "add9",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 2],
+    },
+    ChordTemplate {
+        quality: "madd9",
+        roman_suffix: "add9",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7, 2],
+    },
+    // 7th & 6th chords
+    ChordTemplate {
+        quality: "maj7",
+        roman_suffix: "maj7",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 11],
+    },
+    ChordTemplate {
+        quality: "7",
+        roman_suffix: "7",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 10],
+    },
+    ChordTemplate {
+        quality: "m7",
+        roman_suffix: "7",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7, 10],
+    },
+    ChordTemplate {
+        quality: "mMaj7",
+        roman_suffix: "mMaj7",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7, 11],
+    },
+    ChordTemplate {
+        quality: "m7b5",
+        roman_suffix: "ø7",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 6, 10],
+    },
+    ChordTemplate {
+        quality: "dim7",
+        roman_suffix: "°7",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 6, 9],
+    },
+    ChordTemplate {
+        quality: "6",
+        roman_suffix: "6",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7, 9],
+    },
+    ChordTemplate {
+        quality: "m6",
+        roman_suffix: "6",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7, 9],
+    },
+    ChordTemplate {
+        quality: "7sus4",
+        roman_suffix: "7sus4",
+        is_minor_or_dim: false,
+        intervals: &[0, 5, 7, 10],
+    },
+    // Triads & suspended
+    ChordTemplate {
+        quality: "",
+        roman_suffix: "",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 7],
+    },
+    ChordTemplate {
+        quality: "m",
+        roman_suffix: "",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 7],
+    },
+    ChordTemplate {
+        quality: "dim",
+        roman_suffix: "°",
+        is_minor_or_dim: true,
+        intervals: &[0, 3, 6],
+    },
+    ChordTemplate {
+        quality: "aug",
+        roman_suffix: "+",
+        is_minor_or_dim: false,
+        intervals: &[0, 4, 8],
+    },
+    ChordTemplate {
+        quality: "sus2",
+        roman_suffix: "sus2",
+        is_minor_or_dim: false,
+        intervals: &[0, 2, 7],
+    },
+    ChordTemplate {
+        quality: "sus4",
+        roman_suffix: "sus4",
+        is_minor_or_dim: false,
+        intervals: &[0, 5, 7],
+    },
+    // Dyads
+    ChordTemplate {
+        quality: "5",
+        roman_suffix: "5",
+        is_minor_or_dim: false,
+        intervals: &[0, 7],
+    },
+];
+
+fn roman_numeral_for(root_pc: u8, key_root: u8, tmpl: &ChordTemplate) -> String {
+    let rel = (root_pc + 12 - (key_root % 12)) % 12;
+    let (acc, base_upper, base_lower) = match rel {
+        0 => ("", "I", "i"),
+        1 => ("b", "II", "ii"),
+        2 => ("", "II", "ii"),
+        3 => ("b", "III", "iii"),
+        4 => ("", "III", "iii"),
+        5 => ("", "IV", "iv"),
+        6 => ("#", "IV", "iv"),
+        7 => ("", "V", "v"),
+        8 => ("b", "VI", "vi"),
+        9 => ("", "VI", "vi"),
+        10 => ("b", "VII", "vii"),
+        _ => ("", "VII", "vii"),
+    };
+    let base = if tmpl.is_minor_or_dim {
+        base_lower
+    } else {
+        base_upper
+    };
+    format!("{acc}{base}{}", tmpl.roman_suffix)
+}
+
+/// Identify a chord symbol and contextual Roman numeral from sounding MIDI note numbers.
+pub fn identify_chord(
+    midi_notes: &[i32],
+    key_root: u8,
+    scale_type: &str,
+) -> Option<IdentifiedChord> {
+    if midi_notes.is_empty() {
+        return None;
+    }
+    let mut bass_midi = i32::MAX;
+    let mut mask = 0u16;
+    let mut distinct_pcs = 0usize;
+    let mut out_of_scale_count = 0usize;
+    for &m in midi_notes {
+        if m < bass_midi {
+            bass_midi = m;
+        }
+        let pc = m.rem_euclid(12) as u8;
+        let bit = 1u16 << pc;
+        if (mask & bit) == 0 {
+            mask |= bit;
+            distinct_pcs += 1;
+            if !catalog::is_note_in_scale(m, key_root, scale_type) {
+                out_of_scale_count += 1;
+            }
+        }
+    }
+    if distinct_pcs < 2 {
+        return None;
+    }
+    let bass_pc = bass_midi.rem_euclid(12) as u8;
+
+    let mut best_score = i32::MIN;
+    let mut best: Option<(u8, &ChordTemplate)> = None;
+    for root_pc in 0u8..12 {
+        if (mask & (1u16 << root_pc)) == 0 {
+            continue;
+        }
+        let root_in_key = catalog::is_note_in_scale(root_pc as i32, key_root, scale_type);
+        for tmpl in CHORD_TEMPLATES {
+            if distinct_pcs >= 3 && tmpl.intervals.len() < 3 {
+                continue;
+            }
+            if distinct_pcs == 2 && tmpl.intervals.len() > 2 {
+                continue;
+            }
+            let mut tmpl_mask = 0u16;
+            for &iv in tmpl.intervals {
+                tmpl_mask |= 1u16 << ((root_pc + iv) % 12);
+            }
+            let matched = (mask & tmpl_mask).count_ones() as i32;
+            let extra = (mask & !tmpl_mask).count_ones() as i32;
+            let missing = (tmpl_mask & !mask).count_ones() as i32;
+            if matched < 2 {
+                continue;
+            }
+            let mut score = matched * 20 - extra * 28 - missing * 16;
+            if extra == 0 && missing == 0 {
+                score += 40;
+            }
+            if root_pc == bass_pc {
+                score += 12;
+            }
+            if root_in_key {
+                score += 6;
+            }
+            if score > best_score {
+                best_score = score;
+                best = Some((root_pc, tmpl));
+            }
+        }
+    }
+
+    let (root_pc, tmpl) = best?;
+    const CHORD_ROOT_NAMES: [&str; 12] = [
+        "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    let root_name = CHORD_ROOT_NAMES[root_pc as usize % 12];
+    let mut symbol = format!("{root_name}{}", tmpl.quality);
+    if distinct_pcs >= 3 && bass_pc != root_pc {
+        symbol.push('/');
+        symbol.push_str(CHORD_ROOT_NAMES[bass_pc as usize % 12]);
+    }
+    let roman = roman_numeral_for(root_pc, key_root, tmpl);
+    Some(IdentifiedChord {
+        root_pc,
+        bass_pc,
+        symbol,
+        roman,
+        out_of_scale_count,
+    })
+}
+
+/// Identify the polyphonic chord stacked on a single active, unmuted Piano Roll step.
+pub fn identify_step_chord(
+    step: &TrackerStepConfig,
+    key_root: u8,
+    scale_type: &str,
+) -> Option<IdentifiedChord> {
+    if !step.active || step.muted || step.chord_notes.is_empty() {
+        return None;
+    }
+    let mut notes = Vec::with_capacity(1 + step.chord_notes.len());
+    notes.push(step.note.round() as i32);
+    for &cn in &step.chord_notes {
+        notes.push(cn.round() as i32);
+    }
+    identify_chord(&notes, key_root, scale_type)
+}

@@ -1053,3 +1053,57 @@ fn sprint42_automation_tension_transform_and_adaptive_thinning() {
         .expect("lane exists");
     assert_eq!(lane.events.len(), 3);
 }
+
+#[test]
+fn sprint44_chord_identification_and_roman_numerals() {
+    use crate::session_chords::{identify_chord, identify_step_chord};
+    use summoner_project::schema::TrackerStepConfig;
+
+    // Dm9 in C Major -> ii9, diatonic
+    let dm9 = identify_chord(&[50, 53, 57, 60, 64], 0, "Major").expect("Dm9");
+    assert_eq!(dm9.symbol, "Dm9");
+    assert_eq!(dm9.roman, "ii9");
+    assert_eq!(dm9.out_of_scale_count, 0);
+
+    // G13 in C Major -> V13, diatonic (G B D F A E)
+    let g13 = identify_chord(&[55, 59, 62, 65, 69, 76], 0, "Major").expect("G13");
+    assert_eq!(g13.symbol, "G13");
+    assert_eq!(g13.roman, "V13");
+    assert_eq!(g13.out_of_scale_count, 0);
+
+    // Bbmaj7 in C Major -> bVIImaj7 with borrowed Bb
+    let bbmaj7 = identify_chord(&[58, 62, 65, 69], 0, "Major").expect("Bbmaj7");
+    assert_eq!(bbmaj7.symbol, "Bbmaj7");
+    assert_eq!(bbmaj7.roman, "bVIImaj7");
+    assert!(bbmaj7.out_of_scale_count >= 1);
+
+    // Half-diminished Dm7b5 in C Minor -> iiø7
+    let dm7b5 = identify_chord(&[50, 53, 56, 60], 0, "Minor").expect("Dm7b5");
+    assert_eq!(dm7b5.symbol, "Dm7b5");
+    assert_eq!(dm7b5.roman, "iiø7");
+
+    // Slash inversion C/E
+    let c_over_e = identify_chord(&[52, 55, 60], 0, "Major").expect("C/E");
+    assert_eq!(c_over_e.symbol, "C/E");
+    assert_eq!(c_over_e.roman, "I");
+
+    // Power 5th dyad C5
+    let c5 = identify_chord(&[48, 55], 0, "Major").expect("C5");
+    assert_eq!(c5.symbol, "C5");
+    assert_eq!(c5.roman, "I5");
+
+    // Step wrapper returns None when muted or single-note
+    let mut step = TrackerStepConfig {
+        note: 50.0,
+        chord_notes: vec![53.0, 57.0, 60.0, 64.0],
+        active: true,
+        muted: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        identify_step_chord(&step, 0, "Major").map(|c| c.symbol),
+        Some("Dm9".to_string())
+    );
+    step.muted = true;
+    assert!(identify_step_chord(&step, 0, "Major").is_none());
+}

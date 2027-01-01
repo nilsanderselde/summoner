@@ -407,6 +407,17 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             }
         }
         ui.separator();
+        let harm_id = egui::Id::new("pr_show_harmony");
+        let mut show_harmony = ui.data_mut(|d| d.get_temp::<bool>(harm_id)).unwrap_or(true);
+        if ui
+            .selectable_label(show_harmony, RichText::new("Harmony").small())
+            .on_hover_text("Toggle real-time chord identification and Roman numeral overlay")
+            .clicked()
+        {
+            show_harmony = !show_harmony;
+            ui.data_mut(|d| d.insert_temp(harm_id, show_harmony));
+        }
+        ui.separator();
         ui.label(
             RichText::new(if *ctx.scale_fold {
                 "Scale-folded view - Active notes always stay visible"
@@ -417,6 +428,20 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             .color(pal.text_muted),
         );
     });
+
+    let show_harmony = ui
+        .data_mut(|d| d.get_temp::<bool>(egui::Id::new("pr_show_harmony")))
+        .unwrap_or(true);
+    let step_chords: Vec<Option<crate::session_chords::IdentifiedChord>> = if show_harmony {
+        ctx.clip
+            .steps
+            .iter()
+            .map(|s| crate::session_chords::identify_step_chord(s, ctx.root_note, ctx.scale_type))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let detected_chord_count = step_chords.iter().filter(|c| c.is_some()).count();
 
     let base_note = ((*ctx.base_octave + 1) * 12).clamp(0, 127 - VISIBLE_SEMITONES);
     let mut visible_notes: Vec<i32> = Vec::with_capacity(VISIBLE_SEMITONES as usize);
@@ -449,6 +474,134 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         .id_source("piano_roll_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            if show_harmony {
+                let harmony_h = 24.0_f32;
+                let (hrect, _) =
+                    ui.allocate_exact_size(egui::vec2(grid_w, harmony_h), Sense::hover());
+                let hp = ui.painter();
+                hp.rect_filled(hrect, Rounding::ZERO, pal.panel);
+                hp.line_segment(
+                    [hrect.left_bottom(), hrect.right_bottom()],
+                    Stroke::new(1.0_f32, pal.border),
+                );
+                let key_hdr =
+                    Rect::from_min_size(hrect.min, egui::vec2(KEY_W - 1.0, harmony_h - 1.0));
+                hp.rect_filled(key_hdr, Rounding::ZERO, pal.card);
+                let key_lbl = format!(
+                    "{} {}",
+                    catalog::NOTE_NAMES[ctx.root_note as usize % 12],
+                    ctx.scale_type
+                );
+                hp.text(
+                    Pos2::new(key_hdr.left() + 4.0, key_hdr.top() + 3.0),
+                    egui::Align2::LEFT_TOP,
+                    key_lbl,
+                    egui::FontId::monospace(8.0),
+                    pal.text,
+                );
+                if detected_chord_count > 0 {
+                    hp.text(
+                        Pos2::new(key_hdr.left() + 4.0, key_hdr.bottom() - 2.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        format!("{detected_chord_count} ch"),
+                        egui::FontId::monospace(7.5),
+                        pal.accent,
+                    );
+                }
+                let step_div = ctx.clip.step_division.max(0.0625);
+                let stretch = if ctx.clip.time_stretch > 0.0 {
+                    ctx.clip.time_stretch
+                } else {
+                    1.0
+                };
+                for (si, opt_ch) in step_chords.iter().enumerate() {
+                    let sx = hrect.left() + KEY_W + si as f32 * COL_W;
+                    let step_beat = ctx.clip.start_beat + si as f64 * step_div * stretch;
+                    let track_chord = session
+                        .project
+                        .transport
+                        .chord_track
+                        .iter()
+                        .find(|c| step_beat >= c.beat && step_beat < c.beat + c.duration_beats);
+                    if let Some(ch) = opt_ch {
+                        let badge_col = if ch.out_of_scale_count == 0 {
+                            pal.accent
+                        } else {
+                            pal.mute_amber
+                        };
+                        let pill = Rect::from_min_size(
+                            Pos2::new(sx + 1.0, hrect.top() + 2.0),
+                            egui::vec2(
+                                (COL_W * 2.0 - 2.0).min(hrect.right() - sx - 1.0),
+                                harmony_h - 4.0,
+                            ),
+                        );
+                        hp.rect_filled(
+                            pill,
+                            Rounding::same(3.0),
+                            Color32::from_rgba_unmultiplied(
+                                badge_col.r(),
+                                badge_col.g(),
+                                badge_col.b(),
+                                0x38,
+                            ),
+                        );
+                        hp.rect_stroke(pill, Rounding::same(3.0), Stroke::new(1.0_f32, badge_col));
+                        hp.text(
+                            Pos2::new(pill.left() + 3.0, pill.top() + 1.5),
+                            egui::Align2::LEFT_TOP,
+                            &ch.symbol,
+                            egui::FontId::monospace(8.5),
+                            pal.text,
+                        );
+                        hp.text(
+                            Pos2::new(pill.left() + 3.0, pill.bottom() - 1.0),
+                            egui::Align2::LEFT_BOTTOM,
+                            &ch.roman,
+                            egui::FontId::monospace(7.5),
+                            badge_col,
+                        );
+                        let mut tip = format!(
+                            "Chord: {} ({})\nKey: {} {} · {}",
+                            ch.symbol,
+                            ch.roman,
+                            catalog::NOTE_NAMES[ctx.root_note as usize % 12],
+                            ctx.scale_type,
+                            if ch.out_of_scale_count == 0 {
+                                "Diatonic".to_string()
+                            } else {
+                                format!("{} borrowed tone(s)", ch.out_of_scale_count)
+                            }
+                        );
+                        if let Some(tc) = track_chord {
+                            tip.push_str(&format!(
+                                "\nChord Track: {}{}",
+                                catalog::NOTE_NAMES[tc.root_note as usize % 12],
+                                tc.quality
+                            ));
+                        }
+                        ui.interact(
+                            pill,
+                            egui::Id::new(("pr_chord_badge", ctx.track_id, ctx.clip_idx, si)),
+                            Sense::hover(),
+                        )
+                        .on_hover_text(tip);
+                    } else if let Some(tc) = track_chord {
+                        let ref_lbl = format!(
+                            "({}{})",
+                            catalog::NOTE_NAMES[tc.root_note as usize % 12],
+                            tc.quality
+                        );
+                        hp.text(
+                            Pos2::new(sx + 2.0, hrect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            ref_lbl,
+                            egui::FontId::monospace(7.5),
+                            pal.text_muted,
+                        );
+                    }
+                }
+            }
             let (full_rect, resp) =
                 ui.allocate_exact_size(egui::vec2(grid_w, grid_h), Sense::click_and_drag());
             let p = ui.painter();

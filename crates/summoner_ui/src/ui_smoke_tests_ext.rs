@@ -847,3 +847,75 @@ fn sprint42_automation_view_tension_handles_and_tools_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint44_piano_roll_chord_id_and_harmony_inspector_render_cleanly() {
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    session.apply(Command::AddChordEvent {
+        beat: 0.0,
+        duration_beats: 4.0,
+        root_note: 2,
+        quality: "min7".to_string(),
+    });
+    let t0 = &mut session.project.tracks[0];
+    if let Some(clip) = t0.clips.first_mut().or(t0.sequence.as_mut()) {
+        if clip.steps.len() >= 9 {
+            clip.steps[0].active = true;
+            clip.steps[0].note = 50.0;
+            clip.steps[0].chord_notes = vec![53.0, 57.0, 60.0, 64.0]; // Dm9
+            clip.steps[4].active = true;
+            clip.steps[4].note = 55.0;
+            clip.steps[4].chord_notes = vec![59.0, 62.0, 65.0, 69.0, 76.0]; // G13
+            clip.steps[8].active = true;
+            clip.steps[8].note = 48.0;
+            clip.steps[8].chord_notes = vec![52.0, 55.0, 59.0]; // Cmaj7
+        }
+    }
+    let clip = session.project.tracks[0]
+        .clips
+        .first()
+        .or(session.project.tracks[0].sequence.as_ref())
+        .expect("clip")
+        .clone();
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        let mut base_octave = 3i32;
+        let mut scale_fold = false;
+        let mut paint_state = None;
+        let mut audition_note = None;
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::piano_roll::show(
+                        ui,
+                        &mut session,
+                        crate::piano_roll::PianoRollCtx {
+                            track_id: tid,
+                            clip_idx: 0,
+                            clip: &clip,
+                            track_color: egui::Color32::LIGHT_BLUE,
+                            track_instrument_kind: Some("ConcertGrandPiano"),
+                            root_note: 0,
+                            scale_type: "Major",
+                            playhead_step: Some(0),
+                            base_octave: &mut base_octave,
+                            scale_fold: &mut scale_fold,
+                            paint_state: &mut paint_state,
+                            audition_note: &mut audition_note,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}
