@@ -56,10 +56,22 @@ pub struct GrandPianoVoice {
     phantom_dc_y: f32,
     #[serde(skip)]
     phantom_lp: f32,
+    #[serde(skip)]
+    cached_detune_cents: [f32; MAX_UNISONS_PER_NOTE],
+    #[serde(skip, default = "default_detune_ratios")]
+    cached_detune_ratios: [f32; MAX_UNISONS_PER_NOTE],
+    #[serde(skip)]
+    cached_vel_key: f32,
+    #[serde(skip)]
+    cached_vel_scale: f32,
 }
 
 fn default_hammer_hist() -> [f32; 96] {
     [0.0; 96]
+}
+
+fn default_detune_ratios() -> [f32; MAX_UNISONS_PER_NOTE] {
+    [1.0; MAX_UNISONS_PER_NOTE]
 }
 
 impl Default for GrandPianoVoice {
@@ -90,6 +102,10 @@ impl Default for GrandPianoVoice {
             phantom_dc_x: 0.0,
             phantom_dc_y: 0.0,
             phantom_lp: 0.0,
+            cached_detune_cents: [0.0; MAX_UNISONS_PER_NOTE],
+            cached_detune_ratios: default_detune_ratios(),
+            cached_vel_key: -1.0,
+            cached_vel_scale: 0.0,
         }
     }
 }
@@ -317,7 +333,13 @@ impl GrandPianoVoice {
 
         // Convex continuous half-pedaling felt absorption curve
         let felt_contact = (1.0 - self.damper_position).clamp(0.0, 1.0);
-        let damper_damping = felt_contact.powf(1.55) * 0.30;
+        let damper_damping = if felt_contact == 0.0 {
+            0.0
+        } else if felt_contact == 1.0 {
+            0.30
+        } else {
+            felt_contact.powf(1.55) * 0.30
+        };
 
         // Step hammer dynamics
         let mut avg_string_disp = 0.0;
@@ -345,7 +367,19 @@ impl GrandPianoVoice {
         let mut total_energy = 0.0;
 
         for i in 0..self.num_unisons {
-            let detune_ratio = 2.0_f32.powf(self.detune_cents[i] / 1200.0);
+            let cents = self.detune_cents[i];
+            let detune_ratio = if cents == self.cached_detune_cents[i] {
+                self.cached_detune_ratios[i]
+            } else {
+                let r = if cents == 0.0 {
+                    1.0
+                } else {
+                    2.0_f32.powf(cents / 1200.0)
+                };
+                self.cached_detune_cents[i] = cents;
+                self.cached_detune_ratios[i] = r;
+                r
+            };
             let eff_f0 = (self.frequency_hz * detune_ratio).clamp(20.0, sr * 0.45);
             // Compensate 1-pole loss LP + exact DC phase delay of N cascaded dispersion allpasses
             let alpha = self.strings[i].loss_cutoff_coeff.clamp(0.01, 0.45);
@@ -379,7 +413,15 @@ impl GrandPianoVoice {
         // quadratic bridge coupling weighted toward bass/tenor strings and fortissimo strikes.
         let bass_weight = ((66.0 - self.note_number as f32) / 45.0).clamp(0.0, 1.0);
         if bass_weight > 0.0 {
-            let vel_scale = self.velocity.clamp(0.0, 1.0).powf(1.5);
+            let v_clamped = self.velocity.clamp(0.0, 1.0);
+            let vel_scale = if v_clamped == self.cached_vel_key {
+                self.cached_vel_scale
+            } else {
+                let s = v_clamped.powf(1.5);
+                self.cached_vel_key = v_clamped;
+                self.cached_vel_scale = s;
+                s
+            };
             let sq = (total_bridge_force * 0.5).clamp(-2.0, 2.0);
             let quad = sq * sq;
             let hp = quad - self.phantom_dc_x + 0.992 * self.phantom_dc_y;
@@ -703,7 +745,11 @@ impl ConcertGrandPiano {
     #[inline]
     pub fn process_sample(&mut self) -> (Sample, Sample) {
         // Low-level sympathetic string coupling normalized safely so polyphonic chords never self-oscillate
-        let active_prev = self.voices.iter().filter(|v| v.is_active).count().max(1) as f32;
+        let active_prev = if self.last_bridge_fb == 0.0 {
+            1.0
+        } else {
+            self.voices.iter().filter(|v| v.is_active).count().max(1) as f32
+        };
         let sympathetic_fb =
             (self.last_bridge_fb / active_prev) * (0.0015 + 0.004 * self.sustain_pedal);
         let mut total_bridge_force = 0.0;

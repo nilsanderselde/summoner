@@ -184,27 +184,35 @@ impl EffectReverb {
 
         for (c, &base_len) in COMB_TUNINGS.iter().enumerate() {
             let buf_len = ((base_len as f32 * sr_scale).round() as usize).clamp(1, MAX_COMB_LEN);
-            let pos = self.comb_pos[c] % buf_len;
+            let mut pos = self.comb_pos[c];
+            if pos >= buf_len {
+                pos %= buf_len;
+            }
             let delayed = self.comb_buffers[c][pos];
 
             self.comb_damp[c] += self.damping * (delayed - self.comb_damp[c]);
             self.comb_buffers[c][pos] = input + self.comb_damp[c] * (0.7 + 0.28 * self.room_size);
 
-            self.comb_pos[c] = (pos + 1) % buf_len;
+            pos += 1;
+            self.comb_pos[c] = if pos >= buf_len { 0 } else { pos };
             comb_sum += delayed;
         }
 
         let mut ap_out = comb_sum * 0.125;
         for (a, &base_len) in ALLPASS_TUNINGS.iter().enumerate() {
             let buf_len = ((base_len as f32 * sr_scale).round() as usize).clamp(1, MAX_ALLPASS_LEN);
-            let pos = self.allpass_pos[a] % buf_len;
+            let mut pos = self.allpass_pos[a];
+            if pos >= buf_len {
+                pos %= buf_len;
+            }
             let delayed = self.allpass_buffers[a][pos];
 
             let new_val = ap_out + delayed * 0.5;
             self.allpass_buffers[a][pos] = new_val;
             ap_out = delayed - new_val * 0.5;
 
-            self.allpass_pos[a] = (pos + 1) % buf_len;
+            pos += 1;
+            self.allpass_pos[a] = if pos >= buf_len { 0 } else { pos };
         }
 
         input * (1.0 - self.mix) + ap_out * self.mix

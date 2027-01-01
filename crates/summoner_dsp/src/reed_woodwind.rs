@@ -193,7 +193,7 @@ impl BandpassBiquad {
         self.a2 = (1.0 - alpha) / a0;
     }
 
-    #[inline]
+    #[inline(always)]
     fn process(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
         self.x2 = self.x1;
@@ -252,6 +252,10 @@ pub struct ReedWoodwindNode {
     active_note: Option<u8>,
     stereo_buf: [f32; ROOM_BUF_LEN],
     stereo_pos: usize,
+    cached_loss_key: (u32, u32),
+    cached_loss_delay: f32,
+    cached_tongue_decay: f32,
+    cached_click_decay: f32,
 }
 
 impl ReedWoodwindNode {
@@ -300,6 +304,10 @@ impl ReedWoodwindNode {
             active_note: None,
             stereo_buf: [0.0; ROOM_BUF_LEN],
             stereo_pos: 0,
+            cached_loss_key: (u32::MAX, 0),
+            cached_loss_delay: 0.0,
+            cached_tongue_decay: (-1.0 / (0.008 * sr as f32)).exp(),
+            cached_click_decay: (-1.0 / (0.004 * sr as f32)).exp(),
         };
         node.reconfigure_formants();
         node
@@ -375,15 +383,17 @@ impl ReedWoodwindNode {
         ((self.rng_state >> 40) as f32 / 16_777_215.0) * 2.0 - 1.0
     }
 
-    #[inline]
+    #[inline(always)]
     fn read_hermite(&self, delay_samples: f32) -> f32 {
-        let int_d = delay_samples.floor() as usize;
-        let frac = delay_samples - int_d as f32;
-        let base = (self.write_idx + MAX_REED_DELAY - (int_d % MAX_REED_DELAY)) % MAX_REED_DELAY;
-        let i0 = (base + MAX_REED_DELAY - 1) % MAX_REED_DELAY;
+        const MASK: usize = MAX_REED_DELAY - 1;
+        let floor_d = delay_samples.floor();
+        let int_d = floor_d as usize;
+        let frac = delay_samples - floor_d;
+        let base = self.write_idx.wrapping_sub(int_d) & MASK;
+        let i0 = base.wrapping_sub(1) & MASK;
         let i1 = base;
-        let i2 = (base + 1) % MAX_REED_DELAY;
-        let i3 = (base + 2) % MAX_REED_DELAY;
+        let i2 = (base + 1) & MASK;
+        let i3 = (base + 2) & MASK;
         let y0 = self.delay[i0];
         let y1 = self.delay[i1];
         let y2 = self.delay[i2];
@@ -426,15 +436,26 @@ impl ReedWoodwindNode {
         } else {
             1.0
         };
-        let eff_hz =
-            (self.frequency_hz * vent_mult * 2.0f32.powf(vib_semi / 12.0)).clamp(30.0, sr * 0.42);
+        let eff_hz = if vib_semi == 0.0 {
+            (self.frequency_hz * vent_mult).clamp(30.0, sr * 0.42)
+        } else {
+            (self.frequency_hz * vent_mult * 2.0f32.powf(vib_semi / 12.0)).clamp(30.0, sr * 0.42)
+        };
 
         // Phase-lag compensation for the 1-pole bell loss filter (subtone softens upper harmonics)
         let a_loss = (self.instrument.bell_loss_coeff() + self.subtone * 0.20).clamp(0.08, 0.55);
-        let w = (TAU * eff_hz / sr).max(1e-5);
-        let (sw, cw) = w.sin_cos();
-        let loss_phase = (a_loss * sw).atan2(1.0 - a_loss * cw);
-        let loss_delay = (loss_phase / w).max(0.0);
+        let loss_key = (eff_hz.to_bits(), a_loss.to_bits());
+        let loss_delay = if loss_key == self.cached_loss_key {
+            self.cached_loss_delay
+        } else {
+            let w = (TAU * eff_hz / sr).max(1e-5);
+            let (sw, cw) = w.sin_cos();
+            let loss_phase = (a_loss * sw).atan2(1.0 - a_loss * cw);
+            let d = (loss_phase / w).max(0.0);
+            self.cached_loss_key = loss_key;
+            self.cached_loss_delay = d;
+            d
+        };
 
         // Stopped cylindrical pipe (Clarinet) has a 2-pass inverting round trip -> half-period delay!
         // Conical pipe (Sax/Oboe/Bassoon) completes one full cycle per round trip -> full-period delay!
@@ -464,7 +485,7 @@ impl ReedWoodwindNode {
         };
 
         // Tongue burst and band-limited embouchure air turbulence (~1.9 kHz 1-pole LP)
-        self.tongue_env *= (-1.0 / (0.008 * sr)).exp();
+        self.tongue_env *= self.cached_tongue_decay;
         let raw_noise = self.next_noise();
         let turb_alpha = (TAU * 1900.0 / sr).clamp(0.02, 0.45);
         self.turb_lp += turb_alpha * (raw_noise - self.turb_lp);
@@ -479,7 +500,7 @@ impl ReedWoodwindNode {
         let out_bore = (p_in + pd * r_reed).clamp(-1.8, 1.8);
 
         self.delay[self.write_idx] = if out_bore.is_finite() { out_bore } else { 0.0 };
-        self.write_idx = (self.write_idx + 1) % MAX_REED_DELAY;
+        self.write_idx = (self.write_idx + 1) & (MAX_REED_DELAY - 1);
 
         // Bell spherical radiation + Benade open-tonehole high-frequency radiation split
         let th_alpha = (TAU * self.instrument.tonehole_cutoff_hz() / sr).clamp(0.02, 0.55);
@@ -506,7 +527,7 @@ impl ReedWoodwindNode {
             let hp = self.key_click_lp - self.key_click_hp_prev;
             self.key_click_hp_prev = self.key_click_lp;
             click = hp * self.key_click_env * 0.14;
-            self.key_click_env *= (-1.0 / (0.004 * sr)).exp();
+            self.key_click_env *= self.cached_click_decay;
         }
         let raw_out = ((1.0 - mix) * rad + mix * body + click) * self.amp_env;
 

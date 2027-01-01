@@ -339,7 +339,7 @@ impl HornReflectionFilter {
     /// Processes an incoming forward-traveling bore pressure wave sample.
     ///
     /// Returns a tuple `(backward_reflected_wave, radiated_acoustic_output)`.
-    #[inline]
+    #[inline(always)]
     pub fn process_reflection(&mut self, forward_wave: f32) -> (f32, f32) {
         // Direct Form II Transposed / Direct Form I for reflection IIR
         let in_val = forward_wave;

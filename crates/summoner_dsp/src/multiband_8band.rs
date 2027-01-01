@@ -88,7 +88,7 @@ impl Biquad {
         self.a2 = (1.0 - alpha) * a0_inv;
     }
 
-    #[inline]
+    #[inline(always)]
     fn process(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.z1;
         self.z1 = self.b1 * x - self.a1 * y + self.z2;
@@ -127,7 +127,7 @@ impl Lr4StereoSplit {
         self.hp2_r.set_highpass(freq_hz, sample_rate);
     }
 
-    #[inline]
+    #[inline(always)]
     fn process(&mut self, in_l: f32, in_r: f32) -> ((f32, f32), (f32, f32)) {
         let lo_l = self.lp2_l.process(self.lp1_l.process(in_l));
         let hi_l = self.hp2_l.process(self.hp1_l.process(in_l));
@@ -161,6 +161,11 @@ pub struct BandCompressor {
     env_sq: f32,
     gain_lin: f32,
     pub current_gr_db: f32,
+    cached_coeff_key: (u32, u32, u32),
+    cached_atk_c: f32,
+    cached_rel_c: f32,
+    cached_makeup_key: u32,
+    cached_makeup_lin: f32,
 }
 
 impl BandCompressor {
@@ -183,6 +188,11 @@ impl BandCompressor {
             env_sq: 0.0,
             gain_lin: 1.0,
             current_gr_db: 0.0,
+            cached_coeff_key: (u32::MAX, 0, 0),
+            cached_atk_c: 0.0,
+            cached_rel_c: 0.0,
+            cached_makeup_key: u32::MAX,
+            cached_makeup_lin: 1.0,
         }
     }
 
@@ -192,17 +202,30 @@ impl BandCompressor {
         self.current_gr_db = 0.0;
     }
 
-    #[inline]
+    #[inline(always)]
     fn process_stereo(&mut self, in_l: f32, in_r: f32, sample_rate: f32) -> (f32, f32) {
         if self.bypass {
             self.current_gr_db = 0.0;
             return (in_l, in_r);
         }
 
-        // Stereo-linked RMS power envelope
+        // Stereo-linked RMS power envelope (attack/release exponentials cached per exact params)
         let inst_sq = 0.5 * (in_l * in_l + in_r * in_r);
-        let atk_c = (-1.0 / (self.attack_ms.max(0.2) * 0.001 * sample_rate)).exp();
-        let rel_c = (-1.0 / (self.release_ms.max(2.0) * 0.001 * sample_rate)).exp();
+        let coeff_key = (
+            self.attack_ms.to_bits(),
+            self.release_ms.to_bits(),
+            sample_rate.to_bits(),
+        );
+        let (atk_c, rel_c) = if coeff_key == self.cached_coeff_key {
+            (self.cached_atk_c, self.cached_rel_c)
+        } else {
+            let a = (-1.0 / (self.attack_ms.max(0.2) * 0.001 * sample_rate)).exp();
+            let r = (-1.0 / (self.release_ms.max(2.0) * 0.001 * sample_rate)).exp();
+            self.cached_coeff_key = coeff_key;
+            self.cached_atk_c = a;
+            self.cached_rel_c = r;
+            (a, r)
+        };
         let coeff = if inst_sq > self.env_sq { atk_c } else { rel_c };
         self.env_sq = coeff * self.env_sq + (1.0 - coeff) * inst_sq;
 
@@ -227,7 +250,19 @@ impl BandCompressor {
             0.0
         };
 
-        let target_lin = 10.0f32.powf((gr_db + self.makeup_db) / 20.0);
+        let target_lin = if gr_db == 0.0 {
+            let mk_key = self.makeup_db.to_bits();
+            if mk_key == self.cached_makeup_key {
+                self.cached_makeup_lin
+            } else {
+                let lin = 10.0f32.powf(self.makeup_db / 20.0);
+                self.cached_makeup_key = mk_key;
+                self.cached_makeup_lin = lin;
+                lin
+            }
+        } else {
+            10.0f32.powf((gr_db + self.makeup_db) / 20.0)
+        };
         // Smooth linear gain step to prevent zipper noise
         let g_smooth = if target_lin < self.gain_lin {
             0.08

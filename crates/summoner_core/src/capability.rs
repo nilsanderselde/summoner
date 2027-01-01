@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn vst3_host_is_flagged_simulated_until_real_backend_lands() {
         // The source still contains the mock processor; keep this in sync (PLG-1).
-        let src = include_str!("../../summoner_dsp/src/vst3_host.rs");
+        let src = include_str!("../../summoner_dsp/src/vst3_host/mod.rs");
         let has_mock = src.contains("_mock_active: true");
         let flagged = simulated().any(|c| c.id == "plugin.vst3_host");
         assert_eq!(has_mock, flagged, "vst3_host mock and registry disagree");

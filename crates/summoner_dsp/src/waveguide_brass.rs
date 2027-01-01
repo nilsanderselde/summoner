@@ -161,6 +161,18 @@ pub struct WaveguideBrass {
     shock_dc_x: f32,
     #[serde(skip)]
     shock_dc_y: f32,
+    #[serde(skip)]
+    cached_delay_key: (u32, u32, u32, u32, u8, u32),
+    #[serde(skip)]
+    cached_delay_len: f32,
+    #[serde(skip)]
+    cached_lip_key: (u32, u32, u32, u32, u8),
+    #[serde(skip)]
+    cached_lip_r: f32,
+    #[serde(skip)]
+    cached_lip_a1: f32,
+    #[serde(skip)]
+    cached_lip_a2: f32,
 }
 
 impl Default for WaveguideBrass {
@@ -205,6 +217,12 @@ impl WaveguideBrass {
             shock_prev: 0.0,
             shock_dc_x: 0.0,
             shock_dc_y: 0.0,
+            cached_delay_key: (u32::MAX, 0, 0, 0, u8::MAX, 0),
+            cached_delay_len: 0.0,
+            cached_lip_key: (u32::MAX, 0, 0, 0, u8::MAX),
+            cached_lip_r: 0.0,
+            cached_lip_a1: 0.0,
+            cached_lip_a2: 0.0,
         };
         brass.horn.set_preset(instrument.horn_preset());
         brass
@@ -214,6 +232,10 @@ impl WaveguideBrass {
     pub fn set_instrument(&mut self, instrument: BrassInstrumentType) {
         self.instrument = instrument;
         self.frequency_hz = instrument.default_fundamental_hz();
+        // Invalidating delay cache on mute/instrument change happens automatically via cutoff/freq,
+        // and explicitly here for safety.
+        self.cached_delay_key.0 = u32::MAX;
+        self.cached_lip_key.0 = u32::MAX;
         self.horn.set_preset(instrument.horn_preset());
     }
 
@@ -251,6 +273,7 @@ impl WaveguideBrass {
 
     /// Sets horn mute coloration type.
     pub fn set_mute(&mut self, mute_type: HornMuteType) {
+        self.cached_delay_key.0 = u32::MAX;
         self.horn.set_mute(mute_type);
     }
 
@@ -324,30 +347,22 @@ impl WaveguideBrass {
     }
 
     /// Reads sample from delay buffer with 4-point Hermite fractional interpolation.
-    #[inline]
+    #[inline(always)]
     fn read_fractional_delay(
         buffer: &[f32; MAX_BRASS_DELAY],
         write_idx: usize,
         delay_samples: f32,
     ) -> f32 {
-        let int_delay = delay_samples.floor() as usize;
-        let frac = delay_samples - int_delay as f32;
+        const MASK: usize = MAX_BRASS_DELAY - 1;
+        let floor_d = delay_samples.floor();
+        let int_delay = floor_d as usize;
+        let frac = delay_samples - floor_d;
 
-        let base_idx = if write_idx >= int_delay {
-            write_idx - int_delay
-        } else {
-            MAX_BRASS_DELAY + write_idx - int_delay
-        };
-
-        // Reading older samples as fractional delay increases: i1=wi-floor(d), i2=wi-floor(d)-1
-        let i0 = (base_idx + 1) % MAX_BRASS_DELAY;
+        let base_idx = write_idx.wrapping_sub(int_delay) & MASK;
+        let i0 = (base_idx + 1) & MASK;
         let i1 = base_idx;
-        let i2 = if base_idx == 0 {
-            MAX_BRASS_DELAY - 1
-        } else {
-            base_idx - 1
-        };
-        let i3 = if i2 == 0 { MAX_BRASS_DELAY - 1 } else { i2 - 1 };
+        let i2 = base_idx.wrapping_sub(1) & MASK;
+        let i3 = base_idx.wrapping_sub(2) & MASK;
 
         let y0 = buffer[i0];
         let y1 = buffer[i1];
@@ -382,13 +397,31 @@ impl WaveguideBrass {
 
         // Bandpass outward-striking mechanical lip resonator (zero at DC so steady mouth pressure
         // never pins the lip shut; sign -1 matches outward-striking pressure-controlled valve).
-        let f_lip = eff_f0 * self.lip_tension.clamp(0.3, 2.5);
-        let w = (2.0 * PI * f_lip.clamp(20.0, sr * 0.40) / sr).min(0.85 * PI);
-        let r = (-PI * (self.lip_damping.clamp(0.04, 0.45) * 1.45 * eff_f0) / sr)
-            .exp()
-            .clamp(0.95, 0.993);
-        let a1 = -2.0 * r * w.cos();
-        let a2 = r * r;
+        let valves_bits =
+            (self.valve_1 as u8) | ((self.valve_2 as u8) << 1) | ((self.valve_3 as u8) << 2);
+        let lip_key = (
+            self.frequency_hz.to_bits(),
+            self.slide_position.to_bits(),
+            self.lip_tension.to_bits(),
+            self.lip_damping.to_bits(),
+            valves_bits,
+        );
+        let (r, a1, a2) = if lip_key == self.cached_lip_key {
+            (self.cached_lip_r, self.cached_lip_a1, self.cached_lip_a2)
+        } else {
+            let f_lip = eff_f0 * self.lip_tension.clamp(0.3, 2.5);
+            let w = (2.0 * PI * f_lip.clamp(20.0, sr * 0.40) / sr).min(0.85 * PI);
+            let r = (-PI * (self.lip_damping.clamp(0.04, 0.45) * 1.45 * eff_f0) / sr)
+                .exp()
+                .clamp(0.95, 0.993);
+            let a1 = -2.0 * r * w.cos();
+            let a2 = r * r;
+            self.cached_lip_key = lip_key;
+            self.cached_lip_r = r;
+            self.cached_lip_a1 = a1;
+            self.cached_lip_a2 = a2;
+            (r, a1, a2)
+        };
 
         let dp = -(p - 0.85 * backward_wave_ac).clamp(-2.5, 2.5);
         let d_dp = dp - self.lip_phase;
@@ -417,7 +450,24 @@ impl WaveguideBrass {
     /// Computes and returns the next output audio sample.
     #[inline]
     pub fn process_sample(&mut self, excitation: f32) -> Sample {
-        let delay_len = self.compute_bore_delay_samples();
+        let valves_bits =
+            (self.valve_1 as u8) | ((self.valve_2 as u8) << 1) | ((self.valve_3 as u8) << 2);
+        let delay_key = (
+            self.frequency_hz.to_bits(),
+            self.slide_position.to_bits(),
+            self.bore_loss.to_bits(),
+            self.horn.cutoff_hz.to_bits(),
+            valves_bits,
+            self.sample_rate,
+        );
+        let delay_len = if delay_key == self.cached_delay_key {
+            self.cached_delay_len
+        } else {
+            let d = self.compute_bore_delay_samples();
+            self.cached_delay_key = delay_key;
+            self.cached_delay_len = d;
+            d
+        };
 
         // 1. Read backward wave emerging from bore back to mouthpiece, flip bell's -1 sign so
         // full-period round trip T = 1/f0 has positive feedback (+1) for all harmonics n*f0,
@@ -438,7 +488,7 @@ impl WaveguideBrass {
 
         // Write forward wave into forward delay line
         self.fwd_delay[self.fwd_write_idx] = fwd_wave_in;
-        self.fwd_write_idx = (self.fwd_write_idx + 1) % MAX_BRASS_DELAY;
+        self.fwd_write_idx = (self.fwd_write_idx + 1) & (MAX_BRASS_DELAY - 1);
 
         // 4. Read forward wave emerging at the flared horn bell
         let fwd_bell_wave =
@@ -454,7 +504,7 @@ impl WaveguideBrass {
 
         // Write reflected wave into reverse delay line
         self.rev_delay[self.rev_write_idx] = reflected_wave;
-        self.rev_write_idx = (self.rev_write_idx + 1) % MAX_BRASS_DELAY;
+        self.rev_write_idx = (self.rev_write_idx + 1) & (MAX_BRASS_DELAY - 1);
 
         // Hirschberg (1996) / Msallam (2000) nonlinear bore wave steepening ("cuivré" brassiness):
         // shock harmonics above horn cutoff radiate straight out of the bell.

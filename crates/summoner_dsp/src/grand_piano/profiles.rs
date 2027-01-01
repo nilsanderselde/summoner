@@ -165,7 +165,7 @@ impl PianoDispersionAllpass {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn step(&mut self, input: f32) -> f32 {
         let a = self.coefficient;
         let y = -a * input + self.x_prev + a * self.y_prev;
@@ -248,16 +248,18 @@ impl PianoStringWaveguide {
     }
 
     /// Read fractional delay from circular buffer with 4-point Hermite cubic interpolation.
-    #[inline]
+    #[inline(always)]
     pub fn read_delay(&self, delay_samples: f32) -> f32 {
+        const MASK: usize = MAX_PIANO_DELAY - 1;
         let d = delay_samples.clamp(2.0, (MAX_PIANO_DELAY - 5) as f32);
-        let int_d = d.floor() as usize;
-        let frac = d - d.floor();
+        let floor_d = d.floor();
+        let int_d = floor_d as usize;
+        let frac = d - floor_d;
 
-        let idx1 = (self.write_idx + MAX_PIANO_DELAY - int_d) % MAX_PIANO_DELAY;
-        let idx0 = (idx1 + 1) % MAX_PIANO_DELAY;
-        let idx2 = (idx1 + MAX_PIANO_DELAY - 1) % MAX_PIANO_DELAY;
-        let idx3 = (idx2 + MAX_PIANO_DELAY - 1) % MAX_PIANO_DELAY;
+        let idx1 = (self.write_idx + MAX_PIANO_DELAY - int_d) & MASK;
+        let idx0 = (idx1 + 1) & MASK;
+        let idx2 = (idx1 + MAX_PIANO_DELAY - 1) & MASK;
+        let idx3 = (idx2 + MAX_PIANO_DELAY - 1) & MASK;
 
         let y0 = self.delay_buffer[idx0];
         let y1 = self.delay_buffer[idx1];
@@ -272,7 +274,7 @@ impl PianoStringWaveguide {
 
     /// Step the waveguide: read delayed traveling wave, pass through multi-stage positive-B
     /// dispersion allpasses, bridge reflection and loss filtering, and write back into buffer.
-    #[inline]
+    #[inline(always)]
     pub fn step(
         &mut self,
         delay_samples: f32,
@@ -309,7 +311,7 @@ impl PianoStringWaveguide {
         let total_in =
             (self.loss_filter_state + incoming_excitation * 0.92 + exc_ac * 0.16).clamp(-4.0, 4.0);
         self.delay_buffer[self.write_idx] = total_in;
-        self.write_idx = (self.write_idx + 1) % MAX_PIANO_DELAY;
+        self.write_idx = (self.write_idx + 1) & (MAX_PIANO_DELAY - 1);
 
         self.loss_filter_state
     }

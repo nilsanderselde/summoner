@@ -240,7 +240,7 @@ impl BodyResonatorMode {
         self.a2 = (1.0 - alpha) / a0;
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn step(&mut self, input: f32) -> f32 {
         let out = self.b0 * input + self.b1 * self.x1 + self.b2 * self.x2
             - self.a1 * self.y1
@@ -327,6 +327,12 @@ pub struct BowedString {
     rosin_rng: u32,
     #[serde(skip)]
     rosin_lp: f32,
+    #[serde(skip)]
+    cached_schelleng_beta: f32,
+    #[serde(skip)]
+    cached_schelleng_inst: u8,
+    #[serde(skip)]
+    cached_schelleng_val: f32,
 }
 
 impl Default for BowedString {
@@ -380,6 +386,9 @@ impl BowedString {
             dc_y1: 0.0,
             rosin_rng: 0x9E37_79B9,
             rosin_lp: 0.0,
+            cached_schelleng_beta: -1.0,
+            cached_schelleng_inst: u8::MAX,
+            cached_schelleng_val: 1.0,
         };
         bowed.friction_model.set_rosin(instrument.default_rosin());
         bowed.friction_model.params.string_impedance = instrument.string_impedance();
@@ -471,33 +480,22 @@ impl BowedString {
     }
 
     /// Reads sample from delay buffer with 4-point Hermite cubic fractional interpolation.
-    #[inline]
+    #[inline(always)]
     fn read_fractional_delay(
         buffer: &[f32; MAX_BOWED_DELAY],
         write_idx: usize,
         delay_samples: f32,
     ) -> f32 {
-        let int_delay = delay_samples.floor() as usize;
-        let frac = delay_samples - int_delay as f32;
+        const MASK: usize = MAX_BOWED_DELAY - 1;
+        let floor_d = delay_samples.floor();
+        let int_delay = floor_d as usize;
+        let frac = delay_samples - floor_d;
 
-        let base_idx = if write_idx >= int_delay {
-            write_idx - int_delay
-        } else {
-            MAX_BOWED_DELAY + write_idx - int_delay
-        };
-
-        let i0 = (base_idx + 1) % MAX_BOWED_DELAY;
+        let base_idx = write_idx.wrapping_sub(int_delay) & MASK;
+        let i0 = (base_idx + 1) & MASK;
         let i1 = base_idx;
-        let i2 = if base_idx == 0 {
-            MAX_BOWED_DELAY - 1
-        } else {
-            base_idx - 1
-        };
-        let i3 = if base_idx >= 2 {
-            base_idx - 2
-        } else {
-            MAX_BOWED_DELAY + base_idx - 2
-        };
+        let i2 = base_idx.wrapping_sub(1) & MASK;
+        let i3 = base_idx.wrapping_sub(2) & MASK;
 
         let y0 = buffer[i0];
         let y1 = buffer[i1];
@@ -585,7 +583,23 @@ impl BowedString {
         // 3. Modulate bow velocity and force with external excitation / Schelleng Helmholtz window
         let base_bow_vel = (self.bow_velocity + excitation * 0.20).clamp(0.0, 2.0);
         let vel_scale = (base_bow_vel / 0.35).clamp(0.15, 1.0);
-        let schelleng = self.instrument.schelleng_force_scale(self.bow_position);
+        let inst_tag = match self.instrument {
+            BowedInstrument::Violin => 0,
+            BowedInstrument::Viola => 1,
+            BowedInstrument::Cello => 2,
+            BowedInstrument::DoubleBass => 3,
+        };
+        let schelleng = if self.bow_position == self.cached_schelleng_beta
+            && inst_tag == self.cached_schelleng_inst
+        {
+            self.cached_schelleng_val
+        } else {
+            let s = self.instrument.schelleng_force_scale(self.bow_position);
+            self.cached_schelleng_beta = self.bow_position;
+            self.cached_schelleng_inst = inst_tag;
+            self.cached_schelleng_val = s;
+            s
+        };
         let eff_bow_force = (self.bow_force * 0.65 * vel_scale * schelleng).clamp(0.0, 6.0);
 
         // Deterministic zero-alloc horsehair rosin stick-slip micro-roughness (~2.4 kHz LP)
@@ -609,10 +623,10 @@ impl BowedString {
 
         // 5. Write scattered waves into delay lines
         self.nut_delay[self.nut_write_idx] = friction_res.out_nut;
-        self.nut_write_idx = (self.nut_write_idx + 1) % MAX_BOWED_DELAY;
+        self.nut_write_idx = (self.nut_write_idx + 1) & (MAX_BOWED_DELAY - 1);
 
         self.bridge_delay[self.bridge_write_idx] = friction_res.out_bridge;
-        self.bridge_write_idx = (self.bridge_write_idx + 1) % MAX_BOWED_DELAY;
+        self.bridge_write_idx = (self.bridge_write_idx + 1) & (MAX_BOWED_DELAY - 1);
 
         // 6. Impedance-normalized bridge force into corpus & sympathetic bank
         let bridge_driving_force = v_in_bridge;
@@ -623,9 +637,11 @@ impl BowedString {
             body_output += mode.step(bridge_driving_force);
         }
         let mut symp_sum = 0.0f32;
-        let symp_in = bridge_driving_force * 0.022;
-        for mode in &mut self.sympathetic_modes {
-            symp_sum += mode.step(symp_in);
+        if self.sympathetic_mix != 0.0 {
+            let symp_in = bridge_driving_force * 0.022;
+            for mode in &mut self.sympathetic_modes {
+                symp_sum += mode.step(symp_in);
+            }
         }
 
         // 8. Predominantly body-radiated tone preserving Bridge Hill (2-3 kHz),
