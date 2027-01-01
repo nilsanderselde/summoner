@@ -1107,3 +1107,57 @@ fn sprint44_chord_identification_and_roman_numerals() {
     step.muted = true;
     assert!(identify_step_chord(&step, 0, "Major").is_none());
 }
+
+#[test]
+fn sprint45_section_markers_move_rename_and_tempo_meter_editing() {
+    let mut s = Session::new(starter_project(), None);
+    assert!(s.apply(Command::AddMarker {
+        name: "Intro".to_string(),
+        beat: 0.0,
+    }));
+    assert!(s.apply(Command::AddMarker {
+        name: "Verse".to_string(),
+        beat: 8.0,
+    }));
+    assert!(s.apply(Command::AddMarker {
+        name: "Chorus".to_string(),
+        beat: 16.0,
+    }));
+    assert!(s.apply(Command::RenameMarker {
+        index: 2,
+        name: "Bridge".to_string(),
+    }));
+    assert_eq!(s.project.markers[2].name, "Bridge");
+
+    // Moving Verse past Bridge re-sorts markers cleanly
+    assert!(s.apply(Command::MoveMarker {
+        index: 1,
+        beat: 24.0,
+    }));
+    assert_eq!(s.project.markers[1].name, "Bridge");
+    assert_eq!(s.project.markers[2].name, "Verse");
+    assert!((s.project.markers[2].beat - 24.0).abs() < 1e-6);
+
+    // Undo restores order & name
+    assert!(s.undo());
+    assert_eq!(s.project.markers[1].name, "Verse");
+    assert!((s.project.markers[1].beat - 8.0).abs() < 1e-6);
+
+    // Tempo ramp and meter change roundtrip
+    assert!(s.apply(Command::UpsertTempoPoint {
+        beat: 8.0,
+        bpm: 140.0,
+        ramp_length_beats: 4.0,
+    }));
+    assert!(s.apply(Command::UpsertMeterPoint {
+        beat: 16.0,
+        numerator: 7,
+        denominator: 8,
+    }));
+    assert_eq!(s.project.transport.tempo_points.len(), 1);
+    assert!(s.project.transport.tempo_points[0]
+        .curve
+        .eq_ignore_ascii_case("ramp"));
+    assert_eq!(s.project.transport.meter_points.len(), 1);
+    assert_eq!(s.project.transport.meter_points[0].numerator, 7);
+}

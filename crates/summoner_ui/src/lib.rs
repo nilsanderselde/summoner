@@ -88,6 +88,8 @@ mod theme;
 #[cfg(feature = "gui")]
 mod timeline;
 #[cfg(feature = "gui")]
+mod timeline_markers;
+#[cfg(feature = "gui")]
 mod transport;
 
 #[cfg(all(test, feature = "gui"))]

@@ -11,7 +11,16 @@ use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
 
 const CHORD_QUALITIES: &[&str] = &["Maj", "min", "min7", "dom7", "sus4"];
-const MARKER_NAMES: &[&str] = &["Intro", "Verse", "Drop", "Break", "Outro"];
+const MARKER_NAMES: &[&str] = &[
+    "Intro",
+    "Verse",
+    "Pre-Chorus",
+    "Chorus",
+    "Bridge",
+    "Drop",
+    "Break",
+    "Outro",
+];
 
 /// Ephemeral parameters for the timeline panel.
 pub struct TimelineParams<'a> {
@@ -175,6 +184,22 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     ui.close_menu();
                 }
             }
+            ui.separator();
+            if ui.button("Add Standard Form").clicked() {
+                for (name, b) in [
+                    ("Intro", 0.0),
+                    ("Verse", 8.0),
+                    ("Chorus", 24.0),
+                    ("Bridge", 40.0),
+                    ("Outro", 48.0),
+                ] {
+                    session.apply(Command::AddMarker {
+                        name: name.to_string(),
+                        beat: b,
+                    });
+                }
+                ui.close_menu();
+            }
             if !session.project.markers.is_empty() {
                 ui.separator();
                 if ui.button("Clear All Markers").clicked() {
@@ -264,6 +289,42 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
             ui.checkbox(&mut ramp_4b, "Ramp 4b");
             ui.data_mut(|d| d.insert_temp(ramp_id, ramp_4b));
             let ramp_len = if ramp_4b { 4.0 } else { 0.0 };
+            let custom_bpm_id = egui::Id::new("timeline_custom_bpm");
+            let custom_ramp_id = egui::Id::new("timeline_custom_ramp_beats");
+            let mut custom_bpm = ui
+                .data_mut(|d| d.get_temp::<f64>(custom_bpm_id))
+                .unwrap_or(cur_bpm);
+            let mut custom_ramp = ui
+                .data_mut(|d| d.get_temp::<f64>(custom_ramp_id))
+                .unwrap_or(ramp_len);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::DragValue::new(&mut custom_bpm)
+                        .range(20.0..=300.0)
+                        .speed(1.0)
+                        .suffix(" BPM"),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut custom_ramp)
+                        .range(0.0..=32.0)
+                        .speed(0.5)
+                        .prefix("Ramp ")
+                        .suffix("b"),
+                );
+                if ui.small_button("Add").clicked() {
+                    session.apply(Command::UpsertTempoPoint {
+                        beat,
+                        bpm: custom_bpm,
+                        ramp_length_beats: custom_ramp,
+                    });
+                    ui.close_menu();
+                }
+            });
+            ui.data_mut(|d| {
+                d.insert_temp(custom_bpm_id, custom_bpm);
+                d.insert_temp(custom_ramp_id, custom_ramp);
+            });
+            ui.separator();
             for preset_bpm in [90.0, 110.0, 120.0, 128.0, 140.0, 160.0, 174.0] {
                 if ui.button(format!("{preset_bpm:.0} BPM")).clicked() {
                     session.apply(Command::UpsertTempoPoint {
@@ -351,17 +412,6 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
         }
         if let Some(mi) = rm_meter {
             session.apply(Command::RemoveMeterPoint { index: mi });
-        }
-        if !session.project.markers.is_empty() {
-            for m in session.project.markers.iter().take(6) {
-                if ui
-                    .small_button(RichText::new(&m.name).small().color(pal.mute_amber))
-                    .on_hover_text(format!("Jump to {} (beat {:.1})", m.name, m.beat))
-                    .clicked()
-                {
-                    *params.seek_beat = Some(m.beat);
-                }
-            }
         }
         let mut rm_key: Option<usize> = None;
         for (ki, kp) in session
@@ -529,6 +579,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
         }
     });
 
+    crate::timeline_markers::show_section_nav(ui, session, params.current_beat, params.seek_beat);
+
     const TRACK_HDR_W: f32 = 104.0;
     let total_beats = session.total_beats().max(16.0);
     let px = *params.px_per_beat;
@@ -543,6 +595,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     let mut pending_toggle_solo: Option<u64> = None;
     let mut pending_remove_chord: Option<usize> = None;
     let mut pending_remove_marker: Option<usize> = None;
+    let mut pending_move_marker: Option<(usize, f64)> = None;
+    let mut pending_tm = crate::timeline_markers::TempoMeterPending::default();
     let mut pending_punch: Option<(Option<f64>, Option<f64>)> = None;
 
     egui::ScrollArea::both()
@@ -622,9 +676,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 }
             }
 
-            // Section markers along the ruler
+            // Draggable, color-coded section markers along the ruler
             for (mi, marker) in session.project.markers.iter().enumerate() {
                 let mx = ruler_grid_left + marker.beat as f32 * px;
+                let mcol = crate::timeline_markers::marker_color(&marker.name, &pal);
                 let tag_rect = Rect::from_min_size(
                     Pos2::new(mx, ruler_rect.top() + 1.0),
                     egui::vec2((marker.name.len() as f32 * 6.5 + 10.0).max(34.0), 15.0),
@@ -635,9 +690,9 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         Pos2::new(mx, ruler_rect.top()),
                         Pos2::new(mx, ruler_rect.bottom()),
                     ],
-                    Stroke::new(1.5_f32, pal.mute_amber),
+                    Stroke::new(1.5_f32, mcol),
                 );
-                p.rect_filled(tag_rect, Rounding::same(2.0), pal.mute_amber);
+                p.rect_filled(tag_rect, Rounding::same(2.0), mcol);
                 p.text(
                     tag_rect.left_center() + egui::vec2(4.0, 0.0),
                     egui::Align2::LEFT_CENTER,
@@ -646,10 +701,26 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     pal.on_accent,
                 );
                 let m_resp = ui
-                    .interact(tag_rect, egui::Id::new(("tl_marker", mi)), Sense::click())
-                    .on_hover_text("Click to jump • Right-click to remove marker");
+                    .interact(
+                        tag_rect,
+                        egui::Id::new(("tl_marker", mi)),
+                        Sense::click_and_drag(),
+                    )
+                    .on_hover_text(format!(
+                        "{} @ {:.1}b — Click: jump • Drag: move • Right-click: remove",
+                        marker.name, marker.beat
+                    ));
                 if m_resp.secondary_clicked() {
                     pending_remove_marker = Some(mi);
+                } else if m_resp.dragged() && px > 0.0 {
+                    if let Some(pos) = m_resp.interact_pointer_pos() {
+                        let new_b = (((pos.x - ruler_grid_left) / px).max(0.0) as f64 * 2.0)
+                            .round()
+                            / 2.0;
+                        if (new_b - marker.beat).abs() >= 0.49 {
+                            pending_move_marker = Some((mi, new_b));
+                        }
+                    }
                 } else if m_resp.clicked() {
                     *params.seek_beat = Some(marker.beat);
                 }
@@ -779,6 +850,17 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     }
                 }
             }
+
+            // Optional tempo-ramp & time-signature change strip
+            pending_tm = crate::timeline_markers::show_tempo_meter_strip(
+                ui,
+                session,
+                width,
+                TRACK_HDR_W,
+                total_beats,
+                px,
+                params.seek_beat,
+            );
 
             // Optional Chord progression strip (visible when chords exist)
             if !session.project.transport.chord_track.is_empty() {
@@ -1274,6 +1356,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     if let Some(index) = pending_remove_marker {
         session.apply(Command::RemoveMarker { index });
     }
+    if let Some((index, beat)) = pending_move_marker {
+        session.apply(Command::MoveMarker { index, beat });
+    }
+    crate::timeline_markers::apply_tempo_meter_pending(session, pending_tm);
     if let Some((punch_in, punch_out)) = pending_punch {
         session.apply(Command::SetPunchRange {
             punch_in,

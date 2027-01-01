@@ -95,6 +95,31 @@ pub fn remove_marker(project: &mut ProjectConfig, index: usize) -> bool {
     true
 }
 
+pub fn move_marker(project: &mut ProjectConfig, index: usize, beat: f64) -> bool {
+    if !beat.is_finite() || index >= project.markers.len() {
+        return false;
+    }
+    let next = beat.max(0.0);
+    if (project.markers[index].beat - next).abs() < 1e-5 {
+        return false;
+    }
+    project.markers[index].beat = next;
+    project.markers.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    true
+}
+
+pub fn rename_marker(project: &mut ProjectConfig, index: usize, name: String) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || index >= project.markers.len() {
+        return false;
+    }
+    if project.markers[index].name == trimmed {
+        return false;
+    }
+    project.markers[index].name = trimmed.to_string();
+    true
+}
+
 pub fn clear_markers(project: &mut ProjectConfig) -> bool {
     if project.markers.is_empty() {
         return false;

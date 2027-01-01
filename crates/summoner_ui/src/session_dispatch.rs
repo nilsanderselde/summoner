@@ -432,6 +432,12 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             crate::session_timeline::add_marker(project, name, beat)
         }
         Command::RemoveMarker { index } => crate::session_timeline::remove_marker(project, index),
+        Command::MoveMarker { index, beat } => {
+            crate::session_timeline::move_marker(project, index, beat)
+        }
+        Command::RenameMarker { index, name } => {
+            crate::session_timeline::rename_marker(project, index, name)
+        }
         Command::ClearMarkers => crate::session_timeline::clear_markers(project),
         Command::UpsertKeyPoint {
             beat,

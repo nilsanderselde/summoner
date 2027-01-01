@@ -450,6 +450,14 @@ pub enum Command {
     RemoveMarker {
         index: usize,
     },
+    MoveMarker {
+        index: usize,
+        beat: f64,
+    },
+    RenameMarker {
+        index: usize,
+        name: String,
+    },
     ClearMarkers,
     UpsertKeyPoint {
         beat: f64,
@@ -1126,6 +1134,7 @@ impl Command {
             Command::SetTrackFineTuneCents { track_id, .. } => {
                 Some(format!("track.{track_id}.finetune"))
             }
+            Command::MoveMarker { index, .. } => Some(format!("marker.move.{index}")),
             Command::UpdateLuaScript { index, .. } => Some(format!("lua.script.{index}")),
             Command::SetMacroValue { macro_idx, .. } => Some(format!("macro.{macro_idx}.val")),
             _ => None,

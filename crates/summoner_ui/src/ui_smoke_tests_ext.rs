@@ -919,3 +919,64 @@ fn sprint44_piano_roll_chord_id_and_harmony_inspector_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint45_timeline_draggable_markers_tempo_ramps_and_meters_render_cleanly() {
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    for (name, beat) in [
+        ("Intro", 0.0),
+        ("Verse", 8.0),
+        ("Chorus", 16.0),
+        ("Bridge", 24.0),
+        ("Outro", 32.0),
+    ] {
+        session.apply(Command::AddMarker {
+            name: name.to_string(),
+            beat,
+        });
+    }
+    session.apply(Command::UpsertTempoPoint {
+        beat: 8.0,
+        bpm: 148.0,
+        ramp_length_beats: 4.0,
+    });
+    session.apply(Command::UpsertMeterPoint {
+        beat: 16.0,
+        numerator: 5,
+        denominator: 4,
+    });
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        let mut selected_track_id = Some(tid);
+        let mut selected_clip_idx = 0usize;
+        let mut px_per_beat = 42.0_f32;
+        let mut seek_beat = None;
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 600.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::timeline::show(
+                        ui,
+                        &mut session,
+                        &mut crate::timeline::TimelineParams {
+                            selected_track_id: &mut selected_track_id,
+                            selected_clip_idx: &mut selected_clip_idx,
+                            px_per_beat: &mut px_per_beat,
+                            current_beat: 10.0,
+                            seek_beat: &mut seek_beat,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}
