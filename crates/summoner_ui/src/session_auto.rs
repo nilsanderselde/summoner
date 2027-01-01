@@ -279,6 +279,131 @@ pub fn remove_point(
     true
 }
 
+pub fn set_point_tension(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    node_idx: Option<usize>,
+    param_id: &str,
+    event_idx: usize,
+    tension: f32,
+) -> bool {
+    if !tension.is_finite() {
+        return false;
+    }
+    let Some(lane) = project
+        .automation_lanes
+        .iter_mut()
+        .find(|l| l.matches_target(track_id, node_idx, param_id))
+    else {
+        return false;
+    };
+    if event_idx + 1 >= lane.events.len() {
+        return false;
+    }
+    let next_val = lane.events[event_idx + 1].value;
+    let ev = &mut lane.events[event_idx];
+    if matches!(ev.curve, AutomationCurve::Hold) {
+        return false;
+    }
+    let clamped = tension.clamp(-1.0, 1.0);
+    if matches!(ev.curve, AutomationCurve::Bezier | AutomationCurve::Smooth) {
+        let mid = 0.5 * (ev.value + next_val);
+        let half_span = (next_val - ev.value).abs().max(0.1) * 0.65;
+        let c = mid + clamped * half_span;
+        let next_bez = (clamped.abs() > 1e-3).then_some([c, c]);
+        if ev.curve == AutomationCurve::Bezier && ev.bezier == next_bez && ev.tension.is_none() {
+            return false;
+        }
+        ev.curve = AutomationCurve::Bezier;
+        ev.tension = None;
+        ev.bezier = next_bez;
+        return true;
+    }
+    let next_tension = (clamped.abs() > 1e-3).then_some(clamped);
+    if ev.tension == next_tension {
+        return false;
+    }
+    ev.tension = next_tension;
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn transform_points(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    node_idx: Option<usize>,
+    param_id: &str,
+    indices: &[usize],
+    beat_delta: f64,
+    value_delta: f32,
+    value_scale: f32,
+    min: f32,
+    max: f32,
+    delete: bool,
+) -> bool {
+    if indices.is_empty()
+        || !beat_delta.is_finite()
+        || !value_delta.is_finite()
+        || !value_scale.is_finite()
+        || !min.is_finite()
+        || !max.is_finite()
+    {
+        return false;
+    }
+    let sr = project.transport.sample_rate;
+    let bpm = project.transport.bpm;
+    let Some(lane_idx) = project
+        .automation_lanes
+        .iter()
+        .position(|l| l.matches_target(track_id, node_idx, param_id))
+    else {
+        return false;
+    };
+    let lane = &mut project.automation_lanes[lane_idx];
+    let mut valid: Vec<usize> = indices
+        .iter()
+        .copied()
+        .filter(|&i| i < lane.events.len())
+        .collect();
+    valid.sort_unstable();
+    valid.dedup();
+    if valid.is_empty() {
+        return false;
+    }
+    if delete {
+        for &i in valid.iter().rev() {
+            lane.events.remove(i);
+        }
+        if lane.events.is_empty() {
+            project.automation_lanes.remove(lane_idx);
+        }
+        return true;
+    }
+    let lo = min.min(max);
+    let hi = max.max(lo + 1e-4);
+    let mean_val = valid.iter().map(|&i| lane.events[i].value).sum::<f32>() / valid.len() as f32;
+    let mut changed = false;
+    for &i in &valid {
+        let ev = &mut lane.events[i];
+        let old_b = ev.resolved_beat(sr, bpm);
+        let new_b = (old_b + beat_delta).max(0.0);
+        let scaled = mean_val + (ev.value - mean_val) * value_scale;
+        let new_v = (scaled + value_delta).clamp(lo, hi);
+        if (new_b - old_b).abs() > 1e-6 || (new_v - ev.value).abs() > 1e-6 {
+            ev.beat = Some(new_b);
+            ev.value = new_v;
+            changed = true;
+        }
+    }
+    if changed {
+        lane.events.sort_by(|a, c| {
+            a.resolved_beat(sr, bpm)
+                .total_cmp(&c.resolved_beat(sr, bpm))
+        });
+    }
+    changed
+}
+
 pub fn clear_lane(
     project: &mut ProjectConfig,
     track_id: u64,
@@ -958,6 +1083,8 @@ pub fn thin_automation_lane(
     tolerance: f32,
 ) -> bool {
     let tol = tolerance.max(1e-5);
+    let sr = project.transport.sample_rate;
+    let bpm = project.transport.bpm;
     let Some(lane) = project
         .automation_lanes
         .iter_mut()
@@ -975,8 +1102,18 @@ pub fn thin_automation_lane(
         let prev = *thinned.last().unwrap();
         let curr = lane.events[i];
         if i + 1 < orig_len && prev.is_plain_linear() && curr.is_plain_linear() {
-            let next_val = lane.events[i + 1].value;
-            if (curr.value - prev.value).abs() < tol && (next_val - curr.value).abs() < tol {
+            let next = lane.events[i + 1];
+            let pb = prev.resolved_beat(sr, bpm);
+            let cb = curr.resolved_beat(sr, bpm);
+            let nb = next.resolved_beat(sr, bpm);
+            let span = nb - pb;
+            let expected = if span > 1e-6 {
+                let t = ((cb - pb) / span).clamp(0.0, 1.0) as f32;
+                prev.value + (next.value - prev.value) * t
+            } else {
+                prev.value
+            };
+            if (curr.value - expected).abs() <= tol {
                 continue;
             }
         }

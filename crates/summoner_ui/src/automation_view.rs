@@ -5,13 +5,21 @@
 //! Interactive automation curve editor (volume fades, pan, and device parameters).
 
 use crate::catalog;
-use crate::command::Command;
+use crate::command::{AutomationShape, Command};
 use crate::session::Session;
 use crate::theme;
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui};
 use summoner_project::schema::{
     interpolate_automation_segment, AutomationCurve, AutomationLaneConfig, NodeConfig,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum AutoTool {
+    #[default]
+    Draw,
+    Select,
+    Lfo,
+}
 
 /// Ephemeral UI state for the Automation editor.
 pub struct AutoViewState<'a> {
@@ -345,10 +353,74 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                     (AutomationCurve::Smooth, "Smooth"),
                     (AutomationCurve::Hold, "Hold"),
                     (AutomationCurve::Exponential, "Exp"),
+                    (AutomationCurve::Logarithmic, "Log"),
+                    (AutomationCurve::Bezier, "Bezier"),
                 ] {
                     ui.selectable_value(state.curve_shape, c, label);
                 }
             });
+
+        let tool_id = egui::Id::new("auto_tool_mode");
+        let mut tool = ui
+            .data_mut(|d| d.get_temp::<AutoTool>(tool_id))
+            .unwrap_or_default();
+        ui.separator();
+        for (t, lbl, tip) in [
+            (
+                AutoTool::Draw,
+                "Draw",
+                "Click/drag to add or move points; drag segment diamonds to bend tension",
+            ),
+            (
+                AutoTool::Select,
+                "Select",
+                "Drag a marquee box to select and nudge/scale/delete multiple points",
+            ),
+            (
+                AutoTool::Lfo,
+                "LFO",
+                "Drag across a beat range to draw an LFO shape",
+            ),
+        ] {
+            if ui
+                .selectable_label(tool == t, RichText::new(lbl).small())
+                .on_hover_text(tip)
+                .clicked()
+            {
+                tool = t;
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(tool_id, tool));
+
+        let lfo_shape_id = egui::Id::new("auto_lfo_draw_shape");
+        let mut lfo_shape = ui
+            .data_mut(|d| d.get_temp::<AutomationShape>(lfo_shape_id))
+            .unwrap_or(AutomationShape::Sine1Bar);
+        if tool == AutoTool::Lfo {
+            let lfo_lbl = match lfo_shape {
+                AutomationShape::Sine1Bar => "Sine",
+                AutomationShape::Triangle1Bar => "Tri",
+                AutomationShape::SawRise => "Saw",
+                AutomationShape::SquareGate => "Square",
+                AutomationShape::Random16th => "S&H",
+                _ => "Sine",
+            };
+            egui::ComboBox::from_id_source("auto_lfo_draw_combo")
+                .selected_text(lfo_lbl)
+                .width(68.0)
+                .show_ui(ui, |ui| {
+                    for (sh, lbl) in [
+                        (AutomationShape::Sine1Bar, "Sine"),
+                        (AutomationShape::Triangle1Bar, "Tri"),
+                        (AutomationShape::SawRise, "Saw"),
+                        (AutomationShape::SquareGate, "Square"),
+                        (AutomationShape::Random16th, "S&H"),
+                    ] {
+                        ui.selectable_value(&mut lfo_shape, sh, lbl);
+                    }
+                });
+            ui.data_mut(|d| d.insert_temp(lfo_shape_id, lfo_shape));
+        }
 
         ui.separator();
         if ui
@@ -431,16 +503,38 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                 }
             }
         });
+        let thin_tol_id = egui::Id::new("auto_thin_tol");
+        let mut thin_tol = ui
+            .data_mut(|d| d.get_temp::<f32>(thin_tol_id))
+            .unwrap_or(1e-2_f32);
+        let tol_lbl = if thin_tol <= 2e-3 {
+            "Fine"
+        } else if thin_tol <= 2e-2 {
+            "Med"
+        } else {
+            "Coarse"
+        };
+        egui::ComboBox::from_id_source("auto_thin_tol_combo")
+            .selected_text(tol_lbl)
+            .width(60.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut thin_tol, 1e-3_f32, "Fine");
+                ui.selectable_value(&mut thin_tol, 1e-2_f32, "Med");
+                ui.selectable_value(&mut thin_tol, 5e-2_f32, "Coarse");
+            });
+        ui.data_mut(|d| d.insert_temp(thin_tol_id, thin_tol));
         if ui
             .small_button("Thin")
-            .on_hover_text("Remove redundant collinear linear breakpoints")
+            .on_hover_text(
+                "Remove redundant collinear linear breakpoints within selected tolerance",
+            )
             .clicked()
         {
             session.apply(Command::ThinAutomationLane {
                 track_id: active.target_track_id,
                 node_idx: lane_node_idx,
                 param_id: lane_param_id.clone(),
-                tolerance: 1e-4,
+                tolerance: thin_tol,
             });
         }
         if ui
@@ -455,11 +549,82 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             });
         }
         ui.label(
-            RichText::new("Click: add/drag point • Right-click: remove")
+            RichText::new("Click: add/drag • Diamond: tension • Right-click: delete")
                 .small()
                 .color(pal.text_muted),
         );
     });
+
+    let lane_key = (active.target_track_id, lane_node_idx, lane_param_id.clone());
+    let sel_id = egui::Id::new("auto_selected_points").with(&lane_key);
+    let mut selected_pts: Vec<usize> = ui
+        .data_mut(|d| d.get_temp::<Vec<usize>>(sel_id))
+        .unwrap_or_default();
+    let marquee_id = egui::Id::new("auto_marquee_start");
+    let lfo_drag_id = egui::Id::new("auto_lfo_drag_start");
+    let tool = ui
+        .data_mut(|d| d.get_temp::<AutoTool>(egui::Id::new("auto_tool_mode")))
+        .unwrap_or_default();
+    let lfo_shape = ui
+        .data_mut(|d| d.get_temp::<AutomationShape>(egui::Id::new("auto_lfo_draw_shape")))
+        .unwrap_or(AutomationShape::Sine1Bar);
+
+    if !selected_pts.is_empty() {
+        let mut transform: Option<(f64, f32, f32, bool)> = None;
+        let mut clear_sel = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!("Sel: {} pts", selected_pts.len()))
+                    .small()
+                    .strong()
+                    .color(pal.accent),
+            );
+            if ui.small_button("< -0.25b").clicked() {
+                transform = Some((-0.25, 0.0, 1.0, false));
+            }
+            if ui.small_button("> +0.25b").clicked() {
+                transform = Some((0.25, 0.0, 1.0, false));
+            }
+            if ui.small_button("Scale 0.8x").clicked() {
+                transform = Some((0.0, 0.0, 0.8, false));
+            }
+            if ui.small_button("Scale 1.25x").clicked() {
+                transform = Some((0.0, 0.0, 1.25, false));
+            }
+            let step_v = (active.max - active.min).max(1e-4) * 0.08;
+            if ui.small_button("-Val").clicked() {
+                transform = Some((0.0, -step_v, 1.0, false));
+            }
+            if ui.small_button("+Val").clicked() {
+                transform = Some((0.0, step_v, 1.0, false));
+            }
+            if ui.small_button("Del Sel").clicked() {
+                transform = Some((0.0, 0.0, 1.0, true));
+                clear_sel = true;
+            }
+            if ui.small_button("Clear Sel").clicked() {
+                clear_sel = true;
+            }
+        });
+        if let Some((bd, vd, vs, del)) = transform {
+            session.apply(Command::TransformAutomationPoints {
+                track_id: active.target_track_id,
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
+                indices: selected_pts.clone(),
+                beat_delta: bd,
+                value_delta: vd,
+                value_scale: vs,
+                min: active.min,
+                max: active.max,
+                delete: del,
+            });
+        }
+        if clear_sel {
+            selected_pts.clear();
+            ui.data_mut(|d| d.insert_temp(sel_id, selected_pts.clone()));
+        }
+    }
 
     let sr = session.project.transport.sample_rate;
     let bpm = session.project.transport.bpm;
@@ -610,24 +775,114 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             Stroke::new(2.0_f32, state.track_color),
         ));
 
-        for ev in &events {
+        for (ei, ev) in events.iter().enumerate() {
             let pos = to_screen(ev.resolved_beat(sr, bpm), ev.value);
+            let is_sel = selected_pts.contains(&ei);
             p.circle_filled(
                 pos,
-                8.0,
+                if is_sel { 9.5 } else { 8.0 },
                 Color32::from_rgba_unmultiplied(
-                    state.track_color.r(),
-                    state.track_color.g(),
-                    state.track_color.b(),
-                    50,
+                    if is_sel {
+                        pal.accent.r()
+                    } else {
+                        state.track_color.r()
+                    },
+                    if is_sel {
+                        pal.accent.g()
+                    } else {
+                        state.track_color.g()
+                    },
+                    if is_sel {
+                        pal.accent.b()
+                    } else {
+                        state.track_color.b()
+                    },
+                    if is_sel { 95 } else { 50 },
                 ),
             );
-            p.circle_filled(pos, 5.2, state.track_color);
+            p.circle_filled(
+                pos,
+                if is_sel { 5.8 } else { 5.2 },
+                if is_sel {
+                    pal.accent
+                } else {
+                    state.track_color
+                },
+            );
             p.circle_stroke(
                 pos,
-                5.2,
+                if is_sel { 5.8 } else { 5.2 },
                 Stroke::new(1.5_f32, Color32::from_rgb(10, 14, 18)),
             );
+        }
+
+        // Midpoint Bezier / tension diamond handles
+        let mut pending_tension: Option<(usize, f32)> = None;
+        for ei in 0..events.len().saturating_sub(1) {
+            let a = &events[ei];
+            let b = &events[ei + 1];
+            if matches!(a.curve, AutomationCurve::Hold) {
+                continue;
+            }
+            let ab = a.resolved_beat(sr, bpm);
+            let bb = b.resolved_beat(sr, bpm);
+            if (bb - ab).abs() < 1e-4 {
+                continue;
+            }
+            let mid_b = 0.5 * (ab + bb);
+            let mid_v = interpolate_automation_segment(a, b, 0.5);
+            let mp = to_screen(mid_b, mid_v);
+            let r = 4.5_f32;
+            let diamond = vec![
+                Pos2::new(mp.x, mp.y - r),
+                Pos2::new(mp.x + r, mp.y),
+                Pos2::new(mp.x, mp.y + r),
+                Pos2::new(mp.x - r, mp.y),
+            ];
+            let h_rect = Rect::from_center_size(mp, egui::vec2(14.0, 14.0));
+            let h_resp = ui
+                .interact(
+                    h_rect,
+                    egui::Id::new(("auto_tension_handle", active.target_track_id, ei)),
+                    Sense::drag(),
+                )
+                .on_hover_text("Drag vertically to adjust Bezier / curve tension");
+            let fill = if h_resp.hovered() || h_resp.dragged() {
+                pal.accent
+            } else {
+                pal.on_accent
+            };
+            ui.painter().add(egui::Shape::convex_polygon(
+                diamond,
+                fill,
+                Stroke::new(1.2_f32, state.track_color),
+            ));
+            if h_resp.dragged() {
+                let dy = h_resp.drag_delta().y;
+                let base_t = if matches!(a.curve, AutomationCurve::Bezier) {
+                    if let Some([c1, _]) = a.bezier {
+                        let mid_lin = 0.5 * (a.value + b.value);
+                        let hs = (b.value - a.value).abs().max(0.1) * 0.65;
+                        ((c1 - mid_lin) / hs).clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                } else {
+                    a.tension.unwrap_or(0.0)
+                };
+                let next_t = (base_t - dy * 0.018).clamp(-1.0, 1.0);
+                pending_tension = Some((ei, next_t));
+            }
+        }
+        if let Some((ei, next_t)) = pending_tension {
+            session.apply(Command::SetAutomationPointTension {
+                track_id: active.target_track_id,
+                node_idx: lane_node_idx,
+                param_id: lane_param_id.clone(),
+                event_idx: ei,
+                tension: next_t,
+            });
+            return;
         }
     } else {
         let mid = Rect::from_min_max(rect.min, rect.max).center();
@@ -638,6 +893,51 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
             egui::FontId::proportional(12.0),
             pal.text_muted,
         );
+    }
+
+    // Visual preview for active marquee box or LFO drag range
+    if tool == AutoTool::Select {
+        if let (Some(start), Some(cur)) = (
+            ui.data_mut(|d| d.get_temp::<Pos2>(marquee_id)),
+            ui.input(|i| i.pointer.hover_pos()),
+        ) {
+            let mrect = Rect::from_two_pos(start, cur).intersect(rect);
+            ui.painter().rect_filled(
+                mrect,
+                Rounding::same(2.0),
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 36),
+            );
+            ui.painter()
+                .rect_stroke(mrect, Rounding::same(2.0), Stroke::new(1.0_f32, pal.accent));
+        }
+    } else if tool == AutoTool::Lfo {
+        if let (Some(start_b), Some(cur)) = (
+            ui.data_mut(|d| d.get_temp::<f64>(lfo_drag_id)),
+            ui.input(|i| i.pointer.hover_pos()),
+        ) {
+            let cur_b = from_screen(cur).0;
+            let x0 = to_screen(start_b.min(cur_b), active.min).x;
+            let x1 = to_screen(start_b.max(cur_b), active.min).x;
+            let lrect = Rect::from_min_max(
+                Pos2::new(x0, rect.top() + 2.0),
+                Pos2::new(x1, rect.bottom() - 2.0),
+            );
+            ui.painter().rect_filled(
+                lrect,
+                Rounding::same(2.0),
+                Color32::from_rgba_unmultiplied(
+                    pal.play_green.r(),
+                    pal.play_green.g(),
+                    pal.play_green.b(),
+                    32,
+                ),
+            );
+            ui.painter().rect_stroke(
+                lrect,
+                Rounding::same(2.0),
+                Stroke::new(1.0_f32, pal.play_green),
+            );
+        }
     }
 
     // Hover tooltip showing exact musical beat and value at cursor
@@ -667,24 +967,93 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: AutoViewState<'_>) {
                         param_id: lane_param_id.clone(),
                         event_idx: idx,
                     });
+                    selected_pts.retain(|&i| i != idx);
+                    ui.data_mut(|d| d.insert_temp(sel_id, selected_pts));
                     return;
                 }
             }
         }
     }
 
-    // Handle click/drag add or update breakpoint
-    if resp.clicked() || resp.dragged() {
-        if let Some(pos) = resp.interact_pointer_pos() {
-            let (beat, value) = from_screen(pos);
-            session.apply(Command::UpsertAutomationPoint {
-                track_id: active.target_track_id,
-                node_idx: lane_node_idx,
-                param_id: lane_param_id,
-                beat,
-                value,
-                curve: *state.curve_shape,
-            });
+    match tool {
+        AutoTool::Draw => {
+            if resp.clicked() || resp.dragged() {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    let (beat, value) = from_screen(pos);
+                    session.apply(Command::UpsertAutomationPoint {
+                        track_id: active.target_track_id,
+                        node_idx: lane_node_idx,
+                        param_id: lane_param_id,
+                        beat,
+                        value,
+                        curve: *state.curve_shape,
+                    });
+                }
+            }
+        }
+        AutoTool::Select => {
+            if resp.drag_started() {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    ui.data_mut(|d| d.insert_temp(marquee_id, pos));
+                }
+            }
+            if resp.drag_stopped() {
+                if let (Some(start), Some(end)) = (
+                    ui.data_mut(|d| d.get_temp::<Pos2>(marquee_id)),
+                    resp.interact_pointer_pos(),
+                ) {
+                    let mrect = Rect::from_two_pos(start, end);
+                    let picked: Vec<usize> = events
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, ev)| {
+                            mrect.contains(to_screen(ev.resolved_beat(sr, bpm), ev.value))
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    ui.data_mut(|d| {
+                        d.insert_temp(sel_id, picked);
+                        d.remove::<Pos2>(marquee_id);
+                    });
+                }
+            }
+        }
+        AutoTool::Lfo => {
+            if resp.drag_started() {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    ui.data_mut(|d| d.insert_temp(lfo_drag_id, from_screen(pos).0));
+                }
+            }
+            if resp.drag_stopped() {
+                if let (Some(sb), Some(end_pos)) = (
+                    ui.data_mut(|d| d.get_temp::<f64>(lfo_drag_id)),
+                    resp.interact_pointer_pos(),
+                ) {
+                    let eb = from_screen(end_pos).0;
+                    let start_beat = sb.min(eb);
+                    let end_beat = sb.max(eb).max(start_beat + 0.5);
+                    let seed_id = egui::Id::new("auto_shape_seed");
+                    let seed = ui
+                        .data_mut(|d| d.get_temp::<u64>(seed_id))
+                        .unwrap_or(1_u64)
+                        .wrapping_add(1);
+                    ui.data_mut(|d| {
+                        d.insert_temp(seed_id, seed);
+                        d.remove::<f64>(lfo_drag_id);
+                    });
+                    session.apply(Command::ApplyAutomationShape {
+                        track_id: active.target_track_id,
+                        node_idx: lane_node_idx,
+                        param_id: lane_param_id,
+                        start_beat,
+                        end_beat,
+                        min: active.min,
+                        max: active.max,
+                        shape: lfo_shape,
+                        seed,
+                    });
+                }
+            }
         }
     }
 }

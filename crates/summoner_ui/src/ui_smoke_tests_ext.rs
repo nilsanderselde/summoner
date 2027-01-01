@@ -75,3 +75,74 @@ fn sprint41_timeline_punch_brackets_and_comping_take_lanes_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint42_automation_view_tension_handles_and_tools_render_cleanly() {
+    use summoner_project::schema::AutomationCurve;
+
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    session.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        beat: 0.0,
+        value: 0.2,
+        curve: AutomationCurve::Linear,
+    });
+    session.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        beat: 4.0,
+        value: 0.9,
+        curve: AutomationCurve::Bezier,
+    });
+    session.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        beat: 8.0,
+        value: 0.4,
+        curve: AutomationCurve::Linear,
+    });
+    session.apply(Command::SetAutomationPointTension {
+        track_id: tid,
+        node_idx: None,
+        param_id: "track.gain".to_string(),
+        event_idx: 0,
+        tension: 0.5,
+    });
+
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        let mut target_key = "track.gain".to_string();
+        let mut curve_shape = AutomationCurve::Bezier;
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 500.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::automation_view::show(
+                        ui,
+                        &mut session,
+                        crate::automation_view::AutoViewState {
+                            track_id: tid,
+                            track_color: egui::Color32::LIGHT_BLUE,
+                            target_key: &mut target_key,
+                            curve_shape: &mut curve_shape,
+                            current_beat: 2.0,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}

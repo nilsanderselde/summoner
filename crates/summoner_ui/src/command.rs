@@ -738,6 +738,25 @@ pub enum Command {
         param_id: String,
         event_idx: usize,
     },
+    SetAutomationPointTension {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        event_idx: usize,
+        tension: f32,
+    },
+    TransformAutomationPoints {
+        track_id: u64,
+        node_idx: Option<usize>,
+        param_id: String,
+        indices: Vec<usize>,
+        beat_delta: f64,
+        value_delta: f32,
+        value_scale: f32,
+        min: f32,
+        max: f32,
+        delete: bool,
+    },
     ClearAutomationLane {
         track_id: u64,
         node_idx: Option<usize>,
@@ -1083,6 +1102,15 @@ impl Command {
                 param_id,
                 ..
             } => Some(format!("auto.{track_id}.{node_idx:?}.{param_id}")),
+            Command::SetAutomationPointTension {
+                track_id,
+                node_idx,
+                param_id,
+                event_idx,
+                ..
+            } => Some(format!(
+                "auto.tension.{track_id}.{node_idx:?}.{param_id}.{event_idx}"
+            )),
             Command::SetDeviceParam {
                 target,
                 node_idx,

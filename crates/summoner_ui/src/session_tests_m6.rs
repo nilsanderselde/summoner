@@ -909,3 +909,147 @@ fn sprint41_record_take_passes_comping_switch_and_punch_workflow() {
     assert!(s.redo());
     assert_eq!(s.project.tracks[0].audio_clips.len(), 2);
 }
+
+#[test]
+fn sprint42_automation_tension_transform_and_adaptive_thinning() {
+    use summoner_project::schema::{interpolate_automation_segment, AutomationCurve};
+
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+    let param = "track.gain".to_string();
+
+    // 1. Add diagonal linear ramp with redundant collinear midpoint + tension test
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        beat: 0.0,
+        value: 0.0,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        beat: 2.0,
+        value: 0.5,
+        curve: AutomationCurve::Linear,
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        beat: 4.0,
+        value: 1.0,
+        curve: AutomationCurve::Smooth,
+    }));
+    assert!(s.apply(Command::UpsertAutomationPoint {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        beat: 8.0,
+        value: 0.2,
+        curve: AutomationCurve::Smooth,
+    }));
+
+    // Adaptive collinear thinning drops beat 2.0 midpoint (on 0.0..4.0 ramp)
+    assert!(s.apply(Command::ThinAutomationLane {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        tolerance: 1e-3,
+    }));
+    let lane = s
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(tid, None, &param))
+        .expect("lane exists");
+    assert_eq!(lane.events.len(), 3);
+
+    // 2. Bezier/tension bending alters mid-segment interpolated value
+    let mid_before = interpolate_automation_segment(&lane.events[0], &lane.events[1], 0.5);
+    assert!(s.apply(Command::SetAutomationPointTension {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        event_idx: 0,
+        tension: 0.75,
+    }));
+    let lane = s
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(tid, None, &param))
+        .expect("lane exists");
+    let mid_after = interpolate_automation_segment(&lane.events[0], &lane.events[1], 0.5);
+    assert!(
+        (mid_after - mid_before).abs() > 0.1,
+        "tension must bend linear segment: before={mid_before} after={mid_after}"
+    );
+    // Smooth segment promotes cleanly to Bezier with control points
+    assert!(s.apply(Command::SetAutomationPointTension {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        event_idx: 1,
+        tension: -0.6,
+    }));
+    let lane = s
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(tid, None, &param))
+        .expect("lane exists");
+    assert_eq!(lane.events[1].curve, AutomationCurve::Bezier);
+    assert!(lane.events[1].bezier.is_some());
+
+    // 3. Multi-point nudge, value scale, delete, and undo/redo
+    assert!(s.apply(Command::TransformAutomationPoints {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        indices: vec![0, 1],
+        beat_delta: 0.5,
+        value_delta: 0.1,
+        value_scale: 0.8,
+        min: 0.0,
+        max: 1.5,
+        delete: false,
+    }));
+    let lane = s
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(tid, None, &param))
+        .expect("lane exists");
+    assert!((lane.events[0].resolved_beat(48000, 120.0) - 0.5).abs() < 1e-6);
+
+    assert!(s.apply(Command::TransformAutomationPoints {
+        track_id: tid,
+        node_idx: None,
+        param_id: param.clone(),
+        indices: vec![0],
+        beat_delta: 0.0,
+        value_delta: 0.0,
+        value_scale: 1.0,
+        min: 0.0,
+        max: 1.5,
+        delete: true,
+    }));
+    let lane = s
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(tid, None, &param))
+        .expect("lane exists");
+    assert_eq!(lane.events.len(), 2);
+    assert!(s.undo());
+    let lane = s
+        .project
+        .automation_lanes
+        .iter()
+        .find(|l| l.matches_target(tid, None, &param))
+        .expect("lane exists");
+    assert_eq!(lane.events.len(), 3);
+}
