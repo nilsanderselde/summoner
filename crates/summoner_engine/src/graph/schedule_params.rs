@@ -487,12 +487,20 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "profile" => Some(5),
             _ => None,
         },
-        "StruckIdiophoneResonator" => match lower.as_str() {
+        "StruckIdiophoneResonator"
+        | "Marimba"
+        | "Vibraphone"
+        | "Xylophone"
+        | "Glockenspiel"
+        | "Kalimba" => match lower.as_str() {
             "freq" | "frequency" => Some(0),
             "tube_mix" => Some(1),
             "tremolo_depth" => Some(2),
             "tremolo_rate_hz" => Some(3),
             "profile" => Some(4),
+            "mallet_hardness" | "hardness" => Some(5),
+            "strike_position" | "strike_pos" => Some(6),
+            "sustain_pedal" | "sustain" => Some(7),
             _ => None,
         },
         "ModalSynthesis" => match lower.as_str() {
@@ -654,6 +662,9 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
                 "pluck_position" | "pluck_pos" => Some(1),
                 "palm_mute" | "mute" => Some(2),
                 "string_stiffness" | "stiffness" => Some(3),
+                "fret_buzz" | "buzz" => Some(4),
+                "sympathetic_mix" | "sympathetic" => Some(5),
+                "soundboard_mix" | "body_mix" => Some(6),
                 _ => None,
             }
         }

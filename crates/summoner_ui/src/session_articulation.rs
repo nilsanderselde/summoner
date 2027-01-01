@@ -47,6 +47,8 @@ const ALL_EXPRESSION_KEYS: &[&str] = &[
     "pluck_position",
     "palm_mute",
     "string_stiffness",
+    "fret_buzz",
+    "soundboard_mix",
     "cutup_ratio",
     "chiff_duration_ms",
     "tracker_speed",
@@ -125,6 +127,8 @@ impl AcousticFamily {
                 ("pluck_position", "Pluck", 0.05, 0.50),
                 ("palm_mute", "Mute", 0.0, 1.0),
                 ("string_stiffness", "Stiff", 0.0, 1.0),
+                ("fret_buzz", "Buzz", 0.0, 1.0),
+                ("soundboard_mix", "Body", 0.0, 1.0),
             ],
             Self::PipeOrgan => &[
                 ("cutup_ratio", "Cutup", 0.15, 0.50),

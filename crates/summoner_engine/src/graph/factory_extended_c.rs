@@ -13,6 +13,60 @@ use super::factory_extended::apply_brass_params;
 use summoner_dsp::traits::ProcessorNodeAdapter;
 use summoner_dsp::{DistortionNode, DistortionType};
 
+fn apply_plucked_params(
+    node: &mut summoner_dsp::CommutedPluckedStringNode,
+    params: &std::collections::HashMap<String, f32>,
+) {
+    if let Some(&v) = params.get("pluck_position").filter(|v| v.is_finite()) {
+        node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
+    }
+    if let Some(&v) = params.get("palm_mute").filter(|v| v.is_finite()) {
+        node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
+    }
+    if let Some(&v) = params.get("string_stiffness").filter(|v| v.is_finite()) {
+        node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
+    }
+    if let Some(&v) = params.get("fret_buzz").filter(|v| v.is_finite()) {
+        node.plucked_string.set_fret_buzz(v);
+    }
+    if let Some(&v) = params.get("sympathetic_mix").filter(|v| v.is_finite()) {
+        node.plucked_string.set_sympathetic_mix(v);
+    }
+    if let Some(&v) = params.get("soundboard_mix").filter(|v| v.is_finite()) {
+        node.plucked_string.set_soundboard_mix(v);
+    }
+}
+
+fn apply_idiophone_params(
+    node: &mut summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode,
+    params: &std::collections::HashMap<String, f32>,
+) {
+    if let Some(&v) = params.get("profile").filter(|v| v.is_finite()) {
+        node.resonator.set_instrument(
+            summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::from_param(v),
+        );
+    }
+    if let Some(&v) = params.get("tube_mix").filter(|v| v.is_finite()) {
+        node.resonator.tube_mix = v.clamp(0.0, 1.0);
+    }
+    if let Some(&v) = params.get("tremolo_depth").filter(|v| v.is_finite()) {
+        node.resonator.tremolo_depth = v.clamp(0.0, 1.0);
+        node.resonator.tremolo_enabled = node.resonator.tremolo_depth > 0.01;
+    }
+    if let Some(&v) = params.get("tremolo_rate_hz").filter(|v| v.is_finite()) {
+        node.resonator.tremolo_rate_hz = v.clamp(0.2, 20.0);
+    }
+    if let Some(&v) = params.get("mallet_hardness").filter(|v| v.is_finite()) {
+        node.mallet_hardness = v.clamp(0.0, 1.0);
+    }
+    if let Some(&v) = params.get("strike_position").filter(|v| v.is_finite()) {
+        node.strike_position = v.clamp(0.05, 0.50);
+    }
+    if let Some(&v) = params.get("sustain_pedal").filter(|v| v.is_finite()) {
+        node.sustain_pedal = v.clamp(0.0, 1.0);
+    }
+}
+
 pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "TapeSaturationNode",
@@ -577,21 +631,7 @@ pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
         aliases: &["CommutedPluckedStringNode"],
         create: |config, sample_rate| {
             let mut node = summoner_dsp::CommutedPluckedStringNode::new(sample_rate);
-            if let Some(&v) = config.params.get("pluck_position") {
-                if v.is_finite() {
-                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
-                }
-            }
-            if let Some(&v) = config.params.get("palm_mute") {
-                if v.is_finite() {
-                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
-                }
-            }
-            if let Some(&v) = config.params.get("string_stiffness") {
-                if v.is_finite() {
-                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
-                }
-            }
+            apply_plucked_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -603,21 +643,7 @@ pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
                 sample_rate,
                 summoner_dsp::PluckedInstrumentProfile::AcousticSteel,
             );
-            if let Some(&v) = config.params.get("pluck_position") {
-                if v.is_finite() {
-                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
-                }
-            }
-            if let Some(&v) = config.params.get("palm_mute") {
-                if v.is_finite() {
-                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
-                }
-            }
-            if let Some(&v) = config.params.get("string_stiffness") {
-                if v.is_finite() {
-                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
-                }
-            }
+            apply_plucked_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -629,21 +655,7 @@ pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
                 sample_rate,
                 summoner_dsp::PluckedInstrumentProfile::ClassicalNylon,
             );
-            if let Some(&v) = config.params.get("pluck_position") {
-                if v.is_finite() {
-                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
-                }
-            }
-            if let Some(&v) = config.params.get("palm_mute") {
-                if v.is_finite() {
-                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
-                }
-            }
-            if let Some(&v) = config.params.get("string_stiffness") {
-                if v.is_finite() {
-                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
-                }
-            }
+            apply_plucked_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -655,21 +667,7 @@ pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
                 sample_rate,
                 summoner_dsp::PluckedInstrumentProfile::Banjo,
             );
-            if let Some(&v) = config.params.get("pluck_position") {
-                if v.is_finite() {
-                    node.plucked_string.set_pluck_position(v.clamp(0.05, 0.5));
-                }
-            }
-            if let Some(&v) = config.params.get("palm_mute") {
-                if v.is_finite() {
-                    node.plucked_string.set_palm_mute(v.clamp(0.0, 1.0));
-                }
-            }
-            if let Some(&v) = config.params.get("string_stiffness") {
-                if v.is_finite() {
-                    node.plucked_string.set_string_stiffness(v.clamp(0.0, 1.0));
-                }
-            }
+            apply_plucked_params(&mut node, &config.params);
             Box::new(node)
         },
     },
@@ -681,24 +679,74 @@ pub static EXTENDED_NODE_REGISTRY_C: &[NodeRegistration] = &[
             "GamelanGender",
         ],
         create: |config, sample_rate| {
-            let p = &config.params;
             let mut node =
                 summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new(sample_rate);
-            if let Some(&v) = p.get("profile").filter(|v| v.is_finite()) {
-                node.resonator.set_instrument(
-                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::from_param(v),
+            apply_idiophone_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Marimba",
+        aliases: &["MarimbaNode"],
+        create: |config, sample_rate| {
+            let mut node =
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new_with_profile(
+                    sample_rate,
+                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::MarimbaWood,
                 );
-            }
-            if let Some(&v) = p.get("tube_mix").filter(|v| v.is_finite()) {
-                node.resonator.tube_mix = v.clamp(0.0, 1.0);
-            }
-            if let Some(&v) = p.get("tremolo_depth").filter(|v| v.is_finite()) {
-                node.resonator.tremolo_depth = v.clamp(0.0, 1.0);
-                node.resonator.tremolo_enabled = node.resonator.tremolo_depth > 0.01;
-            }
-            if let Some(&v) = p.get("tremolo_rate_hz").filter(|v| v.is_finite()) {
-                node.resonator.tremolo_rate_hz = v.clamp(0.2, 20.0);
-            }
+            apply_idiophone_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Vibraphone",
+        aliases: &["VibraphoneNode"],
+        create: |config, sample_rate| {
+            let mut node =
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new_with_profile(
+                    sample_rate,
+                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::VibraphoneAluminum,
+                );
+            apply_idiophone_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Xylophone",
+        aliases: &["XylophoneNode"],
+        create: |config, sample_rate| {
+            let mut node =
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new_with_profile(
+                    sample_rate,
+                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::XylophoneRosewood,
+                );
+            apply_idiophone_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Glockenspiel",
+        aliases: &["GlockenspielNode"],
+        create: |config, sample_rate| {
+            let mut node =
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new_with_profile(
+                    sample_rate,
+                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::GlockenspielBell,
+                );
+            apply_idiophone_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Kalimba",
+        aliases: &["KalimbaNode", "Mbira"],
+        create: |config, sample_rate| {
+            let mut node =
+                summoner_dsp::idiophone_resonator::StruckIdiophoneResonatorNode::new_with_profile(
+                    sample_rate,
+                    summoner_dsp::idiophone_resonator::IdiophoneInstrumentProfile::KalimbaMbira,
+                );
+            apply_idiophone_params(&mut node, &config.params);
             Box::new(node)
         },
     },

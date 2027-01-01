@@ -106,6 +106,8 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "murai_iki"
             | "palm_mute"
             | "string_stiffness"
+            | "fret_buzz"
+            | "soundboard_mix"
             | "slide"
             | "brassiness"
             | "register_vent"
@@ -1112,7 +1114,20 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "tension_pitch_drop",
             "gain",
         ],
-        "StruckIdiophoneResonator" => &["profile", "tube_mix", "tremolo_depth", "tremolo_rate_hz"],
+        "StruckIdiophoneResonator"
+        | "Marimba"
+        | "Vibraphone"
+        | "Xylophone"
+        | "Glockenspiel"
+        | "Kalimba" => &[
+            "profile",
+            "tube_mix",
+            "tremolo_depth",
+            "tremolo_rate_hz",
+            "mallet_hardness",
+            "strike_position",
+            "sustain_pedal",
+        ],
         "ModalSynthesis" => &["strike_position", "mallet_hardness", "bow_pressure"],
         "TonewheelOrganNode" => &[
             "gain",
@@ -1139,9 +1154,14 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "body_mix",
             "sympathetic_mix",
         ],
-        "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => {
-            &["pluck_position", "palm_mute", "string_stiffness"]
-        }
+        "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => &[
+            "pluck_position",
+            "palm_mute",
+            "string_stiffness",
+            "fret_buzz",
+            "sympathetic_mix",
+            "soundboard_mix",
+        ],
         "WaveguideBrass" | "Trumpet" | "FrenchHorn" | "Trombone" | "Tuba" => &[
             "blowing_pressure",
             "lip_tension",
