@@ -464,7 +464,7 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "bridge_offset" => Some(2),
             _ => None,
         },
-        "ConcertGrandPiano" => match lower.as_str() {
+        "ConcertGrandPiano" | "SummonedPiano" => match lower.as_str() {
             "sustain_pedal" | "sustain" => Some(0),
             "una_corda_pedal" | "una_corda" | "soft_pedal" => Some(1),
             "sostenuto_pedal" | "sostenuto" => Some(2),

@@ -40,7 +40,7 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("tonebar".to_string(), 0.7);
             m.insert("damper_clunk".to_string(), 0.35);
         }
-        "ConcertGrandPiano" => {
+        "ConcertGrandPiano" | "SummonedPiano" => {
             m.insert("profile".to_string(), 0.0);
             m.insert("sustain_pedal".to_string(), 0.0);
             m.insert("una_corda_pedal".to_string(), 0.0);

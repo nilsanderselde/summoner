@@ -116,6 +116,7 @@ pub mod stem_separator;
 pub mod stereo_room;
 pub mod stock_instruments;
 pub mod streaming_sampler;
+pub mod summoned_piano;
 pub mod tape_saturation;
 pub mod tine_resonator;
 pub mod tonehole_grid;
@@ -191,6 +192,7 @@ pub use spatial_audio::*;
 pub use spatial_multichannel::*;
 pub use spatial_room::*;
 pub use stereo_room::{DcBlocker1Pole, StereoRoomDecorrelator, StudioStageNode};
+pub use summoned_piano::SummonedPianoNode;
 pub mod spectral_eq_alias {
     pub use crate::spectral_eq::*;
 }

@@ -67,6 +67,11 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         category: DeviceCategory::Instrument,
     },
     DevicePreset {
+        kind: "SummonedPiano",
+        label: "Summoned Piano",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
         kind: "TonewheelOrganNode",
         label: "Tonewheel Organ",
         category: DeviceCategory::Instrument,

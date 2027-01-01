@@ -568,6 +568,73 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         },
     },
     NodeRegistration {
+        canonical: "SummonedPiano",
+        aliases: &["SummonedPianoNode"],
+        create: |config, sample_rate| {
+            let p = &config.params;
+            let mut node = summoner_dsp::SummonedPianoNode::new(sample_rate);
+            if let Some(&v) = p.get("profile").filter(|v| v.is_finite()) {
+                node.piano.set_profile(
+                    summoner_dsp::summoned_piano::GrandPianoProfile::from_param(v),
+                );
+            }
+            if let Some(&v) = p.get("sustain_pedal").filter(|v| v.is_finite()) {
+                node.piano.set_sustain_pedal(v);
+            }
+            if let Some(&v) = p.get("una_corda_pedal").filter(|v| v.is_finite()) {
+                node.piano.set_una_corda_pedal(v);
+            }
+            if let Some(&v) = p.get("sostenuto_pedal").filter(|v| v.is_finite()) {
+                node.piano.set_sostenuto_pedal(v > 0.5);
+            }
+            if let Some(&v) = p.get("unison_detune_cents").filter(|v| v.is_finite()) {
+                node.piano.unison_detune_cents = v.clamp(0.0, 5.0);
+            }
+            if let Some(&v) = p.get("string_inharmonicity_b").filter(|v| v.is_finite()) {
+                node.piano.string_inharmonicity_b = v.clamp(0.000_05, 0.005);
+            }
+            if let Some(&v) = p
+                .get("duplex_mix")
+                .or_else(|| p.get("duplex"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_duplex_mix(v);
+            }
+            if let Some(&v) = p
+                .get("sympathetic_resonance")
+                .or_else(|| p.get("sympathetic"))
+                .or_else(|| p.get("sympathetic_mix"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_sympathetic_resonance(v);
+            }
+            if let Some(&v) = p
+                .get("mic_perspective")
+                .or_else(|| p.get("perspective"))
+                .or_else(|| p.get("audience_mic"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_mic_perspective(v);
+            }
+            if let Some(&v) = p
+                .get("damper_resonance")
+                .or_else(|| p.get("release_resonance"))
+                .or_else(|| p.get("key_release"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.set_damper_resonance(v);
+            }
+            if let Some(&v) = p
+                .get("gain")
+                .or_else(|| p.get("master_gain"))
+                .filter(|v| v.is_finite())
+            {
+                node.piano.master_gain = v.clamp(0.0, 2.0);
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
         canonical: "PipeOrgan",
         aliases: &["PipeOrganNode", "PipeOrganModel"],
         create: |config, sample_rate| {

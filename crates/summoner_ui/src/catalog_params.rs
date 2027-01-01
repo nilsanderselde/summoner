@@ -1102,7 +1102,7 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "tonebar",
             "damper_clunk",
         ],
-        "ConcertGrandPiano" => &[
+        "ConcertGrandPiano" | "SummonedPiano" => &[
             "profile",
             "sustain_pedal",
             "una_corda_pedal",
