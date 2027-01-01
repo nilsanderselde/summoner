@@ -560,16 +560,42 @@ impl SignalProcessor for WaveguideBrass {
     }
 }
 
+/// Expressive lip-flex gesture mode for `WaveguideBrassNode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BrassGesture {
+    #[default]
+    Sustain,
+    Fall,
+    Doit,
+    Shake,
+}
+
+impl BrassGesture {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::Fall,
+            2 => Self::Doit,
+            3 => Self::Shake,
+            _ => Self::Sustain,
+        }
+    }
+}
+
 /// AudioNode wrapper for Waveguide Brass physical synthesizer.
 #[derive(Debug)]
 pub struct WaveguideBrassNode {
     pub brass: WaveguideBrass,
+    pub gesture: BrassGesture,
+    pub bell_angle: f32,
     active_note: Option<u8>,
     gate: bool,
     base_freq_hz: f32,
     pub vibrato_depth: f32,
     vibrato_phase: f32,
     vibrato_onset_env: f32,
+    note_age_samples: u32,
+    shake_phase: f32,
+    bell_offaxis_lp: f32,
     target_pressure: f32,
     current_pressure: f32,
     amp_env: f32,
@@ -590,12 +616,17 @@ impl WaveguideBrassNode {
         let base_freq_hz = brass.frequency_hz;
         Self {
             brass,
+            gesture: BrassGesture::Sustain,
+            bell_angle: 0.0,
             active_note: None,
             gate: false,
             base_freq_hz,
             vibrato_depth: 0.0,
             vibrato_phase: 0.0,
             vibrato_onset_env: 0.0,
+            note_age_samples: 0,
+            shake_phase: 0.0,
+            bell_offaxis_lp: 0.0,
             target_pressure: 0.0,
             current_pressure: 0.0,
             amp_env: 0.0,
@@ -662,6 +693,8 @@ impl AudioNode for WaveguideBrassNode {
                 let freq = ctx.note_to_hz(note as i32);
                 self.base_freq_hz = freq;
                 self.vibrato_onset_env = 0.0;
+                self.note_age_samples = 0;
+                self.shake_phase = 0.0;
                 self.brass.set_frequency(freq);
                 self.target_pressure = (0.55 + vel * 0.60).clamp(0.0, 1.25);
                 self.active_note = Some(note);
@@ -696,6 +729,12 @@ impl AudioNode for WaveguideBrassNode {
             NodeEvent::SetParam { id: 6, value } => {
                 self.vibrato_depth = value.clamp(0.0, 1.5);
             }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.gesture = BrassGesture::from_param(value);
+            }
+            NodeEvent::SetParam { id: 8, value } => {
+                self.bell_angle = value.clamp(-1.0, 1.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -726,13 +765,24 @@ impl AudioNode for WaveguideBrassNode {
 
         let tap_l = ((0.0043 * sr) as usize).clamp(16, 511);
         let tap_r = ((0.0071 * sr) as usize).clamp(24, 511);
+        let has_angle = self.bell_angle.abs() > 1e-3;
+        let pan = (self.bell_angle * 0.65).clamp(-0.85, 0.85);
+        let pan_l = ((1.0 - pan) * 0.5).sqrt();
+        let pan_r = ((1.0 + pan) * 0.5).sqrt();
+        let off_alpha =
+            (2.0 * PI * (8500.0 - 6300.0 * self.bell_angle.abs()) / sr).clamp(0.08, 0.72);
         for i in 0..frames {
             let coeff = if self.gate { atk_coeff } else { rel_coeff };
             self.current_pressure += (self.target_pressure - self.current_pressure) * coeff;
             let env_target = if self.gate { 1.0 } else { 0.0 };
             self.amp_env += (env_target - self.amp_env) * coeff;
             self.brass.blowing_pressure = self.current_pressure;
-
+            if self.gate {
+                self.note_age_samples = self.note_age_samples.saturating_add(1);
+            }
+            let age_s = self.note_age_samples as f32 / sr;
+            let mut semi_off = 0.0f32;
+            let mut shake_am = 1.0f32;
             if self.vibrato_depth > 0.0 {
                 if self.gate {
                     self.vibrato_onset_env = (self.vibrato_onset_env + vib_onset_step).min(1.0);
@@ -741,9 +791,35 @@ impl AudioNode for WaveguideBrassNode {
                         (self.vibrato_onset_env - vib_onset_step * 4.0).max(0.0);
                 }
                 self.vibrato_phase = (self.vibrato_phase + 2.0 * PI * 5.4 / sr) % (2.0 * PI);
-                let vib = self.vibrato_phase.sin() * self.vibrato_depth * self.vibrato_onset_env;
+                semi_off += self.vibrato_phase.sin() * self.vibrato_depth * self.vibrato_onset_env;
+            }
+            match self.gesture {
+                BrassGesture::Sustain => {}
+                BrassGesture::Fall => {
+                    if age_s > 0.14 {
+                        let t = ((age_s - 0.14) / 0.30).clamp(0.0, 1.0);
+                        semi_off -= 5.5 * t * t;
+                    }
+                }
+                BrassGesture::Doit => {
+                    if age_s > 0.12 {
+                        let t = ((age_s - 0.12) / 0.24).clamp(0.0, 1.0);
+                        semi_off += 4.5 * t * t;
+                    }
+                }
+                BrassGesture::Shake => {
+                    self.shake_phase = (self.shake_phase + 2.0 * PI * 6.8 / sr) % (2.0 * PI);
+                    let ramp = (age_s / 0.12).clamp(0.0, 1.0);
+                    let s = self.shake_phase.sin();
+                    semi_off += s * 1.15 * ramp;
+                    shake_am = 1.0 + s * 0.12 * ramp;
+                }
+            }
+            if semi_off != 0.0 {
                 self.brass.frequency_hz =
-                    (self.base_freq_hz * 2.0f32.powf(vib / 12.0)).clamp(20.0, sr * 0.45);
+                    (self.base_freq_hz * 2.0f32.powf(semi_off / 12.0)).clamp(20.0, sr * 0.45);
+            } else if self.gesture != BrassGesture::Sustain || self.vibrato_depth > 0.0 {
+                self.brass.frequency_hz = self.base_freq_hz;
             }
 
             let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
@@ -751,7 +827,7 @@ impl AudioNode for WaveguideBrassNode {
             } else {
                 0.0
             };
-            let mut mono = self.brass.process_sample(excitation) * self.amp_env;
+            let mut mono = self.brass.process_sample(excitation) * self.amp_env * shake_am;
             if has_mute {
                 mono = (mono * 0.80 + self.mute_cavity.step(mono) * 0.42).clamp(-1.0, 1.0);
             }
@@ -759,8 +835,28 @@ impl AudioNode for WaveguideBrassNode {
             let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
             let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];
             self.stereo_pos = (self.stereo_pos + 1) & 511;
-            let out_l = (mono + 0.13 * (ref_l - ref_r)).clamp(-1.0, 1.0);
-            let out_r = (mono + 0.13 * (ref_r - ref_l)).clamp(-1.0, 1.0);
+            let (out_l, out_r) = if has_angle {
+                self.bell_offaxis_lp += off_alpha * (mono - self.bell_offaxis_lp);
+                let l_src = if self.bell_angle > 0.0 {
+                    self.bell_offaxis_lp
+                } else {
+                    mono
+                };
+                let r_src = if self.bell_angle < 0.0 {
+                    self.bell_offaxis_lp
+                } else {
+                    mono
+                };
+                (
+                    ((l_src + 0.13 * (ref_l - ref_r)) * pan_l * 1.414).clamp(-1.0, 1.0),
+                    ((r_src + 0.13 * (ref_r - ref_l)) * pan_r * 1.414).clamp(-1.0, 1.0),
+                )
+            } else {
+                (
+                    (mono + 0.13 * (ref_l - ref_r)).clamp(-1.0, 1.0),
+                    (mono + 0.13 * (ref_r - ref_l)).clamp(-1.0, 1.0),
+                )
+            };
             for (ch_idx, ch) in output.iter_mut().enumerate() {
                 if i < ch.len() {
                     ch[i] = if ch_idx == 1 { out_r } else { out_l };
@@ -1083,5 +1179,76 @@ mod tests {
                 "{label} mute should differ measurably from Open, got {diff}"
             );
         }
+    }
+
+    #[test]
+    fn test_sprint48_brass_gestures_bell_angle_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        fn render_brass(gesture_id: f32, bell_angle: f32) -> (Vec<f32>, Vec<f32>) {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node =
+                WaveguideBrassNode::new_with_instrument(sr, BrassInstrumentType::Trumpet);
+            let mut out_l = Vec::with_capacity(64 * 256);
+            let mut out_r = Vec::with_capacity(64 * 256);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 7,
+                    value: gesture_id,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 8,
+                    value: bell_angle,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 60,
+                    velocity: 0.88,
+                },
+                &ctx,
+            );
+            for _ in 0..64 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out_l.extend_from_slice(&l);
+                out_r.extend_from_slice(&r);
+            }
+            (out_l, out_r)
+        }
+        let rms = |b: &[f32]| {
+            (b.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / b.len() as f64).sqrt()
+        };
+        let dc = |b: &[f32]| b.iter().map(|&x| x as f64).sum::<f64>() / b.len() as f64;
+        let (sus_l, _) = render_brass(0.0, 0.0);
+        for (id, label) in [(1.0, "Fall"), (2.0, "Doit"), (3.0, "Shake")] {
+            let (gl, _) = render_brass(id, 0.0);
+            let diff = (sus_l
+                .iter()
+                .zip(&gl)
+                .map(|(&a, &b)| ((a - b) as f64).powi(2))
+                .sum::<f64>()
+                / gl.len() as f64)
+                .sqrt();
+            assert!(rms(&gl) > 1e-3, "{label} must be audible");
+            assert!(dc(&gl).abs() < 0.01, "{label} |DC| must be < 0.01");
+            assert!(
+                diff > 1e-3,
+                "{label} must differ measurably from Sustain, diff={diff}"
+            );
+        }
+        let (ang_l, ang_r) = render_brass(0.0, 0.8);
+        assert!(
+            rms(&ang_r) > rms(&ang_l) * 1.15,
+            "bell_angle=0.8 must shift energy right: l={}, r={}",
+            rms(&ang_l),
+            rms(&ang_r)
+        );
     }
 }

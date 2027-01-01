@@ -804,38 +804,51 @@ pub fn default_keyswitches_for_family(
 ) -> Vec<summoner_project::schema::KeyswitchConfig> {
     match fam {
         AcousticFamily::BowedStrings => vec![
-            make_ks(12, "Legato", &[("bow_force", 1.15), ("bow_position", 0.14)]),
-            make_ks(13, "Martele", &[("bow_force", 2.0), ("bow_position", 0.10)]),
+            make_ks(
+                12,
+                "Legato",
+                &[
+                    ("articulation", 0.0),
+                    ("legato_ms", 65.0),
+                    ("bow_force", 1.15),
+                    ("bow_position", 0.14),
+                ],
+            ),
+            make_ks(
+                13,
+                "Martele",
+                &[
+                    ("articulation", 0.0),
+                    ("bow_force", 2.0),
+                    ("bow_position", 0.10),
+                ],
+            ),
             make_ks(
                 14,
-                "Spiccato",
-                &[("bow_force", 1.5), ("string_damping", 0.35)],
+                "Pizzicato",
+                &[("articulation", 3.0), ("string_damping", 0.18)],
             ),
             make_ks(
                 15,
                 "Sul Ponticello",
-                &[("bow_position", 0.04), ("bow_force", 1.25)],
-            ),
-            make_ks(
-                16,
-                "Sul Tasto",
-                &[("bow_position", 0.28), ("bow_force", 0.65)],
-            ),
-        ],
-        AcousticFamily::Brass => vec![
-            make_ks(12, "Open", &[("mute", 0.0), ("bell_brightness", 0.55)]),
-            make_ks(
-                13,
-                "Marcato",
                 &[
-                    ("mute", 0.0),
-                    ("breath_pressure", 1.35),
-                    ("bell_brightness", 0.85),
+                    ("articulation", 1.0),
+                    ("bow_position", 0.04),
+                    ("bow_force", 1.25),
                 ],
             ),
-            make_ks(14, "Straight Mute", &[("mute", 1.0)]),
-            make_ks(15, "Harmon Mute", &[("mute", 2.0)]),
-            make_ks(16, "Cup Mute", &[("mute", 3.0)]),
+            make_ks(16, "Col Legno", &[("articulation", 2.0)]),
+        ],
+        AcousticFamily::Brass => vec![
+            make_ks(
+                12,
+                "Open",
+                &[("mute", 0.0), ("gesture", 0.0), ("bell_brightness", 0.55)],
+            ),
+            make_ks(13, "Fall", &[("mute", 0.0), ("gesture", 1.0)]),
+            make_ks(14, "Straight Mute", &[("mute", 1.0), ("gesture", 0.0)]),
+            make_ks(15, "Harmon Mute", &[("mute", 2.0), ("gesture", 0.0)]),
+            make_ks(16, "Shake", &[("mute", 0.0), ("gesture", 3.0)]),
         ],
         AcousticFamily::Woodwinds => vec![
             make_ks(12, "Legato", &[("subtone", 0.0), ("register_vent", 0.0)]),

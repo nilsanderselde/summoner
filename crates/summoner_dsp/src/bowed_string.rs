@@ -704,15 +704,44 @@ impl SignalProcessor for BowedString {
     }
 }
 
+/// Expressive bowing/playing articulation mode for `BowedStringNode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BowedArticulation {
+    #[default]
+    Arco,
+    SulPonticello,
+    ColLegno,
+    Pizzicato,
+}
+
+impl BowedArticulation {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::SulPonticello,
+            2 => Self::ColLegno,
+            3 => Self::Pizzicato,
+            _ => Self::Arco,
+        }
+    }
+}
+
 /// AudioNode wrapper for Bowed String physical synthesizer.
 #[derive(Debug)]
 pub struct BowedStringNode {
     pub bowed_string: BowedString,
+    pub articulation: BowedArticulation,
+    pub legato_ms: f32,
     active_note: Option<u8>,
     gate: bool,
     target_bow_vel: f32,
     current_bow_vel: f32,
+    current_freq_hz: f32,
+    target_freq_hz: f32,
     amp_env: f32,
+    impulse_env: f32,
+    impulse_lp: f32,
+    pont_lp: f32,
+    node_rng: u32,
     onset_samples_remaining: u32,
     onset_samples_total: u32,
     onset_bite_amp: f32,
@@ -731,13 +760,22 @@ impl BowedStringNode {
         let mut bowed_string = BowedString::new(sample_rate);
         bowed_string.set_instrument(instrument);
         bowed_string.set_bow_velocity(0.0);
+        let init_freq = bowed_string.frequency_hz;
         Self {
             bowed_string,
+            articulation: BowedArticulation::Arco,
+            legato_ms: 0.0,
             active_note: None,
             gate: false,
             target_bow_vel: 0.0,
             current_bow_vel: 0.0,
+            current_freq_hz: init_freq,
+            target_freq_hz: init_freq,
             amp_env: 0.0,
+            impulse_env: 0.0,
+            impulse_lp: 0.0,
+            pont_lp: 0.0,
+            node_rng: 0xC01E_6B05,
             onset_samples_remaining: 0,
             onset_samples_total: 1,
             onset_bite_amp: 0.0,
@@ -773,13 +811,57 @@ impl AudioNode for BowedStringNode {
                 }
                 let freq = ctx.note_to_hz(note as i32);
                 let sr = ctx.sample_rate.max(8000) as f32;
-                self.bowed_string.set_frequency(freq);
-                self.bowed_string.vibrato_onset_env = 0.0;
-                self.target_bow_vel = (0.18 + vel * 0.42).clamp(0.0, 1.2);
-                let catch_samples = (0.012 * sr).max(1.0) as u32;
-                self.onset_samples_remaining = catch_samples;
-                self.onset_samples_total = catch_samples;
-                self.onset_bite_amp = (vel * 0.09).clamp(0.0, 0.12);
+                let is_legato_slur = self.gate
+                    && self.legato_ms > 0.5
+                    && !matches!(
+                        self.articulation,
+                        BowedArticulation::Pizzicato | BowedArticulation::ColLegno
+                    );
+                self.target_freq_hz = freq;
+                if !is_legato_slur {
+                    self.current_freq_hz = freq;
+                    self.bowed_string.set_frequency(freq);
+                    self.bowed_string.vibrato_onset_env = 0.0;
+                }
+                match self.articulation {
+                    BowedArticulation::ColLegno => {
+                        self.target_bow_vel = (0.04 * vel).clamp(0.0, 0.08);
+                        self.impulse_env = (0.35 + vel * 0.55).min(0.95);
+                        self.onset_samples_remaining = (0.004 * sr).max(1.0) as u32;
+                        self.onset_samples_total = self.onset_samples_remaining;
+                        self.onset_bite_amp = (vel * 0.16).clamp(0.0, 0.22);
+                    }
+                    BowedArticulation::Pizzicato => {
+                        self.target_bow_vel = 0.0;
+                        self.current_bow_vel = 0.0;
+                        self.impulse_env = (0.48 + vel * 0.52).min(1.0);
+                        self.onset_samples_remaining = (0.006 * sr).max(1.0) as u32;
+                        self.onset_samples_total = self.onset_samples_remaining;
+                        self.onset_bite_amp = (vel * 0.24).clamp(0.0, 0.30);
+                        // Inject direct pluck displacement wave into string delay line for authentic ring
+                        let wi = self.bowed_string.bridge_write_idx;
+                        let pluck_amp = (0.28 + 0.52 * vel).clamp(0.0, 0.85);
+                        for k in 0..16usize {
+                            let shape = (PI * k as f32 / 15.0).sin() * pluck_amp;
+                            let idx = wi.wrapping_sub(k) & (MAX_BOWED_DELAY - 1);
+                            self.bowed_string.bridge_delay[idx] =
+                                (self.bowed_string.bridge_delay[idx] + shape).clamp(-1.8, 1.8);
+                            let idx_n = self.bowed_string.nut_write_idx.wrapping_sub(k)
+                                & (MAX_BOWED_DELAY - 1);
+                            self.bowed_string.nut_delay[idx_n] =
+                                (self.bowed_string.nut_delay[idx_n] - shape * 0.6).clamp(-1.8, 1.8);
+                        }
+                    }
+                    BowedArticulation::Arco | BowedArticulation::SulPonticello => {
+                        self.target_bow_vel = (0.18 + vel * 0.42).clamp(0.0, 1.2);
+                        if !is_legato_slur {
+                            let catch_samples = (0.012 * sr).max(1.0) as u32;
+                            self.onset_samples_remaining = catch_samples;
+                            self.onset_samples_total = catch_samples;
+                            self.onset_bite_amp = (vel * 0.09).clamp(0.0, 0.12);
+                        }
+                    }
+                }
                 self.active_note = Some(note);
                 self.gate = true;
             }
@@ -807,6 +889,12 @@ impl AudioNode for BowedStringNode {
             NodeEvent::SetParam { id: 5, value } => {
                 self.bowed_string.set_sympathetic_mix(value);
             }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.articulation = BowedArticulation::from_param(value);
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.legato_ms = value.clamp(0.0, 300.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -816,7 +904,11 @@ impl AudioNode for BowedStringNode {
             return;
         }
         let frames = output[0].len();
-        if !self.gate && self.amp_env < 1e-5 && self.current_bow_vel < 1e-5 {
+        if !self.gate
+            && self.amp_env < 1e-5
+            && self.current_bow_vel < 1e-5
+            && self.impulse_env < 1e-5
+        {
             for ch in output.iter_mut() {
                 ch.fill(0.0);
             }
@@ -848,11 +940,43 @@ impl AudioNode for BowedStringNode {
         let r_dc = (1.0 - 2.0 * PI * 24.0 / sr).clamp(0.985, 0.9995);
         let tap_l = ((0.0047 * sr) as usize).clamp(16, 511);
         let tap_r = ((0.0073 * sr) as usize).clamp(24, 511);
+        let glide_coeff = if self.legato_ms > 0.5 {
+            1.0 - (-1.0 / (self.legato_ms * 0.001 * sr)).exp()
+        } else {
+            1.0
+        };
+        let saved_bow_pos = self.bowed_string.bow_position;
+        let saved_bow_force = self.bowed_string.bow_force;
+        let is_pizz = self.articulation == BowedArticulation::Pizzicato;
+        let is_col_legno = self.articulation == BowedArticulation::ColLegno;
+        let is_pont = self.articulation == BowedArticulation::SulPonticello;
+        if is_pont {
+            self.bowed_string.bow_position = (saved_bow_pos * 0.42).clamp(0.025, 0.065);
+        } else if is_pizz {
+            self.bowed_string.bow_force = 0.0;
+        }
+        let imp_decay = if is_pizz {
+            (-1.0 / (0.28 * sr)).exp()
+        } else {
+            (-1.0 / (0.042 * sr)).exp()
+        };
         for i in 0..frames {
+            if (self.current_freq_hz - self.target_freq_hz).abs() > 0.01 {
+                self.current_freq_hz += (self.target_freq_hz - self.current_freq_hz) * glide_coeff;
+                self.bowed_string.set_frequency(self.current_freq_hz);
+            }
             let b_coeff = if self.gate { atk_coeff } else { bow_rel_coeff };
-            let e_coeff = if self.gate { atk_coeff } else { tail_coeff };
+            let e_coeff = if self.gate || self.impulse_env > 1e-4 {
+                atk_coeff
+            } else {
+                tail_coeff
+            };
             self.current_bow_vel += (self.target_bow_vel - self.current_bow_vel) * b_coeff;
-            let env_target = if self.gate { 1.0 } else { 0.0 };
+            let env_target = if self.gate || self.impulse_env > 1e-4 {
+                1.0
+            } else {
+                0.0
+            };
             self.amp_env += (env_target - self.amp_env) * e_coeff;
             self.bowed_string.bow_velocity = self.current_bow_vel;
             if self.gate && self.bowed_string.vibrato_onset_env < 1.0 {
@@ -872,7 +996,27 @@ impl AudioNode for BowedStringNode {
                 excitation += self.onset_bite_amp * progress;
                 self.onset_samples_remaining -= 1;
             }
-            let raw = self.bowed_string.process_sample(excitation) * self.amp_env;
+            let mut wood_tap = 0.0f32;
+            if self.impulse_env > 1e-5 {
+                if self.node_rng == 0 {
+                    self.node_rng = 0xC01E_6B05;
+                }
+                self.node_rng ^= self.node_rng << 13;
+                self.node_rng ^= self.node_rng >> 17;
+                self.node_rng ^= self.node_rng << 5;
+                let nz = (self.node_rng as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                self.impulse_lp += 0.24 * (nz - self.impulse_lp);
+                if is_col_legno {
+                    wood_tap = self.impulse_lp * self.impulse_env * 0.42;
+                    excitation += wood_tap * 0.85;
+                }
+                self.impulse_env *= imp_decay;
+            }
+            let mut raw = (self.bowed_string.process_sample(excitation) + wood_tap) * self.amp_env;
+            if is_pont {
+                self.pont_lp += 0.16 * (raw - self.pont_lp);
+                raw += (raw - self.pont_lp) * 0.35;
+            }
             // Post-envelope DC blocker removes sub-18 Hz residual from asymmetric Helmholtz wave shaping
             let dc = raw - self.out_dc_x1 + r_dc * self.out_dc_y1;
             self.out_dc_x1 = raw;
@@ -890,6 +1034,8 @@ impl AudioNode for BowedStringNode {
                 }
             }
         }
+        self.bowed_string.bow_position = saved_bow_pos;
+        self.bowed_string.bow_force = saved_bow_force;
     }
 }
 
@@ -1214,5 +1360,81 @@ mod tests {
             max_diff > 1e-3,
             "Expected measurable sympathetic resonance delta, got {max_diff}"
         );
+    }
+
+    #[test]
+    fn test_sprint48_bowed_articulations_legato_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        fn render_art(art_id: f32, legato_ms: f32) -> Vec<f32> {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node = BowedStringNode::new_with_instrument(sr, BowedInstrument::Violin);
+            let mut out = Vec::with_capacity(40 * 256);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 6,
+                    value: art_id,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 7,
+                    value: legato_ms,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 69,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for blk in 0..40 {
+                if blk == 20 && legato_ms > 0.0 {
+                    node.handle_event(
+                        &NodeEvent::NoteOn {
+                            note: 74,
+                            velocity: 0.80,
+                        },
+                        &ctx,
+                    );
+                }
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out.extend_from_slice(&l);
+            }
+            out
+        }
+        let arco = render_art(0.0, 0.0);
+        let rms = |b: &[f32]| {
+            (b.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / b.len() as f64).sqrt()
+        };
+        let dc = |b: &[f32]| b.iter().map(|&x| x as f64).sum::<f64>() / b.len() as f64;
+        for (id, label) in [
+            (1.0, "SulPonticello"),
+            (2.0, "ColLegno"),
+            (3.0, "Pizzicato"),
+        ] {
+            let buf = render_art(id, 0.0);
+            let r = rms(&buf);
+            let d = dc(&buf).abs();
+            let diff = (arco
+                .iter()
+                .zip(&buf)
+                .map(|(&a, &b)| ((a - b) as f64).powi(2))
+                .sum::<f64>()
+                / buf.len() as f64)
+                .sqrt();
+            assert!(r > 1e-3, "{label} must be audible, rms={r}");
+            assert!(d < 0.01, "{label} |DC| must be < 0.01, got {d}");
+            assert!(diff > 1e-3, "{label} must differ from Arco, diff={diff}");
+        }
+        let legato = render_art(0.0, 90.0);
+        let stepped = render_art(0.0, 0.0);
+        assert!(rms(&legato) > 1e-3 && stepped.len() == legato.len());
     }
 }

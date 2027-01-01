@@ -40,6 +40,16 @@ fn apply_bowed_params(
     {
         node.bowed_string.set_sympathetic_mix(v);
     }
+    if let Some(&v) = params.get("articulation").filter(|v| v.is_finite()) {
+        node.articulation = summoner_dsp::bowed_string::BowedArticulation::from_param(v);
+    }
+    if let Some(&v) = params
+        .get("legato_ms")
+        .or_else(|| params.get("portamento_ms"))
+        .filter(|v| v.is_finite())
+    {
+        node.legato_ms = v.clamp(0.0, 300.0);
+    }
 }
 
 pub(super) fn apply_brass_params(
@@ -80,6 +90,16 @@ pub(super) fn apply_brass_params(
         .filter(|v| v.is_finite())
     {
         node.vibrato_depth = v.clamp(0.0, 1.5);
+    }
+    if let Some(&v) = params
+        .get("gesture")
+        .or_else(|| params.get("lip_flex"))
+        .filter(|v| v.is_finite())
+    {
+        node.gesture = summoner_dsp::waveguide_brass::BrassGesture::from_param(v);
+    }
+    if let Some(&v) = params.get("bell_angle").filter(|v| v.is_finite()) {
+        node.bell_angle = v.clamp(-1.0, 1.0);
     }
 }
 

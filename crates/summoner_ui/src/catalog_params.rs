@@ -1178,6 +1178,8 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "string_damping",
             "body_mix",
             "sympathetic_mix",
+            "articulation",
+            "legato_ms",
         ],
         "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => &[
             "pluck_position",
@@ -1194,6 +1196,8 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "brassiness",
             "mute",
             "vibrato_depth",
+            "gesture",
+            "bell_angle",
         ],
         "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" => &[
             "pressure",

@@ -430,6 +430,8 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "string_damping" | "damping" => Some(3),
             "body_mix" | "body" => Some(4),
             "sympathetic_mix" | "sympathetic" => Some(5),
+            "articulation" => Some(6),
+            "legato_ms" | "portamento_ms" => Some(7),
             _ => None,
         },
         "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" => {
@@ -662,6 +664,8 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "mute" => Some(4),
             "instrument" => Some(5),
             "vibrato_depth" | "vibrato" => Some(6),
+            "gesture" | "lip_flex" => Some(7),
+            "bell_angle" => Some(8),
             _ => None,
         },
         "CommutedPluckedString" | "AcousticGuitar" | "ClassicalGuitar" | "Banjo" => {
