@@ -66,6 +66,8 @@ mod mixer;
 #[cfg(feature = "gui")]
 mod mixer_master;
 #[cfg(feature = "gui")]
+mod mixer_routing;
+#[cfg(feature = "gui")]
 mod mixer_strip;
 #[cfg(feature = "gui")]
 mod node_graph_ui;

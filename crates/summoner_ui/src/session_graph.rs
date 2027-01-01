@@ -65,6 +65,70 @@ pub fn would_create_cycle(
     false
 }
 
+/// Return `true` if adding directed track-level routing edge `from_track_id -> to_track_id`
+/// (bus target, active aux send, or sidechain/aux route) creates a self-loop or feedback cycle.
+pub fn would_create_track_routing_cycle(
+    project: &ProjectConfig,
+    from_track_id: u64,
+    to_track_id: u64,
+) -> bool {
+    if from_track_id == to_track_id {
+        return true;
+    }
+    let mut edges: Vec<(u64, u64)> = Vec::new();
+    for t in &project.tracks {
+        if let Some(ref target_name) = t.bus_target {
+            if let Some(bus) = project
+                .tracks
+                .iter()
+                .find(|b| b.is_bus_track && b.name == *target_name)
+            {
+                edges.push((t.id, bus.id));
+            }
+        }
+        for s in &t.sends {
+            if s.amount > 0.001 {
+                edges.push((t.id, s.target_track_id));
+            }
+        }
+    }
+    for r in &project.sidechain_routes {
+        edges.push((r.source_track_id, r.dest_track_id));
+    }
+
+    let mut visited = std::collections::HashSet::new();
+    let mut stack = vec![to_track_id];
+    while let Some(cur) = stack.pop() {
+        if cur == from_track_id {
+            return true;
+        }
+        if !visited.insert(cur) {
+            continue;
+        }
+        for &(src, dst) in &edges {
+            if src == cur && !visited.contains(&dst) {
+                stack.push(dst);
+            }
+        }
+    }
+    false
+}
+
+/// Estimate instantaneous sidechain compressor gain reduction in dB (`-48.0..=0.0`).
+pub fn estimate_sidechain_gr_db(source_peak: f32, threshold_db: f32, ratio: f32) -> f32 {
+    if !source_peak.is_finite()
+        || source_peak <= 1e-6
+        || !threshold_db.is_finite()
+        || !ratio.is_finite()
+        || ratio <= 1.0
+    {
+        return 0.0;
+    }
+    let in_db = 20.0 * source_peak.log10();
+    let over = (in_db - threshold_db).max(0.0);
+    (-over * (1.0 - 1.0 / ratio.max(1.0))).clamp(-48.0, 0.0)
+}
+
 pub fn add_track_connection(
     project: &mut ProjectConfig,
     track_id: u64,

@@ -1047,3 +1047,107 @@ fn sprint47_piano_roll_selection_bar_and_micro_timing_lane_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint49_mixer_routing_matrix_and_sidechain_patchbay_render_cleanly() {
+    let mut session = Session::new(starter_project(), None);
+    let t0_id = session.project.tracks[0].id;
+    let t1_id = session.project.tracks[1].id;
+    session.apply(Command::AddBusTrack {
+        name: "Drum Bus".to_string(),
+    });
+    let bus_id = session.project.tracks.last().unwrap().id;
+    session.apply(Command::AddReturnTrack {
+        name: "Verb".to_string(),
+        effect_kind: "ReverbNode".to_string(),
+    });
+    let ret_id = session.project.tracks.last().unwrap().id;
+
+    session.apply(Command::SetTrackBusTarget {
+        track_id: t0_id,
+        bus_target: Some("Drum Bus".to_string()),
+    });
+    session.apply(Command::SetTrackSend {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+        amount: 0.45,
+    });
+    session.apply(Command::ToggleTrackSendPreFader {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+    });
+    session.apply(Command::SetTrackSend {
+        source_track_id: t1_id,
+        target_return_id: ret_id,
+        amount: 0.25,
+    });
+    session.apply(Command::ToggleTrackSendMute {
+        source_track_id: t1_id,
+        target_return_id: ret_id,
+    });
+    session.apply(Command::SetTrackSidechain {
+        dest_track_id: t1_id,
+        source_track_id: Some(t0_id),
+        threshold_db: -18.0,
+        ratio: 4.0,
+        release_ms: 120.0,
+        route_to_aux_input: false,
+    });
+    session.apply(Command::SetTrackSidechain {
+        dest_track_id: bus_id,
+        source_track_id: Some(t1_id),
+        threshold_db: -20.0,
+        ratio: 3.0,
+        release_ms: 100.0,
+        route_to_aux_input: true,
+    });
+
+    let scope = crate::scope::ScopeBuffer::default();
+    let mut snapshots = [None, None, None, None];
+    let mut morph_t = 0.0_f32;
+    let collapsed_folders = std::collections::HashSet::new();
+    let mut midi_learn_target = None;
+    let mut selected_track_id = Some(t0_id);
+    let peaks = [(0.85_f32, 0.80_f32), (0.4, 0.35), (0.2, 0.2), (0.1, 0.1)];
+
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        for tab in [0u8, 1, 2] {
+            let ctx = egui::Context::default();
+            theme::apply(&ctx, mode);
+            ctx.data_mut(|d| {
+                d.insert_temp(egui::Id::new("mixer_show_routing_matrix"), true);
+                d.insert_temp(egui::Id::new("mixer_routing_tab"), tab);
+            });
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let _ = crate::mixer::show(
+                            ui,
+                            &mut session,
+                            &mut selected_track_id,
+                            crate::mixer::MixerMeters {
+                                track_peaks: &peaks,
+                                master_peaks: (0.7, 0.65),
+                                master_lufs: -13.0,
+                                telemetry: summoner_engine::MasterTelemetrySnapshot::default(),
+                                scope: &scope,
+                                snapshots: &mut snapshots,
+                                morph_t: &mut morph_t,
+                                collapsed_folders: &collapsed_folders,
+                                midi_learn_target: &mut midi_learn_target,
+                            },
+                        );
+                    });
+                },
+            );
+            assert!(!out.shapes.is_empty());
+        }
+    }
+}

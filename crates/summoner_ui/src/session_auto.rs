@@ -802,6 +802,24 @@ pub fn set_track_send(
             .retain(|s| s.target_track_id != target_return_id);
         return track.sends.len() != before;
     }
+    let existing_active = project
+        .tracks
+        .iter()
+        .find(|t| t.id == source_track_id)
+        .is_some_and(|t| {
+            t.sends
+                .iter()
+                .any(|s| s.target_track_id == target_return_id && s.amount > 0.001)
+        });
+    if !existing_active
+        && crate::session_graph::would_create_track_routing_cycle(
+            project,
+            source_track_id,
+            target_return_id,
+        )
+    {
+        return false;
+    }
     let (existing_pre, existing_muted) = project
         .tracks
         .iter()
@@ -920,6 +938,19 @@ pub fn set_track_sidechain(
         None => None,
         Some(src_id) => {
             if src_id == dest_track_id || !project.tracks.iter().any(|t| t.id == src_id) {
+                return false;
+            }
+            let already_active = project
+                .sidechain_routes
+                .iter()
+                .any(|r| r.dest_track_id == dest_track_id && r.source_track_id == src_id);
+            if !already_active
+                && crate::session_graph::would_create_track_routing_cycle(
+                    project,
+                    src_id,
+                    dest_track_id,
+                )
+            {
                 return false;
             }
             Some(SidechainRouteConfig {

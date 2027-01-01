@@ -64,12 +64,20 @@ pub fn set_track_bus_target(
     track_id: u64,
     bus_target: Option<String>,
 ) -> bool {
-    if let Some(ref target_name) = bus_target {
-        if !project
+    let target_bus_id = if let Some(ref target_name) = bus_target {
+        let Some(bus) = project
             .tracks
             .iter()
-            .any(|t| t.is_bus_track && t.name == *target_name)
-        {
+            .find(|t| t.is_bus_track && t.name == *target_name)
+        else {
+            return false;
+        };
+        Some(bus.id)
+    } else {
+        None
+    };
+    if let Some(bus_id) = target_bus_id {
+        if crate::session_graph::would_create_track_routing_cycle(project, track_id, bus_id) {
             return false;
         }
     }

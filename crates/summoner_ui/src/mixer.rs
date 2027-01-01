@@ -58,9 +58,15 @@ pub fn show(
     let mut show_analyzer = ui
         .data_mut(|d| d.get_temp::<bool>(analyzer_id))
         .unwrap_or(true);
-    if ui
+    let routing_id = egui::Id::new("mixer_show_routing_matrix");
+    let mut show_routing = ui
+        .data_mut(|d| d.get_temp::<bool>(routing_id))
+        .unwrap_or(false);
+    let route_count = crate::mixer_routing::active_route_count(&session.project);
+    let (toggled_analyzer, toggled_routing) = ui
         .horizontal_wrapped(|ui| {
-            let mut toggled = false;
+            let mut tog_a = false;
+            let mut tog_r = false;
             ui.label(
                 RichText::new("MIXER")
                     .small()
@@ -133,21 +139,39 @@ pub fn show(
                 session.apply(Command::ClearAllSolos);
             }
             ui.separator();
+            let routing_label = if route_count > 0 {
+                format!("Routing ({route_count})")
+            } else {
+                "Routing".to_string()
+            };
+            if ui
+                .toggle_value(&mut show_routing, routing_label)
+                .on_hover_text("Toggle interactive Bus, Send & Sidechain Routing Matrix")
+                .changed()
+            {
+                tog_r = true;
+            }
             if ui
                 .toggle_value(&mut show_analyzer, "Analyzer")
                 .on_hover_text("Toggle real-time FFT spectrum & EBU R128 loudness history dock")
                 .changed()
             {
-                toggled = true;
+                tog_a = true;
             }
-            toggled
+            (tog_a, tog_r)
         })
-        .inner
-    {
+        .inner;
+    if toggled_analyzer {
         ui.data_mut(|d| d.insert_temp(analyzer_id, show_analyzer));
     }
+    if toggled_routing {
+        ui.data_mut(|d| d.insert_temp(routing_id, show_routing));
+    }
 
-    let strip_h = (ui.available_height() - if show_analyzer { 128.0 } else { 16.0 }).max(240.0);
+    let strip_h = (ui.available_height()
+        - if show_analyzer { 128.0 } else { 16.0 }
+        - if show_routing { 220.0 } else { 0.0 })
+    .max(200.0);
 
     ui.horizontal_top(|ui| {
         let master_w = 160.0;
@@ -321,6 +345,18 @@ pub fn show(
             action = Some(a);
         }
     });
+
+    if show_routing {
+        ui.add_space(4.0);
+        if let Some(a) = crate::mixer_routing::draw_routing_matrix_drawer(
+            ui,
+            session,
+            selected_track_id,
+            meters.track_peaks,
+        ) {
+            action = Some(a);
+        }
+    }
 
     if show_analyzer {
         ui.add_space(4.0);

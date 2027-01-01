@@ -1249,3 +1249,100 @@ fn sprint47_piano_roll_selection_transform_velocity_ramp_and_micro_timing() {
     assert_eq!(clip.steps[0].micro_shift, -30);
     assert_eq!(clip.steps[4].micro_shift, 30);
 }
+
+#[test]
+fn sprint49_mixer_routing_cycle_prevention_and_sidechain_gr_estimator() {
+    let mut s = Session::new(starter_project(), None);
+    let t0_id = s.project.tracks[0].id;
+    let t1_id = s.project.tracks[1].id;
+    assert!(s.apply(Command::AddBusTrack {
+        name: "Drum Bus".to_string(),
+    }));
+    let bus_id = s.project.tracks.last().unwrap().id;
+    assert!(s.apply(Command::AddReturnTrack {
+        name: "Verb".to_string(),
+        effect_kind: "ReverbNode".to_string(),
+    }));
+    let ret_id = s.project.tracks.last().unwrap().id;
+
+    // 1. Track 0 -> Drum Bus succeeds; reverse sidechain Bus -> Track 0 blocked (cycle)
+    assert!(s.apply(Command::SetTrackBusTarget {
+        track_id: t0_id,
+        bus_target: Some("Drum Bus".to_string()),
+    }));
+    assert!(crate::session_graph::would_create_track_routing_cycle(
+        &s.project, bus_id, t0_id
+    ));
+    assert!(!s.apply(Command::SetTrackSidechain {
+        dest_track_id: t0_id,
+        source_track_id: Some(bus_id),
+        threshold_db: -18.0,
+        ratio: 4.0,
+        release_ms: 120.0,
+        route_to_aux_input: false,
+    }));
+
+    // 2. Track 0 -> Track 1 sidechain succeeds; reverse Track 1 -> Track 0 blocked (cycle)
+    assert!(s.apply(Command::SetTrackSidechain {
+        dest_track_id: t1_id,
+        source_track_id: Some(t0_id),
+        threshold_db: -18.0,
+        ratio: 4.0,
+        release_ms: 120.0,
+        route_to_aux_input: false,
+    }));
+    assert!(!s.apply(Command::SetTrackSidechain {
+        dest_track_id: t0_id,
+        source_track_id: Some(t1_id),
+        threshold_db: -18.0,
+        ratio: 4.0,
+        release_ms: 120.0,
+        route_to_aux_input: false,
+    }));
+
+    // 3. Updating parameters on an existing sidechain route still succeeds + audition toggle
+    assert!(s.apply(Command::SetTrackSidechain {
+        dest_track_id: t1_id,
+        source_track_id: Some(t0_id),
+        threshold_db: -24.0,
+        ratio: 6.0,
+        release_ms: 80.0,
+        route_to_aux_input: true,
+    }));
+    assert!(s.apply(Command::ToggleTrackSidechainAudition { track_id: t1_id }));
+
+    // 4. Send Track 0 -> Return Verb succeeds + Pre/Mute toggles; reverse sidechain blocked
+    assert!(s.apply(Command::SetTrackSend {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+        amount: 0.35,
+    }));
+    assert!(s.apply(Command::ToggleTrackSendPreFader {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+    }));
+    assert!(s.apply(Command::ToggleTrackSendMute {
+        source_track_id: t0_id,
+        target_return_id: ret_id,
+    }));
+    assert!(!s.apply(Command::SetTrackSidechain {
+        dest_track_id: t0_id,
+        source_track_id: Some(ret_id),
+        threshold_db: -18.0,
+        ratio: 4.0,
+        release_ms: 120.0,
+        route_to_aux_input: false,
+    }));
+
+    // 5. Gain-reduction estimator sanity checks
+    assert_eq!(
+        crate::session_graph::estimate_sidechain_gr_db(0.0, -18.0, 4.0),
+        0.0
+    );
+    assert_eq!(
+        crate::session_graph::estimate_sidechain_gr_db(0.05, -18.0, 4.0),
+        0.0
+    );
+    let gr = crate::session_graph::estimate_sidechain_gr_db(1.0, -18.0, 4.0);
+    assert!((gr - (-13.5)).abs() < 1e-3, "expected -13.5 dB, got {gr}");
+}
