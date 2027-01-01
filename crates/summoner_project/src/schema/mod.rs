@@ -1315,6 +1315,9 @@ fn default_step_division() -> f64 {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TrackerStepConfig {
     pub note: f64,
+    /// Additional simultaneous MIDI pitches stacked on this step for polyphonic chords.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chord_notes: Vec<f64>,
     pub velocity: f32,
     pub gate: f32,
     #[serde(default = "default_probability")]
@@ -1345,6 +1348,7 @@ impl Default for TrackerStepConfig {
     fn default() -> Self {
         Self {
             note: 60.0,
+            chord_notes: Vec::new(),
             velocity: 0.8,
             gate: 0.5,
             probability: 1.0,

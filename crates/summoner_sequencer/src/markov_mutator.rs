@@ -114,6 +114,7 @@ impl MarkovStepEvent {
     pub fn to_tracker_step(&self) -> TrackerStepConfig {
         TrackerStepConfig {
             note: self.pitch as f64,
+            chord_notes: Vec::new(),
             velocity: self.velocity,
             gate: self.gate,
             probability: self.probability,

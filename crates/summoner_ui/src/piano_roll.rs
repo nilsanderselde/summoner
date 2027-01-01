@@ -187,6 +187,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
     let mut expr_param = ui
         .data_mut(|d| d.get_temp::<String>(expr_param_id))
         .unwrap_or_else(|| default_expr_param(ctx.track_instrument_kind, ctx.clip));
+    let chord_mode_id = egui::Id::new("piano_roll_chord_mode");
+    let mut chord_mode = ui
+        .data_mut(|d| d.get_temp::<bool>(chord_mode_id))
+        .unwrap_or(false);
+    let curve_tool_id = egui::Id::new("piano_roll_curve_tool");
+    let mut curve_tool = ui
+        .data_mut(|d| d.get_temp::<crate::session_chords::LaneCurveShape>(curve_tool_id))
+        .unwrap_or_default();
+    let curve_anchor_id = egui::Id::new(("piano_roll_curve_anchor", ctx.track_id, ctx.clip_idx));
+    let mut curve_anchor = ui
+        .data_mut(|d| d.get_temp::<Option<(usize, f32)>>(curve_anchor_id))
+        .flatten();
     // Compact octave & transpose controls
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Octave").small().color(pal.text_muted));
@@ -221,13 +233,11 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
             .on_hover_text("Center octave view on active notes in this clip")
             .clicked()
         {
-            let active_notes: Vec<f64> = ctx
-                .clip
-                .steps
-                .iter()
-                .filter(|s| s.active)
-                .map(|s| s.note)
-                .collect();
+            let mut active_notes: Vec<f64> = Vec::new();
+            for s in ctx.clip.steps.iter().filter(|s| s.active) {
+                active_notes.push(s.note);
+                active_notes.extend_from_slice(&s.chord_notes);
+            }
             if !active_notes.is_empty() {
                 let avg = active_notes.iter().sum::<f64>() / active_notes.len() as f64;
                 *ctx.base_octave = (((avg / 12.0).floor() as i32) - 1).clamp(0, 7);
@@ -236,6 +246,47 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
         ui.separator();
         ui.toggle_value(ctx.scale_fold, "Fold")
             .on_hover_text("Hide out-of-scale rows for fast melody writing");
+        if ui
+            .toggle_value(&mut chord_mode, "Chord")
+            .on_hover_text("Stack multiple notes per step (or hold Shift while clicking)")
+            .changed()
+        {
+            ui.data_mut(|d| d.insert_temp(chord_mode_id, chord_mode));
+        }
+        ui.menu_button("Chords v", |ui| {
+            use crate::session_chords::{ChordVoicingPreset, VoiceLeadingOp};
+            ui.label(RichText::new("Voicings").small().strong().color(pal.accent));
+            for &preset in ChordVoicingPreset::ALL {
+                if preset == ChordVoicingPreset::ClearChord {
+                    ui.separator();
+                }
+                if ui.button(preset.label()).clicked() {
+                    session.apply(Command::ApplyClipChordVoicing {
+                        track_id: ctx.track_id,
+                        clip_idx: ctx.clip_idx,
+                        preset,
+                    });
+                    ui.close_menu();
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new("Voice Leading")
+                    .small()
+                    .strong()
+                    .color(pal.accent),
+            );
+            for &op in VoiceLeadingOp::ALL {
+                if ui.button(op.label()).clicked() {
+                    session.apply(Command::ApplyClipVoiceLeading {
+                        track_id: ctx.track_id,
+                        clip_idx: ctx.clip_idx,
+                        op,
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
         ui.menu_button("Vel v", |ui| {
             use crate::patterns::VelocityShape;
             for (shape, label) in [
@@ -344,11 +395,12 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
     for row in 0..VISIBLE_SEMITONES {
         let midi = base_note + (VISIBLE_SEMITONES - 1 - row);
         let in_scale = catalog::is_note_in_scale(midi, ctx.root_note, ctx.scale_type);
-        let has_active_note = ctx
-            .clip
-            .steps
-            .iter()
-            .any(|s| s.active && !s.muted && (s.note.round() as i32) == midi);
+        let has_active_note = ctx.clip.steps.iter().any(|s| {
+            s.active
+                && !s.muted
+                && ((s.note.round() as i32) == midi
+                    || s.chord_notes.iter().any(|&cn| (cn.round() as i32) == midi))
+        });
         if !*ctx.scale_fold || in_scale || has_active_note {
             visible_notes.push(midi);
         }
@@ -560,6 +612,37 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             );
                         }
                     }
+                    // Render stacked polyphonic chord notes for this step
+                    for &cn in &step.chord_notes {
+                        let cmidi = cn.round() as i32;
+                        if let Some(row) = visible_notes.iter().position(|&m| m == cmidi) {
+                            let y = full_rect.top() + row as f32 * ROW_H;
+                            let crect = Rect::from_min_size(
+                                Pos2::new(x + 2.0, y + 1.5),
+                                egui::vec2(COL_W - 4.0, ROW_H - 3.0),
+                            );
+                            let alpha = (115.0 + step.velocity.clamp(0.0, 1.0) * 100.0) as u8;
+                            let cfill = Color32::from_rgba_unmultiplied(
+                                ctx.track_color.r(),
+                                ctx.track_color.g(),
+                                ctx.track_color.b(),
+                                alpha,
+                            );
+                            p.rect_filled(crect, Rounding::same(3.0), cfill);
+                            p.rect_stroke(
+                                crect,
+                                Rounding::same(3.0),
+                                Stroke::new(1.0_f32, pal.accent),
+                            );
+                            p.text(
+                                crect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                catalog::midi_note_name(cmidi as f64),
+                                egui::FontId::monospace(8.5),
+                                pal.on_accent,
+                            );
+                        }
+                    }
                 } else if step.muted {
                     let midi = step.note.round() as i32;
                     if let Some(row) = visible_notes.iter().position(|&m| m == midi) {
@@ -618,40 +701,52 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                         {
                             let step_idx = si as usize;
                             let midi = visible_notes[row as usize];
-                            let step = &ctx.clip.steps[step_idx];
-                            let is_same_note = step.active && (step.note.round() as i32) == midi;
+                            let shift_held = ui.input(|i| i.modifiers.shift);
+                            if (chord_mode || shift_held) && resp.clicked() {
+                                session.apply(Command::ToggleStepChordNote {
+                                    track_id: ctx.track_id,
+                                    clip_idx: ctx.clip_idx,
+                                    step_idx,
+                                    note: midi as f64,
+                                });
+                                *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
+                            } else if !(chord_mode || shift_held) {
+                                let step = &ctx.clip.steps[step_idx];
+                                let is_same_note =
+                                    step.active && (step.note.round() as i32) == midi;
 
-                            if ctx.paint_state.is_none() {
-                                *ctx.paint_state = Some(!is_same_note);
-                            }
-                            if let Some(want_active) = *ctx.paint_state {
-                                if want_active {
-                                    if !step.active {
+                                if ctx.paint_state.is_none() {
+                                    *ctx.paint_state = Some(!is_same_note);
+                                }
+                                if let Some(want_active) = *ctx.paint_state {
+                                    if want_active {
+                                        if !step.active {
+                                            session.apply(Command::SetStepActive {
+                                                track_id: ctx.track_id,
+                                                clip_idx: ctx.clip_idx,
+                                                step_idx,
+                                                active: true,
+                                            });
+                                        }
+                                        if (step.note - midi as f64).abs() > 0.1 {
+                                            session.apply(Command::SetStepNote {
+                                                track_id: ctx.track_id,
+                                                clip_idx: ctx.clip_idx,
+                                                step_idx,
+                                                note: midi as f64,
+                                            });
+                                            *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
+                                        } else if !step.active {
+                                            *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
+                                        }
+                                    } else if is_same_note {
                                         session.apply(Command::SetStepActive {
                                             track_id: ctx.track_id,
                                             clip_idx: ctx.clip_idx,
                                             step_idx,
-                                            active: true,
+                                            active: false,
                                         });
                                     }
-                                    if (step.note - midi as f64).abs() > 0.1 {
-                                        session.apply(Command::SetStepNote {
-                                            track_id: ctx.track_id,
-                                            clip_idx: ctx.clip_idx,
-                                            step_idx,
-                                            note: midi as f64,
-                                        });
-                                        *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
-                                    } else if !step.active {
-                                        *ctx.audition_note = Some(midi.clamp(0, 127) as u8);
-                                    }
-                                } else if is_same_note {
-                                    session.apply(Command::SetStepActive {
-                                        track_id: ctx.track_id,
-                                        clip_idx: ctx.clip_idx,
-                                        step_idx,
-                                        active: false,
-                                    });
                                 }
                             }
                         }
@@ -724,12 +819,99 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                             ui.data_mut(|d| d.insert_temp(expr_param_id, expr_param.clone()));
                         }
                     }
+                    ui.separator();
+                    ui.label(RichText::new("Tool").small().color(pal.text_muted));
+                    for &tool in crate::session_chords::LaneCurveShape::DRAW_TOOLS {
+                        if ui
+                            .selectable_label(curve_tool == tool, tool.label())
+                            .clicked()
+                        {
+                            curve_tool = tool;
+                            curve_anchor = None;
+                            ui.data_mut(|d| {
+                                d.insert_temp(curve_tool_id, curve_tool);
+                                d.remove::<Option<(usize, f32)>>(curve_anchor_id);
+                            });
+                        }
+                    }
+                    if curve_tool != crate::session_chords::LaneCurveShape::Freehand
+                        && ui
+                            .small_button("Apply All")
+                            .on_hover_text("Apply selected curve across all steps in this clip")
+                            .clicked()
+                    {
+                        let target = match lane_mode {
+                            LaneMode::Velocity => crate::session_chords::LaneTarget::Velocity,
+                            LaneMode::Gate => crate::session_chords::LaneTarget::Gate,
+                            LaneMode::Probability => crate::session_chords::LaneTarget::Probability,
+                            LaneMode::Expression => {
+                                crate::session_chords::LaneTarget::Expression(expr_param.clone())
+                            }
+                        };
+                        let end_step = ctx.clip.steps.len().saturating_sub(1);
+                        let (v0, v1) = match curve_tool {
+                            crate::session_chords::LaneCurveShape::AccentBeats => (0.95, 0.55),
+                            crate::session_chords::LaneCurveShape::SineArch
+                            | crate::session_chords::LaneCurveShape::Triangle => (0.25, 0.95),
+                            _ => (0.25, 0.95),
+                        };
+                        session.apply(Command::ApplyLaneCurve {
+                            track_id: ctx.track_id,
+                            clip_idx: ctx.clip_idx,
+                            target,
+                            start_step: 0,
+                            end_step,
+                            start_val: v0,
+                            end_val: v1,
+                            shape: curve_tool,
+                        });
+                    }
                 } else {
-                    ui.label(
-                        RichText::new("Click or drag bars to edit")
-                            .small()
-                            .color(pal.text_muted),
-                    );
+                    ui.separator();
+                    ui.label(RichText::new("Tool").small().color(pal.text_muted));
+                    for &tool in crate::session_chords::LaneCurveShape::DRAW_TOOLS {
+                        if ui
+                            .selectable_label(curve_tool == tool, tool.label())
+                            .clicked()
+                        {
+                            curve_tool = tool;
+                            curve_anchor = None;
+                            ui.data_mut(|d| {
+                                d.insert_temp(curve_tool_id, curve_tool);
+                                d.remove::<Option<(usize, f32)>>(curve_anchor_id);
+                            });
+                        }
+                    }
+                    if curve_tool != crate::session_chords::LaneCurveShape::Freehand
+                        && ui
+                            .small_button("Apply All")
+                            .on_hover_text("Apply selected curve across all steps in this clip")
+                            .clicked()
+                    {
+                        let target = match lane_mode {
+                            LaneMode::Velocity => crate::session_chords::LaneTarget::Velocity,
+                            LaneMode::Gate => crate::session_chords::LaneTarget::Gate,
+                            LaneMode::Probability => crate::session_chords::LaneTarget::Probability,
+                            LaneMode::Expression => {
+                                crate::session_chords::LaneTarget::Expression(expr_param.clone())
+                            }
+                        };
+                        let end_step = ctx.clip.steps.len().saturating_sub(1);
+                        let (v0, v1) = match curve_tool {
+                            crate::session_chords::LaneCurveShape::AccentBeats => (0.95, 0.55),
+                            _ => (0.25, 0.95),
+                        };
+                        session.apply(Command::ApplyLaneCurve {
+                            track_id: ctx.track_id,
+                            clip_idx: ctx.clip_idx,
+                            target,
+                            start_step: 0,
+                            end_step,
+                            start_val: v0,
+                            end_val: v1,
+                            shape: curve_tool,
+                        });
+                    }
                 }
             });
 
@@ -800,32 +982,103 @@ pub fn show(ui: &mut Ui, session: &mut Session, ctx: PianoRollCtx<'_>) {
                 };
                 vp.rect_filled(brect, Rounding::same(2.0), fill);
             }
-            if vel_resp.clicked() || vel_resp.dragged() {
-                if let Some(pos) = vel_resp.interact_pointer_pos() {
-                    if pos.x >= vel_rect.left() + KEY_W {
-                        let si = ((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize;
-                        if si >= 0 && (si as usize) < ctx.clip.steps.len() {
-                            let val =
-                                ((vel_rect.bottom() - 3.0 - pos.y) / max_bar_h).clamp(0.0, 1.0);
-                            if lane_mode == LaneMode::Expression {
-                                let mapped = (expr_min + val * expr_span).clamp(expr_min, expr_max);
-                                session.apply(Command::SetStepParamLock {
-                                    track_id: ctx.track_id,
-                                    clip_idx: ctx.clip_idx,
-                                    step_idx: si as usize,
-                                    param: expr_param.clone(),
-                                    value: Some(mapped),
-                                });
-                            } else {
-                                apply_lane_edit(
-                                    session,
-                                    lane_mode,
-                                    ctx.track_id,
-                                    ctx.clip_idx,
-                                    si as usize,
-                                    val,
-                                );
+            if curve_tool == crate::session_chords::LaneCurveShape::Freehand {
+                if vel_resp.clicked() || vel_resp.dragged() {
+                    if let Some(pos) = vel_resp.interact_pointer_pos() {
+                        if pos.x >= vel_rect.left() + KEY_W {
+                            let si = ((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize;
+                            if si >= 0 && (si as usize) < ctx.clip.steps.len() {
+                                let val =
+                                    ((vel_rect.bottom() - 3.0 - pos.y) / max_bar_h).clamp(0.0, 1.0);
+                                if lane_mode == LaneMode::Expression {
+                                    let mapped =
+                                        (expr_min + val * expr_span).clamp(expr_min, expr_max);
+                                    session.apply(Command::SetStepParamLock {
+                                        track_id: ctx.track_id,
+                                        clip_idx: ctx.clip_idx,
+                                        step_idx: si as usize,
+                                        param: expr_param.clone(),
+                                        value: Some(mapped),
+                                    });
+                                } else {
+                                    apply_lane_edit(
+                                        session,
+                                        lane_mode,
+                                        ctx.track_id,
+                                        ctx.clip_idx,
+                                        si as usize,
+                                        val,
+                                    );
+                                }
                             }
+                        }
+                    }
+                }
+            } else {
+                let step_from_pos = |pos: Pos2| -> Option<(usize, f32)> {
+                    if pos.x < vel_rect.left() + KEY_W || ctx.clip.steps.is_empty() {
+                        return None;
+                    }
+                    let si = (((pos.x - (vel_rect.left() + KEY_W)) / COL_W).floor() as isize)
+                        .clamp(0, ctx.clip.steps.len() as isize - 1)
+                        as usize;
+                    let val = ((vel_rect.bottom() - 3.0 - pos.y) / max_bar_h).clamp(0.0, 1.0);
+                    Some((si, val))
+                };
+                if vel_resp.drag_started() {
+                    if let Some(pos) = vel_resp.interact_pointer_pos() {
+                        curve_anchor = step_from_pos(pos);
+                        ui.data_mut(|d| d.insert_temp(curve_anchor_id, curve_anchor));
+                    }
+                }
+                if let (Some((s0, v0)), Some(pos)) = (curve_anchor, vel_resp.interact_pointer_pos())
+                {
+                    if let Some((s1, v1)) = step_from_pos(pos) {
+                        let (lo, hi, a0, a1) = if s0 <= s1 {
+                            (s0, s1, v0, v1)
+                        } else {
+                            (s1, s0, v1, v0)
+                        };
+                        let span = (hi - lo) as f32;
+                        let mut pts = Vec::with_capacity(hi - lo + 1);
+                        for si in lo..=hi {
+                            let t = if span > 0.0 {
+                                (si - lo) as f32 / span
+                            } else {
+                                1.0
+                            };
+                            let nv = curve_tool.evaluate(t, a0, a1, si);
+                            let px = vel_rect.left() + KEY_W + (si as f32 + 0.5) * COL_W;
+                            let py = vel_rect.bottom() - 3.0 - nv * max_bar_h;
+                            pts.push(Pos2::new(px, py));
+                        }
+                        if pts.len() >= 2 {
+                            vp.add(egui::Shape::line(pts, Stroke::new(2.0_f32, pal.accent)));
+                        }
+                        if vel_resp.drag_stopped() {
+                            let target = match lane_mode {
+                                LaneMode::Velocity => crate::session_chords::LaneTarget::Velocity,
+                                LaneMode::Gate => crate::session_chords::LaneTarget::Gate,
+                                LaneMode::Probability => {
+                                    crate::session_chords::LaneTarget::Probability
+                                }
+                                LaneMode::Expression => {
+                                    crate::session_chords::LaneTarget::Expression(
+                                        expr_param.clone(),
+                                    )
+                                }
+                            };
+                            session.apply(Command::ApplyLaneCurve {
+                                track_id: ctx.track_id,
+                                clip_idx: ctx.clip_idx,
+                                target,
+                                start_step: s0,
+                                end_step: s1,
+                                start_val: v0,
+                                end_val: v1,
+                                shape: curve_tool,
+                            });
+                            ui.data_mut(|d| d.remove::<Option<(usize, f32)>>(curve_anchor_id));
                         }
                     }
                 }

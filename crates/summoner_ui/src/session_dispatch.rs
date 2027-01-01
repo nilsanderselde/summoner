@@ -1026,6 +1026,36 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
         Command::ClearClipArticulationLocks { track_id, clip_idx } => {
             crate::session_articulation::clear_articulation_locks(project, track_id, clip_idx)
         }
+        Command::ToggleStepChordNote {
+            track_id,
+            clip_idx,
+            step_idx,
+            note,
+        } => crate::session_chords::toggle_step_chord_note(
+            project, track_id, clip_idx, step_idx, note,
+        ),
+        Command::ApplyClipChordVoicing {
+            track_id,
+            clip_idx,
+            preset,
+        } => crate::session_chords::apply_clip_chord_voicing(project, track_id, clip_idx, preset),
+        Command::ApplyClipVoiceLeading {
+            track_id,
+            clip_idx,
+            op,
+        } => crate::session_chords::apply_clip_voice_leading(project, track_id, clip_idx, op),
+        Command::ApplyLaneCurve {
+            track_id,
+            clip_idx,
+            target,
+            start_step,
+            end_step,
+            start_val,
+            end_val,
+            shape,
+        } => crate::session_chords::apply_lane_curve(
+            project, track_id, clip_idx, &target, start_step, end_step, start_val, end_val, shape,
+        ),
         Command::MigrateProjectSchema => crate::session_doctor::migrate_project_in_place(project),
         Command::NormalizeProjectOrder => {
             crate::session_doctor::normalize_project_in_place(project)

@@ -429,3 +429,241 @@ fn sprint30_dirty_flag_tracks_loop_toggle_and_save_clears_it() {
     assert!(!s.dirty);
     let _ = fs::remove_file(&temp_toml);
 }
+
+#[test]
+fn sprint35_polyphonic_chords_voicings_voice_leading_and_lane_curves() {
+    use crate::session_chords::{ChordVoicingPreset, LaneCurveShape, LaneTarget, VoiceLeadingOp};
+    use summoner_core::node::ProcessContext;
+    use summoner_engine::GraphRunner;
+    use summoner_project::schema::ProjectConfig;
+
+    let mut proj = ProjectConfig {
+        name: "Poly Chord Test".to_string(),
+        ..Default::default()
+    };
+    proj.transport.sample_rate = 48_000;
+    proj.transport.bpm = 120.0;
+    let mut s = Session::new(proj, None);
+    assert!(s.apply(Command::AddTrack {
+        name: "Grand Piano".to_string(),
+        instrument: "ConcertGrandPiano".to_string(),
+    }));
+    let tid = s.project.tracks[0].id;
+    assert!(s.apply(Command::AddClip {
+        track_id: tid,
+        start_beat: 0.0,
+        steps: 8,
+        step_division: 0.5,
+    }));
+    // Activate steps 0 (C4=60) and 4 (G4=67)
+    s.apply(Command::SetStepActive {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        active: true,
+    });
+    s.apply(Command::SetStepNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 60.0,
+    });
+    s.apply(Command::SetStepActive {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 4,
+        active: true,
+    });
+    s.apply(Command::SetStepNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 4,
+        note: 67.0,
+    });
+
+    // Toggle chord notes add/sort/remove + undo/redo
+    assert!(s.apply(Command::ToggleStepChordNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 67.0,
+    }));
+    assert!(s.apply(Command::ToggleStepChordNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 64.0,
+    }));
+    {
+        let st = &super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0];
+        assert_eq!(st.note, 60.0);
+        assert_eq!(st.chord_notes, vec![64.0, 67.0]);
+    }
+    assert!(s.undo());
+    {
+        let st = &super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0];
+        assert_eq!(st.chord_notes, vec![67.0]);
+    }
+    assert!(s.redo());
+    assert!(s.apply(Command::ToggleStepChordNote {
+        track_id: tid,
+        clip_idx: 0,
+        step_idx: 0,
+        note: 64.0,
+    }));
+    assert_eq!(
+        super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0].chord_notes,
+        vec![67.0]
+    );
+
+    // Voicing presets
+    for preset in [
+        ChordVoicingPreset::Triad,
+        ChordVoicingPreset::Seventh,
+        ChordVoicingPreset::OpenSpread,
+        ChordVoicingPreset::Drop2,
+        ChordVoicingPreset::ClearChord,
+    ] {
+        assert!(s.apply(Command::ApplyClipChordVoicing {
+            track_id: tid,
+            clip_idx: 0,
+            preset,
+        }));
+        let st0 = &super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0];
+        match preset {
+            ChordVoicingPreset::Triad => assert_eq!(st0.chord_notes.len(), 2),
+            ChordVoicingPreset::Seventh | ChordVoicingPreset::Drop2 => {
+                assert_eq!(st0.chord_notes.len(), 3)
+            }
+            ChordVoicingPreset::OpenSpread => assert_eq!(st0.chord_notes.len(), 2),
+            ChordVoicingPreset::ClearChord => assert!(st0.chord_notes.is_empty()),
+            _ => {}
+        }
+    }
+
+    // Re-stack Triad and test Voice Leading operators
+    assert!(s.apply(Command::ApplyClipChordVoicing {
+        track_id: tid,
+        clip_idx: 0,
+        preset: ChordVoicingPreset::Triad,
+    }));
+    let centroid = |st: &summoner_project::schema::TrackerStepConfig| -> f64 {
+        let mut all = vec![st.note];
+        all.extend_from_slice(&st.chord_notes);
+        all.iter().sum::<f64>() / all.len() as f64
+    };
+    let dist_before = {
+        let c = super::track_clip(&s.project.tracks[0], 0).unwrap();
+        (centroid(&c.steps[4]) - centroid(&c.steps[0])).abs()
+    };
+    assert!(s.apply(Command::ApplyClipVoiceLeading {
+        track_id: tid,
+        clip_idx: 0,
+        op: VoiceLeadingOp::SmoothVoiceLead,
+    }));
+    let dist_after = {
+        let c = super::track_clip(&s.project.tracks[0], 0).unwrap();
+        (centroid(&c.steps[4]) - centroid(&c.steps[0])).abs()
+    };
+    assert!(
+        dist_after <= dist_before + 1e-6,
+        "SmoothVoiceLead should not increase centroid jump ({dist_before} -> {dist_after})"
+    );
+    assert!(s.apply(Command::ApplyClipVoiceLeading {
+        track_id: tid,
+        clip_idx: 0,
+        op: VoiceLeadingOp::InvertUp,
+    }));
+    assert!(s.apply(Command::ApplyClipVoiceLeading {
+        track_id: tid,
+        clip_idx: 0,
+        op: VoiceLeadingOp::InvertDown,
+    }));
+    assert!(s.apply(Command::ApplyClipVoiceLeading {
+        track_id: tid,
+        clip_idx: 0,
+        op: VoiceLeadingOp::DoubleOctaveBass,
+    }));
+    assert!(
+        super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0]
+            .chord_notes
+            .len()
+            >= 3
+    );
+
+    // Transpose clip shifts both note and chord_notes
+    let before_n = super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0].note;
+    let before_cn = super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0]
+        .chord_notes
+        .clone();
+    assert!(s.apply(Command::TransposeClip {
+        track_id: tid,
+        clip_idx: 0,
+        semitones: 2,
+    }));
+    let st_t = &super::track_clip(&s.project.tracks[0], 0).unwrap().steps[0];
+    assert!((st_t.note - (before_n + 2.0)).abs() < 1e-4);
+    assert_eq!(st_t.chord_notes.len(), before_cn.len());
+    for (a, b) in st_t.chord_notes.iter().zip(&before_cn) {
+        assert!((*a - (*b + 2.0)).abs() < 1e-4);
+    }
+
+    // ApplyLaneCurve across all targets and shapes
+    for (target, shape) in [
+        (LaneTarget::Velocity, LaneCurveShape::Line),
+        (LaneTarget::Gate, LaneCurveShape::ExpRamp),
+        (LaneTarget::Probability, LaneCurveShape::SineArch),
+        (
+            LaneTarget::Expression("bow_force".to_string()),
+            LaneCurveShape::Triangle,
+        ),
+        (LaneTarget::Velocity, LaneCurveShape::AccentBeats),
+    ] {
+        assert!(s.apply(Command::ApplyLaneCurve {
+            track_id: tid,
+            clip_idx: 0,
+            target,
+            start_step: 0,
+            end_step: 7,
+            start_val: 0.2,
+            end_val: 0.95,
+            shape,
+        }));
+    }
+    let clip_c = super::track_clip(&s.project.tracks[0], 0).unwrap();
+    assert!(clip_c.steps[0].velocity > clip_c.steps[1].velocity);
+    assert!(clip_c.steps[7].gate > clip_c.steps[0].gate);
+    assert!(clip_c.steps[0].param_locks.contains_key("bow_force"));
+
+    // Verify GraphRunner renders polyphonic triad louder than single note
+    let mut single_proj = s.project.clone();
+    super::track_clip_mut(&mut single_proj.tracks[0], 0)
+        .unwrap()
+        .steps[0]
+        .chord_notes
+        .clear();
+    let measure_rms = |p: &ProjectConfig| -> f64 {
+        let mut runner = GraphRunner::new(p);
+        let mut l = vec![0.0f32; 512];
+        let mut r = vec![0.0f32; 512];
+        let mut sum_sq = 0.0f64;
+        for blk in 0..16u64 {
+            l.fill(0.0);
+            r.fill(0.0);
+            let ctx = ProcessContext::new(48_000, 120.0, blk * 512);
+            runner.process_block(512, &ctx, &mut [&mut l, &mut r]);
+            for (&a, &b) in l.iter().zip(&r) {
+                assert!(a.is_finite() && b.is_finite());
+                let m = 0.5 * (a + b) as f64;
+                sum_sq += m * m;
+            }
+        }
+        (sum_sq / (16.0 * 512.0)).sqrt()
+    };
+    let rms_single = measure_rms(&single_proj);
+    let rms_chord = measure_rms(&s.project);
+    assert!(
+        rms_single > 1e-3 && rms_chord > rms_single * 1.05,
+        "expected polyphonic chord RMS ({rms_chord}) > single note RMS ({rms_single})"
+    );
+}

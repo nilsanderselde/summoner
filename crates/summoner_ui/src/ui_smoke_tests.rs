@@ -1202,3 +1202,92 @@ fn sprint29_piano_roll_articulation_matrix_and_expr_lane_render_cleanly() {
         assert!(!out.shapes.is_empty());
     }
 }
+
+#[test]
+fn sprint35_piano_roll_polyphonic_chords_and_curve_tools_render_cleanly() {
+    use crate::command::Command;
+    use crate::session_chords::{ChordVoicingPreset, LaneCurveShape, LaneTarget};
+    for mode in [theme::ThemeMode::Dark, theme::ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        let mut session = Session::new(starter_project(), None);
+        session.apply(Command::AddTrack {
+            name: "Piano Chords".to_string(),
+            instrument: "ConcertGrandPiano".to_string(),
+        });
+        let tid = session.project.tracks.last().unwrap().id;
+        session.apply(Command::AddClip {
+            track_id: tid,
+            start_beat: 0.0,
+            steps: 16,
+            step_division: 0.25,
+        });
+        session.apply(Command::SetStepActive {
+            track_id: tid,
+            clip_idx: 0,
+            step_idx: 0,
+            active: true,
+        });
+        session.apply(Command::SetStepNote {
+            track_id: tid,
+            clip_idx: 0,
+            step_idx: 0,
+            note: 60.0,
+        });
+        session.apply(Command::ApplyClipChordVoicing {
+            track_id: tid,
+            clip_idx: 0,
+            preset: ChordVoicingPreset::Seventh,
+        });
+        session.apply(Command::ApplyLaneCurve {
+            track_id: tid,
+            clip_idx: 0,
+            target: LaneTarget::Velocity,
+            start_step: 0,
+            end_step: 15,
+            start_val: 0.25,
+            end_val: 0.95,
+            shape: LaneCurveShape::SineArch,
+        });
+        let clip = crate::session::track_clip(session.project.tracks.last().unwrap(), 0)
+            .unwrap()
+            .clone();
+        let mut base_octave = 4;
+        let mut scale_fold = false;
+        let mut paint_state = None;
+        let mut audition_note = None;
+
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::piano_roll::show(
+                        ui,
+                        &mut session,
+                        crate::piano_roll::PianoRollCtx {
+                            track_id: tid,
+                            clip_idx: 0,
+                            clip: &clip,
+                            track_color: egui::Color32::LIGHT_BLUE,
+                            track_instrument_kind: Some("ConcertGrandPiano"),
+                            root_note: 0,
+                            scale_type: "Minor",
+                            playhead_step: Some(0),
+                            base_octave: &mut base_octave,
+                            scale_fold: &mut scale_fold,
+                            paint_state: &mut paint_state,
+                            audition_note: &mut audition_note,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+    }
+}

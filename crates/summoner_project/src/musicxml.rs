@@ -312,6 +312,7 @@ impl MusicXmlScore {
                     if !note.is_rest {
                         steps.push(TrackerStepConfig {
                             note: note.midi_pitch as f64,
+                            chord_notes: Vec::new(),
                             velocity: 0.8,
                             gate: note_len_beats.clamp(0.1, 4.0) as f32,
                             active: true,

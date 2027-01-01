@@ -126,7 +126,7 @@ pub fn rotate_steps(steps: &mut [TrackerStepConfig], delta: isize) {
     }
 }
 
-/// Transpose every step note by `semitones`, optionally snapping to the active scale.
+/// Transpose every step note (and stacked chord notes) by `semitones`, optionally snapping to the active scale.
 pub fn transpose_steps(
     steps: &mut [TrackerStepConfig],
     semitones: i32,
@@ -134,17 +134,23 @@ pub fn transpose_steps(
     scale_type: &str,
     scale_lock: bool,
 ) {
-    for step in steps.iter_mut() {
-        let raw = (step.note + semitones as f64).clamp(0.0, 127.0);
-        step.note = if scale_lock {
+    let shift_one = |note: f64| -> f64 {
+        let raw = (note + semitones as f64).clamp(0.0, 127.0);
+        if scale_lock {
             catalog::snap_note_to_scale(raw, root_note, scale_type)
         } else {
             raw
-        };
+        }
+    };
+    for step in steps.iter_mut() {
+        step.note = shift_one(step.note);
+        for cn in &mut step.chord_notes {
+            *cn = shift_one(*cn);
+        }
     }
 }
 
-/// Transpose every step by `degrees` steps inside the track's active scale (diatonic shift).
+/// Transpose every step (and stacked chord notes) by `degrees` steps inside the track's active scale (diatonic shift).
 pub fn transpose_steps_diatonic(
     steps: &mut [TrackerStepConfig],
     degrees: i32,
@@ -161,8 +167,8 @@ pub fn transpose_steps_diatonic(
         return;
     }
     let max_idx = (scale_notes.len() - 1) as isize;
-    for step in steps.iter_mut() {
-        let cur = step.note.round() as i32;
+    let shift_one = |note: f64| -> f64 {
+        let cur = note.round() as i32;
         let (mut best_i, mut best_d) = (0usize, i32::MAX);
         for (i, &m) in scale_notes.iter().enumerate() {
             let d = (m - cur).abs();
@@ -172,7 +178,13 @@ pub fn transpose_steps_diatonic(
             }
         }
         let target_i = (best_i as isize + degrees as isize).clamp(0, max_idx) as usize;
-        step.note = scale_notes[target_i] as f64;
+        scale_notes[target_i] as f64
+    };
+    for step in steps.iter_mut() {
+        step.note = shift_one(step.note);
+        for cn in &mut step.chord_notes {
+            *cn = shift_one(*cn);
+        }
     }
 }
 

@@ -281,6 +281,7 @@ pub fn import_pattern_from_midi_bytes(bytes: &[u8]) -> Result<SequenceConfig, St
                             }
                             steps[step_idx] = TrackerStepConfig {
                                 note: note as f64,
+                                chord_notes: Vec::new(),
                                 velocity: vel as f32 / 127.0,
                                 gate: 0.5,
                                 probability: 1.0,

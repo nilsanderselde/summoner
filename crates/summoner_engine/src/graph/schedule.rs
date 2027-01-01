@@ -680,6 +680,75 @@ pub(super) fn build_schedule_with_transport_offset_and_tuning(
                     pitch_events,
                     lock_events,
                 });
+                // Polyphonic chord notes stacked on the same step (zero overhead when empty).
+                if !actual_step.chord_notes.is_empty() {
+                    let chord_off = off.max(on + 1);
+                    let mut seen_midi = vec![note];
+                    for &cn in &actual_step.chord_notes {
+                        let raw_chord = cn
+                            + seq.pitch_offset
+                            + actual_step.pitch_offset as f64
+                            + tc.midi_transpose as f64;
+                        let mut pitched_c = raw_chord;
+                        if tc.follow_chord_track {
+                            pitched_c += transport.active_chord_offset_at_beat(beat) as f64;
+                        }
+                        if tc.scale_lock || has_scale_auto {
+                            let (mut key_root, mut scale_name) = if !transport.key_points.is_empty()
+                            {
+                                transport.active_key_at_beat(beat)
+                            } else {
+                                (tc.root_note, tc.scale_type.as_str())
+                            };
+                            if let Some(ref evs) = track_root_lane {
+                                if let Some(val) = eval_sorted_events_at_frame(evs, on) {
+                                    key_root = (val.round() as i32).rem_euclid(12) as u8;
+                                }
+                            }
+                            if let Some(ref evs) = track_scale_lane {
+                                if let Some(val) = eval_sorted_events_at_frame(evs, on) {
+                                    scale_name = scale_name_from_automation_value(val);
+                                }
+                            }
+                            let scale = summoner_harmony::Scale::get_scale_by_name(scale_name);
+                            let tuning =
+                                summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
+                            pitched_c = scale.snap_note(pitched_c, key_root as u16, &tuning);
+                        }
+                        let chord_midi = pitched_c.round().clamp(0.0, 127.0) as u8;
+                        if seen_midi.contains(&chord_midi) {
+                            continue;
+                        }
+                        seen_midi.push(chord_midi);
+                        let mut chord_hz = if let Some(ref scl) = track_scl {
+                            summoner_harmony::note_to_freq_scl(
+                                scl,
+                                pitched_c.round() as i32,
+                                69,
+                                active_root_hz,
+                            )
+                        } else {
+                            let mpe_tuning =
+                                summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
+                            mpe_tuning.note_to_freq(pitched_c)
+                        };
+                        if has_master_tune {
+                            chord_hz *= 2.0f64.powf(transport.master_tune_cents as f64 / 1200.0);
+                        }
+                        if has_fine_tune {
+                            chord_hz *= 2.0f64.powf(tc.fine_tune_cents as f64 / 1200.0);
+                        }
+                        pending_notes.push(PendingNote {
+                            on,
+                            off: chord_off,
+                            note: chord_midi,
+                            vel,
+                            hz: chord_hz,
+                            pitch_events: Vec::new(),
+                            lock_events: Vec::new(),
+                        });
+                    }
+                }
             }
         }
     }
