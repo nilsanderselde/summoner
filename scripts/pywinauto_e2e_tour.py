@@ -157,10 +157,21 @@ def main() -> int:
             )
             return 1
 
-        # 4. Track & transport shortcuts (Mute, Solo, Play, Home)
+        # 4. Keys mode toggle (K on/off) & Record Arm (R on/off)
+        for vk, pause_s, lbl in [
+            (ord("K"), 0.25, "K_ON"),
+            (ord("K"), 0.15, "K_OFF"),
+            (ord("R"), 0.15, "R_ON"),
+            (ord("R"), 0.15, "R_OFF"),
+        ]:
+            post_vk(win, pid, vk, pause_s, lbl)
+
+        # 5. Live playback driving the Mixer FFT Spectrum, LUFS History & Phase meters
+        post_vk(win, pid, 0x20, 0.2, "SPACE_PLAY")
+        post_vk(win, pid, 0x32, 0.45, "MIXER_ANALYZER_LIVE")
         post_vk(win, pid, ord("M"), 0.15, "M")
         post_vk(win, pid, ord("S"), 0.15, "S")
-        post_vk(win, pid, 0x20, 0.35, "SPACE")
+        post_vk(win, pid, 0x20, 0.2, "SPACE_STOP")
         post_vk(win, pid, 0x24, 0.2, "HOME")
 
         assert_same_pid(win, pid, "final visibility check")
