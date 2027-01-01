@@ -40,10 +40,6 @@ pub fn show(
     audio_clips: &[AudioClipConfig],
     track_color: Color32,
 ) {
-    if audio_clips.is_empty() {
-        return;
-    }
-    let pal = theme::palette(ui.ctx());
     let lanes: Vec<ArrangerLaneConfig> = session
         .project
         .tracks
@@ -51,6 +47,10 @@ pub fn show(
         .find(|t| t.id == track_id)
         .map(|t| t.arranger_lanes.clone())
         .unwrap_or_default();
+    if audio_clips.is_empty() && lanes.is_empty() {
+        return;
+    }
+    let pal = theme::palette(ui.ctx());
     let max_lane_idx = lanes
         .iter()
         .map(|l| l.lane_index)
@@ -128,6 +128,37 @@ pub fn show(
                                     soloed: !lane.soloed,
                                 });
                             }
+                            let is_active_only = !lane.muted
+                                && lanes
+                                    .iter()
+                                    .filter(|o| o.lane_index != lane.lane_index)
+                                    .all(|o| o.muted);
+                            let use_btn = egui::Button::new(RichText::new("Use").small().color(
+                                if is_active_only && lanes.len() > 1 {
+                                    pal.on_accent
+                                } else {
+                                    pal.text
+                                },
+                            ))
+                            .fill(
+                                if is_active_only && lanes.len() > 1 {
+                                    pal.play_green
+                                } else {
+                                    pal.card
+                                },
+                            );
+                            if ui
+                                .add(use_btn)
+                                .on_hover_text(
+                                    "Activate this take lane only (mute siblings for comping)",
+                                )
+                                .clicked()
+                            {
+                                session.apply(Command::ActivateOnlyArrangerLane {
+                                    track_id,
+                                    lane_index: lane.lane_index,
+                                });
+                            }
                             if lane.lane_index > 0
                                 && ui
                                     .small_button("×")
@@ -161,7 +192,59 @@ pub fn show(
                 soloed: false,
             });
         }
+        if ui
+            .small_button("+ Take Pass")
+            .on_hover_text("Create a new comping take pass clamped to active Punch/Loop window")
+            .clicked()
+        {
+            let (sb, db) = if session.project.punch_in_beat.is_some()
+                || session.project.punch_out_beat.is_some()
+            {
+                let s = session.project.punch_in_beat.unwrap_or(0.0).max(0.0);
+                let e = session
+                    .project
+                    .punch_out_beat
+                    .unwrap_or(s + 4.0)
+                    .max(s + 0.25);
+                (s, e - s)
+            } else if session.project.loop_enabled {
+                let s = session.project.loop_start_beat.max(0.0);
+                let e = session.project.loop_end_beat.max(s + 0.25);
+                (s, e - s)
+            } else {
+                (0.0, 4.0)
+            };
+            session.apply(Command::CreateRecordTakePass {
+                track_id,
+                name: None,
+                start_beat: sb,
+                duration_beats: db,
+                file_path: None,
+            });
+        }
+        let comp_mode = session.project.loop_record_comp;
+        let mode_btn = egui::Button::new(
+            RichText::new(if comp_mode { "Comp" } else { "Overdub" })
+                .small()
+                .color(if comp_mode {
+                    pal.on_accent
+                } else {
+                    pal.text_muted
+                }),
+        )
+        .fill(if comp_mode { pal.play_green } else { pal.card });
+        if ui
+            .add(mode_btn)
+            .on_hover_text("Toggle loop-record mode: Overdub vs auto-activate newest Comp take")
+            .clicked()
+        {
+            session.apply(Command::SetLoopRecordComp(!comp_mode));
+        }
     });
+
+    if audio_clips.is_empty() {
+        return;
+    }
 
     ui.horizontal_wrapped(|ui| {
         ui.label(

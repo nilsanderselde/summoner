@@ -214,6 +214,17 @@ pub enum Command {
         track_id: u64,
         lane_index: usize,
     },
+    ActivateOnlyArrangerLane {
+        track_id: u64,
+        lane_index: usize,
+    },
+    CreateRecordTakePass {
+        track_id: u64,
+        name: Option<String>,
+        start_beat: f64,
+        duration_beats: f64,
+        file_path: Option<String>,
+    },
     SetTrackSend {
         source_track_id: u64,
         target_return_id: u64,
@@ -348,6 +359,7 @@ pub enum Command {
         punch_in: Option<f64>,
         punch_out: Option<f64>,
     },
+    SetLoopRecordComp(bool),
     AddLuaScript {
         name: String,
         script: String,

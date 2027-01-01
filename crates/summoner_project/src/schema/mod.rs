@@ -49,6 +49,8 @@ pub struct ProjectConfig {
     pub punch_in_beat: Option<f64>,
     #[serde(default)]
     pub punch_out_beat: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub loop_record_comp: bool,
     #[serde(default)]
     pub locator_a_beat: Option<f64>,
     #[serde(default)]
@@ -291,6 +293,10 @@ fn default_schema_version() -> String {
     "1.0".to_string()
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 fn default_loop_end() -> f64 {
     16.0
 }
@@ -312,6 +318,7 @@ impl Default for ProjectConfig {
             loop_enabled: false,
             punch_in_beat: None,
             punch_out_beat: None,
+            loop_record_comp: false,
             locator_a_beat: None,
             locator_b_beat: None,
             meta: None,

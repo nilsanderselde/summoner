@@ -63,6 +63,8 @@ pub(crate) fn print_usage() {
     println!("  summon migrate [PROJECT_PATH]");
     println!("  summon export-stems [PROJECT_PATH] [OUTPUT_DIR] [--bit-depth 16|24] [--sample-rate HZ] [--frames N] [--normalize-lufs LUFS] [--dither none|tpdf|shaped] [--include-master]");
     println!("  summon humanize [PROJECT_PATH] [TRACK_ID]");
+    println!("  summon punch <PROJECT_PATH> <IN_BEAT|none> <OUT_BEAT|none> [--comp|--overdub]");
+    println!("  summon take-pass <PROJECT_PATH> <TRACK_ID> [--start B] [--dur B] [--name LABEL] [--wav PATH] [--activate]");
     println!("  summon thin-automation [PROJECT_PATH]");
     println!("  summon list-devices");
     println!("  summon tempo-map [PROJECT_PATH]");

@@ -362,6 +362,14 @@ pub fn set_punch_range(
     true
 }
 
+pub fn set_loop_record_comp(project: &mut ProjectConfig, comp: bool) -> bool {
+    if project.loop_record_comp == comp {
+        return false;
+    }
+    project.loop_record_comp = comp;
+    true
+}
+
 fn chord_notes_from_event(chord: &ChordEventConfig) -> Vec<u8> {
     let root_pc = chord.root_note % 12;
     let intervals: &[u8] = if chord.quality.trim().eq_ignore_ascii_case("aug") {

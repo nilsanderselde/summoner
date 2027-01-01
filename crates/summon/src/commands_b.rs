@@ -598,6 +598,105 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                 }
             }
         }
+        "punch" => {
+            if args.len() < 5 {
+                eprintln!(
+                    "Usage: summon punch <PROJECT_PATH> <IN_BEAT|none> <OUT_BEAT|none> [--comp|--overdub]"
+                );
+                process::exit(1);
+            }
+            let target_file = resolve_project_file_path(&args[2]);
+            let mut proj = crate::load_project_or_exit(&target_file.to_string_lossy());
+            let parse_opt = |s: &str| -> Option<f64> {
+                if s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("clear") {
+                    None
+                } else {
+                    s.parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                        .map(|v| v.max(0.0))
+                }
+            };
+            let pi = parse_opt(&args[3]);
+            let po = parse_opt(&args[4]);
+            let comp_flag = args[5..].iter().find_map(|a| match a.as_str() {
+                "--comp" => Some(true),
+                "--overdub" => Some(false),
+                _ => None,
+            });
+            apply_punch_config(&mut proj, pi, po, comp_flag);
+            let serialized = crate::serialize_project_or_exit(&proj);
+            crate::write_file_or_exit(&target_file, serialized, "project TOML");
+            println!(
+                "Updated punch range in '{}': in={:?}, out={:?}, loop_record_comp={}",
+                target_file.display(),
+                proj.punch_in_beat,
+                proj.punch_out_beat,
+                proj.loop_record_comp
+            );
+        }
+        "take-pass" => {
+            if args.len() < 4 {
+                eprintln!(
+                    "Usage: summon take-pass <PROJECT_PATH> <TRACK_ID> [--start B] [--dur B] [--name LABEL] [--wav PATH] [--activate]"
+                );
+                process::exit(1);
+            }
+            let target_file = resolve_project_file_path(&args[2]);
+            let track_id: u64 = args[3].parse().unwrap_or_else(|_| {
+                eprintln!("Error: Invalid TRACK_ID '{}'", args[3]);
+                process::exit(1);
+            });
+            let mut start = 0.0_f64;
+            let mut dur = 4.0_f64;
+            let mut name: Option<String> = None;
+            let mut wav: Option<String> = None;
+            let mut activate = false;
+            let mut i = 4usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--start" if i + 1 < args.len() => {
+                        start = args[i + 1].parse().unwrap_or(0.0);
+                        i += 2;
+                    }
+                    "--dur" if i + 1 < args.len() => {
+                        dur = args[i + 1].parse().unwrap_or(4.0);
+                        i += 2;
+                    }
+                    "--name" if i + 1 < args.len() => {
+                        name = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--wav" if i + 1 < args.len() => {
+                        wav = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--activate" => {
+                        activate = true;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            let mut proj = crate::load_project_or_exit(&target_file.to_string_lossy());
+            match apply_record_take_pass(&mut proj, track_id, name, start, dur, wav, activate) {
+                Ok((lane_idx, clip_id)) => {
+                    let serialized = crate::serialize_project_or_exit(&proj);
+                    crate::write_file_or_exit(&target_file, serialized, "project TOML");
+                    println!(
+                        "Created take pass '{}' on track {} (lane {}) in '{}'.",
+                        clip_id,
+                        track_id,
+                        lane_idx + 1,
+                        target_file.display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    process::exit(1);
+                }
+            }
+        }
         _ => return false,
     }
     true
@@ -715,6 +814,120 @@ pub(crate) fn normalize_project_order(proj: &mut summoner_project::ProjectConfig
 /// upgrading `"1.0"` projects to `"1.1.0"` without downgrading newer versions.
 pub(crate) fn migrate_project_toml(raw: &str) -> Result<summoner_project::ProjectConfig, String> {
     summoner_project::ProjectConfig::migrate_schema(raw)
+}
+
+/// Apply punch in/out range and optional loop-record comp mode to a project.
+pub(crate) fn apply_punch_config(
+    proj: &mut summoner_project::ProjectConfig,
+    punch_in: Option<f64>,
+    punch_out: Option<f64>,
+    loop_record_comp: Option<bool>,
+) {
+    let pi = punch_in.filter(|v| v.is_finite()).map(|v| v.max(0.0));
+    let po = punch_out.filter(|v| v.is_finite()).map(|v| v.max(0.0));
+    let (pi, po) = match (pi, po) {
+        (Some(a), Some(b)) if b <= a => (Some(a), Some(a + 0.5)),
+        other => other,
+    };
+    proj.punch_in_beat = pi;
+    proj.punch_out_beat = po;
+    if let Some(comp) = loop_record_comp {
+        proj.loop_record_comp = comp;
+    }
+}
+
+/// Create a new comping take pass lane and audio clip on `track_id`, respecting punch bounds.
+pub(crate) fn apply_record_take_pass(
+    proj: &mut summoner_project::ProjectConfig,
+    track_id: u64,
+    name: Option<String>,
+    start_beat: f64,
+    duration_beats: f64,
+    file_path: Option<String>,
+    force_activate: bool,
+) -> Result<(usize, String), String> {
+    use summoner_project::audio_clip::{ArrangerLaneConfig, AudioClipConfig};
+    let sr = proj.transport.sample_rate.max(1) as f64;
+    let bpm = proj.transport.bpm.max(1.0);
+    let raw_start = start_beat.max(0.0);
+    let raw_dur = duration_beats.clamp(0.25, 256.0);
+    let (eff_start, eff_dur) = if proj.punch_in_beat.is_some() || proj.punch_out_beat.is_some() {
+        let s = proj.punch_in_beat.unwrap_or(raw_start).max(0.0);
+        let e = proj.punch_out_beat.unwrap_or(s + raw_dur).max(s + 0.25);
+        (s, (e - s).clamp(0.25, 256.0))
+    } else {
+        (raw_start, raw_dur)
+    };
+    let auto_activate = force_activate || proj.loop_record_comp;
+    let track = proj
+        .tracks
+        .iter_mut()
+        .find(|t| t.id == track_id)
+        .ok_or_else(|| format!("Track {track_id} not found"))?;
+    let next_lane = if track.arranger_lanes.is_empty() && track.audio_clips.is_empty() {
+        0
+    } else {
+        track
+            .arranger_lanes
+            .iter()
+            .map(|l| l.lane_index)
+            .chain(track.audio_clips.iter().map(|c| c.lane_index))
+            .max()
+            .unwrap_or(0)
+            + 1
+    };
+    for idx in 0..next_lane {
+        if !track.arranger_lanes.iter().any(|l| l.lane_index == idx) {
+            track.arranger_lanes.push(ArrangerLaneConfig {
+                id: format!("lane_{idx}"),
+                name: format!("Take {}", idx + 1),
+                lane_index: idx,
+                muted: false,
+                soloed: false,
+                height_px: 64.0,
+            });
+        }
+    }
+    let take_label = name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Take {}", next_lane + 1));
+    track.arranger_lanes.push(ArrangerLaneConfig {
+        id: format!("lane_{next_lane}"),
+        name: take_label.clone(),
+        lane_index: next_lane,
+        muted: false,
+        soloed: false,
+        height_px: 64.0,
+    });
+    track.arranger_lanes.sort_by_key(|l| l.lane_index);
+    let clip_id = format!("take_{}_{}", track_id, next_lane + 1);
+    let path = file_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("takes/track_{track_id}_take_{}.wav", next_lane + 1));
+    let mut clip = AudioClipConfig::new(
+        clip_id.clone(),
+        take_label,
+        clip_id.clone(),
+        eff_start,
+        eff_dur,
+    );
+    clip.file_path = Some(path);
+    clip.lane_index = next_lane;
+    clip.duration_frames = Some((eff_dur * sr * 60.0 / bpm).round().max(1.0) as u64);
+    track.audio_clips.push(clip);
+    if auto_activate {
+        for lane in &mut track.arranger_lanes {
+            lane.muted = lane.lane_index != next_lane;
+            lane.soloed = false;
+        }
+    }
+    Ok((next_lane, clip_id))
 }
 
 #[cfg(test)]
@@ -902,5 +1115,43 @@ mod tests {
         let toml1 = serialize_project_toml(&p1).expect("serialize p1");
         let toml2 = serialize_project_toml(&p2).expect("serialize p2");
         assert_eq!(toml1, toml2);
+    }
+
+    #[test]
+    fn sprint41_punch_and_take_pass_cli_helpers_roundtrip() {
+        let mut p = create_default_project("Sprint41Cli");
+        let tid = p.tracks[0].id;
+        let raw_default = serialize_project_toml(&p).expect("serialize default");
+        assert!(!raw_default.contains("loop_record_comp"));
+
+        apply_punch_config(&mut p, Some(4.0), Some(8.0), Some(true));
+        assert_eq!(p.punch_in_beat, Some(4.0));
+        assert_eq!(p.punch_out_beat, Some(8.0));
+        assert!(p.loop_record_comp);
+
+        let (l1, c1) =
+            apply_record_take_pass(&mut p, tid, None, 0.0, 16.0, None, false).expect("take 1");
+        let (l2, c2) = apply_record_take_pass(
+            &mut p,
+            tid,
+            Some("Chorus Alt".to_string()),
+            0.0,
+            16.0,
+            Some("takes/alt.wav".to_string()),
+            false,
+        )
+        .expect("take 2");
+        assert_eq!((l1, l2), (0, 1));
+        assert_ne!(c1, c2);
+        assert!((p.tracks[0].audio_clips[0].start_beat - 4.0).abs() < 1e-6);
+        assert!((p.tracks[0].audio_clips[0].duration_beats - 4.0).abs() < 1e-6);
+        assert!(p.tracks[0].arranger_lanes[0].muted);
+        assert!(!p.tracks[0].arranger_lanes[1].muted);
+
+        let serialized = serialize_project_toml(&p).expect("serialize");
+        assert!(serialized.contains("loop_record_comp = true"));
+        let reparsed = parse_project_toml(&serialized).expect("reparse");
+        assert_eq!(reparsed.tracks[0].audio_clips.len(), 2);
+        assert_eq!(reparsed.tracks[0].arranger_lanes.len(), 2);
     }
 }

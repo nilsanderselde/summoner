@@ -46,6 +46,20 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                     step_division: 0.25,
                 });
             }
+            if ui
+                .small_button("+ Take")
+                .on_hover_text("Create a new comping take pass lane on the selected track")
+                .clicked()
+            {
+                let (sb, db) = default_take_window(session);
+                session.apply(Command::CreateRecordTakePass {
+                    track_id: tid,
+                    name: None,
+                    start_beat: sb,
+                    duration_beats: db,
+                    file_path: None,
+                });
+            }
         }
         ui.menu_button("+ Chord v", |ui| {
             let insert_beat = session
@@ -450,6 +464,69 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 session.apply(Command::SetLoopRange { start, end });
             }
         }
+        let punch_active =
+            session.project.punch_in_beat.is_some() || session.project.punch_out_beat.is_some();
+        let punch_btn = egui::Button::new(RichText::new("Punch").small().color(if punch_active {
+            pal.on_accent
+        } else {
+            pal.text_muted
+        }))
+        .fill(if punch_active {
+            Color32::from_rgb(0xef, 0x44, 0x44)
+        } else {
+            pal.surface
+        });
+        if ui
+            .add(punch_btn)
+            .on_hover_text("Toggle Punch In/Out recording bracket range")
+            .clicked()
+        {
+            if punch_active {
+                session.apply(Command::SetPunchRange {
+                    punch_in: None,
+                    punch_out: None,
+                });
+            } else {
+                let (pi, po) = if session.project.loop_enabled {
+                    (
+                        session.project.loop_start_beat,
+                        session
+                            .project
+                            .loop_end_beat
+                            .max(session.project.loop_start_beat + 0.5),
+                    )
+                } else {
+                    (0.0, 4.0)
+                };
+                session.apply(Command::SetPunchRange {
+                    punch_in: Some(pi),
+                    punch_out: Some(po),
+                });
+            }
+        }
+        let comp_mode = session.project.loop_record_comp;
+        let rec_mode_lbl = if comp_mode {
+            "LoopRec: Comp"
+        } else {
+            "LoopRec: Overdub"
+        };
+        let rec_btn = egui::Button::new(RichText::new(rec_mode_lbl).small().color(if comp_mode {
+            pal.on_accent
+        } else {
+            pal.text_muted
+        }))
+        .fill(if comp_mode {
+            pal.play_green
+        } else {
+            pal.surface
+        });
+        if ui
+            .add(rec_btn)
+            .on_hover_text("Switch loop recording between Overdub and new Comp Take lane per pass")
+            .clicked()
+        {
+            session.apply(Command::SetLoopRecordComp(!comp_mode));
+        }
     });
 
     const TRACK_HDR_W: f32 = 104.0;
@@ -466,6 +543,7 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     let mut pending_toggle_solo: Option<u64> = None;
     let mut pending_remove_chord: Option<usize> = None;
     let mut pending_remove_marker: Option<usize> = None;
+    let mut pending_punch: Option<(Option<f64>, Option<f64>)> = None;
 
     egui::ScrollArea::both()
         .id_source("timeline_scroll")
@@ -577,12 +655,19 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 }
             }
 
-            // Punch In / Out range bar on the ruler
-            if session.project.punch_in_beat.is_some() || session.project.punch_out_beat.is_some() {
-                let pi = session.project.punch_in_beat.unwrap_or(0.0);
-                let po = session.project.punch_out_beat.unwrap_or(total_beats);
+            // Punch In / Out range bar on the ruler with draggable brackets
+            let punch_window =
+                if session.project.punch_in_beat.is_some() || session.project.punch_out_beat.is_some()
+                {
+                    let pi = session.project.punch_in_beat.unwrap_or(0.0);
+                    let po = session.project.punch_out_beat.unwrap_or(total_beats).max(pi + 0.25);
+                    Some((pi, po))
+                } else {
+                    None
+                };
+            if let Some((pi, po)) = punch_window {
                 let px0 = ruler_grid_left + pi as f32 * px;
-                let px1 = ruler_grid_left + po.max(pi) as f32 * px;
+                let px1 = ruler_grid_left + po as f32 * px;
                 let punch_col = Color32::from_rgb(0xef, 0x44, 0x44);
                 let prect = Rect::from_min_max(
                     Pos2::new(px0, ruler_rect.bottom() - 5.0),
@@ -599,15 +684,63 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                         Pos2::new(px0, ruler_rect.top()),
                         Pos2::new(px0, ruler_rect.bottom()),
                     ],
-                    Stroke::new(1.5_f32, punch_col),
+                    Stroke::new(2.0_f32, punch_col),
                 );
                 p.line_segment(
                     [
                         Pos2::new(px1, ruler_rect.top()),
                         Pos2::new(px1, ruler_rect.bottom()),
                     ],
-                    Stroke::new(1.5_f32, punch_col),
+                    Stroke::new(2.0_f32, punch_col),
                 );
+                let in_rect = Rect::from_min_size(
+                    Pos2::new(px0 - 5.0, ruler_rect.top()),
+                    egui::vec2(10.0, ruler_h),
+                );
+                let out_rect = Rect::from_min_size(
+                    Pos2::new(px1 - 5.0, ruler_rect.top()),
+                    egui::vec2(10.0, ruler_h),
+                );
+                p.rect_filled(in_rect, Rounding::same(2.0), punch_col);
+                p.text(
+                    in_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "[",
+                    egui::FontId::monospace(10.0),
+                    pal.on_accent,
+                );
+                p.rect_filled(out_rect, Rounding::same(2.0), punch_col);
+                p.text(
+                    out_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "]",
+                    egui::FontId::monospace(10.0),
+                    pal.on_accent,
+                );
+                let in_resp = ui
+                    .interact(in_rect, egui::Id::new("tl_punch_in"), Sense::drag())
+                    .on_hover_text(format!("Drag to move Punch In ({pi:.2}b)"));
+                if in_resp.dragged() && px > 0.0 {
+                    if let Some(pos) = in_resp.interact_pointer_pos() {
+                        let beat = ((pos.x - ruler_grid_left) / px).max(0.0) as f64;
+                        let snapped = ((beat * 4.0).round() / 4.0).min(po - 0.25).max(0.0);
+                        if (snapped - pi).abs() >= 0.01 {
+                            pending_punch = Some((Some(snapped), Some(po)));
+                        }
+                    }
+                }
+                let out_resp = ui
+                    .interact(out_rect, egui::Id::new("tl_punch_out"), Sense::drag())
+                    .on_hover_text(format!("Drag to move Punch Out ({po:.2}b)"));
+                if out_resp.dragged() && px > 0.0 {
+                    if let Some(pos) = out_resp.interact_pointer_pos() {
+                        let beat = ((pos.x - ruler_grid_left) / px).max(0.0) as f64;
+                        let snapped = ((beat * 4.0).round() / 4.0).max(pi + 0.25);
+                        if (snapped - po).abs() >= 0.01 {
+                            pending_punch = Some((Some(pi), Some(snapped)));
+                        }
+                    }
+                }
             }
 
             // Locators A / B flags on the ruler
@@ -716,6 +849,18 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
                 let t_col = theme::track_color(track, t_idx);
                 let p = ui.painter();
                 p.rect_filled(row_rect, Rounding::ZERO, row_bg);
+                if let Some((pi, po)) = punch_window {
+                    let px0 = row_grid_left + pi as f32 * px;
+                    let px1 = row_grid_left + po as f32 * px;
+                    p.rect_filled(
+                        Rect::from_min_max(
+                            Pos2::new(px0, row_rect.top()),
+                            Pos2::new(px1, row_rect.bottom()),
+                        ),
+                        Rounding::ZERO,
+                        Color32::from_rgba_unmultiplied(0xef, 0x44, 0x44, 0x18),
+                    );
+                }
 
                 // Left track lane header with color bar, name & inline M/S buttons
                 let hdr_rect = Rect::from_min_max(
@@ -1128,6 +1273,30 @@ pub fn show(ui: &mut Ui, session: &mut Session, params: &mut TimelineParams<'_>)
     }
     if let Some(index) = pending_remove_marker {
         session.apply(Command::RemoveMarker { index });
+    }
+    if let Some((punch_in, punch_out)) = pending_punch {
+        session.apply(Command::SetPunchRange {
+            punch_in,
+            punch_out,
+        });
+    }
+}
+
+fn default_take_window(session: &Session) -> (f64, f64) {
+    if session.project.punch_in_beat.is_some() || session.project.punch_out_beat.is_some() {
+        let s = session.project.punch_in_beat.unwrap_or(0.0).max(0.0);
+        let e = session
+            .project
+            .punch_out_beat
+            .unwrap_or(s + 4.0)
+            .max(s + 0.25);
+        (s, e - s)
+    } else if session.project.loop_enabled {
+        let s = session.project.loop_start_beat.max(0.0);
+        let e = session.project.loop_end_beat.max(s + 0.25);
+        (s, e - s)
+    } else {
+        (0.0, 4.0)
     }
 }
 

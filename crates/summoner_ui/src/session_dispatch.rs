@@ -237,6 +237,24 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             track_id,
             lane_index,
         } => crate::session_audio_ops::remove_track_arranger_lane(project, track_id, lane_index),
+        Command::ActivateOnlyArrangerLane {
+            track_id,
+            lane_index,
+        } => crate::session_audio_ops::activate_only_arranger_lane(project, track_id, lane_index),
+        Command::CreateRecordTakePass {
+            track_id,
+            name,
+            start_beat,
+            duration_beats,
+            file_path,
+        } => crate::session_audio_ops::create_record_take_pass(
+            project,
+            track_id,
+            name,
+            start_beat,
+            duration_beats,
+            file_path,
+        ),
         Command::SetTrackSend {
             source_track_id,
             target_return_id,
@@ -971,6 +989,9 @@ pub(crate) fn apply_command(project: &mut ProjectConfig, cmd: Command) -> bool {
             punch_in,
             punch_out,
         } => crate::session_timeline::set_punch_range(project, punch_in, punch_out),
+        Command::SetLoopRecordComp(comp) => {
+            crate::session_timeline::set_loop_record_comp(project, comp)
+        }
         Command::AddLuaScript { name, script } => {
             crate::session_scripts::add_lua_script(project, name, script)
         }

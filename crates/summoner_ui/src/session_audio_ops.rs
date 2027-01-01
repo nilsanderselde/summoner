@@ -7,7 +7,9 @@
 
 use std::path::Path;
 use summoner_engine::AudioSliceMode;
-use summoner_project::audio_clip::{ArrangerLaneConfig, ClipWarpMarker, GainEnvelopePoint};
+use summoner_project::audio_clip::{
+    ArrangerLaneConfig, AudioClipConfig, ClipWarpMarker, GainEnvelopePoint,
+};
 use summoner_project::schema::ProjectConfig;
 
 pub fn auto_slice_clip(
@@ -263,4 +265,133 @@ pub fn remove_track_arranger_lane(
         }
     }
     track.arranger_lanes.len() != before_len || moved
+}
+
+pub fn activate_only_arranger_lane(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    lane_index: usize,
+) -> bool {
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let max_existing = track
+        .arranger_lanes
+        .iter()
+        .map(|l| l.lane_index)
+        .chain(track.audio_clips.iter().map(|c| c.lane_index))
+        .max()
+        .unwrap_or(0);
+    let target_max = max_existing.max(lane_index);
+    let mut changed = false;
+    for idx in 0..=target_max {
+        if !track.arranger_lanes.iter().any(|l| l.lane_index == idx) {
+            track.arranger_lanes.push(ArrangerLaneConfig {
+                id: format!("lane_{idx}"),
+                name: format!("Lane {}", idx + 1),
+                lane_index: idx,
+                muted: false,
+                soloed: false,
+                height_px: 64.0,
+            });
+            changed = true;
+        }
+    }
+    track.arranger_lanes.sort_by_key(|l| l.lane_index);
+    for lane in &mut track.arranger_lanes {
+        let should_mute = lane.lane_index != lane_index;
+        if lane.muted != should_mute || lane.soloed {
+            lane.muted = should_mute;
+            lane.soloed = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub fn create_record_take_pass(
+    project: &mut ProjectConfig,
+    track_id: u64,
+    name: Option<String>,
+    start_beat: f64,
+    duration_beats: f64,
+    file_path: Option<String>,
+) -> bool {
+    if !start_beat.is_finite() || !duration_beats.is_finite() {
+        return false;
+    }
+    let sr = project.transport.sample_rate.max(1) as f64;
+    let bpm = project.transport.bpm.max(1.0);
+    let raw_start = start_beat.max(0.0);
+    let raw_dur = duration_beats.clamp(0.25, 256.0);
+    let (eff_start, eff_dur) =
+        if project.punch_in_beat.is_some() || project.punch_out_beat.is_some() {
+            let s = project.punch_in_beat.unwrap_or(raw_start).max(0.0);
+            let e = project.punch_out_beat.unwrap_or(s + raw_dur).max(s + 0.25);
+            (s, (e - s).clamp(0.25, 256.0))
+        } else {
+            (raw_start, raw_dur)
+        };
+    let auto_activate = project.loop_record_comp;
+
+    let Some(track) = project.tracks.iter_mut().find(|t| t.id == track_id) else {
+        return false;
+    };
+    let next_lane = if track.arranger_lanes.is_empty() && track.audio_clips.is_empty() {
+        0
+    } else {
+        track
+            .arranger_lanes
+            .iter()
+            .map(|l| l.lane_index)
+            .chain(track.audio_clips.iter().map(|c| c.lane_index))
+            .max()
+            .unwrap_or(0)
+            + 1
+    };
+    for idx in 0..next_lane {
+        if !track.arranger_lanes.iter().any(|l| l.lane_index == idx) {
+            track.arranger_lanes.push(ArrangerLaneConfig {
+                id: format!("lane_{idx}"),
+                name: format!("Take {}", idx + 1),
+                lane_index: idx,
+                muted: false,
+                soloed: false,
+                height_px: 64.0,
+            });
+        }
+    }
+    let take_label = name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Take {}", next_lane + 1));
+    track.arranger_lanes.push(ArrangerLaneConfig {
+        id: format!("lane_{next_lane}"),
+        name: take_label.clone(),
+        lane_index: next_lane,
+        muted: false,
+        soloed: false,
+        height_px: 64.0,
+    });
+    track.arranger_lanes.sort_by_key(|l| l.lane_index);
+
+    let clip_id = format!("take_{}_{}", track_id, next_lane + 1);
+    let path = file_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("takes/track_{track_id}_take_{}.wav", next_lane + 1));
+    let mut clip = AudioClipConfig::new(clip_id.clone(), take_label, clip_id, eff_start, eff_dur);
+    clip.file_path = Some(path);
+    clip.lane_index = next_lane;
+    clip.duration_frames = Some((eff_dur * sr * 60.0 / bpm).round().max(1.0) as u64);
+    track.audio_clips.push(clip);
+
+    if auto_activate {
+        let _ = activate_only_arranger_lane(project, track_id, next_lane);
+    }
+    true
 }

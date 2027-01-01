@@ -92,6 +92,8 @@ mod transport;
 
 #[cfg(all(test, feature = "gui"))]
 mod ui_smoke_tests;
+#[cfg(all(test, feature = "gui"))]
+mod ui_smoke_tests_ext;
 
 /// Open the UI window for `project` (blocks until closed).
 #[cfg(feature = "gui")]

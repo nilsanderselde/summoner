@@ -841,3 +841,71 @@ fn sprint37_orchestral_templates_brass_articulations_and_keyswitches() {
         "keyswitch Straight Mute (14) must alter Trumpet output vs Open (12), diff={rms_diff}"
     );
 }
+
+#[test]
+fn sprint41_record_take_passes_comping_switch_and_punch_workflow() {
+    let mut s = Session::new(starter_project(), None);
+    let tid = s.project.tracks[0].id;
+
+    // Default loop_record_comp=false is omitted from TOML serialization
+    let raw_default = serialize_project_toml(&s.project).expect("serialize default");
+    assert!(!raw_default.contains("loop_record_comp"));
+
+    // Enable punch range 4..8 and loop-record comp mode
+    assert!(s.apply(Command::SetPunchRange {
+        punch_in: Some(4.0),
+        punch_out: Some(8.0),
+    }));
+    assert!(s.apply(Command::SetLoopRecordComp(true)));
+    let raw_comp = serialize_project_toml(&s.project).expect("serialize comp");
+    assert!(raw_comp.contains("loop_record_comp = true"));
+
+    // Take 1 clamps to active punch window 4..8
+    assert!(s.apply(Command::CreateRecordTakePass {
+        track_id: tid,
+        name: None,
+        start_beat: 0.0,
+        duration_beats: 16.0,
+        file_path: None,
+    }));
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 1);
+    assert_eq!(s.project.tracks[0].arranger_lanes.len(), 1);
+    assert!((s.project.tracks[0].audio_clips[0].start_beat - 4.0).abs() < 1e-6);
+    assert!((s.project.tracks[0].audio_clips[0].duration_beats - 4.0).abs() < 1e-6);
+    assert!(!s.project.tracks[0].arranger_lanes[0].muted);
+
+    // Take 2 in comp mode auto-mutes Take 1 and leaves Take 2 active
+    assert!(s.apply(Command::CreateRecordTakePass {
+        track_id: tid,
+        name: Some("Vocal Double".to_string()),
+        start_beat: 0.0,
+        duration_beats: 16.0,
+        file_path: Some("takes/vocal_2.wav".to_string()),
+    }));
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 2);
+    assert_eq!(s.project.tracks[0].arranger_lanes.len(), 2);
+    assert!(s.project.tracks[0].arranger_lanes[0].muted);
+    assert!(!s.project.tracks[0].arranger_lanes[1].muted);
+
+    // Switch active take back to lane 0 via ActivateOnlyArrangerLane
+    assert!(s.apply(Command::ActivateOnlyArrangerLane {
+        track_id: tid,
+        lane_index: 0,
+    }));
+    assert!(!s.project.tracks[0].arranger_lanes[0].muted);
+    assert!(s.project.tracks[0].arranger_lanes[1].muted);
+    // Re-applying identical state is a no-op
+    assert!(!s.apply(Command::ActivateOnlyArrangerLane {
+        track_id: tid,
+        lane_index: 0,
+    }));
+
+    // Undo restores Take 2 active, then removes Take 2, then restores default
+    assert!(s.undo());
+    assert!(s.project.tracks[0].arranger_lanes[0].muted);
+    assert!(!s.project.tracks[0].arranger_lanes[1].muted);
+    assert!(s.undo());
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 1);
+    assert!(s.redo());
+    assert_eq!(s.project.tracks[0].audio_clips.len(), 2);
+}
