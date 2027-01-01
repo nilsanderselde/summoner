@@ -78,6 +78,18 @@ pub enum HornMuteType {
     Cup,
 }
 
+impl HornMuteType {
+    /// Decode mute type from an automatable numeric parameter (`0=Open, 1=Straight, 2=Harmon, 3=Cup`).
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::Straight,
+            2 => Self::Harmon,
+            3 => Self::Cup,
+            _ => Self::Open,
+        }
+    }
+}
+
 /// Frequency-dependent Bessel horn radiation reflection filter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HornReflectionFilter {

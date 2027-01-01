@@ -42,6 +42,47 @@ fn apply_bowed_params(
     }
 }
 
+fn apply_brass_params(
+    node: &mut summoner_dsp::WaveguideBrassNode,
+    params: &std::collections::HashMap<String, f32>,
+) {
+    if let Some(&v) = params
+        .get("blowing_pressure")
+        .or_else(|| params.get("pressure"))
+        .filter(|v| v.is_finite())
+    {
+        node.brass.set_blowing_pressure(v);
+    }
+    if let Some(&v) = params.get("lip_tension").filter(|v| v.is_finite()) {
+        node.brass.set_lip_tension(v);
+    }
+    if let Some(&v) = params.get("slide").filter(|v| v.is_finite()) {
+        node.brass.set_slide(v);
+    }
+    if let Some(&v) = params
+        .get("brassiness")
+        .or_else(|| params.get("cuivre"))
+        .filter(|v| v.is_finite())
+    {
+        node.brass.set_brassiness(v);
+    }
+    if let Some(&v) = params.get("mute").filter(|v| v.is_finite()) {
+        node.set_mute(summoner_dsp::horn_reflection::HornMuteType::from_param(v));
+    }
+    if let Some(&v) = params.get("instrument").filter(|v| v.is_finite()) {
+        node.set_instrument_preserving_pitch(
+            summoner_dsp::waveguide_brass::BrassInstrumentType::from_param(v),
+        );
+    }
+    if let Some(&v) = params
+        .get("vibrato_depth")
+        .or_else(|| params.get("vibrato"))
+        .filter(|v| v.is_finite())
+    {
+        node.vibrato_depth = v.clamp(0.0, 1.5);
+    }
+}
+
 pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
     NodeRegistration {
         canonical: "RnnoiseNode",
@@ -813,26 +854,55 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         aliases: &["WaveguideBrassNode", "WaveguideBrassModel"],
         create: |config, sample_rate| {
             let mut node = summoner_dsp::WaveguideBrassNode::new(sample_rate);
-            if let Some(&v) = config.params.get("blowing_pressure") {
-                if v.is_finite() {
-                    node.brass.set_blowing_pressure(v);
-                }
-            }
-            if let Some(&v) = config.params.get("lip_tension") {
-                if v.is_finite() {
-                    node.brass.set_lip_tension(v);
-                }
-            }
-            if let Some(&v) = config.params.get("slide") {
-                if v.is_finite() {
-                    node.brass.set_slide(v);
-                }
-            }
-            if let Some(&v) = config.params.get("brassiness") {
-                if v.is_finite() {
-                    node.brass.set_brassiness(v);
-                }
-            }
+            apply_brass_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Trumpet",
+        aliases: &["SoloTrumpet"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WaveguideBrassNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::waveguide_brass::BrassInstrumentType::Trumpet,
+            );
+            apply_brass_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "FrenchHorn",
+        aliases: &["Horn"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WaveguideBrassNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::waveguide_brass::BrassInstrumentType::FrenchHorn,
+            );
+            apply_brass_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Trombone",
+        aliases: &["TenorTrombone"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WaveguideBrassNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::waveguide_brass::BrassInstrumentType::Trombone,
+            );
+            apply_brass_params(&mut node, &config.params);
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
+        canonical: "Tuba",
+        aliases: &["BassTuba"],
+        create: |config, sample_rate| {
+            let mut node = summoner_dsp::WaveguideBrassNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::waveguide_brass::BrassInstrumentType::Tuba,
+            );
+            apply_brass_params(&mut node, &config.params);
             Box::new(node)
         },
     },

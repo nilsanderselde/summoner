@@ -222,6 +222,9 @@ pub struct ReedWoodwindNode {
     pub breath_noise: f32,
     pub vibrato_depth: f32,
     pub vibrato_rate_hz: f32,
+    pub key_click: f32,
+    pub register_vent: f32,
+    pub subtone: f32,
     delay: [f32; MAX_REED_DELAY],
     write_idx: usize,
     loss_state: f32,
@@ -241,6 +244,9 @@ pub struct ReedWoodwindNode {
     vibrato_phase: f32,
     vibrato_delay_env: f32,
     tongue_env: f32,
+    key_click_env: f32,
+    key_click_lp: f32,
+    key_click_hp_prev: f32,
     rng_state: u64,
     gate: bool,
     active_note: Option<u8>,
@@ -264,6 +270,9 @@ impl ReedWoodwindNode {
             breath_noise: instrument.default_breath_noise(),
             vibrato_depth: 0.14,
             vibrato_rate_hz: 5.2,
+            key_click: 0.25,
+            register_vent: 0.0,
+            subtone: 0.0,
             delay: [0.0; MAX_REED_DELAY],
             write_idx: 0,
             loss_state: 0.0,
@@ -283,6 +292,9 @@ impl ReedWoodwindNode {
             vibrato_phase: 0.0,
             vibrato_delay_env: 0.0,
             tongue_env: 0.0,
+            key_click_env: 0.0,
+            key_click_lp: 0.0,
+            key_click_hp_prev: 0.0,
             rng_state: 0x517C_C1B7_2722_0A95,
             gate: false,
             active_note: None,
@@ -328,6 +340,23 @@ impl ReedWoodwindNode {
         }
     }
 
+    pub fn apply_extended_params(
+        &mut self,
+        key_click: Option<f32>,
+        register_vent: Option<f32>,
+        subtone: Option<f32>,
+    ) {
+        if let Some(v) = key_click.filter(|v| v.is_finite()) {
+            self.key_click = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = register_vent.filter(|v| v.is_finite()) {
+            self.register_vent = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = subtone.filter(|v| v.is_finite()) {
+            self.subtone = v.clamp(0.0, 1.0);
+        }
+    }
+
     fn reconfigure_formants(&mut self) {
         let (f1, q1, f2, q2) = self.instrument.body_formant_hz();
         let (f3, q3, f4, q4) = self.instrument.upper_formant_hz();
@@ -369,7 +398,8 @@ impl ReedWoodwindNode {
     #[inline]
     fn reed_reflection(&self, dp: f32) -> f32 {
         // McIntyre/Smith piecewise-clamped pressure-controlled reed table
-        let slope = self.instrument.reed_slope() * self.reed_stiffness.clamp(0.4, 2.0);
+        let eff_stiff = self.reed_stiffness.clamp(0.4, 2.0) * (1.0 - 0.22 * self.subtone);
+        let slope = self.instrument.reed_slope() * eff_stiff;
         let offset = self.instrument.reed_offset();
         let raw = offset + slope * dp;
         raw.clamp(-1.0, 1.0)
@@ -387,10 +417,20 @@ impl ReedWoodwindNode {
         }
         self.vibrato_phase = (self.vibrato_phase + TAU * self.vibrato_rate_hz / sr) % TAU;
         let vib_semi = self.vibrato_phase.sin() * self.vibrato_depth * self.vibrato_delay_env;
-        let eff_hz = (self.frequency_hz * 2.0f32.powf(vib_semi / 12.0)).clamp(30.0, sr * 0.42);
+        let vent_mult = if self.register_vent >= 0.5 {
+            if self.instrument.is_cylindrical() {
+                3.0
+            } else {
+                2.0
+            }
+        } else {
+            1.0
+        };
+        let eff_hz =
+            (self.frequency_hz * vent_mult * 2.0f32.powf(vib_semi / 12.0)).clamp(30.0, sr * 0.42);
 
-        // Phase-lag compensation for the 1-pole bell loss filter
-        let a_loss = self.instrument.bell_loss_coeff();
+        // Phase-lag compensation for the 1-pole bell loss filter (subtone softens upper harmonics)
+        let a_loss = (self.instrument.bell_loss_coeff() + self.subtone * 0.20).clamp(0.08, 0.55);
         let w = (TAU * eff_hz / sr).max(1e-5);
         let (sw, cw) = w.sin_cos();
         let loss_phase = (a_loss * sw).atan2(1.0 - a_loss * cw);
@@ -428,7 +468,7 @@ impl ReedWoodwindNode {
         let raw_noise = self.next_noise();
         let turb_alpha = (TAU * 1900.0 / sr).clamp(0.02, 0.45);
         self.turb_lp += turb_alpha * (raw_noise - self.turb_lp);
-        let noise = self.turb_lp * self.breath_noise;
+        let noise = self.turb_lp * (self.breath_noise + self.subtone * 0.16);
         let mouth_p = (self.current_pressure + external_exc + self.tongue_env * 0.14).max(0.0);
         let p_in = mouth_p * (1.0 + noise * 0.45);
 
@@ -444,7 +484,12 @@ impl ReedWoodwindNode {
         // Bell spherical radiation + Benade open-tonehole high-frequency radiation split
         let th_alpha = (TAU * self.instrument.tonehole_cutoff_hz() / sr).clamp(0.02, 0.55);
         self.tonehole_lp += th_alpha * (delayed - self.tonehole_lp);
-        let open_hole_rad = (delayed - self.tonehole_lp) * 0.28;
+        let vent_leak = if self.register_vent > 0.01 {
+            self.register_vent * 0.22
+        } else {
+            0.0
+        };
+        let open_hole_rad = (delayed - self.tonehole_lp) * (0.28 + vent_leak);
         let rad = (self.loss_state - 0.68 * self.rad_prev) * 1.15 + open_hole_rad;
         self.rad_prev = self.loss_state;
         // 4-formant literature-calibrated body/bell resonant bank
@@ -454,7 +499,16 @@ impl ReedWoodwindNode {
             + 0.24 * self.formant4.process(rad))
             * 0.72;
         let mix = self.instrument.body_formant_mix();
-        let raw_out = ((1.0 - mix) * rad + mix * body) * self.amp_env;
+        let mut click = 0.0f32;
+        if self.key_click_env > 1e-4 {
+            let click_alpha = (TAU * 2400.0 / sr).clamp(0.04, 0.55);
+            self.key_click_lp += click_alpha * (raw_noise - self.key_click_lp);
+            let hp = self.key_click_lp - self.key_click_hp_prev;
+            self.key_click_hp_prev = self.key_click_lp;
+            click = hp * self.key_click_env * 0.14;
+            self.key_click_env *= (-1.0 / (0.004 * sr)).exp();
+        }
+        let raw_out = ((1.0 - mix) * rad + mix * body + click) * self.amp_env;
 
         // Post-envelope 28 Hz DC blocker
         let r_dc = (1.0 - TAU * 28.0 / sr).clamp(0.990, 0.9995);
@@ -479,6 +533,9 @@ impl ReedWoodwindNode {
         self.formant4.reset();
         self.turb_lp = 0.0;
         self.tonehole_lp = 0.0;
+        self.key_click_env = 0.0;
+        self.key_click_lp = 0.0;
+        self.key_click_hp_prev = 0.0;
         self.stereo_buf.fill(0.0);
         self.stereo_pos = 0;
     }
@@ -513,6 +570,7 @@ impl AudioNode for ReedWoodwindNode {
                 self.frequency_hz = ctx.note_to_hz(note as i32).clamp(35.0, 4200.0);
                 self.target_pressure = (0.48 + vel * 0.42).clamp(0.0, 1.25);
                 self.tongue_env = vel;
+                self.key_click_env = (self.key_click * (0.55 + 0.45 * vel)).clamp(0.0, 1.0);
                 self.active_note = Some(note);
                 self.gate = true;
             }
@@ -539,6 +597,15 @@ impl AudioNode for ReedWoodwindNode {
             }
             NodeEvent::SetParam { id: 5, value } => {
                 self.set_instrument(ReedInstrument::from_param(value));
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.key_click = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.register_vent = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 8, value } => {
+                self.subtone = value.clamp(0.0, 1.0);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -765,6 +832,107 @@ mod tests {
             "Oboe should be brighter than Bassoon: oboe={}, bassoon={}",
             brightness[2],
             brightness[3]
+        );
+    }
+
+    #[test]
+    fn test_sprint33_register_vent_subtone_and_key_click_zero_alloc() {
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        // 1. Register venting: Clarinet -> 12th (3*f0), Saxophone -> octave (2*f0)
+        for (inst, note, mult) in [
+            (ReedInstrument::Clarinet, 57, 3.0f32),
+            (ReedInstrument::Saxophone, 57, 2.0f32),
+        ] {
+            let mut node = ReedWoodwindNode::new(sr, inst);
+            node.vibrato_depth = 0.0;
+            node.breath_noise = 0.0;
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut steady = Vec::with_capacity(32 * 256);
+            {
+                let _guard = AllocGuard::new();
+                node.handle_event(&NodeEvent::SetParam { id: 7, value: 0.9 }, &ctx);
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.9,
+                    },
+                    &ctx,
+                );
+                for blk in 0..48 {
+                    node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                    if blk >= 16 {
+                        steady.extend_from_slice(&l);
+                    }
+                }
+            }
+            let f0 = ctx.note_to_hz(note as i32);
+            let mag_base = goertzel_mag(&steady, sr as f32, f0);
+            let mag_vent = goertzel_mag(&steady, sr as f32, f0 * mult);
+            assert!(
+                mag_vent > mag_base * 2.0,
+                "{inst:?} register vent should jump to {mult}x f0: base={mag_base:.2}, vent={mag_vent:.2}"
+            );
+        }
+
+        // 2. Subtone alters timbre measurably under AllocGuard
+        fn render_woodwind(subtone: f32, key_click: f32, blocks: usize) -> Vec<f32> {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node = ReedWoodwindNode::new(sr, ReedInstrument::Saxophone);
+            node.vibrato_depth = 0.0;
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(blocks * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 8,
+                    value: subtone,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 6,
+                    value: key_click,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 62,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..blocks {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out.extend_from_slice(&l);
+            }
+            out
+        }
+        let plain = render_woodwind(0.0, 0.0, 32);
+        let sub = render_woodwind(0.9, 0.0, 32);
+        let sub_diff = plain
+            .iter()
+            .zip(sub.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(sub_diff > 0.01, "Subtone should alter timbre: {sub_diff}");
+
+        let no_click = render_woodwind(0.0, 0.0, 4);
+        let with_click = render_woodwind(0.0, 0.9, 4);
+        let click_diff = no_click
+            .iter()
+            .zip(with_click.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            click_diff > 1e-3,
+            "Key-click should inject attack transient: {click_diff}"
         );
     }
 }

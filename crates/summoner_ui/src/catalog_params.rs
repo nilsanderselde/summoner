@@ -108,6 +108,8 @@ pub fn param_spec(name: &str) -> ParamSpec {
             | "string_stiffness"
             | "slide"
             | "brassiness"
+            | "register_vent"
+            | "subtone"
             | "cassotto_aperture"
             | "water_fill"
             | "tongue_position"
@@ -314,6 +316,13 @@ pub fn param_spec(name: &str) -> ParamSpec {
         ParamSpec {
             min: 0.0,
             max: 1.5,
+            logarithmic: false,
+            unit: "",
+        }
+    } else if lower == "mute" {
+        ParamSpec {
+            min: 0.0,
+            max: 3.0,
             logarithmic: false,
             unit: "",
         }
@@ -1133,12 +1142,22 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
         "AcousticGuitar" | "ClassicalGuitar" | "Banjo" | "CommutedPluckedString" => {
             &["pluck_position", "palm_mute", "string_stiffness"]
         }
-        "WaveguideBrass" => &["blowing_pressure", "lip_tension", "slide", "brassiness"],
+        "WaveguideBrass" | "Trumpet" | "FrenchHorn" | "Trombone" | "Tuba" => &[
+            "blowing_pressure",
+            "lip_tension",
+            "slide",
+            "brassiness",
+            "mute",
+            "vibrato_depth",
+        ],
         "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" => &[
             "pressure",
             "reed_stiffness",
             "breath_noise",
             "vibrato_depth",
+            "key_click",
+            "register_vent",
+            "subtone",
         ],
         "Shakuhachi" => &[
             "blowing_pressure",

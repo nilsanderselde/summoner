@@ -440,6 +440,9 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
                 "breath_noise" | "breath" | "noise" => Some(3),
                 "vibrato_depth" | "vibrato" => Some(4),
                 "instrument" => Some(5),
+                "key_click" | "click" => Some(6),
+                "register_vent" | "register" | "overblow" => Some(7),
+                "subtone" => Some(8),
                 _ => None,
             }
         }
@@ -635,11 +638,14 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "register_mask" | "register" => Some(3),
             _ => None,
         },
-        "WaveguideBrass" => match lower.as_str() {
+        "WaveguideBrass" | "Trumpet" | "FrenchHorn" | "Trombone" | "Tuba" => match lower.as_str() {
             "target_pressure" | "blowing_pressure" | "pressure" => Some(0),
             "lip_tension" => Some(1),
             "slide" => Some(2),
             "brassiness" | "cuivre" => Some(3),
+            "mute" => Some(4),
+            "instrument" => Some(5),
+            "vibrato_depth" | "vibrato" => Some(6),
             _ => None,
         },
         "CommutedPluckedString" | "AcousticGuitar" | "ClassicalGuitar" | "Banjo" => {

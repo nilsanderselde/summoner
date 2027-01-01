@@ -63,6 +63,26 @@ impl BrassInstrumentType {
             Self::Tuba => 0.0070,
         }
     }
+
+    /// Decode brass instrument profile from numeric parameter (`0=Trumpet, 1=FrenchHorn, 2=Trombone, 3=Tuba`).
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::FrenchHorn,
+            2 => Self::Trombone,
+            3 => Self::Tuba,
+            _ => Self::Trumpet,
+        }
+    }
+
+    /// Nominal lip-buzz transient attack time in seconds.
+    pub fn nominal_attack_sec(&self) -> f32 {
+        match self {
+            Self::Trumpet => 0.009,
+            Self::FrenchHorn => 0.022,
+            Self::Trombone => 0.016,
+            Self::Tuba => 0.028,
+        }
+    }
 }
 
 fn default_brass_buffer() -> [f32; MAX_BRASS_DELAY] {
@@ -496,27 +516,70 @@ pub struct WaveguideBrassNode {
     pub brass: WaveguideBrass,
     active_note: Option<u8>,
     gate: bool,
+    base_freq_hz: f32,
+    pub vibrato_depth: f32,
+    vibrato_phase: f32,
+    vibrato_onset_env: f32,
     target_pressure: f32,
     current_pressure: f32,
     amp_env: f32,
+    mute_cavity: crate::bowed_string::BodyResonatorMode,
     stereo_buf: [f32; 512],
     stereo_pos: usize,
 }
 
 impl WaveguideBrassNode {
     pub fn new(sample_rate: u32) -> Self {
+        Self::new_with_instrument(sample_rate, BrassInstrumentType::Trumpet)
+    }
+
+    pub fn new_with_instrument(sample_rate: u32, instrument: BrassInstrumentType) -> Self {
         let mut brass = WaveguideBrass::new(sample_rate);
+        brass.set_instrument(instrument);
         brass.set_blowing_pressure(0.0);
+        let base_freq_hz = brass.frequency_hz;
         Self {
             brass,
             active_note: None,
             gate: false,
+            base_freq_hz,
+            vibrato_depth: 0.0,
+            vibrato_phase: 0.0,
+            vibrato_onset_env: 0.0,
             target_pressure: 0.0,
             current_pressure: 0.0,
             amp_env: 0.0,
+            mute_cavity: crate::bowed_string::BodyResonatorMode::new(
+                2150.0,
+                3.2,
+                0.65,
+                sample_rate.max(8000),
+            ),
             stereo_buf: [0.0; 512],
             stereo_pos: 0,
         }
+    }
+
+    /// Set horn mute and configure the secondary acoustic mute-cavity resonator.
+    pub fn set_mute(&mut self, mute: HornMuteType) {
+        self.brass.set_mute(mute);
+        let sr = self.brass.sample_rate.max(8000);
+        self.mute_cavity = match mute {
+            HornMuteType::Straight => {
+                crate::bowed_string::BodyResonatorMode::new(2150.0, 3.2, 0.65, sr)
+            }
+            HornMuteType::Harmon => {
+                crate::bowed_string::BodyResonatorMode::new(1680.0, 5.5, 0.90, sr)
+            }
+            HornMuteType::Cup => crate::bowed_string::BodyResonatorMode::new(820.0, 1.4, 0.45, sr),
+            HornMuteType::Open => crate::bowed_string::BodyResonatorMode::new(2150.0, 3.2, 0.0, sr),
+        };
+    }
+
+    /// Switch brass instrument geometry without overwriting the current playing pitch.
+    pub fn set_instrument_preserving_pitch(&mut self, inst: BrassInstrumentType) {
+        self.brass.instrument = inst;
+        self.brass.horn.set_preset(inst.horn_preset());
     }
 }
 
@@ -544,8 +607,11 @@ impl AudioNode for WaveguideBrassNode {
                 }
                 if !self.gate && self.amp_env < 1e-3 {
                     self.brass.reset();
+                    self.mute_cavity.reset();
                 }
                 let freq = ctx.note_to_hz(note as i32);
+                self.base_freq_hz = freq;
+                self.vibrato_onset_env = 0.0;
                 self.brass.set_frequency(freq);
                 self.target_pressure = (0.55 + vel * 0.60).clamp(0.0, 1.25);
                 self.active_note = Some(note);
@@ -571,6 +637,15 @@ impl AudioNode for WaveguideBrassNode {
             NodeEvent::SetParam { id: 3, value } => {
                 self.brass.set_brassiness(value);
             }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.set_mute(HornMuteType::from_param(value));
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.set_instrument_preserving_pitch(BrassInstrumentType::from_param(value));
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.vibrato_depth = value.clamp(0.0, 1.5);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -587,10 +662,17 @@ impl AudioNode for WaveguideBrassNode {
             return;
         }
 
-        let sr = ctx.sample_rate.max(8000) as f32;
-        self.brass.sample_rate = ctx.sample_rate.max(8000);
-        let atk_coeff = 1.0 - (-1.0 / (0.010 * sr)).exp();
+        let sr_u32 = ctx.sample_rate.max(8000);
+        let sr = sr_u32 as f32;
+        if self.brass.sample_rate != sr_u32 {
+            self.brass.sample_rate = sr_u32;
+            self.mute_cavity.recalculate(sr_u32);
+        }
+        let atk_sec = self.brass.instrument.nominal_attack_sec();
+        let atk_coeff = 1.0 - (-1.0 / (atk_sec * sr)).exp();
         let rel_coeff = 1.0 - (-1.0 / (0.055 * sr)).exp();
+        let vib_onset_step = 1.0 / (0.22 * sr);
+        let has_mute = self.brass.horn.mute_type != HornMuteType::Open;
 
         let tap_l = ((0.0043 * sr) as usize).clamp(16, 511);
         let tap_r = ((0.0071 * sr) as usize).clamp(24, 511);
@@ -601,12 +683,28 @@ impl AudioNode for WaveguideBrassNode {
             self.amp_env += (env_target - self.amp_env) * coeff;
             self.brass.blowing_pressure = self.current_pressure;
 
+            if self.vibrato_depth > 0.0 {
+                if self.gate {
+                    self.vibrato_onset_env = (self.vibrato_onset_env + vib_onset_step).min(1.0);
+                } else {
+                    self.vibrato_onset_env =
+                        (self.vibrato_onset_env - vib_onset_step * 4.0).max(0.0);
+                }
+                self.vibrato_phase = (self.vibrato_phase + 2.0 * PI * 5.4 / sr) % (2.0 * PI);
+                let vib = self.vibrato_phase.sin() * self.vibrato_depth * self.vibrato_onset_env;
+                self.brass.frequency_hz =
+                    (self.base_freq_hz * 2.0f32.powf(vib / 12.0)).clamp(20.0, sr * 0.45);
+            }
+
             let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
                 input[0][i]
             } else {
                 0.0
             };
-            let mono = self.brass.process_sample(excitation) * self.amp_env;
+            let mut mono = self.brass.process_sample(excitation) * self.amp_env;
+            if has_mute {
+                mono = (mono * 0.80 + self.mute_cavity.step(mono) * 0.42).clamp(-1.0, 1.0);
+            }
             self.stereo_buf[self.stereo_pos] = mono;
             let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
             let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];
@@ -846,5 +944,94 @@ mod tests {
             ff_cuivre > pp_cuivre,
             "forte cuivré brassiness should bloom over piano: pp={pp_cuivre:.5}, ff={ff_cuivre:.5}"
         );
+    }
+
+    #[test]
+    fn test_sprint33_all_four_brass_instruments_mutes_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        for (inst, note) in [
+            (BrassInstrumentType::Trumpet, 60),
+            (BrassInstrumentType::FrenchHorn, 53),
+            (BrassInstrumentType::Trombone, 46),
+            (BrassInstrumentType::Tuba, 34),
+        ] {
+            let mut node = WaveguideBrassNode::new_with_instrument(sr, inst);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut sum_l = 0.0f64;
+            let mut peak = 0.0f32;
+            let mut n = 0usize;
+            {
+                let _guard = AllocGuard::new();
+                node.handle_event(&NodeEvent::SetParam { id: 6, value: 0.25 }, &ctx);
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.85,
+                    },
+                    &ctx,
+                );
+                for blk in 0..160 {
+                    node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                    for &s in &l {
+                        assert!(s.is_finite() && s.abs() <= 1.0);
+                        peak = peak.max(s.abs());
+                        if blk >= 64 {
+                            sum_l += s as f64;
+                            n += 1;
+                        }
+                    }
+                }
+            }
+            let dc = (sum_l / n as f64).abs();
+            assert!(peak > 0.02, "{inst:?} too quiet: peak={peak}");
+            assert!(dc < 0.002, "{inst:?} DC too high: dc={dc}");
+        }
+
+        // Verify all 3 mutes differ measurably from Open
+        fn render_mute(mute_id: f32) -> Vec<f32> {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node =
+                WaveguideBrassNode::new_with_instrument(sr, BrassInstrumentType::Trumpet);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(32 * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 4,
+                    value: mute_id,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 60,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..32 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out.extend_from_slice(&l);
+            }
+            out
+        }
+        let open = render_mute(0.0);
+        for (id, label) in [(1.0, "Straight"), (2.0, "Harmon"), (3.0, "Cup")] {
+            let muted = render_mute(id);
+            let diff = open
+                .iter()
+                .zip(muted.iter())
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                diff > 0.01,
+                "{label} mute should differ measurably from Open, got {diff}"
+            );
+        }
     }
 }
