@@ -1346,3 +1346,88 @@ fn sprint49_mixer_routing_cycle_prevention_and_sidechain_gr_estimator() {
     let gr = crate::session_graph::estimate_sidechain_gr_db(1.0, -18.0, 4.0);
     assert!((gr - (-13.5)).abs() < 1e-3, "expected -13.5 dB, got {gr}");
 }
+
+#[test]
+fn sprint51_preset_browser_tags_favorites_persistence_and_ab_compare() {
+    use crate::preset_catalog::{
+        builtin_presets, filter_presets, AbSlot, ChainAbCompare, PresetFavoritesStore,
+        PresetFilterQuery,
+    };
+    use summoner_project::schema::NodeConfig;
+
+    let presets = builtin_presets();
+    assert!(presets.len() >= 18);
+
+    let mut q = PresetFilterQuery::default();
+    q.toggle_tag("acoustic");
+    q.toggle_tag("keys");
+    let empty_favs = std::collections::BTreeSet::new();
+    let ak = filter_presets(&presets, &q, &empty_favs);
+    assert!(!ak.is_empty());
+    assert!(ak
+        .iter()
+        .all(|e| e.tags.iter().any(|t| t == "acoustic") && e.tags.iter().any(|t| t == "keys")));
+
+    q.clear();
+    q.toggle_tag("microtonal");
+    let micro = filter_presets(&presets, &q, &empty_favs);
+    assert!(micro.len() >= 2);
+
+    q.clear();
+    q.search = "steinway".to_string();
+    let hit = filter_presets(&presets, &q, &empty_favs);
+    assert_eq!(hit.len(), 1);
+    assert_eq!(hit[0].id, "builtin:grand_steinway_d");
+
+    // Favorites TOML roundtrip in temp dir (never touches real user home!)
+    let tmp_path = std::env::temp_dir().join(format!(
+        "summoner_sprint51_favs_{}.toml",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let mut store = PresetFavoritesStore::default();
+    assert!(store.toggle("builtin:grand_steinway_d"));
+    assert!(store.is_favorite("builtin:grand_steinway_d"));
+    store.save_to_path(&tmp_path).expect("save favorites");
+    let reloaded = PresetFavoritesStore::load_from_path(&tmp_path);
+    assert_eq!(reloaded, store);
+    let _ = std::fs::remove_file(&tmp_path);
+
+    let mut fav_q = PresetFilterQuery {
+        favorites_only: true,
+        ..Default::default()
+    };
+    let fav_only = filter_presets(&presets, &fav_q, &reloaded.favorite_ids);
+    assert_eq!(fav_only.len(), 1);
+    assert_eq!(fav_only[0].id, "builtin:grand_steinway_d");
+    fav_q.clear();
+    assert!(!fav_q.is_active());
+
+    // ChainAbCompare toggle & copy
+    let a_nodes = vec![NodeConfig {
+        kind: "ConcertGrandPiano".to_string(),
+        params: Default::default(),
+        plugin_state: None,
+    }];
+    let b_nodes = vec![NodeConfig {
+        kind: "Violin".to_string(),
+        params: Default::default(),
+        plugin_state: None,
+    }];
+    let mut ab = ChainAbCompare::default();
+    assert_eq!(ab.active, AbSlot::A);
+    ab.ensure_a_captured(&a_nodes);
+    let switched_to_b = ab.toggle(&a_nodes).expect("toggle to B");
+    assert_eq!(ab.active, AbSlot::B);
+    assert_eq!(switched_to_b, a_nodes);
+    let back_to_a = ab.toggle(&b_nodes).expect("toggle back to A");
+    assert_eq!(ab.active, AbSlot::A);
+    assert_eq!(back_to_a, a_nodes);
+    let to_b_again = ab.toggle(&a_nodes).expect("toggle to B again");
+    assert_eq!(to_b_again, b_nodes);
+    ab.copy_active_to_other(&b_nodes);
+    assert_eq!(ab.slot_a.as_deref(), Some(b_nodes.as_slice()));
+    assert_eq!(ab.slot_b.as_deref(), Some(b_nodes.as_slice()));
+}

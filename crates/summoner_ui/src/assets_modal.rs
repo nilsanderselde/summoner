@@ -19,6 +19,10 @@ pub struct AssetsModalState {
     pub cached_packs: Option<Vec<PackSummary>>,
     pub status_line: String,
     pub last_mounts_len: usize,
+    pub pack_search: String,
+    pub pack_tag_filter: String,
+    pub pack_favorites_only: bool,
+    pub favorites: Option<crate::preset_catalog::PresetFavoritesStore>,
 }
 
 /// Render the Sample Packs & Assets manager modal when `open` is true.
@@ -301,6 +305,43 @@ pub fn show(
                 }
             }
 
+            if state.favorites.is_none() {
+                state.favorites =
+                    Some(crate::preset_catalog::PresetFavoritesStore::load_from_path(
+                        &crate::preset_catalog::PresetFavoritesStore::default_path(),
+                    ));
+            }
+            let mut favs_dirty = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.pack_search)
+                        .hint_text("Search packs / presets...")
+                        .desired_width(170.0),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.pack_tag_filter)
+                        .hint_text("Tag...")
+                        .desired_width(90.0),
+                );
+                let fav_btn = egui::Button::new(RichText::new("★ Favs").small().color(
+                    if state.pack_favorites_only {
+                        pal.on_accent
+                    } else {
+                        pal.mute_amber
+                    },
+                ))
+                .fill(if state.pack_favorites_only {
+                    pal.mute_amber
+                } else {
+                    pal.surface
+                });
+                if ui.add(fav_btn).clicked() {
+                    state.pack_favorites_only = !state.pack_favorites_only;
+                }
+            });
+            let search_lc = state.pack_search.trim().to_lowercase();
+            let tag_lc = state.pack_tag_filter.trim().to_lowercase();
+
             let packs = state.cached_packs.clone().unwrap_or_default();
             egui::ScrollArea::vertical()
                 .id_source("spack_browser_scroll")
@@ -328,7 +369,43 @@ pub fn show(
                                 .show(ui, |ui| {
                                     for uri in pack.preset_uris.iter().chain(pack.sfz_uris.iter()) {
                                         let leaf = uri.rsplit('/').next().unwrap_or(uri.as_str());
+                                        let hay = format!("{} {} {}", pack.id, pack.name, uri)
+                                            .to_lowercase();
+                                        if !search_lc.is_empty() && !hay.contains(&search_lc) {
+                                            continue;
+                                        }
+                                        if !tag_lc.is_empty() && !hay.contains(&tag_lc) {
+                                            continue;
+                                        }
+                                        let is_fav = state
+                                            .favorites
+                                            .as_ref()
+                                            .is_some_and(|f| f.is_favorite(uri));
+                                        if state.pack_favorites_only && !is_fav {
+                                            continue;
+                                        }
                                         ui.horizontal(|ui| {
+                                            let star = if is_fav { "★" } else { "☆" };
+                                            let star_col = if is_fav {
+                                                pal.mute_amber
+                                            } else {
+                                                pal.text_muted
+                                            };
+                                            if ui
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new(star).color(star_col),
+                                                    )
+                                                    .frame(false),
+                                                )
+                                                .on_hover_text("Toggle favorite preset")
+                                                .clicked()
+                                            {
+                                                if let Some(ref mut f) = state.favorites {
+                                                    f.toggle(uri);
+                                                    favs_dirty = true;
+                                                }
+                                            }
                                             ui.label(RichText::new(leaf).small().color(pal.text));
                                             if let Some(tid) = selected_track_id {
                                                 if ui.small_button("Load on Track").clicked() {
@@ -344,6 +421,11 @@ pub fn show(
                                     }
                                     for uri in pack.sample_uris.iter().take(32) {
                                         let leaf = uri.rsplit('/').next().unwrap_or(uri.as_str());
+                                        if !search_lc.is_empty()
+                                            && !leaf.to_lowercase().contains(&search_lc)
+                                        {
+                                            continue;
+                                        }
                                         ui.horizontal(|ui| {
                                             ui.label(
                                                 RichText::new(leaf).small().color(pal.text_muted),
@@ -365,6 +447,12 @@ pub fn show(
                         }
                     }
                 });
+            if favs_dirty {
+                if let Some(ref f) = state.favorites {
+                    let _ = f
+                        .save_to_path(&crate::preset_catalog::PresetFavoritesStore::default_path());
+                }
+            }
 
             if !state.status_line.is_empty() {
                 ui.separator();

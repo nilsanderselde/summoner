@@ -135,18 +135,31 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             println!("}}");
         }
         "bake-presets" => {
-            let preset_dir_str = args.get(2).map(|s| s.as_str()).unwrap_or("local/presets");
-            let dir_path = Path::new(preset_dir_str);
-            println!("Baking presets in directory '{}'...", preset_dir_str);
+            let opts = parse_bake_presets_args(args);
+            let fav_ids = load_bake_favorite_ids(opts.favorites_file.as_deref());
+            let dir_path = Path::new(&opts.dir);
+            println!("Baking presets in directory '{}'...", opts.dir);
             let mut count = 0;
             if dir_path.is_dir() {
                 if let Ok(entries) = fs::read_dir(dir_path) {
                     for entry in entries.flatten() {
                         let path = entry.path();
                         if path.extension().and_then(|e| e.to_str()) == Some("toml") {
-                            let wav_out = path.with_extension("wav");
                             let content = fs::read_to_string(&path).unwrap_or_default();
+                            let stem = path
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or_default();
+                            if !bake_preset_matches_filters(&content, stem, &opts, &fav_ids) {
+                                continue;
+                            }
+                            let wav_out = path.with_extension("wav");
                             let proj = parse_project_toml(&content)
+                                .or_else(|_| {
+                                    summoner_project::preset::DevicePreset::load_preset(&path)
+                                        .map(project_from_device_preset)
+                                        .map_err(|e| e.to_string())
+                                })
                                 .unwrap_or_else(|_| create_default_project("Baked Preset"));
                             let sr = proj.transport.sample_rate.max(8000) as usize;
                             if summoner_engine::audio_engine::render_project_to_wav(
@@ -1154,4 +1167,180 @@ mod tests {
         assert_eq!(reparsed.tracks[0].audio_clips.len(), 2);
         assert_eq!(reparsed.tracks[0].arranger_lanes.len(), 2);
     }
+
+    #[test]
+    fn sprint51_bake_presets_filter_and_args_roundtrip() {
+        let args: Vec<String> = vec![
+            "summon",
+            "bake-presets",
+            "my_presets",
+            "--tag",
+            "acoustic",
+            "--favorites-only",
+            "--favorites-file",
+            "favs.toml",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let opts = parse_bake_presets_args(&args);
+        assert_eq!(opts.dir, "my_presets");
+        assert_eq!(opts.tag.as_deref(), Some("acoustic"));
+        assert!(opts.favorites_only);
+        assert_eq!(opts.favorites_file.as_deref(), Some("favs.toml"));
+
+        let mut favs = std::collections::BTreeSet::new();
+        favs.insert("grand_warm".to_string());
+        let preset = summoner_project::preset::DevicePreset {
+            tags: vec!["acoustic".to_string(), "keys".to_string()],
+            ..summoner_project::preset::DevicePreset::new("Grand Warm", "ConcertGrandPiano")
+        };
+        let toml_str = "name = \"Grand Warm\"\ndevice_kind = \"ConcertGrandPiano\"\ntags = [\"acoustic\", \"keys\"]\n";
+        assert!(bake_preset_matches_filters(
+            toml_str,
+            "grand_warm",
+            &opts,
+            &favs
+        ));
+        assert!(!bake_preset_matches_filters(
+            toml_str,
+            "other_preset",
+            &opts,
+            &favs
+        ));
+
+        let proj = project_from_device_preset(preset);
+        assert_eq!(proj.tracks[0].nodes[0].kind, "ConcertGrandPiano");
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BakePresetsOpts {
+    pub dir: String,
+    pub tag: Option<String>,
+    pub favorites_only: bool,
+    pub favorites_file: Option<String>,
+}
+
+pub(crate) fn parse_bake_presets_args(args: &[String]) -> BakePresetsOpts {
+    let mut dir = "local/presets".to_string();
+    let mut tag = None;
+    let mut favorites_only = false;
+    let mut favorites_file = None;
+    let mut i = 2usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--tag" => {
+                if let Some(v) = args.get(i + 1) {
+                    tag = Some(v.to_string());
+                    i += 1;
+                }
+            }
+            "--favorites-only" => favorites_only = true,
+            "--favorites-file" => {
+                if let Some(v) = args.get(i + 1) {
+                    favorites_file = Some(v.to_string());
+                    i += 1;
+                }
+            }
+            s if s.starts_with("--tag=") => tag = Some(s["--tag=".len()..].to_string()),
+            s if s.starts_with("--favorites-file=") => {
+                favorites_file = Some(s["--favorites-file=".len()..].to_string())
+            }
+            s if !s.starts_with('-') && i == 2 => dir = s.to_string(),
+            _ => {}
+        }
+        i += 1;
+    }
+    BakePresetsOpts {
+        dir,
+        tag,
+        favorites_only,
+        favorites_file,
+    }
+}
+
+fn load_bake_favorite_ids(override_path: Option<&str>) -> std::collections::BTreeSet<String> {
+    let path = if let Some(p) = override_path {
+        std::path::PathBuf::from(p)
+    } else if let Ok(env_p) = std::env::var("SUMMONER_PRESETS_FAVORITES") {
+        let trimmed = env_p.trim();
+        if !trimmed.is_empty() {
+            std::path::PathBuf::from(trimmed)
+        } else {
+            default_bake_favorites_path()
+        }
+    } else {
+        default_bake_favorites_path()
+    };
+    let mut ids = std::collections::BTreeSet::new();
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return ids;
+    };
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') || trimmed.is_empty() || trimmed.starts_with("favorite_ids") {
+            continue;
+        }
+        if let Some(s) = trimmed
+            .trim_end_matches(',')
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+        {
+            let unescaped = s.replace("\\\"", "\"").replace("\\\\", "\\");
+            if !unescaped.is_empty() {
+                ids.insert(unescaped);
+            }
+        }
+    }
+    ids
+}
+
+fn default_bake_favorites_path() -> std::path::PathBuf {
+    if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        std::path::PathBuf::from(home)
+            .join(".summoner")
+            .join("preset_favorites.toml")
+    } else {
+        std::path::PathBuf::from("local").join("preset_favorites.toml")
+    }
+}
+
+pub(crate) fn bake_preset_matches_filters(
+    content: &str,
+    stem: &str,
+    opts: &BakePresetsOpts,
+    fav_ids: &std::collections::BTreeSet<String>,
+) -> bool {
+    if opts.favorites_only
+        && !fav_ids.iter().any(|id| {
+            id == stem
+                || id.ends_with(&format!(":{stem}"))
+                || id.ends_with(&format!("/{stem}.preset.toml"))
+        })
+    {
+        return false;
+    }
+    if let Some(ref req_tag) = opts.tag {
+        let req_lc = req_tag.trim().to_lowercase();
+        if !req_lc.is_empty() && !content.to_lowercase().contains(&req_lc) {
+            return false;
+        }
+    }
+    true
+}
+
+pub(crate) fn project_from_device_preset(
+    preset: summoner_project::preset::DevicePreset,
+) -> summoner_project::schema::ProjectConfig {
+    let mut proj = create_default_project(&preset.name);
+    if let Some(track) = proj.tracks.first_mut() {
+        track.name = preset.name;
+        track.nodes = vec![summoner_project::schema::NodeConfig {
+            kind: preset.device_kind,
+            params: preset.params,
+            plugin_state: None,
+        }];
+    }
+    proj
 }

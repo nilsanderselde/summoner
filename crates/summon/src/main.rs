@@ -58,7 +58,9 @@ pub(crate) fn print_usage() {
     println!("  summon diff [PROJECT_A] [PROJECT_B]");
     println!("  summon validate [PROJECT_PATH]");
     println!("  summon profile [PROJECT_PATH]");
-    println!("  summon bake-presets [PRESET_DIR]");
+    println!(
+        "  summon bake-presets [PRESET_DIR] [--tag TAG] [--favorites-only] [--favorites-file PATH]"
+    );
     println!("  summon normalize-project [PROJECT_PATH]");
     println!("  summon migrate [PROJECT_PATH]");
     println!("  summon export-stems [PROJECT_PATH] [OUTPUT_DIR] [--bit-depth 16|24] [--sample-rate HZ] [--frames N] [--normalize-lufs LUFS] [--dither none|tpdf|shaped] [--include-master]");

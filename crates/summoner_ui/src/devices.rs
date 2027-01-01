@@ -192,6 +192,19 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
         }
     });
 
+    // Snapshot nodes early for A/B compare & Preset Browser header buttons
+    let header_nodes = match target {
+        DeviceTarget::Track(tid) => session
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == tid)
+            .map(|t| t.nodes.clone())
+            .unwrap_or_default(),
+        DeviceTarget::Master => session.project.master_nodes.clone(),
+    };
+    let mut show_preset_browser = false;
+
     // Row 2 of header: Add Device + chain actions (never overlaps Row 1)
     ui.horizontal_wrapped(|ui| {
         let label = if *state.show_picker {
@@ -242,6 +255,8 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
                 }
             }
         }
+        show_preset_browser =
+            crate::preset_browser::draw_ab_and_browser_buttons(ui, session, target, &header_nodes);
         crate::plugin_ui::show_header_plugin_menu(ui, session, target);
         crate::node_graph_ui::show_package_menu(ui, session, target);
         if ui
@@ -346,6 +361,16 @@ pub fn show(ui: &mut Ui, session: &mut Session, state: DevicesState<'_>) -> Opti
             .unwrap_or_default(),
         DeviceTarget::Master => session.project.master_nodes.clone(),
     };
+
+    if show_preset_browser {
+        ui.add_space(4.0);
+        if let Some(a) =
+            crate::preset_browser::draw_preset_browser_drawer(ui, session, target, &nodes)
+        {
+            action = Some(a);
+        }
+        ui.add_space(4.0);
+    }
 
     // Signal flow breadcrumb
     let active_sc = match target {

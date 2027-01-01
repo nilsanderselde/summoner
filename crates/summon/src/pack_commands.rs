@@ -32,7 +32,7 @@ fn default_registry_path() -> PathBuf {
 
 fn print_pack_usage() {
     println!("Usage: summon pack <subcommand>");
-    println!("  summon pack list [--registry PATH]");
+    println!("  summon pack list [--registry PATH] [--tag TAG] [--search QUERY]");
     println!("  summon pack inspect <PACK_ID_OR_PATH>");
     println!("  summon pack verify <SPACK_PATH> [--blake3 HEX]");
     println!("  summon pack install <PACK_ID|--all> [--registry PATH] [--dir DIR]");
@@ -79,14 +79,52 @@ fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     None
 }
 
+fn pack_matches_filters(
+    id: &str,
+    name: &str,
+    extra_terms: &[String],
+    tag: Option<&str>,
+    search: Option<&str>,
+) -> bool {
+    let hay = format!("{} {} {}", id, name, extra_terms.join(" ")).to_lowercase();
+    if let Some(t) = tag.map(str::trim).filter(|s| !s.is_empty()) {
+        if !hay.contains(&t.to_lowercase()) {
+            return false;
+        }
+    }
+    if let Some(q) = search.map(str::trim).filter(|s| !s.is_empty()) {
+        if !hay.contains(&q.to_lowercase()) {
+            return false;
+        }
+    }
+    true
+}
+
 fn cmd_list(args: &[String]) {
+    let tag_filter = flag_value(args, "--tag");
+    let search_filter = flag_value(args, "--search");
     let resolver = LibraryResolver::with_default_search_paths();
     let mounted = resolver.mounted_packs();
-    println!("Installed / Mounted Packs ({}):", mounted.len());
-    if mounted.is_empty() {
-        println!("  (none found in SUMMONER_PACKS_DIR, local/packs, or OS user packs dir)");
+    let filtered_mounted: Vec<_> = mounted
+        .iter()
+        .filter(|pack| {
+            let mut terms = pack.preset_uris();
+            terms.extend(pack.sfz_uris());
+            terms.push(pack.manifest.description.clone());
+            pack_matches_filters(
+                &pack.manifest.id,
+                &pack.manifest.name,
+                &terms,
+                tag_filter,
+                search_filter,
+            )
+        })
+        .collect();
+    println!("Installed / Mounted Packs ({}):", filtered_mounted.len());
+    if filtered_mounted.is_empty() {
+        println!("  (none matching in SUMMONER_PACKS_DIR, local/packs, or OS user packs dir)");
     } else {
-        for pack in &mounted {
+        for pack in &filtered_mounted {
             let loc = match &pack.source {
                 PackSource::Archive(p) | PackSource::Directory(p) => p.display().to_string(),
             };
@@ -109,12 +147,26 @@ fn cmd_list(args: &[String]) {
     if reg_path.is_file() {
         match PackRegistry::load_from_path(&reg_path) {
             Ok(reg) => {
+                let filtered_reg: Vec<_> = reg
+                    .packs
+                    .iter()
+                    .filter(|entry| {
+                        let terms = vec![entry.description.clone(), entry.license_spdx.clone()];
+                        pack_matches_filters(
+                            &entry.id,
+                            &entry.name,
+                            &terms,
+                            tag_filter,
+                            search_filter,
+                        )
+                    })
+                    .collect();
                 println!(
                     "\nRegistry Catalog ({}, {} packs):",
                     reg_path.display(),
-                    reg.packs.len()
+                    filtered_reg.len()
                 );
-                for entry in &reg.packs {
+                for entry in &filtered_reg {
                     let status = if resolver.get_pack(&entry.id).is_some() {
                         "installed"
                     } else {
@@ -347,5 +399,36 @@ fn cmd_mounts() {
     println!("External Library Mounts ({}):", mounts.len());
     for (name, path) in mounts {
         println!("  lib://{}/  ->  {}", name, path.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pack_matches_filters;
+
+    #[test]
+    fn sprint51_pack_list_filter_helpers() {
+        let terms = vec!["acoustic grand piano sfz".to_string()];
+        assert!(pack_matches_filters(
+            "virtuosity-piano",
+            "Virtuosity Piano",
+            &terms,
+            Some("acoustic"),
+            Some("piano")
+        ));
+        assert!(!pack_matches_filters(
+            "virtuosity-piano",
+            "Virtuosity Piano",
+            &terms,
+            Some("synth"),
+            None
+        ));
+        assert!(pack_matches_filters(
+            "virtuosity-piano",
+            "Virtuosity Piano",
+            &terms,
+            None,
+            None
+        ));
     }
 }

@@ -11,6 +11,7 @@ pub mod catalog_music;
 pub mod catalog_params;
 pub mod command;
 pub mod patterns;
+pub mod preset_catalog;
 pub mod session;
 mod session_articulation;
 mod session_assets;
@@ -77,6 +78,8 @@ mod piano_roll;
 mod piano_roll_tools;
 #[cfg(feature = "gui")]
 mod plugin_ui;
+#[cfg(feature = "gui")]
+mod preset_browser;
 #[cfg(feature = "gui")]
 mod scope;
 #[cfg(feature = "gui")]

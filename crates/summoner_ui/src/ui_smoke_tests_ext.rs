@@ -271,6 +271,7 @@ fn sprint25_assets_modal_renders_cleanly_in_dark_and_light() {
             cached_packs: Some(Vec::new()),
             status_line: "Verified 0/1 asset(s) OK".to_string(),
             last_mounts_len: session.project.library_mounts.len(),
+            ..Default::default()
         };
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             crate::assets_modal::show(ctx, &mut open, &mut session, &mut state, Some(tid));
@@ -1149,5 +1150,83 @@ fn sprint49_mixer_routing_matrix_and_sidechain_patchbay_render_cleanly() {
             );
             assert!(!out.shapes.is_empty());
         }
+    }
+}
+
+#[test]
+fn sprint51_preset_browser_ab_compare_and_assets_filter_render_cleanly() {
+    let mut session = Session::new(starter_project(), None);
+    let tid = session.project.tracks[0].id;
+    let mut target_master = false;
+    let mut show_picker = false;
+    let mut search = String::new();
+    let mut filter = crate::catalog::DeviceBrowserFilter::All;
+    let mut new_param_names = std::collections::HashMap::new();
+    let mut chain_clipboard = None;
+    let mut midi_learn_target = None;
+
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, mode);
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::new("dev_show_preset_browser"), true);
+            d.insert_temp(
+                egui::Id::new("dev_preset_favorites_store"),
+                crate::preset_catalog::PresetFavoritesStore::default(),
+            );
+        });
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let _ = crate::devices::show(
+                        ui,
+                        &mut session,
+                        crate::devices::DevicesState {
+                            selected_track_id: Some(tid),
+                            target_master: &mut target_master,
+                            show_picker: &mut show_picker,
+                            search: &mut search,
+                            filter: &mut filter,
+                            new_param_names: &mut new_param_names,
+                            chain_clipboard: &mut chain_clipboard,
+                            midi_learn_target: &mut midi_learn_target,
+                        },
+                    );
+                });
+            },
+        );
+        assert!(!out.shapes.is_empty());
+
+        let mut assets_open = true;
+        let mut assets_state = crate::assets_modal::AssetsModalState {
+            favorites: Some(crate::preset_catalog::PresetFavoritesStore::default()),
+            ..Default::default()
+        };
+        let out_assets = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                crate::assets_modal::show(
+                    ctx,
+                    &mut assets_open,
+                    &mut session,
+                    &mut assets_state,
+                    Some(tid),
+                );
+            },
+        );
+        assert!(!out_assets.shapes.is_empty());
     }
 }
