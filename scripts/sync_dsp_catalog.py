@@ -46,10 +46,8 @@ HEADER = """// Summoner - Deterministic, Headless-First DAW
 
 def load_factory_registry() -> tuple[set[str], dict[str, str]]:
     txt = FACTORY_PATH.read_text(encoding="utf-8")
-    if FACTORY_EXTENDED_PATH.exists():
-        txt = txt + "\n" + FACTORY_EXTENDED_PATH.read_text(encoding="utf-8")
-    if FACTORY_EXTENDED_B_PATH.exists():
-        txt = txt + "\n" + FACTORY_EXTENDED_B_PATH.read_text(encoding="utf-8")
+    for ext_path in sorted(FACTORY_PATH.parent.glob("factory_extended*.rs")):
+        txt = txt + "\n" + ext_path.read_text(encoding="utf-8")
     canonicals: set[str] = set()
     known_names: dict[str, str] = {}
 

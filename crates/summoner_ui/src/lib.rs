@@ -31,6 +31,8 @@ mod session_tracks;
 #[cfg(feature = "gui")]
 mod app;
 #[cfg(feature = "gui")]
+mod app_actions;
+#[cfg(feature = "gui")]
 mod app_input;
 #[cfg(feature = "gui")]
 mod assets_modal;

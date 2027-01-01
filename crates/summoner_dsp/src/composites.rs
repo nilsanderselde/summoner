@@ -559,6 +559,8 @@ pub struct CyberpunkSubSynth {
     pub pitch_lfo: LFO,
     pub amp_env: EnvADSR,
     sub_lp: f32,
+    dc_x1: f32,
+    dc_y1: f32,
     room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
@@ -572,6 +574,8 @@ impl CyberpunkSubSynth {
             pitch_lfo: LFO::new(4.0, LfoShape::Sine),
             amp_env: EnvADSR::new(0.01, 0.4, 0.9, 0.4),
             sub_lp: 0.0,
+            dc_x1: 0.0,
+            dc_y1: 0.0,
             room: crate::stereo_room::StereoRoomDecorrelator::new(149, 257, 0.15, 0.07),
         }
     }
@@ -643,7 +647,13 @@ impl SignalProcessor for CyberpunkSubSynth {
             let folded = self.wavefolder.process_sample(lp);
 
             let a_env = self.amp_env.process_sample(ctx.sample_rate);
-            let out_sample = folded * a_env;
+            let raw_out = folded * a_env;
+            let sr = ctx.sample_rate.max(8000) as f32;
+            let dc_r = (1.0 - std::f32::consts::TAU * 16.0 / sr).clamp(0.990, 0.9995);
+            let dc_y = raw_out - self.dc_x1 + dc_r * self.dc_y1;
+            self.dc_x1 = raw_out;
+            self.dc_y1 = if dc_y.is_finite() { dc_y } else { 0.0 };
+            let out_sample = self.dc_y1;
 
             // Keep sub-bass (<160 Hz) strictly mono while decorrelating upper drive harmonics
             if outputs.len() >= 2 {
@@ -1381,5 +1391,77 @@ mod tests {
                 "{name} must emit non-zero stereo width, got side={side}"
             );
         }
+    }
+
+    #[test]
+    fn test_sprint34_cyberpunk_sub_synth_plus_ladder_dc_free_and_zero_alloc() {
+        let sr = 48_000u32;
+        let block = 256usize;
+        let ctx = ProcessContext::new(sr, 126.0, 0);
+        let mut sub = CyberpunkSubSynth::new(32.7);
+        let mut ladder = crate::filters::FilterLadder::new(550.0, 1.2);
+        let notes = [24u8, 31u8, 29u8];
+        let note_samples = (sr as usize) / 2;
+        let total_samples = note_samples * notes.len();
+        let total_blocks = total_samples / block;
+
+        let mut sub_l = [0.0f32; 256];
+        let mut sub_r = [0.0f32; 256];
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        let mut sum_sq = 0.0f64;
+        let mut sum_dc = 0.0f64;
+        let mut peak = 0.0f32;
+        let mut settled_count = 0usize;
+        let mut frame = 0usize;
+        let settle_start = sr as usize / 4;
+
+        let _guard = AllocGuard::new();
+        for b in 0..total_blocks {
+            let block_start = b * block;
+            if block_start % note_samples < block {
+                let note_idx = (block_start / note_samples).min(notes.len() - 1);
+                let on = summoner_core::node::NodeEvent::NoteOn {
+                    note: notes[note_idx],
+                    velocity: 0.9,
+                };
+                sub.handle_event(&on, &ctx);
+            }
+            sub_l.fill(0.0);
+            sub_r.fill(0.0);
+            out_l.fill(0.0);
+            out_r.fill(0.0);
+            sub.process_block(&[], &mut [&mut sub_l[..], &mut sub_r[..]], &ctx);
+            ladder.process_block(
+                &[&sub_l[..], &sub_r[..]],
+                &mut [&mut out_l[..], &mut out_r[..]],
+                &ctx,
+            );
+            for i in 0..block {
+                let s = 0.5 * (out_l[i] + out_r[i]);
+                assert!(out_l[i].is_finite() && out_r[i].is_finite());
+                peak = peak.max(out_l[i].abs()).max(out_r[i].abs());
+                sum_sq += (s as f64) * (s as f64);
+                if frame >= settle_start {
+                    sum_dc += s as f64;
+                    settled_count += 1;
+                }
+                frame += 1;
+            }
+        }
+        drop(_guard);
+
+        let rms = (sum_sq / frame.max(1) as f64).sqrt();
+        let dc = sum_dc / settled_count.max(1) as f64;
+        assert!(
+            rms > 0.04,
+            "expected audible CyberpunkSubSynth+FilterLadder RMS > 0.04, got {rms}"
+        );
+        assert!(peak <= 1.0, "expected peak <= 1.0, got {peak}");
+        assert!(
+            dc.abs() < 0.001,
+            "expected settled |DC| < 0.001, got {dc:.6}"
+        );
     }
 }

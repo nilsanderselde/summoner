@@ -1182,6 +1182,20 @@ fn default_gain() -> f32 {
 }
 
 /// Plugin state representation for project TOML session serialization (Step 510).
+fn serialize_sorted_f32_map<S>(map: &HashMap<String, f32>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    use serde::ser::SerializeMap;
+    let mut entries: Vec<(&String, &f32)> = map.iter().collect();
+    entries.sort_by(|a, b| a.0.cmp(b.0));
+    let mut ser_map = serializer.serialize_map(Some(entries.len()))?;
+    for (k, v) in entries {
+        ser_map.serialize_entry(k, v)?;
+    }
+    ser_map.end()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct PluginStateConfig {
     pub plugin_name: String,
@@ -1191,7 +1205,7 @@ pub struct PluginStateConfig {
     pub is_bypassed: bool,
     #[serde(default)]
     pub state_base64: String,
-    #[serde(default)]
+    #[serde(default, serialize_with = "serialize_sorted_f32_map")]
     pub parameters: HashMap<String, f32>,
 }
 
@@ -1199,7 +1213,7 @@ pub struct PluginStateConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct NodeConfig {
     pub kind: String,
-    #[serde(default)]
+    #[serde(default, serialize_with = "serialize_sorted_f32_map")]
     pub params: HashMap<String, f32>,
     #[serde(default)]
     pub plugin_state: Option<PluginStateConfig>,

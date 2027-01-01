@@ -15,9 +15,9 @@ use summoner_dsp::oscillators::{NoiseGen, OscPulse, OscSaw, OscSine, OscTriangle
 use summoner_dsp::traits::ProcessorNodeAdapter;
 use summoner_dsp::SamplerNode;
 use summoner_dsp::{
-    BitcrusherNode, DistortionNode, DistortionType, EffectChorus, EffectDelay, EffectFlanger,
-    EffectPhaser, EffectReverb, FilterBiquad, FrequencyShifter, GranularSynthNode, LimiterNode,
-    LufsMeterNode, MidSideNode, ParametricEqNode, PitchShifterNode, RingModulator, WavefolderNode,
+    BitcrusherNode, EffectChorus, EffectDelay, EffectFlanger, EffectPhaser, EffectReverb,
+    FilterBiquad, FrequencyShifter, GranularSynthNode, LimiterNode, LufsMeterNode, MidSideNode,
+    ParametricEqNode, PitchShifterNode, RingModulator, WavefolderNode,
 };
 use summoner_project::schema::{NodeConfig, ProjectConfig};
 
@@ -988,284 +988,6 @@ pub static NODE_REGISTRY: &[NodeRegistration] = &[
             Box::new(ProcessorNodeAdapter::new(node))
         },
     },
-    NodeRegistration {
-        canonical: "TapeSaturationNode",
-        aliases: &["TapeSaturation"],
-        create: |config, sample_rate| {
-            let params = &config.params;
-            let drive = *params.get("drive").unwrap_or(&2.0);
-            let saturation = *params
-                .get("saturation")
-                .or_else(|| params.get("warmth"))
-                .unwrap_or(&0.5);
-            let mut node = summoner_dsp::TapeSaturationNode::new(drive, saturation);
-            if let Some(&wf) = params.get("wow_flutter").or_else(|| params.get("flutter")) {
-                if wf.is_finite() {
-                    node.wow_flutter = wf.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&h) = params.get("hysteresis") {
-                if h.is_finite() {
-                    node.hysteresis = h.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&spd) = params.get("speed") {
-                if spd >= 25.0 {
-                    node.set_speed(summoner_dsp::TapeSpeed::Ips30);
-                } else if spd <= 10.0 {
-                    node.set_speed(summoner_dsp::TapeSpeed::Ips7_5);
-                } else {
-                    node.set_speed(summoner_dsp::TapeSpeed::Ips15);
-                }
-            }
-            if let Some(&bias) = params.get("bias") {
-                if bias.is_finite() {
-                    node.bias = bias.clamp(-1.0, 1.0);
-                }
-            }
-            if let Some(&hb) = params.get("head_bump") {
-                if hb.is_finite() {
-                    node.head_bump = hb.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
-                if mix.is_finite() {
-                    node.dry_wet = mix.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&tone) = params.get("tone") {
-                if tone.is_finite() {
-                    node.tone = tone.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&gain) = params.get("output_gain") {
-                if gain.is_finite() {
-                    node.output_gain = gain.clamp(0.0, 2.0);
-                }
-            }
-            node.set_sample_rate(sample_rate as f32);
-            Box::new(ProcessorNodeAdapter::new(node))
-        },
-    },
-    NodeRegistration {
-        canonical: "TubeSaturationNode",
-        aliases: &["TubeSaturation"],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            let drive = *params.get("drive").unwrap_or(&2.5);
-            let bias = *params
-                .get("bias")
-                .or_else(|| params.get("bias_voltage_v"))
-                .unwrap_or(&-1.85);
-            let mut node = summoner_dsp::TubeSaturationNode::new(drive, bias);
-            if let Some(&topo) = params.get("topology") {
-                match topo.round() as i32 {
-                    0 => node.topology = summoner_dsp::TubeTopology::Triode12AX7,
-                    1 => node.topology = summoner_dsp::TubeTopology::PentodeEL34,
-                    2 => node.topology = summoner_dsp::TubeTopology::BeamTetrode6L6,
-                    _ => node.topology = summoner_dsp::TubeTopology::CleanModern,
-                }
-            }
-            if let Some(&plate) = params
-                .get("plate_voltage")
-                .or_else(|| params.get("plate_voltage_v"))
-            {
-                node.plate_voltage_v = plate;
-            }
-            if let Some(&sag) = params.get("sag_compression") {
-                node.sag_compression = sag;
-            }
-            if let Some(&asym) = params.get("asymmetry") {
-                node.asymmetry = asym;
-            }
-            if let Some(&warmth) = params.get("warmth") {
-                node.warmth = warmth;
-            }
-            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
-                if mix.is_finite() {
-                    node.dry_wet = mix.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&gain) = params.get("output_gain") {
-                if gain.is_finite() {
-                    node.output_gain = gain.clamp(0.0, 2.0);
-                }
-            }
-            Box::new(ProcessorNodeAdapter::new(node))
-        },
-    },
-    NodeRegistration {
-        canonical: "ConsoleEmulationNode",
-        aliases: &["ConsoleEmulation"],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            let mode = summoner_dsp::ConsoleMode::from_f32(*params.get("mode").unwrap_or(&0.0));
-            let drive = *params.get("drive").unwrap_or(&1.5);
-            let mut node = summoner_dsp::ConsoleEmulationNode::new(mode, drive);
-            if let Some(&warmth) = params.get("warmth") {
-                if warmth.is_finite() {
-                    node.warmth = warmth.clamp(0.0, 1.0);
-                    node.update_filters();
-                }
-            }
-            if let Some(&iron) = params
-                .get("transformer_iron")
-                .or_else(|| params.get("iron"))
-            {
-                node.transformer_iron = iron;
-            }
-            if let Some(&crosstalk) = params.get("crosstalk") {
-                node.crosstalk = crosstalk;
-            }
-            if let Some(&mix) = params.get("mix").or_else(|| params.get("dry_wet")) {
-                if mix.is_finite() {
-                    node.dry_wet = mix.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&gain) = params.get("output_gain") {
-                if gain.is_finite() {
-                    node.output_gain = gain.clamp(0.0, 2.0);
-                }
-            }
-            Box::new(ProcessorNodeAdapter::new(node))
-        },
-    },
-    NodeRegistration {
-        canonical: "DistortionNode",
-        aliases: &[],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            let mut node = DistortionNode::new(
-                DistortionType::SoftClipping,
-                *params.get("drive").unwrap_or(&2.0),
-            );
-            if let Some(&v) = params.get("mix").or_else(|| params.get("dry_wet")) {
-                if v.is_finite() {
-                    node.mix = v.clamp(0.0, 1.0);
-                }
-            }
-            if let Some(&v) = params.get("tone") {
-                if v.is_finite() {
-                    node.tone = v.clamp(0.1, 1.0);
-                }
-            }
-            if let Some(&v) = params.get("bit_depth") {
-                if v.is_finite() {
-                    node.bit_depth = v.round().clamp(1.0, 16.0) as u8;
-                }
-            }
-            if let Some(&v) = params
-                .get("sample_reduction")
-                .or_else(|| params.get("sample_rate_reduction"))
-            {
-                if v.is_finite() {
-                    node.sample_reduction = v.round().clamp(1.0, 32.0) as u32;
-                }
-            }
-            Box::new(ProcessorNodeAdapter::new(node))
-        },
-    },
-    NodeRegistration {
-        canonical: "NoiseGateNode",
-        aliases: &["NoiseGate"],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(
-                summoner_dsp::NoiseGateNode::with_params(
-                    *params
-                        .get("threshold")
-                        .or_else(|| params.get("threshold_db"))
-                        .unwrap_or(&-40.0),
-                    *params.get("ratio").unwrap_or(&4.0),
-                    *params
-                        .get("attack")
-                        .or_else(|| params.get("attack_ms"))
-                        .unwrap_or(&5.0),
-                    *params
-                        .get("release")
-                        .or_else(|| params.get("release_ms"))
-                        .unwrap_or(&100.0),
-                ),
-            ))
-        },
-    },
-    NodeRegistration {
-        canonical: "DeesserNode",
-        aliases: &["Deesser"],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            let mut ds = summoner_dsp::DeesserNode::new();
-            if let Some(&v) = params.get("frequency").or_else(|| params.get("freq")) {
-                if v.is_finite() {
-                    ds.frequency = v.clamp(1500.0, 16000.0);
-                }
-            }
-            if let Some(&v) = params
-                .get("threshold")
-                .or_else(|| params.get("threshold_db"))
-            {
-                if v.is_finite() {
-                    ds.threshold_db = v.clamp(-60.0, 0.0);
-                }
-            }
-            if let Some(&v) = params.get("ratio") {
-                if v.is_finite() {
-                    ds.ratio = v.clamp(1.0, 20.0);
-                }
-            }
-            if let Some(&v) = params.get("attack").or_else(|| params.get("attack_ms")) {
-                if v.is_finite() {
-                    ds.attack = (v * 0.001).max(0.0001);
-                }
-            }
-            if let Some(&v) = params.get("release").or_else(|| params.get("release_ms")) {
-                if v.is_finite() {
-                    ds.release = (v * 0.001).max(0.001);
-                }
-            }
-            Box::new(ProcessorNodeAdapter::new(ds))
-        },
-    },
-    NodeRegistration {
-        canonical: "HarmonicExciterNode",
-        aliases: &["HarmonicExciter"],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            let mut ex = summoner_dsp::HarmonicExciterNode::new();
-            if let Some(&v) = params.get("frequency").or_else(|| params.get("freq")) {
-                if v.is_finite() {
-                    ex.frequency = v.clamp(500.0, 16000.0);
-                }
-            }
-            if let Some(&v) = params.get("drive") {
-                if v.is_finite() {
-                    ex.drive = v.clamp(0.1, 10.0);
-                }
-            }
-            if let Some(&v) = params
-                .get("blend")
-                .or_else(|| params.get("mix"))
-                .or_else(|| params.get("dry_wet"))
-            {
-                if v.is_finite() {
-                    ex.blend = v.clamp(0.0, 1.0);
-                }
-            }
-            Box::new(ProcessorNodeAdapter::new(ex))
-        },
-    },
-    NodeRegistration {
-        canonical: "NamAmpNode",
-        aliases: &["NamAmp"],
-        create: |config, _sample_rate| {
-            let params = &config.params;
-            Box::new(ProcessorNodeAdapter::new(summoner_dsp::NamAmpNode::new(
-                *params.get("drive").unwrap_or(&1.5),
-                *params.get("output_gain").unwrap_or(&1.0),
-                *params.get("gate_threshold").unwrap_or(&-60.0),
-            )))
-        },
-    },
 ];
 
 pub struct NodeFactory;
@@ -1276,12 +998,16 @@ impl NodeFactory {
         let mut kinds = Vec::with_capacity(
             NODE_REGISTRY.len()
                 + super::factory_extended::EXTENDED_NODE_REGISTRY.len()
-                + super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.len(),
+                + super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.len()
+                + super::factory_extended_c::EXTENDED_NODE_REGISTRY_C.len()
+                + super::factory_extended_d::EXTENDED_NODE_REGISTRY_D.len(),
         );
         for reg in NODE_REGISTRY
             .iter()
             .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
             .chain(super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.iter())
+            .chain(super::factory_extended_c::EXTENDED_NODE_REGISTRY_C.iter())
+            .chain(super::factory_extended_d::EXTENDED_NODE_REGISTRY_D.iter())
         {
             if !kinds.contains(&reg.canonical) {
                 kinds.push(reg.canonical);
@@ -1296,6 +1022,8 @@ impl NodeFactory {
             .iter()
             .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
             .chain(super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.iter())
+            .chain(super::factory_extended_c::EXTENDED_NODE_REGISTRY_C.iter())
+            .chain(super::factory_extended_d::EXTENDED_NODE_REGISTRY_D.iter())
         {
             if reg.canonical == kind || reg.aliases.contains(&kind) {
                 return Some(reg.canonical);
@@ -1329,6 +1057,8 @@ impl NodeFactory {
             .iter()
             .chain(super::factory_extended::EXTENDED_NODE_REGISTRY.iter())
             .chain(super::factory_extended_b::EXTENDED_NODE_REGISTRY_B.iter())
+            .chain(super::factory_extended_c::EXTENDED_NODE_REGISTRY_C.iter())
+            .chain(super::factory_extended_d::EXTENDED_NODE_REGISTRY_D.iter())
             .find(|r| r.canonical == canonical)?;
         Some((reg.create)(config, sample_rate))
     }

@@ -11,6 +11,8 @@ mod catalog_aliases_b;
 mod factory;
 mod factory_extended;
 mod factory_extended_b;
+mod factory_extended_c;
+mod factory_extended_d;
 mod pdc;
 mod runner;
 mod sampler_loader;

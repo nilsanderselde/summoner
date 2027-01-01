@@ -432,4 +432,55 @@ mod tests {
             "Synth Bass (Flattened) (Bounced) (Bounced)"
         );
     }
+
+    #[test]
+    fn test_sprint34_node_params_toml_serialization_is_deterministic() {
+        let keys = [
+            "zeta", "alpha", "mu", "beta", "omega", "delta", "gamma", "epsilon",
+        ];
+        for iter in 0..10usize {
+            let mut params_a = std::collections::HashMap::new();
+            let mut params_b = std::collections::HashMap::new();
+            for i in 0..keys.len() {
+                let idx_a = (i + iter) % keys.len();
+                let idx_b = (keys.len() - 1 - i + iter) % keys.len();
+                params_a.insert(keys[idx_a].to_string(), (idx_a + 1) as f32 * 0.125);
+                params_b.insert(keys[idx_b].to_string(), (idx_b + 1) as f32 * 0.125);
+            }
+            let mut proj_a = ProjectConfig {
+                tracks: vec![TrackConfig {
+                    id: 1,
+                    name: "Lead".to_string(),
+                    nodes: vec![NodeConfig {
+                        kind: "FilterLadder".to_string(),
+                        params: params_a,
+                        plugin_state: None,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let mut proj_b = ProjectConfig {
+                tracks: vec![TrackConfig {
+                    id: 1,
+                    name: "Lead".to_string(),
+                    nodes: vec![NodeConfig {
+                        kind: "FilterLadder".to_string(),
+                        params: params_b,
+                        plugin_state: None,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            normalize_project_order(&mut proj_a);
+            normalize_project_order(&mut proj_b);
+            let toml_a = toml::to_string_pretty(&proj_a).expect("serialize proj_a");
+            let toml_b = toml::to_string_pretty(&proj_b).expect("serialize proj_b");
+            assert_eq!(
+                toml_a, toml_b,
+                "TOML output must be byte-for-byte identical on iteration {iter}"
+            );
+        }
+    }
 }
