@@ -276,6 +276,85 @@ pub fn bounce_track_to_new_track(
     Ok(new_id)
 }
 
+fn cmp_opt_f64(a: Option<f64>, b: Option<f64>) -> std::cmp::Ordering {
+    match (a, b) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Less,
+        (Some(_), None) => std::cmp::Ordering::Greater,
+        (Some(x), Some(y)) => x.total_cmp(&y),
+    }
+}
+
+/// Deterministically sort tracks, clips, automation lanes, timeline points, and routing tables
+/// without altering semantic ordering.
+pub fn normalize_project_order(proj: &mut ProjectConfig) {
+    proj.tracks.sort_by_key(|t| t.id);
+    for track in &mut proj.tracks {
+        track.clips.sort_by(|a, b| {
+            a.start_beat
+                .total_cmp(&b.start_beat)
+                .then_with(|| a.clip_name.cmp(&b.clip_name))
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.step_division.total_cmp(&b.step_division))
+                .then_with(|| a.steps.len().cmp(&b.steps.len()))
+        });
+    }
+    proj.automation_lanes.sort_by(|a, b| {
+        a.track_id
+            .cmp(&b.track_id)
+            .then_with(|| a.node_idx.cmp(&b.node_idx))
+            .then_with(|| a.param_id.cmp(&b.param_id))
+    });
+    proj.markers.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| cmp_opt_f64(a.end_beat, b.end_beat))
+    });
+    proj.transport.tempo_points.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.bpm.total_cmp(&b.bpm))
+            .then_with(|| a.curve.cmp(&b.curve))
+            .then_with(|| cmp_opt_f64(a.target_bpm, b.target_bpm))
+            .then_with(|| a.ramp_length_beats.total_cmp(&b.ramp_length_beats))
+    });
+    proj.transport.meter_points.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.numerator.cmp(&b.numerator))
+            .then_with(|| a.denominator.cmp(&b.denominator))
+    });
+    proj.transport.key_points.sort_by(|a, b| {
+        a.beat
+            .total_cmp(&b.beat)
+            .then_with(|| a.root_note.cmp(&b.root_note))
+            .then_with(|| a.scale_type.cmp(&b.scale_type))
+    });
+    proj.sidechain_routes.sort_by(|a, b| {
+        a.source_track_id
+            .cmp(&b.source_track_id)
+            .then_with(|| a.dest_track_id.cmp(&b.dest_track_id))
+            .then_with(|| a.dest_node_idx.cmp(&b.dest_node_idx))
+            .then_with(|| a.route_to_aux_input.cmp(&b.route_to_aux_input))
+    });
+    proj.modulation_links.sort_by(|a, b| {
+        a.source_track_id
+            .cmp(&b.source_track_id)
+            .then_with(|| a.dest_track_id.cmp(&b.dest_track_id))
+            .then_with(|| a.dest_node_idx.cmp(&b.dest_node_idx))
+            .then_with(|| a.param_id.cmp(&b.param_id))
+    });
+    proj.midi_mappings.sort_by(|a, b| {
+        a.channel
+            .cmp(&b.channel)
+            .then_with(|| a.cc.cmp(&b.cc))
+            .then_with(|| a.track_id.cmp(&b.track_id))
+            .then_with(|| a.param_id.cmp(&b.param_id))
+            .then_with(|| a.device_name.cmp(&b.device_name))
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,5 +431,56 @@ mod tests {
             project.tracks[1].name,
             "Synth Bass (Flattened) (Bounced) (Bounced)"
         );
+    }
+
+    #[test]
+    fn test_sprint34_node_params_toml_serialization_is_deterministic() {
+        let keys = [
+            "zeta", "alpha", "mu", "beta", "omega", "delta", "gamma", "epsilon",
+        ];
+        for iter in 0..10usize {
+            let mut params_a = std::collections::HashMap::new();
+            let mut params_b = std::collections::HashMap::new();
+            for i in 0..keys.len() {
+                let idx_a = (i + iter) % keys.len();
+                let idx_b = (keys.len() - 1 - i + iter) % keys.len();
+                params_a.insert(keys[idx_a].to_string(), (idx_a + 1) as f32 * 0.125);
+                params_b.insert(keys[idx_b].to_string(), (idx_b + 1) as f32 * 0.125);
+            }
+            let mut proj_a = ProjectConfig {
+                tracks: vec![TrackConfig {
+                    id: 1,
+                    name: "Lead".to_string(),
+                    nodes: vec![NodeConfig {
+                        kind: "FilterLadder".to_string(),
+                        params: params_a,
+                        plugin_state: None,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let mut proj_b = ProjectConfig {
+                tracks: vec![TrackConfig {
+                    id: 1,
+                    name: "Lead".to_string(),
+                    nodes: vec![NodeConfig {
+                        kind: "FilterLadder".to_string(),
+                        params: params_b,
+                        plugin_state: None,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            normalize_project_order(&mut proj_a);
+            normalize_project_order(&mut proj_b);
+            let toml_a = toml::to_string_pretty(&proj_a).expect("serialize proj_a");
+            let toml_b = toml::to_string_pretty(&proj_b).expect("serialize proj_b");
+            assert_eq!(
+                toml_a, toml_b,
+                "TOML output must be byte-for-byte identical on iteration {iter}"
+            );
+        }
     }
 }

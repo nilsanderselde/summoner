@@ -46,10 +46,8 @@ HEADER = """// Summoner - Deterministic, Headless-First DAW
 
 def load_factory_registry() -> tuple[set[str], dict[str, str]]:
     txt = FACTORY_PATH.read_text(encoding="utf-8")
-    if FACTORY_EXTENDED_PATH.exists():
-        txt = txt + "\n" + FACTORY_EXTENDED_PATH.read_text(encoding="utf-8")
-    if FACTORY_EXTENDED_B_PATH.exists():
-        txt = txt + "\n" + FACTORY_EXTENDED_B_PATH.read_text(encoding="utf-8")
+    for ext_path in sorted(FACTORY_PATH.parent.glob("factory_extended*.rs")):
+        txt = txt + "\n" + ext_path.read_text(encoding="utf-8")
     canonicals: set[str] = set()
     known_names: dict[str, str] = {}
 
@@ -357,6 +355,36 @@ def main() -> int:
     args = parser.parse_args()
 
     canonicals, known_names = load_factory_registry()
+
+    if not INVENTORY_DIR.is_dir() and not INVENTORY_PATH.exists():
+        entry_re = re.compile(r'\("([^"]+)",\s*"([^"]+)"\),')
+        counts: list[int] = []
+        ok = True
+        for path in (OUT_A, OUT_B):
+            if not path.exists():
+                print(f"Missing generated file: {path}", file=sys.stderr)
+                ok = False
+                continue
+            entries = entry_re.findall(path.read_text(encoding="utf-8"))
+            aliases_only = [a for a, _ in entries]
+            if aliases_only != sorted(aliases_only):
+                print(f"Unsorted alias entries in {path}", file=sys.stderr)
+                ok = False
+            for alias, target in entries:
+                if target not in canonicals or target == "PassthroughNode":
+                    print(
+                        f"Invalid canonical target {target!r} for alias {alias!r} in {path}",
+                        file=sys.stderr,
+                    )
+                    ok = False
+            counts.append(len(entries))
+        if not ok:
+            return 1
+        print(
+            f"Catalog aliases validated without legacy inventory ({counts[0]} + {counts[1]} = {sum(counts)} entries)."
+        )
+        return 0
+
     inventory = load_inventory()
 
     aliases: list[tuple[str, str]] = []

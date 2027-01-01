@@ -38,6 +38,8 @@ pub enum PluckedInstrumentProfile {
     Harp,
     /// Sitar / Koto with non-linear flat jawari bridge buzz modulation and pitch flexibility.
     SitarKoto,
+    /// 5-string Banjo with taut mylar drumhead resonator, snappy decay, and bright plectrum attack.
+    Banjo,
 }
 
 impl PluckedInstrumentProfile {
@@ -50,6 +52,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => 440.00,    // A4
             Self::Harp => 220.00,           // A3
             Self::SitarKoto => 146.83,      // D3
+            Self::Banjo => 293.66,          // D4
         }
     }
 
@@ -62,6 +65,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => ExcitationType::PlectrumPluck,
             Self::Harp => ExcitationType::FingerNylon,
             Self::SitarKoto => ExcitationType::PlectrumPluck,
+            Self::Banjo => ExcitationType::PlectrumPluck,
         }
     }
 
@@ -74,6 +78,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => (2.5, 0.18, 4.0, 0.12),
             Self::Harp => (9.5, 0.05, 1.5, 0.40),
             Self::SitarKoto => (3.8, 0.30, 6.0, 0.25),
+            Self::Banjo => (1.65, 0.22, 2.5, 0.22),
         }
     }
 
@@ -86,6 +91,7 @@ impl PluckedInstrumentProfile {
             Self::Harpsichord => (120.0, 260.0, 520.0, 2600.0),
             Self::Harp => (80.0, 175.0, 390.0, 1600.0),
             Self::SitarKoto => (110.0, 230.0, 480.0, 2100.0),
+            Self::Banjo => (265.0, 515.0, 860.0, 2650.0),
         }
     }
 }
@@ -214,6 +220,15 @@ fn default_string_buffer() -> [f32; MAX_PLUCKED_DELAY] {
     [0.0; MAX_PLUCKED_DELAY]
 }
 
+fn default_plucked_symp_modes() -> [crate::bowed_string::BodyResonatorMode; 4] {
+    [
+        crate::bowed_string::BodyResonatorMode::new(82.41, 42.0, 0.22, 48000),
+        crate::bowed_string::BodyResonatorMode::new(110.0, 42.0, 0.22, 48000),
+        crate::bowed_string::BodyResonatorMode::new(146.83, 42.0, 0.22, 48000),
+        crate::bowed_string::BodyResonatorMode::new(196.0, 42.0, 0.22, 48000),
+    ]
+}
+
 /// Physical Modeling Dual-Polarization Commuted Waveguide String Synthesizer.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommutedPluckedString {
@@ -231,6 +246,12 @@ pub struct CommutedPluckedString {
     pub palm_mute: f32,
     /// String stiffness dispersion coefficient $[0.0 ..= 1.0]$.
     pub string_stiffness: f32,
+    /// Velocity-sensitive fretboard buzz intensity $[0.0 ..= 1.0]$.
+    #[serde(default)]
+    pub fret_buzz: f32,
+    /// Open-string sympathetic resonance bank mix $[0.0 ..= 1.0]$.
+    #[serde(default)]
+    pub sympathetic_mix: f32,
     /// Dual polarization cross-coupling coefficient $[0.0 ..= 1.0]$.
     pub polarization_coupling: f32,
     /// Polarization detuning in cents $[0.0 ..= 25.0]$.
@@ -247,6 +268,9 @@ pub struct CommutedPluckedString {
     pub sympathetic_matrix: SympatheticResonatorMatrix,
     /// Soundboard body modal resonator bank.
     pub soundboard_modes: [SoundboardMode; 4],
+    /// Open-string sympathetic resonance bank (zero-alloc).
+    #[serde(skip, default = "default_plucked_symp_modes")]
+    open_sympathetic: [crate::bowed_string::BodyResonatorMode; 4],
     /// Vertical polarization dispersion filter.
     pub dispersion_vert: DispersionAllpass,
     /// Horizontal polarization dispersion filter.
@@ -275,6 +299,8 @@ pub struct CommutedPluckedString {
     prev_dc_vert_in: f32,
     #[serde(skip)]
     prev_dc_horiz_in: f32,
+    #[serde(skip)]
+    prev_buzz_in: f32,
 }
 
 impl Default for CommutedPluckedString {
@@ -299,6 +325,8 @@ impl CommutedPluckedString {
             hammer_hardness: 0.5,
             palm_mute: 0.0,
             string_stiffness: stiff,
+            fret_buzz: 0.0,
+            sympathetic_mix: 0.0,
             polarization_coupling: 0.35,
             polarization_detune_cents: detune,
             decay_t60_sec: t60,
@@ -312,6 +340,7 @@ impl CommutedPluckedString {
                 SoundboardMode::new(f3, 10.0, 1.0, sr),
                 SoundboardMode::new(f4, 6.0, 0.8, sr),
             ],
+            open_sympathetic: default_plucked_symp_modes(),
             dispersion_vert: DispersionAllpass::new(stiff * -0.6),
             dispersion_horiz: DispersionAllpass::new(stiff * -0.55),
             delay_vert: [0.0; MAX_PLUCKED_DELAY],
@@ -324,12 +353,28 @@ impl CommutedPluckedString {
             dc_horiz_state: 0.0,
             prev_dc_vert_in: 0.0,
             prev_dc_horiz_in: 0.0,
+            prev_buzz_in: 0.0,
         };
+        synth.retune_open_sympathetic();
         synth
             .hammer_strike
             .set_excitation_type(instrument.default_excitation());
         synth.sympathetic_matrix.set_coupling_strength(bleed);
         synth
+    }
+
+    fn retune_open_sympathetic(&mut self) {
+        let freqs = match self.instrument {
+            PluckedInstrumentProfile::AcousticSteel | PluckedInstrumentProfile::ClassicalNylon => {
+                [82.41, 110.0, 146.83, 196.0]
+            }
+            PluckedInstrumentProfile::Banjo => [392.0, 146.83, 196.0, 246.94],
+            _ => [130.81, 196.0, 261.63, 329.63],
+        };
+        for (i, &f) in freqs.iter().enumerate() {
+            self.open_sympathetic[i] =
+                crate::bowed_string::BodyResonatorMode::new(f, 42.0, 0.22, self.sample_rate);
+        }
     }
 
     /// Sets the instrument preset profile and reconfigures physics, body modes, and excitation.
@@ -349,9 +394,25 @@ impl CommutedPluckedString {
         self.soundboard_modes[1] = SoundboardMode::new(f2, 16.0, 1.5, self.sample_rate);
         self.soundboard_modes[2] = SoundboardMode::new(f3, 10.0, 1.0, self.sample_rate);
         self.soundboard_modes[3] = SoundboardMode::new(f4, 6.0, 0.8, self.sample_rate);
+        self.retune_open_sympathetic();
 
         self.dispersion_vert.coefficient = stiff * -0.6;
         self.dispersion_horiz.coefficient = stiff * -0.55;
+    }
+
+    /// Sets velocity-sensitive fretboard buzz intensity $[0.0 ..= 1.0]$.
+    pub fn set_fret_buzz(&mut self, buzz: f32) {
+        self.fret_buzz = buzz.clamp(0.0, 1.0);
+    }
+
+    /// Sets open-string sympathetic resonance bank mix $[0.0 ..= 1.0]$.
+    pub fn set_sympathetic_mix(&mut self, mix: f32) {
+        self.sympathetic_mix = mix.clamp(0.0, 1.0);
+    }
+
+    /// Sets soundboard body resonance wet mix $[0.0 ..= 1.0]$.
+    pub fn set_soundboard_mix(&mut self, mix: f32) {
+        self.soundboard_mix = mix.clamp(0.0, 1.0);
     }
 
     /// Sets target fundamental frequency in Hz.
@@ -573,13 +634,28 @@ impl CommutedPluckedString {
             (1.0 - damp_coeff_h) * reflected_h + damp_coeff_h * self.damp_horiz_state;
 
         // DC blocker: y[n] = x[n] - x[n-1] + 0.995 * y[n-1]
-        let dc_v = self.damp_vert_state - self.prev_dc_vert_in + 0.995 * self.dc_vert_state;
+        let mut dc_v = self.damp_vert_state - self.prev_dc_vert_in + 0.995 * self.dc_vert_state;
         self.prev_dc_vert_in = self.damp_vert_state;
         self.dc_vert_state = dc_v;
 
         let dc_h = self.damp_horiz_state - self.prev_dc_horiz_in + 0.995 * self.dc_horiz_state;
         self.prev_dc_horiz_in = self.damp_horiz_state;
         self.dc_horiz_state = dc_h;
+
+        // Optional velocity-sensitive fretboard buzz (zero-overhead & bit-exact when fret_buzz == 0).
+        let mut buzz_hp = 0.0f32;
+        if self.fret_buzz > 1e-4 {
+            let clearance = (0.48 - 0.34 * self.fret_buzz).max(0.08);
+            if dc_v < -clearance {
+                let excess = -dc_v - clearance;
+                let raw_buzz = (excess * 1.8 * self.fret_buzz).tanh() * 0.24;
+                buzz_hp = raw_buzz - self.prev_buzz_in;
+                self.prev_buzz_in = raw_buzz;
+                dc_v = -clearance - excess * 0.35;
+            } else {
+                self.prev_buzz_in *= 0.85;
+            }
+        }
 
         // 7. Multi-string Sympathetic Resonance Coupling
         let mut sym_in = [0.0f32; NUM_SYMPATHETIC_STRINGS];
@@ -600,7 +676,7 @@ impl CommutedPluckedString {
         self.write_idx_horiz = (self.write_idx_horiz + 1) % MAX_PLUCKED_DELAY;
 
         // 9. Soundboard body resonance radiation convolver
-        let bridge_driving_force = dc_v * 1.2 + dc_h * 0.8 + hammer_force * 0.3;
+        let bridge_driving_force = dc_v * 1.2 + dc_h * 0.8 + hammer_force * 0.3 + buzz_hp * 0.55;
         let mut body_radiated = 0.0f32;
         for mode in &mut self.soundboard_modes {
             body_radiated += mode.step(bridge_driving_force);
@@ -609,7 +685,15 @@ impl CommutedPluckedString {
         // 10. Dry / Wet Soundboard Mix (keep direct fundamental rich alongside wooden body)
         let dry_string = (dc_v + dc_h * 0.7) * 0.65;
         let mix = (self.soundboard_mix * 0.55).clamp(0.0, 0.65);
-        let out_sample = ((1.0 - mix) * dry_string + mix * body_radiated * 0.65) * 1.45;
+        let mut out_sample = ((1.0 - mix) * dry_string + mix * body_radiated * 0.65) * 1.45;
+        if self.sympathetic_mix > 1e-4 {
+            let symp_in = bridge_driving_force * 0.35;
+            let mut symp_sum = 0.0f32;
+            for mode in &mut self.open_sympathetic {
+                symp_sum += mode.step(symp_in);
+            }
+            out_sample += symp_sum * self.sympathetic_mix * 0.85;
+        }
 
         out_sample.clamp(-1.0, 1.0)
     }
@@ -664,6 +748,12 @@ impl CommutedPluckedStringNode {
             room: crate::stereo_room::StereoRoomDecorrelator::new(157, 269, 0.15, 0.06),
         }
     }
+
+    pub fn new_with_profile(sample_rate: u32, profile: PluckedInstrumentProfile) -> Self {
+        let mut node = Self::new(sample_rate);
+        node.plucked_string.set_instrument(profile);
+        node
+    }
 }
 
 impl AudioNode for CommutedPluckedStringNode {
@@ -707,6 +797,15 @@ impl AudioNode for CommutedPluckedStringNode {
             NodeEvent::SetParam { id: 3, value } => {
                 self.plucked_string
                     .set_string_stiffness(value.clamp(0.0, 1.0));
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.plucked_string.set_fret_buzz(value);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.plucked_string.set_sympathetic_mix(value);
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.plucked_string.set_soundboard_mix(value);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -830,5 +929,129 @@ mod tests {
             "expected 19-EDO Hz {expected_hz}, got {}",
             node.plucked_string.frequency_hz
         );
+    }
+
+    #[test]
+    fn test_plucked_string_banjo_profile_audible_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48000;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        let measure = |profile: PluckedInstrumentProfile| -> (f32, f32, f32) {
+            let mut node = CommutedPluckedStringNode::new_with_profile(sr, profile);
+            let mut out_l = [0.0f32; 256];
+            let mut out_r = [0.0f32; 256];
+            let mut peak = 0.0f32;
+            let mut early_e = 0.0f32;
+            let mut late_e = 0.0f32;
+
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 62,
+                    velocity: 0.9,
+                },
+                &ctx,
+            );
+            for blk in 0..80 {
+                node.process(&[], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
+                let blk_e: f32 = out_l.iter().map(|s| s * s).sum();
+                for &s in &out_l {
+                    assert!(s.is_finite());
+                    peak = peak.max(s.abs());
+                }
+                if blk < 10 {
+                    early_e += blk_e;
+                } else if blk >= 60 {
+                    late_e += blk_e;
+                }
+            }
+            (peak, early_e, late_e)
+        };
+
+        let (banjo_peak, banjo_early, banjo_late) = measure(PluckedInstrumentProfile::Banjo);
+        let (_, steel_early, steel_late) = measure(PluckedInstrumentProfile::AcousticSteel);
+        assert!(
+            banjo_peak > 0.05,
+            "Banjo must be audible, got peak={banjo_peak}"
+        );
+        let banjo_ratio = banjo_late / banjo_early.max(1e-9);
+        let steel_ratio = steel_late / steel_early.max(1e-9);
+        assert!(
+            banjo_ratio < steel_ratio,
+            "Banjo should decay faster than AcousticSteel: banjo={banjo_ratio:.4}, steel={steel_ratio:.4}"
+        );
+    }
+
+    #[test]
+    fn test_sprint39_plucked_fret_buzz_sympathetic_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        let render = |profile: PluckedInstrumentProfile, buzz: f32, symp: f32| -> Vec<f32> {
+            let mut node = CommutedPluckedStringNode::new_with_profile(sr, profile);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(24 * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(&NodeEvent::SetParam { id: 4, value: buzz }, &ctx);
+            node.handle_event(&NodeEvent::SetParam { id: 5, value: symp }, &ctx);
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 52,
+                    velocity: 0.95,
+                },
+                &ctx,
+            );
+            for _ in 0..24 {
+                l.fill(0.0);
+                r.fill(0.0);
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                for (&a, &b) in l.iter().zip(&r) {
+                    assert!(a.is_finite() && b.is_finite());
+                    assert!(a.abs() <= 1.0 && b.abs() <= 1.0);
+                    out.push(0.5 * (a + b));
+                }
+            }
+            out
+        };
+
+        let diff_rms = |a: &[f32], b: &[f32]| -> f64 {
+            (a.iter()
+                .zip(b)
+                .map(|(&x, &y)| ((x - y) as f64).powi(2))
+                .sum::<f64>()
+                / a.len() as f64)
+                .sqrt()
+        };
+
+        for profile in [
+            PluckedInstrumentProfile::AcousticSteel,
+            PluckedInstrumentProfile::ClassicalNylon,
+            PluckedInstrumentProfile::Banjo,
+        ] {
+            let base = render(profile, 0.0, 0.0);
+            let buzz = render(profile, 0.75, 0.0);
+            let symp = render(profile, 0.0, 0.65);
+            let rms = (base.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>()
+                / base.len() as f64)
+                .sqrt();
+            let dc = (base[1024..].iter().map(|&x| x as f64).sum::<f64>()
+                / (base.len() - 1024) as f64)
+                .abs();
+            assert!(rms > 0.015, "{profile:?} RMS too low: {rms}");
+            assert!(dc < 0.002, "{profile:?} |DC| too high: {dc}");
+            let b_diff = diff_rms(&base, &buzz);
+            let s_diff = diff_rms(&base, &symp);
+            assert!(
+                b_diff > 1e-3,
+                "{profile:?} fret_buzz diff too low: {b_diff}"
+            );
+            assert!(
+                s_diff > 5e-4,
+                "{profile:?} sympathetic diff too low: {s_diff}"
+            );
+        }
     }
 }

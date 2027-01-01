@@ -898,6 +898,7 @@ impl LuaScriptEngine {
             steps.push(crate::schema::TrackerStepConfig {
                 active: true,
                 note: 60.0 + (i * 2) as f64,
+                chord_notes: Vec::new(),
                 velocity: 0.8,
                 gate: 0.25,
                 micro_shift: 0,

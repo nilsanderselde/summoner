@@ -237,6 +237,8 @@ pub struct StreamingSamplerNode {
     req_tx: Sender<DiskStreamRequest>,
     resp_rx: Receiver<DiskStreamResponse>,
     _worker_thread: Option<std::thread::JoinHandle<()>>,
+    pub master_gain: f32,
+    pub release_sec: f32,
 }
 
 impl StreamingSamplerNode {
@@ -270,6 +272,8 @@ impl StreamingSamplerNode {
             req_tx,
             resp_rx,
             _worker_thread: worker_thread,
+            master_gain: 1.0,
+            release_sec: 0.015,
         }
     }
 
@@ -341,6 +345,11 @@ impl SignalProcessor for StreamingSamplerNode {
 
     fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         use summoner_core::node::NodeEvent;
+        if let NodeEvent::SetParam { value, .. } = *event {
+            if !value.is_finite() {
+                return;
+            }
+        }
         match *event {
             NodeEvent::NoteOn { note, velocity } => {
                 let vel_u8 = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
@@ -362,6 +371,12 @@ impl SignalProcessor for StreamingSamplerNode {
             }
             NodeEvent::NoteOff { note, .. } => {
                 self.stop_note(note);
+            }
+            NodeEvent::SetParam { id: 0, value } => {
+                self.master_gain = value.clamp(0.0, 2.0);
+            }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.release_sec = value.clamp(0.002, 4.0);
             }
             _ => {}
         }
@@ -388,7 +403,7 @@ impl SignalProcessor for StreamingSamplerNode {
         let num_channels = outputs.len();
         let sr = _ctx.sample_rate.max(8000) as f32;
         let attack_inc = 1.0 / (0.004 * sr);
-        let release_inc = 1.0 / (0.015 * sr);
+        let release_inc = 1.0 / (self.release_sec.clamp(0.002, 4.0) * sr);
 
         for voice in &mut self.voices {
             if !voice.active {
@@ -508,6 +523,14 @@ impl SignalProcessor for StreamingSamplerNode {
                         channels: region.channels,
                     });
                     voice.requested_disk_pos += chunk_size;
+                }
+            }
+        }
+        if (self.master_gain - 1.0).abs() > 1e-6 {
+            let g = self.master_gain;
+            for out in outputs.iter_mut() {
+                for s in out.iter_mut() {
+                    *s *= g;
                 }
             }
         }

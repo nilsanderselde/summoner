@@ -314,7 +314,7 @@ impl TruePeakLimiter {
         let thresh_db = self.threshold_db;
         let knee_db = self.knee_db;
 
-        let target_out_db = if knee_db > 0.0
+        let raw_target_out_db = if knee_db > 0.0
             && (peak_db > thresh_db - knee_db * 0.5)
             && (peak_db < thresh_db + knee_db * 0.5)
         {
@@ -328,6 +328,9 @@ impl TruePeakLimiter {
             // Below threshold
             peak_db
         };
+
+        // Never allow soft-knee output to exceed ceiling_db when ceiling_db < threshold_db.
+        let target_out_db = raw_target_out_db.min(self.ceiling_db);
 
         let gain_db = (target_out_db - peak_db).min(0.0);
         10.0f32.powf(gain_db / 20.0)
@@ -368,7 +371,8 @@ impl TruePeakLimiter {
             }
         }
 
-        let dt = 1.0 / sample_rate as f32;
+        let sr = sample_rate.max(8000) as f32;
+        let dt = 1.0 / sr;
         let release_tau = self.release_ms * 0.001;
         let release_coeff = (-dt / release_tau).exp();
 
@@ -422,6 +426,10 @@ impl TruePeakLimiter {
 impl SignalProcessor for TruePeakLimiter {
     fn name(&self) -> &str {
         "TruePeakLimiter"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
     }
 
     fn process_block(
@@ -580,5 +588,66 @@ mod tests {
 
         assert!(out_l.iter().all(|s| s.is_finite()));
         assert!(out_r.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn test_true_peak_limiter_set_param_ceiling_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+
+        let mut limiter = TruePeakLimiter::default();
+        let transport = Transport::new(48000, 120.0);
+        let ctx = ProcessContext::from_transport(&transport);
+
+        let in_l = [0.9f32; 256];
+        let in_r = [-0.9f32; 256];
+        let mut out_l = [0.0f32; 256];
+        let mut out_r = [0.0f32; 256];
+
+        let in_slices: [&[Sample]; 2] = [&in_l[..], &in_r[..]];
+        let mut out_slices: [&mut [Sample]; 2] = [&mut out_l[..], &mut out_r[..]];
+
+        {
+            let _guard = AllocGuard::new();
+            // Intentionally set ceiling_db (-6 dB) below threshold_db (-1 dB) with a wide knee.
+            AudioNode::handle_event(
+                &mut limiter,
+                &NodeEvent::SetParam { id: 0, value: -1.0 },
+                &ctx,
+            );
+            AudioNode::handle_event(
+                &mut limiter,
+                &NodeEvent::SetParam { id: 1, value: -6.0 },
+                &ctx,
+            );
+            AudioNode::handle_event(
+                &mut limiter,
+                &NodeEvent::SetParam { id: 2, value: 6.0 },
+                &ctx,
+            );
+            AudioNode::handle_event(
+                &mut limiter,
+                &NodeEvent::SetParam { id: 3, value: 25.0 },
+                &ctx,
+            );
+            AudioNode::handle_event(
+                &mut limiter,
+                &NodeEvent::SetParam { id: 4, value: 1.0 },
+                &ctx,
+            );
+            AudioNode::process(&mut limiter, &in_slices, &mut out_slices, &ctx);
+        }
+
+        let ceiling_lin = 10.0f32.powf(-6.0 / 20.0);
+        assert!(out_l.iter().all(|s| s.is_finite()));
+        assert!(out_r.iter().all(|s| s.is_finite()));
+        for &s in out_l[80..].iter().chain(out_r[80..].iter()) {
+            assert!(
+                s.abs() <= ceiling_lin + 1e-3,
+                "output sample {} exceeded -6 dB ceiling ({})",
+                s,
+                ceiling_lin
+            );
+        }
+        assert!(limiter.max_gr_db < -3.0);
     }
 }

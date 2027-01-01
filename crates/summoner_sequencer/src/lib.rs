@@ -98,6 +98,7 @@ mod tests {
                 steps: vec![
                     TrackerStepConfig {
                         note: 60.0,
+                        chord_notes: Vec::new(),
                         velocity: 0.8,
                         gate: 0.5,
                         probability: 1.0,
@@ -125,6 +126,7 @@ mod tests {
                 steps: vec![
                     TrackerStepConfig {
                         note: 64.0,
+                        chord_notes: Vec::new(),
                         velocity: 0.9,
                         gate: 0.5,
                         probability: 1.0,
@@ -212,6 +214,7 @@ mod tests {
         let seq_3 = vec![
             TrackerStepConfig {
                 note: 60.0,
+                chord_notes: Vec::new(),
                 velocity: 0.8,
                 gate: 0.5,
                 probability: 1.0,
@@ -230,6 +233,7 @@ mod tests {
         let seq_4 = vec![
             TrackerStepConfig {
                 note: 67.0,
+                chord_notes: Vec::new(),
                 velocity: 0.8,
                 gate: 0.5,
                 probability: 1.0,
@@ -266,6 +270,7 @@ mod tests {
         let mut steps = vec![
             TrackerStepConfig {
                 note: 60.0,
+                chord_notes: Vec::new(),
                 velocity: 0.8,
                 gate: 0.5,
                 probability: 1.0,
@@ -281,6 +286,7 @@ mod tests {
             },
             TrackerStepConfig {
                 note: 62.0,
+                chord_notes: Vec::new(),
                 velocity: 0.8,
                 gate: 0.0,
                 probability: 1.0,
@@ -296,6 +302,7 @@ mod tests {
             },
             TrackerStepConfig {
                 note: 64.0,
+                chord_notes: Vec::new(),
                 velocity: 0.8,
                 gate: 0.5,
                 probability: 1.0,

@@ -562,6 +562,11 @@ impl SignalProcessor for WoodwindJet {
 #[derive(Debug)]
 pub struct WoodwindJetNode {
     pub woodwind: WoodwindJet,
+    pub overblow: f32,
+    pub breath_tilt: f32,
+    user_breath_noise: Option<f32>,
+    base_note_hz: f32,
+    tilt_lp: f32,
     midi_gated: bool,
     gate_open: bool,
     gate_env: f32,
@@ -578,6 +583,11 @@ impl WoodwindJetNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             woodwind: WoodwindJet::new(sample_rate),
+            overblow: 0.0,
+            breath_tilt: 0.0,
+            user_breath_noise: None,
+            base_note_hz: 440.0,
+            tilt_lp: 0.0,
             midi_gated: false,
             gate_open: true,
             gate_env: 1.0,
@@ -595,6 +605,11 @@ impl WoodwindJetNode {
     pub fn new_midi(sample_rate: u32) -> Self {
         Self {
             woodwind: WoodwindJet::new(sample_rate),
+            overblow: 0.0,
+            breath_tilt: 0.0,
+            user_breath_noise: None,
+            base_note_hz: 440.0,
+            tilt_lp: 0.0,
             midi_gated: true,
             gate_open: false,
             gate_env: 0.0,
@@ -606,6 +621,13 @@ impl WoodwindJetNode {
             room_buf: [0.0; 512],
             room_idx: 0,
         }
+    }
+
+    /// Creates a MIDI-gated `WoodwindJetNode` pre-configured for a specific profile.
+    pub fn new_midi_with_profile(sample_rate: u32, profile: WoodwindInstrumentProfile) -> Self {
+        let mut node = Self::new_midi(sample_rate);
+        node.woodwind.set_instrument(profile);
+        node
     }
 }
 
@@ -636,28 +658,56 @@ impl AudioNode for WoodwindJetNode {
                     _ => 0b000_000,
                 };
                 self.woodwind.set_fingering_mask(mask);
-                self.woodwind.set_frequency(ctx.note_to_hz(note as i32));
-                self.woodwind.set_blowing_pressure(0.85 + vel * 0.45);
-                self.woodwind.set_breath_noise(0.10);
+                self.base_note_hz = ctx.note_to_hz(note as i32);
+                let eff_hz = if self.overblow > 0.05 {
+                    (self.base_note_hz * (1.0 + self.overblow.clamp(0.0, 1.0))).clamp(40.0, 4200.0)
+                } else {
+                    self.base_note_hz
+                };
+                self.woodwind.set_frequency(eff_hz);
+                self.woodwind.set_blowing_pressure(
+                    (0.85 + vel * 0.45 + self.overblow * 0.75).clamp(0.0, 4.0),
+                );
+                self.woodwind
+                    .set_breath_noise(self.user_breath_noise.unwrap_or(0.10));
                 self.woodwind.tongue_articulation(vel);
             }
             NodeEvent::NoteOff { .. } if self.midi_gated => {
                 self.gate_open = false;
             }
             NodeEvent::SetParam { id: 0, value } => {
-                self.woodwind.set_frequency(value.clamp(40.0, 4200.0));
+                self.base_note_hz = value.clamp(40.0, 4200.0);
+                self.woodwind.set_frequency(self.base_note_hz);
             }
             NodeEvent::SetParam { id: 1, value } => {
                 self.woodwind.set_blowing_pressure(value.clamp(0.0, 4.0));
             }
             NodeEvent::SetParam { id: 2, value } => {
-                self.woodwind.set_breath_noise(value.clamp(0.0, 1.0));
+                let v = value.clamp(0.0, 1.0);
+                self.user_breath_noise = Some(v);
+                self.woodwind.set_breath_noise(v);
             }
             NodeEvent::SetParam { id: 3, value } => {
                 self.woodwind.vibrato_depth = value.clamp(0.0, 1.0);
             }
             NodeEvent::SetParam { id: 4, value } => {
                 self.woodwind.flutter_rate_hz = value.clamp(0.0, 40.0);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.overblow = value.clamp(0.0, 1.0);
+                if self.overblow > 0.05 {
+                    self.woodwind.set_frequency(
+                        (self.base_note_hz * (1.0 + self.overblow)).clamp(40.0, 4200.0),
+                    );
+                    self.woodwind
+                        .set_blowing_pressure((1.05 + self.overblow * 0.95).clamp(0.0, 4.0));
+                } else {
+                    self.woodwind
+                        .set_frequency(self.base_note_hz.clamp(40.0, 4200.0));
+                }
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.breath_tilt = value.clamp(-1.0, 1.0);
             }
             _ => {}
         }
@@ -696,6 +746,7 @@ impl AudioNode for WoodwindJetNode {
                     self.lp2 = 0.0;
                     self.dc_x1 = 0.0;
                     self.dc_y1 = 0.0;
+                    self.tilt_lp = 0.0;
                     self.room_buf = [0.0; 512];
                     self.room_idx = 0;
                     self.was_silent = true;
@@ -722,7 +773,13 @@ impl AudioNode for WoodwindJetNode {
             let lp_alpha = (2.0 * PI * lp_hz / sr).clamp(0.01, 0.85);
             self.lp1 += lp_alpha * (dc_out - self.lp1);
             self.lp2 += lp_alpha * (self.lp1 - self.lp2);
-            let mono = (self.lp2 * self.gate_env * 1.15).clamp(-1.0, 1.0);
+            let mut mono = (self.lp2 * self.gate_env * 1.15).clamp(-1.0, 1.0);
+            if self.breath_tilt.abs() > 1e-4 {
+                let a = (std::f32::consts::TAU * 1800.0 / sr).clamp(0.02, 0.5);
+                self.tilt_lp += a * (mono - self.tilt_lp);
+                let hi = mono - self.tilt_lp;
+                mono = (mono + self.breath_tilt * 0.55 * hi).clamp(-1.0, 1.0);
+            }
             // Zero-alloc early-reflection stereo room decorrelation
             let refl_l = self.room_buf[(self.room_idx + 512 - 193) & 511];
             let refl_r = self.room_buf[(self.room_idx + 512 - 317) & 511];
@@ -847,6 +904,83 @@ mod tests {
         assert!(
             stereo_diff > 0.005,
             "Expected stereo room decorrelation on WoodwindJetNode, diff={stereo_diff}"
+        );
+    }
+
+    #[test]
+    fn test_sprint40_flute_overblow_breath_tilt_and_zero_alloc() {
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        let render = |overblow: f32, tilt: f32| -> Vec<f32> {
+            let mut node =
+                WoodwindJetNode::new_midi_with_profile(sr, WoodwindInstrumentProfile::FluteC);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(28 * 256);
+            let _guard = summoner_core::allocator::AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 5,
+                    value: overblow,
+                },
+                &ctx,
+            );
+            node.handle_event(&NodeEvent::SetParam { id: 6, value: tilt }, &ctx);
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 67,
+                    velocity: 0.9,
+                },
+                &ctx,
+            );
+            for _ in 0..28 {
+                l.fill(0.0);
+                r.fill(0.0);
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                for (&a, &b) in l.iter().zip(&r) {
+                    assert!(a.is_finite() && b.is_finite() && a.abs() <= 1.0 && b.abs() <= 1.0);
+                    out.push(0.5 * (a + b));
+                }
+            }
+            out
+        };
+        let hf_e = |buf: &[f32]| -> f64 {
+            buf[2048..]
+                .windows(2)
+                .map(|w| ((w[1] - w[0]) as f64).powi(2))
+                .sum::<f64>()
+                / (buf.len() - 2048) as f64
+        };
+        let base = render(0.0, 0.0);
+        let ob = render(1.0, 0.0);
+        let dark = render(0.0, -0.8);
+        let bright = render(0.0, 0.8);
+        let rms = (base[2048..]
+            .iter()
+            .map(|&x| (x as f64) * (x as f64))
+            .sum::<f64>()
+            / (base.len() - 2048) as f64)
+            .sqrt();
+        let dc = (base[2048..].iter().map(|&x| x as f64).sum::<f64>() / (base.len() - 2048) as f64)
+            .abs();
+        let ob_diff = (base
+            .iter()
+            .zip(&ob)
+            .map(|(&a, &b)| ((a - b) as f64).powi(2))
+            .sum::<f64>()
+            / base.len() as f64)
+            .sqrt();
+        assert!(rms > 0.02, "Flute RMS too low: {rms}");
+        assert!(dc < 0.002, "Flute |DC| too high: {dc}");
+        assert!(
+            ob_diff > 1e-3,
+            "Overblow register shift diff too small: {ob_diff}"
+        );
+        assert!(
+            hf_e(&bright) > hf_e(&dark),
+            "bright tilt HF ({:.6}) must exceed dark tilt HF ({:.6})",
+            hf_e(&bright),
+            hf_e(&dark)
         );
     }
 }

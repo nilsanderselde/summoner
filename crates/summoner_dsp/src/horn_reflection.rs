@@ -78,6 +78,18 @@ pub enum HornMuteType {
     Cup,
 }
 
+impl HornMuteType {
+    /// Decode mute type from an automatable numeric parameter (`0=Open, 1=Straight, 2=Harmon, 3=Cup`).
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::Straight,
+            2 => Self::Harmon,
+            3 => Self::Cup,
+            _ => Self::Open,
+        }
+    }
+}
+
 /// Frequency-dependent Bessel horn radiation reflection filter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HornReflectionFilter {
@@ -327,7 +339,7 @@ impl HornReflectionFilter {
     /// Processes an incoming forward-traveling bore pressure wave sample.
     ///
     /// Returns a tuple `(backward_reflected_wave, radiated_acoustic_output)`.
-    #[inline]
+    #[inline(always)]
     pub fn process_reflection(&mut self, forward_wave: f32) -> (f32, f32) {
         // Direct Form II Transposed / Direct Form I for reflection IIR
         let in_val = forward_wave;

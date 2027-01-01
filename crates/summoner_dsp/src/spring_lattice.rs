@@ -434,7 +434,12 @@ impl SignalProcessor for SpringLattice {
         let num_samples = outputs[0].len();
         for i in 0..num_samples {
             let excitation = if !inputs.is_empty() && !inputs[0].is_empty() && i < inputs[0].len() {
-                inputs[0][i]
+                let l = inputs[0][i];
+                if inputs.len() > 1 && i < inputs[1].len() {
+                    0.5 * (l + inputs[1][i])
+                } else {
+                    l
+                }
             } else {
                 0.0
             };

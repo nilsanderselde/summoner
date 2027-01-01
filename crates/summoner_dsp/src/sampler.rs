@@ -380,6 +380,7 @@ pub struct SamplerNode {
     releasing: bool,
     attack_inc: f32,
     release_inc: f32,
+    pub master_gain: f32,
 }
 
 impl Default for SamplerNode {
@@ -394,6 +395,7 @@ impl Default for SamplerNode {
             releasing: false,
             attack_inc: 1.0,
             release_inc: 1.0,
+            master_gain: 1.0,
         }
     }
 }
@@ -437,6 +439,7 @@ impl SamplerNode {
             releasing: false,
             attack_inc: 1.0 / atk_samples,
             release_inc: 1.0 / rel_samples,
+            master_gain: 1.0,
         }
     }
 
@@ -507,6 +510,9 @@ impl SignalProcessor for SamplerNode {
                         self.playback_position = frac * total_frames as f64;
                     }
                 }
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.master_gain = value.clamp(0.0, 2.0);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -587,6 +593,14 @@ impl SignalProcessor for SamplerNode {
 
                     self.playback_position += self.playback_rate;
                 }
+                if (self.master_gain - 1.0).abs() > 1e-6 {
+                    let g = self.master_gain;
+                    for out in outputs.iter_mut() {
+                        for s in out.iter_mut() {
+                            *s *= g;
+                        }
+                    }
+                }
             } else {
                 for out in outputs.iter_mut() {
                     out.fill(0.0);
@@ -601,7 +615,7 @@ impl SignalProcessor for SamplerNode {
 }
 
 /// Multi-region Sampler Node supporting SFZ regions, linear interpolation, pitch scaling, and continuous looping.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct MultiSamplerNode {
     pub bank: MultiSampleBank,
     active_region_idx: Option<usize>,
@@ -610,6 +624,13 @@ pub struct MultiSamplerNode {
     playback_reverse: bool,
     key_released: bool,
     playing: bool,
+    pub master_gain: f32,
+}
+
+impl Default for MultiSamplerNode {
+    fn default() -> Self {
+        Self::new(MultiSampleBank::default())
+    }
 }
 
 impl MultiSamplerNode {
@@ -622,6 +643,7 @@ impl MultiSamplerNode {
             playback_reverse: false,
             key_released: false,
             playing: false,
+            master_gain: 1.0,
         }
     }
 
@@ -745,6 +767,9 @@ impl SignalProcessor for MultiSamplerNode {
                     }
                 }
             }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.master_gain = value.clamp(0.0, 2.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -823,6 +848,14 @@ impl SignalProcessor for MultiSamplerNode {
                             self.playback_position -= self.playback_rate;
                         } else {
                             self.playback_position += self.playback_rate;
+                        }
+                    }
+                    if (self.master_gain - 1.0).abs() > 1e-6 {
+                        let g = self.master_gain;
+                        for out in outputs.iter_mut() {
+                            for s in out.iter_mut() {
+                                *s *= g;
+                            }
                         }
                     }
                 } else {

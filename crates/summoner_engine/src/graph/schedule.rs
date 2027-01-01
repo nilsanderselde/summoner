@@ -29,8 +29,8 @@ pub(super) fn build_schedule(
 pub(super) fn is_mixer_automation_param(param_id: &str) -> bool {
     param_id.eq_ignore_ascii_case("track.gain")
         || param_id.eq_ignore_ascii_case("track.pan")
-        || param_id.eq_ignore_ascii_case("send.0")
         || param_id.eq_ignore_ascii_case("track.send")
+        || (param_id.len() > 5 && param_id[..5].eq_ignore_ascii_case("send."))
 }
 
 fn is_track_scale_automation_param(param_id: &str) -> bool {
@@ -120,230 +120,10 @@ pub(super) fn resolve_param_id(clean_param: &str) -> u32 {
     }
 }
 
-/// Resolve a parameter name using node-kind-specific `SetParam` IDs when available,
-/// falling back to the global `resolve_param_id` map for all other nodes.
-pub(super) fn resolve_param_id_for_kind(node_kind: Option<&str>, clean_param: &str) -> u32 {
-    if let Some(kind) = node_kind {
-        let canonical = super::factory::NodeFactory::resolve_canonical(kind).unwrap_or(kind);
-        let lower = clean_param.to_lowercase();
-        if let Ok(num) = lower.parse::<u32>() {
-            return num;
-        }
-        let mapped = match canonical {
-            "EffectDelay" => match lower.as_str() {
-                "delay_time" | "delay_time_sec" | "time" => Some(0),
-                "feedback" => Some(1),
-                "damp" | "damping" => Some(2),
-                "mix" | "dry_wet" => Some(3),
-                _ => None,
-            },
-            "EffectReverb" => match lower.as_str() {
-                "room_size" | "size" => Some(0),
-                "damp" | "damping" => Some(1),
-                "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "ConvolutionReverb" => match lower.as_str() {
-                "mix" | "dry_wet" => Some(0),
-                _ => None,
-            },
-            "EffectChorus" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "depth" => Some(1),
-                "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "EffectFlanger" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "depth" => Some(1),
-                "feedback" => Some(2),
-                "mix" | "dry_wet" => Some(3),
-                _ => None,
-            },
-            "EffectPhaser" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "depth" => Some(1),
-                "feedback" => Some(2),
-                "stages" => Some(3),
-                "mix" | "dry_wet" => Some(4),
-                _ => None,
-            },
-            "NoiseGateNode" => match lower.as_str() {
-                "threshold" | "threshold_db" => Some(0),
-                "ratio" => Some(1),
-                "attack" | "attack_ms" => Some(2),
-                "release" | "release_ms" => Some(3),
-                _ => None,
-            },
-            "DeesserNode" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                "threshold" | "threshold_db" => Some(1),
-                "ratio" => Some(2),
-                "attack" | "attack_ms" => Some(3),
-                "release" | "release_ms" => Some(4),
-                _ => None,
-            },
-            "HarmonicExciterNode" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                "drive" => Some(1),
-                "blend" | "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "MultibandCompressorNode" => match lower.as_str() {
-                "low_mid_freq" => Some(0),
-                "mid_high_freq" => Some(1),
-                "low_threshold" => Some(2),
-                "mid_threshold" => Some(3),
-                "high_threshold" => Some(4),
-                _ => None,
-            },
-            "FilterBiquad" => match lower.as_str() {
-                "freq" | "frequency" | "cutoff" => Some(0),
-                "q" | "res" | "resonance" => Some(1),
-                "gain" | "gain_db" => Some(2),
-                "filter_type" | "type" => Some(3),
-                _ => None,
-            },
-            "LimiterNode" => match lower.as_str() {
-                "ceiling" | "ceiling_db" => Some(0),
-                "release" | "release_time" => Some(1),
-                _ => None,
-            },
-            "MidSideNode" => match lower.as_str() {
-                "width" | "stereo_width" => Some(0),
-                _ => None,
-            },
-            "DistortionNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "mix" | "dry_wet" => Some(1),
-                "tone" => Some(2),
-                "bit_depth" => Some(3),
-                "sample_reduction" | "sample_rate_reduction" => Some(4),
-                _ => None,
-            },
-            "BitcrusherNode" => match lower.as_str() {
-                "bit_depth" => Some(0),
-                "sample_rate_reduction" | "sample_reduction" => Some(1),
-                "mix" | "dry_wet" => Some(2),
-                _ => None,
-            },
-            "WavefolderNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "threshold" => Some(1),
-                "folds" => Some(2),
-                "mix" | "dry_wet" => Some(3),
-                _ => None,
-            },
-            "RingModulator" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                "waveform" => Some(1),
-                _ => None,
-            },
-            "FrequencyShifter" => match lower.as_str() {
-                "freq" | "frequency" => Some(0),
-                _ => None,
-            },
-            "PitchShifterNode" => match lower.as_str() {
-                "semitones" | "pitch" => Some(0),
-                "mix" | "dry_wet" => Some(1),
-                _ => None,
-            },
-            "GlitchGate" => match lower.as_str() {
-                "rate" | "rate_hz" => Some(0),
-                "pulse_width" | "pw" => Some(1),
-                _ => None,
-            },
-            "GlitchStutter" => match lower.as_str() {
-                "active" | "enabled" => Some(0),
-                "stutter_len_frames" | "length" => Some(1),
-                _ => None,
-            },
-            "GlitchShuffle" => match lower.as_str() {
-                "shuffle_amount" | "amount" => Some(0),
-                _ => None,
-            },
-            "TapeStop" => match lower.as_str() {
-                "active" | "stop" | "trigger" => Some(0),
-                "stop_time" | "stop_time_sec" => Some(1),
-                "start_time" | "start_time_sec" => Some(2),
-                _ => None,
-            },
-            "AudioReverse" => match lower.as_str() {
-                "block_size" => Some(0),
-                _ => None,
-            },
-            "ParametricEqNode" => lower.strip_prefix("band_").and_then(|rest| {
-                if let Some(n) = rest.strip_suffix("_gain") {
-                    n.parse::<u32>().ok().filter(|&i| i < 8)
-                } else if let Some(n) = rest.strip_suffix("_freq") {
-                    n.parse::<u32>().ok().filter(|&i| i < 8).map(|i| 10 + i)
-                } else {
-                    None
-                }
-            }),
-            "MultiChannelSpectralEqualizerNode" => lower
-                .strip_prefix("band_")
-                .and_then(|rest| rest.strip_suffix("_gain"))
-                .and_then(|n| n.parse::<u32>().ok().filter(|&i| i < 128)),
-            "NamAmpNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "output_gain" | "gain" => Some(1),
-                "gate_threshold" | "gate" => Some(2),
-                _ => None,
-            },
-            "RnnoiseNode" => match lower.as_str() {
-                "suppression_db" | "suppression" => Some(0),
-                _ => None,
-            },
-            "AiAutoGainNode" => match lower.as_str() {
-                "target_lufs" | "target" => Some(0),
-                _ => None,
-            },
-            "DdspTimbreTransferNode" => match lower.as_str() {
-                "noise_level" | "noise" => Some(0),
-                _ => None,
-            },
-            "SpectralNeuralResynthesizerNode" => match lower.as_str() {
-                "morph_amount" | "morph" => Some(0),
-                _ => None,
-            },
-            "VocalPitchFormantCorrectorNode" => match lower.as_str() {
-                "correction_speed" | "speed" => Some(0),
-                "formant_shift" | "formant" => Some(1),
-                _ => None,
-            },
-            "NeuralAudioRepairNode" => match lower.as_str() {
-                "click_threshold" | "threshold" => Some(0),
-                _ => None,
-            },
-            "NeuralHarmonicExciterNode" => match lower.as_str() {
-                "drive" => Some(0),
-                "mix" | "dry_wet" => Some(1),
-                _ => None,
-            },
-            "AutomatedDynamicEqNode" => match lower.as_str() {
-                "notch_frequency_hz" | "freq" | "frequency" => Some(0),
-                "max_cut_db" | "cut" => Some(1),
-                "sidechain_threshold" | "threshold" => Some(2),
-                _ => None,
-            },
-            "NeuralTransientShaperNode" => match lower.as_str() {
-                "attack_gain" | "attack" => Some(0),
-                "sustain_gain" | "sustain" => Some(1),
-                _ => None,
-            },
-            "NeuralBassGeneratorNode" => match lower.as_str() {
-                "sub_octave_mix" | "mix" => Some(0),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(id) = mapped {
-            return id;
-        }
-    }
-    resolve_param_id(clean_param)
-}
+/// Resolve a parameter name for a concrete node kind, returning `None` if no kind-specific mapping exists.
+pub(super) use super::schedule_params::{
+    resolve_kind_specific_param_id, resolve_param_id_for_kind,
+};
 
 fn scale_name_from_automation_value(val: f32) -> &'static str {
     match val.round() as i32 {
@@ -370,14 +150,18 @@ pub(super) fn eval_sorted_events_at_frame(
     summoner_project::schema::evaluate_automation_events_at_frame(events, frame)
 }
 
-/// Resolve track-level Scala (`.scl`) tuning from `"preset:<id>"`, preset name, or `.scl` file path.
+/// Resolve track-level Scala (`.scl`) tuning from `"preset:<id>"`, preset name, or `.scl` file path,
+/// falling back to the project-wide `tuning_file` when no track-specific override is set.
 fn resolve_track_scl_tuning(
     tc: &summoner_project::schema::TrackConfig,
+    project_tuning_file: Option<&str>,
 ) -> Option<summoner_harmony::SclTuning> {
-    let raw = tc.tuning_scl_path.as_deref()?.trim();
-    if raw.is_empty() {
-        return None;
-    }
+    let raw = tc
+        .tuning_scl_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| project_tuning_file.map(str::trim).filter(|s| !s.is_empty()))?;
     if let Some(preset_id) = raw.strip_prefix("preset:") {
         let info = summoner_harmony::find_tuning_preset(preset_id)?;
         return summoner_harmony::SclTuning::parse(info.scl_source).ok();
@@ -404,12 +188,122 @@ fn beat_to_frame_with_tempo_map(
     }
 }
 
+/// Parse an optional `"master.node.<idx>.<param>"` or `"master.<idx>.<param>"` prefix (case-insensitive).
+pub(super) fn parse_master_node_param(param_id: &str) -> Option<(usize, &str)> {
+    let rest = if param_id.len() > 12 && param_id[..12].eq_ignore_ascii_case("master.node.") {
+        &param_id[12..]
+    } else if param_id.len() > 7 && param_id[..7].eq_ignore_ascii_case("master.") {
+        &param_id[7..]
+    } else {
+        return None;
+    };
+    let (idx_str, param) = rest.split_once('.')?;
+    if param.is_empty() {
+        return None;
+    }
+    let idx = idx_str.parse::<usize>().ok()?;
+    Some((idx, param))
+}
+
+pub(super) fn resolve_lane_events_with_transport(
+    lane: &summoner_project::schema::AutomationLaneConfig,
+    transport: &summoner_project::schema::TransportConfig,
+    tempo_map: Option<&summoner_core::TempoMap>,
+) -> Vec<summoner_project::schema::AutomationEventConfig> {
+    let mut sorted_events = lane.resolved_sorted_events(transport.sample_rate, transport.bpm);
+    if let Some(map) = tempo_map {
+        for ev in &mut sorted_events {
+            if let Some(b) = ev.beat {
+                ev.frame = map.beat_to_frame(b.max(0.0));
+            }
+        }
+        sorted_events.sort_by_key(|ev| ev.frame);
+    }
+    sorted_events
+}
+
 /// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
 /// applying dynamic tempo map integration, harmonic scale/chord lock, and smooth 64-frame node automation interpolation.
 pub(super) fn build_schedule_with_transport(
     tc: &summoner_project::schema::TrackConfig,
     automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
     transport: &summoner_project::schema::TransportConfig,
+) -> Vec<ScheduledEvent> {
+    build_schedule_with_transport_and_offset(tc, automation_lanes, transport, 0)
+}
+
+/// Resolve `(target_node, param_id)` for tracker pitch modulation (`fx.glide` / `fx.arp`).
+/// Uses an explicit allowlist of known pitch-capable oscillators/synths where the resolved
+/// parameter ID genuinely controls pitch in Hz, returning `None` for all other nodes or when
+/// a leading node (`node_offset > 0`, e.g. `instrument_preset`) occupies runtime slot `0`.
+fn resolve_pitch_param_target(
+    tc: &summoner_project::schema::TrackConfig,
+    node_offset: usize,
+) -> Option<(Option<usize>, u32)> {
+    if node_offset > 0 {
+        return None;
+    }
+    let Some(first_node) = tc.nodes.first() else {
+        return Some((None, 0));
+    };
+    let kind = first_node.kind.as_str();
+    let canonical = super::factory::NodeFactory::resolve_canonical(kind).unwrap_or(kind);
+    match canonical {
+        "OscSine"
+        | "OscSaw"
+        | "OscTriangle"
+        | "OscPulse"
+        | "OscWavetable"
+        | "OscLFO"
+        | "PluckSynth"
+        | "PluckedStringNode"
+        | "FmOperatorPair"
+        | "GlitchPercussionSynth"
+        | "SpringLattice"
+        | "CyberpunkSubSynth"
+        | "AtmosphericPadSynth" => {
+            let param_id = resolve_param_id_for_kind(Some(kind), "freq");
+            Some((Some(node_offset), param_id))
+        }
+        _ => None,
+    }
+}
+
+fn make_pitch_event(frame: u64, hz: f32, target: (Option<usize>, u32)) -> ScheduledEvent {
+    let ev = NodeEvent::SetParam {
+        id: target.1,
+        value: hz,
+    };
+    match target.0 {
+        Some(idx) => ScheduledEvent::for_node(frame, idx, ev),
+        None => ScheduledEvent::broadcast(frame, ev),
+    }
+}
+
+/// Convert a track's sequence, clips, and automation lanes into frame-stamped events,
+/// shifting schema `tc.nodes[i]` targets by `node_offset` when a leading node (e.g.
+/// `instrument_preset`) occupies runtime slot `0`.
+pub(super) fn build_schedule_with_transport_and_offset(
+    tc: &summoner_project::schema::TrackConfig,
+    automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
+    transport: &summoner_project::schema::TransportConfig,
+    node_offset: usize,
+) -> Vec<ScheduledEvent> {
+    build_schedule_with_transport_offset_and_tuning(
+        tc,
+        automation_lanes,
+        transport,
+        node_offset,
+        None,
+    )
+}
+
+pub(super) fn build_schedule_with_transport_offset_and_tuning(
+    tc: &summoner_project::schema::TrackConfig,
+    automation_lanes: &[summoner_project::schema::AutomationLaneConfig],
+    transport: &summoner_project::schema::TransportConfig,
+    node_offset: usize,
+    project_tuning_file: Option<&str>,
 ) -> Vec<ScheduledEvent> {
     let sample_rate = transport.sample_rate;
     let bpm = transport.bpm;
@@ -426,35 +320,33 @@ pub(super) fn build_schedule_with_transport(
                 continue;
             }
             if clean_param.eq_ignore_ascii_case("track.root_note") && !lane.events.is_empty() {
-                track_root_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
+                track_root_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             } else if clean_param.eq_ignore_ascii_case("track.scale") && !lane.events.is_empty() {
-                track_scale_lane = Some(lane.resolved_sorted_events(sample_rate, bpm));
+                track_scale_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             } else if clean_param.eq_ignore_ascii_case("track.tuning_edo")
                 && !lane.events.is_empty()
             {
-                let mut evs = lane.resolved_sorted_events(sample_rate, bpm);
-                if let Some(ref map) = tempo_map {
-                    for ev in &mut evs {
-                        if let Some(b) = ev.beat {
-                            ev.frame = map.beat_to_frame(b.max(0.0));
-                        }
-                    }
-                    evs.sort_by_key(|ev| ev.frame);
-                }
-                track_edo_lane = Some(evs);
+                track_edo_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             } else if clean_param.eq_ignore_ascii_case("track.tuning_root_hz")
                 && !lane.events.is_empty()
             {
-                let mut evs = lane.resolved_sorted_events(sample_rate, bpm);
-                if let Some(ref map) = tempo_map {
-                    for ev in &mut evs {
-                        if let Some(b) = ev.beat {
-                            ev.frame = map.beat_to_frame(b.max(0.0));
-                        }
-                    }
-                    evs.sort_by_key(|ev| ev.frame);
-                }
-                track_root_hz_lane = Some(evs);
+                track_root_hz_lane = Some(resolve_lane_events_with_transport(
+                    lane,
+                    transport,
+                    tempo_map.as_ref(),
+                ));
             }
         }
     }
@@ -475,10 +367,11 @@ pub(super) fn build_schedule_with_transport(
         .filter(|(_, n)| n.kind.to_ascii_lowercase().contains("sampler"))
         .map(|(idx, _)| idx)
         .collect();
+    let pitch_param_target = resolve_pitch_param_target(tc, node_offset);
     let mut pending_notes: Vec<PendingNote> = Vec::new();
     let mut has_notes = false;
     let mut prev_note_hz: Option<f64> = None;
-    let track_scl = resolve_track_scl_tuning(tc);
+    let track_scl = resolve_track_scl_tuning(tc, project_tuning_file);
     for seq in tc.sequence.iter().chain(tc.clips.iter()) {
         let stretch = if seq.time_stretch > 0.0 {
             seq.time_stretch
@@ -508,12 +401,6 @@ pub(super) fn build_schedule_with_transport(
                 continue;
             }
 
-            has_notes = true;
-            let raw_base_note = actual_step.note
-                + seq.pitch_offset
-                + actual_step.pitch_offset as f64
-                + tc.midi_transpose as f64;
-
             let swing_beats = if i % 2 == 1 {
                 (actual_step.swing as f64).clamp(-0.5, 0.5) * effective_step_division
             } else {
@@ -521,6 +408,71 @@ pub(super) fn build_schedule_with_transport(
             };
             let micro_beats = (actual_step.micro_shift as f64 / 100.0) * effective_step_division;
             let base_beat = seq.start_beat + rel_step_beat + swing_beats + micro_beats;
+
+            // Silent articulation keyswitch trigger (zero overhead when tc.keyswitches is empty).
+            if !tc.keyswitches.is_empty() {
+                let step_midi = actual_step.note.round().clamp(0.0, 127.0) as u8;
+                if let Some(ks) = tc.keyswitches.iter().find(|k| k.note == step_midi) {
+                    let ks_on = beat_to_frame_with_tempo_map(
+                        base_beat,
+                        sample_rate,
+                        bpm,
+                        tempo_map.as_ref(),
+                    );
+                    let mut ks_params: Vec<(&String, &f32)> = ks.params.iter().collect();
+                    ks_params.sort_by(|a, b| a.0.cmp(b.0));
+                    for (param_name, &param_val) in ks_params {
+                        let (target_node, clean_param) =
+                            summoner_project::schema::AutomationLaneConfig::parse_node_param_prefix(
+                                param_name,
+                            );
+                        if let Some(node_idx) = target_node {
+                            let target_kind = tc.nodes.get(node_idx).map(|n| n.kind.as_str());
+                            events.push(ScheduledEvent::for_node(
+                                ks_on,
+                                node_idx + node_offset,
+                                NodeEvent::SetParam {
+                                    id: resolve_param_id_for_kind(target_kind, clean_param),
+                                    value: param_val,
+                                },
+                            ));
+                        } else {
+                            let mut matched_kind_node = false;
+                            for (node_idx, node) in tc.nodes.iter().enumerate() {
+                                if let Some(id) =
+                                    resolve_kind_specific_param_id(&node.kind, clean_param)
+                                {
+                                    events.push(ScheduledEvent::for_node(
+                                        ks_on,
+                                        node_idx + node_offset,
+                                        NodeEvent::SetParam {
+                                            id,
+                                            value: param_val,
+                                        },
+                                    ));
+                                    matched_kind_node = true;
+                                }
+                            }
+                            if !matched_kind_node {
+                                events.push(ScheduledEvent::broadcast(
+                                    ks_on,
+                                    NodeEvent::SetParam {
+                                        id: resolve_param_id(clean_param),
+                                        value: param_val,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            has_notes = true;
+            let raw_base_note = actual_step.note
+                + seq.pitch_offset
+                + actual_step.pitch_offset as f64
+                + tc.midi_transpose as f64;
             let ratchet_count = actual_step.ratchet.max(1);
             let sub_step_beats = effective_step_division / ratchet_count as f64;
 
@@ -594,7 +546,7 @@ pub(super) fn build_schedule_with_transport(
                 );
                 let mut pitch_events = Vec::new();
                 let mut lock_events = Vec::new();
-                let base_hz = if let Some(ref scl) = track_scl {
+                let mut base_hz = if let Some(ref scl) = track_scl {
                     summoner_harmony::note_to_freq_scl(
                         scl,
                         pitched.round() as i32,
@@ -606,7 +558,19 @@ pub(super) fn build_schedule_with_transport(
                         summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
                     mpe_tuning.note_to_freq(pitched)
                 };
-                if !actual_step.mpe_pitch_curve.is_empty() || track_scl.is_some() || has_tuning_auto
+                let has_master_tune = transport.master_tune_cents.abs() > 1e-6;
+                if has_master_tune {
+                    base_hz *= 2.0f64.powf(transport.master_tune_cents as f64 / 1200.0);
+                }
+                let has_fine_tune = tc.fine_tune_cents.abs() > 1e-4;
+                if has_fine_tune {
+                    base_hz *= 2.0f64.powf(tc.fine_tune_cents as f64 / 1200.0);
+                }
+                if !actual_step.mpe_pitch_curve.is_empty()
+                    || track_scl.is_some()
+                    || has_tuning_auto
+                    || has_master_tune
+                    || has_fine_tune
                 {
                     if !actual_step.mpe_pitch_curve.is_empty() {
                         let gate_end = off.max(on + 1);
@@ -645,33 +609,45 @@ pub(super) fn build_schedule_with_transport(
                     }
                 }
                 // Classic tracker portamento glide (`fx.glide` = duration in ms) from previous note
-                if let (Some(&glide_ms), Some(start_hz)) =
-                    (actual_step.param_locks.get("fx.glide"), prev_note_hz)
-                {
+                if let (Some(&glide_ms), Some(start_hz), Some(target)) = (
+                    actual_step.param_locks.get("fx.glide"),
+                    prev_note_hz,
+                    pitch_param_target,
+                ) {
                     if glide_ms > 0.5 && (start_hz - base_hz).abs() > 0.01 {
+                        let gate_end = off.max(on + 1);
+                        let last_active_offset = gate_end.saturating_sub(on).saturating_sub(1);
                         let glide_frames = ((glide_ms as f64 * 0.001) * sample_rate as f64)
                             .round()
-                            .max(64.0) as u64;
-                        let max_frames = off.saturating_sub(on).max(64).min(glide_frames);
-                        const GLIDE_STEP: u64 = 64;
-                        let mut offset = 0u64;
-                        loop {
-                            let t = (offset as f64 / max_frames as f64).clamp(0.0, 1.0);
-                            let hz = (start_hz * (base_hz / start_hz).powf(t)).clamp(16.0, 20_000.0)
-                                as f32;
-                            pitch_events.push(ScheduledEvent::broadcast(
-                                on + offset,
-                                NodeEvent::SetParam { id: 0, value: hz },
+                            .max(1.0) as u64;
+                        let max_frames = last_active_offset.min(glide_frames);
+                        if max_frames == 0 {
+                            pitch_events.push(make_pitch_event(
+                                on,
+                                base_hz.clamp(16.0, 20_000.0) as f32,
+                                target,
                             ));
-                            if offset >= max_frames {
-                                break;
+                        } else {
+                            const GLIDE_STEP: u64 = 64;
+                            let mut offset = 0u64;
+                            loop {
+                                let t = (offset as f64 / max_frames as f64).clamp(0.0, 1.0);
+                                let hz = (start_hz * (base_hz / start_hz).powf(t))
+                                    .clamp(16.0, 20_000.0)
+                                    as f32;
+                                pitch_events.push(make_pitch_event(on + offset, hz, target));
+                                if offset >= max_frames {
+                                    break;
+                                }
+                                offset = (offset + GLIDE_STEP).min(max_frames);
                             }
-                            offset = (offset + GLIDE_STEP).min(max_frames);
                         }
                     }
                 }
                 // Classic tracker chip arpeggio (`fx.arp` = x*16 + y, e.g. 0x37 = 55.0 -> [0, 3, 7] steps)
-                if let Some(&arp_code) = actual_step.param_locks.get("fx.arp") {
+                if let (Some(&arp_code), Some(target)) =
+                    (actual_step.param_locks.get("fx.arp"), pitch_param_target)
+                {
                     let code = arp_code.round().clamp(0.0, 255.0) as u32;
                     let x = ((code >> 4) & 0x0F) as f64;
                     let y = (code & 0x0F) as f64;
@@ -686,13 +662,7 @@ pub(super) fn build_schedule_with_transport(
                             let arp_hz = (base_hz * 2.0f64.powf(semi / active_edo as f64))
                                 .clamp(16.0, 20_000.0)
                                 as f32;
-                            pitch_events.push(ScheduledEvent::broadcast(
-                                on + offset,
-                                NodeEvent::SetParam {
-                                    id: 0,
-                                    value: arp_hz,
-                                },
-                            ));
+                            pitch_events.push(make_pitch_event(on + offset, arp_hz, target));
                             offset += tick_frames;
                             idx += 1;
                         }
@@ -704,7 +674,7 @@ pub(super) fn build_schedule_with_transport(
                     for &node_idx in &sampler_node_indices {
                         lock_events.push(ScheduledEvent::for_node(
                             on,
-                            node_idx,
+                            node_idx + node_offset,
                             NodeEvent::SetParam {
                                 id: 1,
                                 value: clamped,
@@ -717,13 +687,47 @@ pub(super) fn build_schedule_with_transport(
                     if param_name.starts_with("fx.") {
                         continue;
                     }
-                    lock_events.push(ScheduledEvent::broadcast(
-                        on,
-                        NodeEvent::SetParam {
-                            id: resolve_param_id(param_name),
-                            value: param_val,
-                        },
-                    ));
+                    let (target_node, clean_param) =
+                        summoner_project::schema::AutomationLaneConfig::parse_node_param_prefix(
+                            param_name,
+                        );
+                    if let Some(node_idx) = target_node {
+                        let target_kind = tc.nodes.get(node_idx).map(|n| n.kind.as_str());
+                        lock_events.push(ScheduledEvent::for_node(
+                            on,
+                            node_idx + node_offset,
+                            NodeEvent::SetParam {
+                                id: resolve_param_id_for_kind(target_kind, clean_param),
+                                value: param_val,
+                            },
+                        ));
+                    } else {
+                        let mut matched_kind_node = false;
+                        for (node_idx, node) in tc.nodes.iter().enumerate() {
+                            if let Some(id) =
+                                resolve_kind_specific_param_id(&node.kind, clean_param)
+                            {
+                                lock_events.push(ScheduledEvent::for_node(
+                                    on,
+                                    node_idx + node_offset,
+                                    NodeEvent::SetParam {
+                                        id,
+                                        value: param_val,
+                                    },
+                                ));
+                                matched_kind_node = true;
+                            }
+                        }
+                        if !matched_kind_node {
+                            lock_events.push(ScheduledEvent::broadcast(
+                                on,
+                                NodeEvent::SetParam {
+                                    id: resolve_param_id(clean_param),
+                                    value: param_val,
+                                },
+                            ));
+                        }
+                    }
                 }
                 prev_note_hz = Some(base_hz);
                 pending_notes.push(PendingNote {
@@ -735,6 +739,75 @@ pub(super) fn build_schedule_with_transport(
                     pitch_events,
                     lock_events,
                 });
+                // Polyphonic chord notes stacked on the same step (zero overhead when empty).
+                if !actual_step.chord_notes.is_empty() {
+                    let chord_off = off.max(on + 1);
+                    let mut seen_midi = vec![note];
+                    for &cn in &actual_step.chord_notes {
+                        let raw_chord = cn
+                            + seq.pitch_offset
+                            + actual_step.pitch_offset as f64
+                            + tc.midi_transpose as f64;
+                        let mut pitched_c = raw_chord;
+                        if tc.follow_chord_track {
+                            pitched_c += transport.active_chord_offset_at_beat(beat) as f64;
+                        }
+                        if tc.scale_lock || has_scale_auto {
+                            let (mut key_root, mut scale_name) = if !transport.key_points.is_empty()
+                            {
+                                transport.active_key_at_beat(beat)
+                            } else {
+                                (tc.root_note, tc.scale_type.as_str())
+                            };
+                            if let Some(ref evs) = track_root_lane {
+                                if let Some(val) = eval_sorted_events_at_frame(evs, on) {
+                                    key_root = (val.round() as i32).rem_euclid(12) as u8;
+                                }
+                            }
+                            if let Some(ref evs) = track_scale_lane {
+                                if let Some(val) = eval_sorted_events_at_frame(evs, on) {
+                                    scale_name = scale_name_from_automation_value(val);
+                                }
+                            }
+                            let scale = summoner_harmony::Scale::get_scale_by_name(scale_name);
+                            let tuning =
+                                summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
+                            pitched_c = scale.snap_note(pitched_c, key_root as u16, &tuning);
+                        }
+                        let chord_midi = pitched_c.round().clamp(0.0, 127.0) as u8;
+                        if seen_midi.contains(&chord_midi) {
+                            continue;
+                        }
+                        seen_midi.push(chord_midi);
+                        let mut chord_hz = if let Some(ref scl) = track_scl {
+                            summoner_harmony::note_to_freq_scl(
+                                scl,
+                                pitched_c.round() as i32,
+                                69,
+                                active_root_hz,
+                            )
+                        } else {
+                            let mpe_tuning =
+                                summoner_harmony::EdoTuning::new(active_edo, active_root_hz, 69.0);
+                            mpe_tuning.note_to_freq(pitched_c)
+                        };
+                        if has_master_tune {
+                            chord_hz *= 2.0f64.powf(transport.master_tune_cents as f64 / 1200.0);
+                        }
+                        if has_fine_tune {
+                            chord_hz *= 2.0f64.powf(tc.fine_tune_cents as f64 / 1200.0);
+                        }
+                        pending_notes.push(PendingNote {
+                            on,
+                            off: chord_off,
+                            note: chord_midi,
+                            vel,
+                            hz: chord_hz,
+                            pitch_events: Vec::new(),
+                            lock_events: Vec::new(),
+                        });
+                    }
+                }
             }
         }
     }
@@ -781,8 +854,23 @@ pub(super) fn build_schedule_with_transport(
                 }
             }
             VoiceMode::Legato => {
+                let len = pending_notes.len();
                 let mut active: Option<(u8, u64)> = None;
-                for pn in pending_notes {
+                for i in 0..len {
+                    let next_on = pending_notes.get(i + 1).map(|n| n.on);
+                    let pn = &pending_notes[i];
+                    let pitch_end = next_on.map_or(pn.off, |nxt| pn.off.min(nxt.max(pn.on)));
+                    let filtered_pitch = pn.pitch_events.iter().copied().filter(|e| {
+                        if let Some(nxt) = next_on {
+                            if nxt > pn.on {
+                                e.frame < nxt
+                            } else {
+                                e.frame <= pitch_end
+                            }
+                        } else {
+                            e.frame <= pitch_end
+                        }
+                    });
                     if let Some((active_note, active_end)) = active {
                         if pn.on < active_end {
                             // Overlapping legato note: retune without retriggering NoteOn/NoteOff.
@@ -799,8 +887,8 @@ pub(super) fn build_schedule_with_transport(
                                     },
                                 ));
                             }
-                            events.extend(pn.pitch_events);
-                            events.extend(pn.lock_events);
+                            events.extend(filtered_pitch);
+                            events.extend(pn.lock_events.iter().copied());
                             active = Some((active_note, active_end.max(pn.off)));
                             continue;
                         }
@@ -816,8 +904,8 @@ pub(super) fn build_schedule_with_transport(
                             velocity: pn.vel,
                         },
                     ));
-                    events.extend(pn.pitch_events);
-                    events.extend(pn.lock_events);
+                    events.extend(filtered_pitch);
+                    events.extend(pn.lock_events.iter().copied());
                     active = Some((pn.note, pn.off));
                 }
                 if let Some((active_note, active_end)) = active {
@@ -833,10 +921,15 @@ pub(super) fn build_schedule_with_transport(
     }
     if tc.automation_mode != summoner_project::schema::AutomationMode::Off {
         for lane in automation_lanes.iter().filter(|l| l.track_id == tc.id) {
+            if parse_master_node_param(&lane.param_id).is_some() {
+                continue;
+            }
             let (target_node, clean_param) = lane.resolved_target();
             if target_node.is_none()
                 && (is_mixer_automation_param(clean_param)
-                    || is_track_scale_automation_param(clean_param))
+                    || is_track_scale_automation_param(clean_param)
+                    || clean_param.eq_ignore_ascii_case("master.gain")
+                    || (clean_param.len() > 6 && clean_param[..6].eq_ignore_ascii_case("macro.")))
             {
                 continue;
             }
@@ -844,15 +937,9 @@ pub(super) fn build_schedule_with_transport(
                 .and_then(|idx| tc.nodes.get(idx))
                 .map(|n| n.kind.as_str());
             let param_id = resolve_param_id_for_kind(target_kind, clean_param);
-            let mut sorted_events = lane.resolved_sorted_events(sample_rate, bpm);
-            if let Some(ref map) = tempo_map {
-                for ev in &mut sorted_events {
-                    if let Some(b) = ev.beat {
-                        ev.frame = map.beat_to_frame(b.max(0.0));
-                    }
-                }
-                sorted_events.sort_by_key(|ev| ev.frame);
-            }
+            let runtime_target_node = target_node.map(|idx| idx + node_offset);
+            let sorted_events =
+                resolve_lane_events_with_transport(lane, transport, tempo_map.as_ref());
             const INTERP_STEP_FRAMES: u64 = 64;
             for idx in 0..sorted_events.len() {
                 let ev0 = &sorted_events[idx];
@@ -862,7 +949,7 @@ pub(super) fn build_schedule_with_transport(
                         id: param_id,
                         value: ev0.value,
                     },
-                    target_node,
+                    target_node: runtime_target_node,
                 });
                 if ev0.curve == summoner_project::schema::AutomationCurve::Hold {
                     continue;
@@ -882,7 +969,7 @@ pub(super) fn build_schedule_with_transport(
                                     id: param_id,
                                     value: val,
                                 },
-                                target_node,
+                                target_node: runtime_target_node,
                             });
                             f += INTERP_STEP_FRAMES;
                         }
@@ -936,6 +1023,9 @@ pub struct TrackMeta {
     pub pan_law: summoner_core::panner::PanLaw,
     pub stereo_width: f32,
     pub solo_mode: summoner_project::schema::SoloMode,
+    pub split_key: Option<u8>,
+    pub layer_target_indices: [usize; 4],
+    pub layer_target_len: usize,
 }
 
 /// Pre-resolved sidechain dynamic ducking route for zero-allocation RT evaluation (`MIX-2`).
@@ -975,6 +1065,14 @@ pub struct CompiledModulationLink {
     pub mode: summoner_project::schema::ModulationLinkMode,
     pub env_state: f32,
     pub last_value: f32,
+}
+
+/// Pre-compiled master bus insert node automation lane for zero-allocation RT evaluation.
+#[derive(Debug, Clone)]
+pub struct CompiledMasterAutomationLane {
+    pub node_idx: usize,
+    pub param_id: u32,
+    pub events: Vec<summoner_project::schema::AutomationEventConfig>,
 }
 
 /// Pre-decoded, sample-rate-aligned audio clip ready for zero-allocation RT playback.
@@ -1058,109 +1156,5 @@ pub(super) fn decode_wav_stereo_at_rate(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_resolve_param_id_for_kind_fx_and_aliases() {
-        assert_eq!(
-            resolve_param_id_for_kind(Some("EffectReverb"), "room_size"),
-            0
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("ReverbNode"), "damping"), 1);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectReverb"), "mix"), 2);
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("DelayNode"), "delay_time"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("EffectDelay"), "feedback"),
-            1
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("EffectDelay"), "damp"), 2);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectDelay"), "mix"), 3);
-
-        assert_eq!(resolve_param_id_for_kind(Some("EffectChorus"), "mix"), 2);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("EffectFlanger"), "feedback"),
-            2
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("EffectFlanger"), "mix"), 3);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectPhaser"), "stages"), 3);
-        assert_eq!(resolve_param_id_for_kind(Some("EffectPhaser"), "mix"), 4);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ConvolutionReverb"), "mix"),
-            0
-        );
-
-        assert_eq!(
-            resolve_param_id_for_kind(Some("MultibandCompressor"), "high_threshold"),
-            4
-        );
-        assert_eq!(resolve_param_id_for_kind(Some("Deesser"), "release"), 4);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("HarmonicExciter"), "blend"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ParametricEqNode"), "band_3_freq"),
-            13
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("ParametricEqNode"), "band_2_gain"),
-            2
-        );
-        // Numeric IDs pass straight through and unknown kinds fall back globally
-        assert_eq!(resolve_param_id_for_kind(Some("EffectReverb"), "2"), 2);
-        assert_eq!(resolve_param_id_for_kind(None, "cutoff"), 0);
-
-        // V30.2: neural_dsp and ai_mixing canonicals
-        assert_eq!(resolve_param_id_for_kind(Some("NamAmpNode"), "drive"), 0);
-        assert_eq!(resolve_param_id_for_kind(Some("NamAmp"), "output_gain"), 1);
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NamAmpNode"), "gate_threshold"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("RnnoiseNode"), "suppression_db"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AiAutoGainNode"), "target_lufs"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("DdspTimbreTransferNode"), "noise_level"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("SpectralNeuralResynthesizerNode"), "morph_amount"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("VocalPitchFormantCorrectorNode"), "formant_shift"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralAudioRepairNode"), "click_threshold"),
-            0
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralHarmonicExciterNode"), "mix"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("AutomatedDynamicEqNode"), "sidechain_threshold"),
-            2
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralTransientShaperNode"), "sustain_gain"),
-            1
-        );
-        assert_eq!(
-            resolve_param_id_for_kind(Some("NeuralBassGeneratorNode"), "sub_octave_mix"),
-            0
-        );
-    }
-}
+#[path = "schedule_tests.rs"]
+mod tests;

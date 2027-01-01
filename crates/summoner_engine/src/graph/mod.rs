@@ -11,15 +11,21 @@ mod catalog_aliases_b;
 mod factory;
 mod factory_extended;
 mod factory_extended_b;
+mod factory_extended_c;
+mod factory_extended_d;
 mod pdc;
 mod runner;
+mod sampler_loader;
 mod schedule;
+mod schedule_params;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_b;
 #[cfg(test)]
 mod tests_c;
+#[cfg(test)]
+mod tests_d;
 pub mod worker_pool;
 
 pub use factory::{

@@ -41,6 +41,17 @@ pub enum IdiophoneInstrumentProfile {
 }
 
 impl IdiophoneInstrumentProfile {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            0 => Self::MarimbaWood,
+            1 => Self::XylophoneRosewood,
+            2 => Self::VibraphoneAluminum,
+            3 => Self::SteelpanTrinidad,
+            4 => Self::KalimbaMbira,
+            _ => Self::GlockenspielBell,
+        }
+    }
+
     /// Returns default fundamental frequency in Hz.
     pub fn default_fundamental_hz(&self) -> f32 {
         match self {
@@ -308,6 +319,11 @@ pub struct StruckIdiophoneResonator {
     pub tremolo_enabled: bool,
     /// Sympathetic bleed coupling ratio [0.0 ..= 1.0].
     pub sympathetic_bleed: f32,
+    /// Felt damper bar engagement state (used by vibraphone NoteOff damping).
+    #[serde(skip)]
+    pub damper_active: bool,
+    #[serde(skip)]
+    damper_env: f32,
 }
 
 impl StruckIdiophoneResonator {
@@ -332,6 +348,8 @@ impl StruckIdiophoneResonator {
             tremolo_phase: 0.0,
             tremolo_enabled: false,
             sympathetic_bleed: 0.15,
+            damper_active: false,
+            damper_env: 1.0,
         };
 
         inst_voice.set_instrument(inst);
@@ -417,7 +435,17 @@ impl StruckIdiophoneResonator {
 
     /// Triggers a mallet strike with strike velocity, mallet hardness, and bar position.
     pub fn trigger_strike(&mut self, velocity: f32, hardness: f32, strike_pos: f32) {
+        self.damper_active = false;
+        self.damper_env = 1.0;
         self.mallet.trigger(velocity, hardness, strike_pos);
+    }
+
+    /// Engages or releases the felt damper bar (vibraphone sustain pedal / NoteOff damping).
+    pub fn set_damped(&mut self, damped: bool) {
+        self.damper_active = damped;
+        if !damped {
+            self.damper_env = 1.0;
+        }
     }
 
     /// Resets all internal filter states.
@@ -427,6 +455,8 @@ impl StruckIdiophoneResonator {
         }
         self.tube_filter.reset();
         self.tremolo_phase = 0.0;
+        self.damper_active = false;
+        self.damper_env = 1.0;
     }
 
     /// Processes a single audio sample through the idiophone resonator voice.
@@ -465,7 +495,14 @@ impl StruckIdiophoneResonator {
         };
         let mixed =
             modal_sum * (0.85 + 0.15 * tremolo_gain) + self.tube_mix * tube_out * tremolo_gain;
-        mixed.clamp(-1.0, 1.0)
+        if self.damper_active {
+            // Smooth ~60 ms felt-bar damper decay at 48 kHz (sample-rate aware).
+            let coeff = (-4.0 / (0.060 * self.sample_rate.max(8000) as f32)).exp();
+            self.damper_env = (self.damper_env * coeff).max(0.0);
+            (mixed * self.damper_env).clamp(-1.0, 1.0)
+        } else {
+            mixed.clamp(-1.0, 1.0)
+        }
     }
 }
 
@@ -506,6 +543,10 @@ impl SignalProcessor for StruckIdiophoneResonator {
 #[derive(Debug)]
 pub struct StruckIdiophoneResonatorNode {
     pub resonator: StruckIdiophoneResonator,
+    pub mallet_hardness: f32,
+    pub strike_position: f32,
+    pub sustain_pedal: f32,
+    active_note: Option<u8>,
     room: crate::stereo_room::StereoRoomDecorrelator,
 }
 
@@ -513,8 +554,26 @@ impl StruckIdiophoneResonatorNode {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             resonator: StruckIdiophoneResonator::new(sample_rate),
+            mallet_hardness: 0.45,
+            strike_position: 0.25,
+            sustain_pedal: 1.0,
+            active_note: None,
             room: crate::stereo_room::StereoRoomDecorrelator::new(191, 311, 0.16, 0.07),
         }
+    }
+
+    pub fn new_with_profile(sample_rate: u32, profile: IdiophoneInstrumentProfile) -> Self {
+        let mut node = Self::new(sample_rate);
+        node.resonator.set_instrument(profile);
+        node.mallet_hardness = match profile {
+            IdiophoneInstrumentProfile::MarimbaWood => 0.30,
+            IdiophoneInstrumentProfile::XylophoneRosewood => 0.85,
+            IdiophoneInstrumentProfile::VibraphoneAluminum => 0.42,
+            IdiophoneInstrumentProfile::SteelpanTrinidad => 0.50,
+            IdiophoneInstrumentProfile::KalimbaMbira => 0.35,
+            IdiophoneInstrumentProfile::GlockenspielBell => 0.94,
+        };
+        node
     }
 }
 
@@ -534,13 +593,49 @@ impl AudioNode for StruckIdiophoneResonatorNode {
             NodeEvent::NoteOn { note, velocity } => {
                 let hz = ctx.note_to_hz(note as i32);
                 self.resonator.set_frequency(hz);
-                self.resonator
-                    .trigger_strike(velocity.clamp(0.15, 1.0), 0.45, 0.25);
+                self.resonator.trigger_strike(
+                    velocity.clamp(0.15, 1.0),
+                    self.mallet_hardness,
+                    self.strike_position,
+                );
+                self.active_note = Some(note);
+            }
+            NodeEvent::NoteOff { note } => {
+                if self.active_note == Some(note) && self.sustain_pedal < 0.5 {
+                    self.resonator.set_damped(true);
+                    self.active_note = None;
+                }
             }
             NodeEvent::SetParam { id: 0, value } => {
                 self.resonator.set_frequency(value.clamp(40.0, 4200.0));
             }
-            NodeEvent::NoteOff { .. } | NodeEvent::SetParam { .. } => {}
+            NodeEvent::SetParam { id: 1, value } => {
+                self.resonator.tube_mix = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.resonator.tremolo_depth = value.clamp(0.0, 1.0);
+                self.resonator.tremolo_enabled = self.resonator.tremolo_depth > 0.01;
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.resonator.tremolo_rate_hz = value.clamp(0.2, 20.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.resonator
+                    .set_instrument(IdiophoneInstrumentProfile::from_param(value));
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.mallet_hardness = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.strike_position = value.clamp(0.05, 0.50);
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.sustain_pedal = value.clamp(0.0, 1.0);
+                if self.sustain_pedal >= 0.5 {
+                    self.resonator.set_damped(false);
+                }
+            }
+            NodeEvent::SetParam { .. } => {}
         }
     }
 
@@ -622,5 +717,172 @@ mod tests {
         for _ in 0..10 {
             synth.process_block(&[&in_buf[..]], &mut [&mut out_l[..], &mut out_r[..]], &ctx);
         }
+    }
+
+    #[test]
+    fn test_sprint39_idiophone_mallet_hardness_strike_pos_damper_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        let render_profile = |profile: IdiophoneInstrumentProfile,
+                              hardness: f32,
+                              strike_pos: f32,
+                              sustain: f32,
+                              note_off_blk: Option<usize>,
+                              blocks: usize|
+         -> Vec<f32> {
+            let mut node = StruckIdiophoneResonatorNode::new_with_profile(sr, profile);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(blocks * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 5,
+                    value: hardness,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 6,
+                    value: strike_pos,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 7,
+                    value: sustain,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 69,
+                    velocity: 0.9,
+                },
+                &ctx,
+            );
+            for b in 0..blocks {
+                if note_off_blk == Some(b) {
+                    node.handle_event(&NodeEvent::NoteOff { note: 69 }, &ctx);
+                }
+                l.fill(0.0);
+                r.fill(0.0);
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                for (&a, &c) in l.iter().zip(&r) {
+                    assert!(a.is_finite() && c.is_finite());
+                    out.push(0.5 * (a + c));
+                }
+            }
+            out
+        };
+
+        let hf_energy = |buf: &[f32]| -> f64 {
+            buf.windows(2)
+                .map(|w| ((w[1] - w[0]) as f64).powi(2))
+                .sum::<f64>()
+                / buf.len().max(1) as f64
+        };
+
+        for profile in [
+            IdiophoneInstrumentProfile::MarimbaWood,
+            IdiophoneInstrumentProfile::VibraphoneAluminum,
+            IdiophoneInstrumentProfile::XylophoneRosewood,
+            IdiophoneInstrumentProfile::GlockenspielBell,
+            IdiophoneInstrumentProfile::KalimbaMbira,
+        ] {
+            let buf = render_profile(profile, 0.5, 0.25, 1.0, None, 24);
+            let rms = (buf.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>()
+                / buf.len() as f64)
+                .sqrt();
+            let dc = (buf[256..].iter().map(|&x| x as f64).sum::<f64>() / (buf.len() - 256) as f64)
+                .abs();
+            assert!(rms > 0.008, "{profile:?} RMS too low: {rms}");
+            assert!(dc < 0.002, "{profile:?} |DC| too high: {dc}");
+        }
+
+        // Mallet hardness brightness check
+        let soft = render_profile(
+            IdiophoneInstrumentProfile::MarimbaWood,
+            0.10,
+            0.25,
+            1.0,
+            None,
+            12,
+        );
+        let hard = render_profile(
+            IdiophoneInstrumentProfile::MarimbaWood,
+            0.95,
+            0.25,
+            1.0,
+            None,
+            12,
+        );
+        assert!(
+            hf_energy(&hard) > hf_energy(&soft),
+            "hard mallet HF ({:.6}) should exceed soft mallet HF ({:.6})",
+            hf_energy(&hard),
+            hf_energy(&soft)
+        );
+
+        // Strike position check
+        let edge = render_profile(
+            IdiophoneInstrumentProfile::MarimbaWood,
+            0.5,
+            0.12,
+            1.0,
+            None,
+            12,
+        );
+        let center = render_profile(
+            IdiophoneInstrumentProfile::MarimbaWood,
+            0.5,
+            0.50,
+            1.0,
+            None,
+            12,
+        );
+        let pos_diff = (edge
+            .iter()
+            .zip(&center)
+            .map(|(&a, &b)| ((a - b) as f64).powi(2))
+            .sum::<f64>()
+            / edge.len() as f64)
+            .sqrt();
+        assert!(
+            pos_diff > 1e-3,
+            "strike position diff too small: {pos_diff}"
+        );
+
+        // Vibraphone felt damper check
+        let damped = render_profile(
+            IdiophoneInstrumentProfile::VibraphoneAluminum,
+            0.42,
+            0.25,
+            0.0,
+            Some(6),
+            40,
+        );
+        let sustained = render_profile(
+            IdiophoneInstrumentProfile::VibraphoneAluminum,
+            0.42,
+            0.25,
+            1.0,
+            Some(6),
+            40,
+        );
+        let tail_rms = |buf: &[f32]| -> f64 {
+            let tail = &buf[buf.len() - 1024..];
+            (tail.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / tail.len() as f64).sqrt()
+        };
+        assert!(
+            tail_rms(&damped) < tail_rms(&sustained) * 0.4,
+            "damped vibraphone tail ({}) should decay much faster than sustained ({})",
+            tail_rms(&damped),
+            tail_rms(&sustained)
+        );
     }
 }

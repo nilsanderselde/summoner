@@ -675,6 +675,12 @@ impl SignalProcessor for Sitar {
             NodeEvent::SetParam { id: 1, value } => {
                 self.master_gain = value.clamp(0.0, 2.0);
             }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.jawari.clearance_gap_mm = value.clamp(0.0, 2.0);
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.tarab.coupling_bleed = value.clamp(0.0, 1.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }

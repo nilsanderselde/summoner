@@ -1,0 +1,864 @@
+// Summoner - Deterministic, Headless-First DAW
+// Copyright (C) 2026 nilsanderselde
+// Licensed under AGPL-3.0-or-later.
+
+//! Application shell: owns `Session`, `LiveEngineHandle`, and routes the 3 main views.
+
+use crate::audio_settings;
+use crate::catalog;
+use crate::command::Command;
+use crate::devices::{self, DeviceAction, DevicesState};
+use crate::mixer::{self, MixerAction, MixerMeters};
+use crate::scope::ScopeBuffer;
+use crate::sequencer::{self, SeqEditMode, SequencerParams};
+use crate::session::Session;
+use crate::shortcuts_modal;
+use crate::sidebar::{self, SidebarAction, SidebarState};
+use crate::theme;
+use crate::transport::{self, MainView, TransportAction, TransportState};
+use egui::{Key, RichText};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use summoner_core::param_bus::ParamBus;
+use summoner_engine::{
+    spawn_live_engine, spawn_live_engine_with_settings, AudioDeviceInfo, AudioEngineSettings,
+    LiveEngineHandle, MidiPortInfo,
+};
+use summoner_project::schema::{AutomationCurve, ProjectConfig};
+
+pub struct App {
+    pub(super) session: Session,
+    pub(super) engine: LiveEngineHandle,
+    pub(super) view: MainView,
+    pub(super) selected_track_id: Option<u64>,
+    pub(super) selected_clip_idx: usize,
+    pub(super) device_target_master: bool,
+    timeline_px_per_beat: f32,
+    seq_mode: SeqEditMode,
+    piano_roll_octave: i32,
+    piano_roll_fold: bool,
+    step_paint_state: Option<bool>,
+    show_step_expr: bool,
+    plock_param: String,
+    auto_target_key: String,
+    auto_curve: AutomationCurve,
+    pub(super) metronome_enabled: bool,
+    pub(super) metronome_gain: f32,
+    pub(super) count_in_bars: u32,
+    pub(super) theme_mode: theme::ThemeMode,
+    pub(super) show_audio_settings: bool,
+    pub(super) show_shortcuts: bool,
+    pub(super) show_export_options: bool,
+    pub(super) show_lua_scripts: bool,
+    lua_modal: crate::lua_modal::LuaModalState,
+    pub(super) show_asset_manager: bool,
+    assets_modal: crate::assets_modal::AssetsModalState,
+    pub(super) show_history_doctor: bool,
+    history_modal: crate::history_modal::HistoryModalState,
+    pub(super) export_options: crate::export_settings::ExportOptions,
+    audio_settings: AudioEngineSettings,
+    cached_audio_devices: Option<Vec<AudioDeviceInfo>>,
+    cached_midi_ports: Option<Vec<MidiPortInfo>>,
+    pub(super) keys_mode: bool,
+    pub(super) record_armed: bool,
+    pub(super) keys_octave: i32,
+    pub(super) held_keys: Vec<(Key, u8)>,
+    device_search: String,
+    device_filter: catalog::DeviceBrowserFilter,
+    show_device_picker: bool,
+    new_param_names: HashMap<usize, String>,
+    master_peaks: (f32, f32),
+    master_lufs: f32,
+    master_telemetry: summoner_engine::MasterTelemetrySnapshot,
+    track_peaks: Vec<(f32, f32)>,
+    scope: ScopeBuffer,
+    status_message: Option<(String, Instant)>,
+    last_synced_revision: u64,
+    last_reload_at: Instant,
+    renaming_track_id: Option<u64>,
+    rename_buf: String,
+    track_filter: String,
+    renaming_project: bool,
+    project_name_buf: String,
+    pub(super) tap_times: Vec<Instant>,
+    rng_seed: u64,
+    clip_clipboard: Option<Vec<summoner_project::schema::TrackerStepConfig>>,
+    chain_clipboard: Option<Vec<summoner_project::schema::NodeConfig>>,
+    pub(super) mixer_snapshots: [Option<summoner_project::mixer_snapshots::MixerSnapshot>; 4],
+    pub(super) mixer_morph_t: f32,
+    pub(super) recent_files: Vec<PathBuf>,
+    collapsed_folders: HashSet<u64>,
+    midi_learn_target: Option<crate::device_mod::MidiLearnTarget>,
+    last_window_title: String,
+    pending_note_off: Option<(usize, u8, Instant)>,
+}
+
+impl App {
+    pub fn new(project: ProjectConfig, path: Option<PathBuf>) -> Self {
+        let recent_files: Vec<PathBuf> = path.iter().cloned().collect();
+        let session = Session::new(project, path);
+        let selected_track_id = session.project.tracks.first().map(|t| t.id);
+        let track_count = session.project.tracks.len();
+        let param_bus = Arc::new(ParamBus::new());
+        let engine = spawn_live_engine(&session.project, param_bus, false);
+        let rev = session.revision();
+        Self {
+            session,
+            engine,
+            view: MainView::Sequencer,
+            selected_track_id,
+            selected_clip_idx: 0,
+            device_target_master: false,
+            timeline_px_per_beat: 56.0,
+            seq_mode: SeqEditMode::StepGrid,
+            piano_roll_octave: 3,
+            piano_roll_fold: false,
+            step_paint_state: None,
+            show_step_expr: false,
+            plock_param: String::new(),
+            auto_target_key: "track.gain".to_string(),
+            auto_curve: AutomationCurve::Linear,
+            metronome_enabled: false,
+            metronome_gain: 0.7,
+            count_in_bars: 0,
+            theme_mode: theme::ThemeMode::Dark,
+            show_audio_settings: false,
+            show_shortcuts: false,
+            show_export_options: false,
+            show_lua_scripts: false,
+            lua_modal: crate::lua_modal::LuaModalState::default(),
+            show_asset_manager: false,
+            assets_modal: crate::assets_modal::AssetsModalState::default(),
+            show_history_doctor: false,
+            history_modal: crate::history_modal::HistoryModalState::default(),
+            export_options: crate::export_settings::ExportOptions::default(),
+            audio_settings: AudioEngineSettings::default(),
+            cached_audio_devices: None,
+            cached_midi_ports: None,
+            keys_mode: false,
+            record_armed: false,
+            keys_octave: 4,
+            held_keys: Vec::new(),
+            device_search: String::new(),
+            device_filter: catalog::DeviceBrowserFilter::All,
+            show_device_picker: false,
+            new_param_names: HashMap::new(),
+            master_peaks: (0.0, 0.0),
+            master_lufs: -70.0,
+            master_telemetry: summoner_engine::MasterTelemetrySnapshot::default(),
+            track_peaks: vec![(0.0, 0.0); track_count],
+            scope: ScopeBuffer::new(),
+            status_message: None,
+            last_synced_revision: rev,
+            last_reload_at: Instant::now(),
+            renaming_track_id: None,
+            rename_buf: String::new(),
+            track_filter: String::new(),
+            renaming_project: false,
+            project_name_buf: String::new(),
+            tap_times: Vec::new(),
+            rng_seed: 0x517c_c1b7_2722_0a95,
+            clip_clipboard: None,
+            chain_clipboard: None,
+            mixer_snapshots: [None, None, None, None],
+            mixer_morph_t: 0.0,
+            recent_files,
+            collapsed_folders: HashSet::new(),
+            midi_learn_target: None,
+            last_window_title: String::new(),
+            pending_note_off: None,
+        }
+    }
+
+    pub(super) fn set_status(&mut self, msg: impl Into<String>) {
+        self.status_message = Some((msg.into(), Instant::now()));
+    }
+
+    pub(super) fn record_recent(&mut self, path: &Path) {
+        self.recent_files.retain(|p| p != path);
+        self.recent_files.insert(0, path.to_path_buf());
+        self.recent_files.truncate(6);
+    }
+
+    pub(super) fn load_project_file(&mut self, path: &Path, verb: &str) {
+        match Session::open(path) {
+            Ok(opened) => {
+                self.engine.set_playing(false);
+                self.engine.seek_frame(0);
+                self.session.apply(Command::LoadProject {
+                    project: Box::new(opened.project),
+                    path: Some(path.to_path_buf()),
+                });
+                self.mixer_snapshots = [None, None, None, None];
+                self.mixer_morph_t = 0.0;
+                self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
+                self.selected_clip_idx = 0;
+                self.device_target_master = false;
+                self.record_recent(path);
+                self.set_status(format!("{verb} {}", path.display()));
+            }
+            Err(e) => self.set_status(format!("{verb} failed: {e}")),
+        }
+    }
+
+    pub(super) fn current_beat(&self) -> f64 {
+        let sr = self.engine.sample_rate.max(1) as f64;
+        let bpm = self.session.project.transport.bpm.max(1.0);
+        let frames = self.engine.frame_position.load(Ordering::Relaxed) as f64;
+        frames * bpm / (sr * 60.0)
+    }
+
+    pub(super) fn seek_to_beat(&self, beat: f64) {
+        let sr = self.engine.sample_rate.max(1) as f64;
+        let bpm = self.session.project.transport.bpm.max(1.0);
+        let frame = (beat.max(0.0) * sr * 60.0 / bpm).round() as u64;
+        self.engine.seek_frame(frame);
+    }
+
+    pub(super) fn ensure_valid_selection(&mut self) {
+        if let Some(tid) = self.selected_track_id {
+            if !self.session.project.tracks.iter().any(|t| t.id == tid) {
+                self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
+                self.selected_clip_idx = 0;
+            }
+        } else {
+            self.selected_track_id = self.session.project.tracks.first().map(|t| t.id);
+            self.selected_clip_idx = 0;
+        }
+    }
+
+    fn add_track_from_template(&mut self, base_name: String, instrument: String) {
+        let next_num = self.session.project.tracks.len() + 1;
+        let name = if self
+            .session
+            .project
+            .tracks
+            .iter()
+            .any(|t| t.name == base_name)
+        {
+            format!("{base_name} {next_num}")
+        } else {
+            base_name
+        };
+        self.session.apply(Command::AddTrack { name, instrument });
+        if let Some(last) = self.session.project.tracks.last() {
+            self.selected_track_id = Some(last.id);
+            self.selected_clip_idx = 0;
+            self.device_target_master = false;
+        }
+    }
+
+    pub(super) fn release_held_keys(&mut self) {
+        if let Some(tid) = self.selected_track_id {
+            if let Some(t_idx) = self.session.project.tracks.iter().position(|t| t.id == tid) {
+                for (_, note) in self.held_keys.drain(..) {
+                    self.engine.audition_note(t_idx, note, 0.0, false);
+                }
+            }
+        }
+        self.held_keys.clear();
+    }
+
+    fn trigger_audition(&mut self, track_id: u64, note: u8, velocity: f32) {
+        let Some(track_idx) = self
+            .session
+            .project
+            .tracks
+            .iter()
+            .position(|t| t.id == track_id)
+        else {
+            return;
+        };
+        // Don't wake the audio engine for empty tracks with no instrument nodes.
+        if self.session.project.tracks[track_idx].nodes.is_empty() {
+            return;
+        }
+        // Intercept silent articulation keyswitch triggers
+        if let Some(ks) = self.session.project.tracks[track_idx]
+            .keyswitches
+            .iter()
+            .find(|k| k.note == note)
+            .cloned()
+        {
+            for (param, value) in ks.params {
+                self.session.apply(Command::SetDeviceParam {
+                    target: crate::command::DeviceTarget::Track(track_id),
+                    node_idx: 0,
+                    param,
+                    value,
+                });
+            }
+            self.set_status(format!("Keyswitch: {}", ks.label));
+            return;
+        }
+        if let Some((prev_idx, prev_note, _)) = self.pending_note_off.take() {
+            self.engine.audition_note(prev_idx, prev_note, 0.0, false);
+        }
+        self.engine.audition_note(track_idx, note, velocity, true);
+        self.pending_note_off =
+            Some((track_idx, note, Instant::now() + Duration::from_millis(350)));
+    }
+
+    fn sync_engine(&mut self, ctx: &egui::Context) {
+        if self.engine.has_stream_error() {
+            self.set_status("Audio device error — attempting recovery...");
+            self.engine
+                .recover_if_needed(&self.session.project, &AudioEngineSettings::default());
+        }
+
+        let rev = self.session.revision();
+        let pointer_down = ctx.input(|i| i.pointer.any_down());
+        if rev != self.last_synced_revision
+            && (!pointer_down || self.last_reload_at.elapsed() >= Duration::from_millis(60))
+        {
+            self.engine.reload_project(self.session.project.clone());
+            self.last_synced_revision = rev;
+            self.last_reload_at = Instant::now();
+        }
+
+        // Poll lock-free stereo master & per-track peak meters
+        let (ml, mr) = self.engine.take_master_peaks();
+        self.master_peaks.0 = (self.master_peaks.0 * 0.88).max(ml).clamp(0.0, 1.5);
+        self.master_peaks.1 = (self.master_peaks.1 * 0.88).max(mr).clamp(0.0, 1.5);
+        let mut telem = self.engine.master_telemetry();
+        telem.peak_l = self.master_peaks.0;
+        telem.peak_r = self.master_peaks.1;
+        self.master_lufs = telem.momentary_lufs;
+        self.master_telemetry = telem;
+        self.scope
+            .set_sample_rate(self.session.project.transport.sample_rate);
+        self.scope
+            .push_loudness(telem.momentary_lufs, telem.short_term_lufs);
+
+        let track_len = self.session.project.tracks.len();
+        if self.track_peaks.len() != track_len {
+            self.track_peaks.resize(track_len, (0.0, 0.0));
+        }
+        let mut any_track_hot = false;
+        for (i, slot) in self.track_peaks.iter_mut().enumerate() {
+            let (tl, tr) = self.engine.take_track_peaks(i);
+            slot.0 = (slot.0 * 0.88).max(tl).clamp(0.0, 1.5);
+            slot.1 = (slot.1 * 0.88).max(tr).clamp(0.0, 1.5);
+            if slot.0 > 0.002 || slot.1 > 0.002 {
+                any_track_hot = true;
+            }
+        }
+
+        // Feed live waveform oscilloscope
+        let mut buf = [0.0f32; 2048];
+        let n = self.engine.read_output_samples(&mut buf);
+        if n > 0 {
+            self.scope.push_slice(&buf[..n]);
+        } else {
+            self.scope.decay();
+        }
+
+        // Auto-release click-auditioned note after short preview duration
+        if let Some((t_idx, note, deadline)) = self.pending_note_off {
+            if Instant::now() >= deadline {
+                self.engine.audition_note(t_idx, note, 0.0, false);
+                self.pending_note_off = None;
+            }
+        }
+
+        // Route live hardware MIDI input (notes to selected track; CC to learn or midi_mappings)
+        let active_midi_track = self.selected_track_id.and_then(|tid| {
+            self.session
+                .project
+                .tracks
+                .iter()
+                .position(|t| t.id == tid)
+                .map(|t_idx| {
+                    (
+                        t_idx,
+                        self.session.project.tracks[t_idx].midi_channel_filter,
+                    )
+                })
+        });
+        let live_beat = self.current_beat();
+        let is_playing = self.engine.is_playing();
+        while let Some(ev) = self.engine.try_recv_midi() {
+            match ev.event {
+                summoner_core::midi::MidiEvent::NoteOn(ch, note, vel) => {
+                    if let Some((t_idx, ch_filter)) = active_midi_track {
+                        if ch_filter.is_none_or(|f| ch + 1 == f) {
+                            let vel_f = vel as f32 / 127.0;
+                            if vel > 0 {
+                                if let Some(ks) = self.session.project.tracks[t_idx]
+                                    .keyswitches
+                                    .iter()
+                                    .find(|k| k.note == note)
+                                    .cloned()
+                                {
+                                    let tid = self.session.project.tracks[t_idx].id;
+                                    for (param, value) in ks.params {
+                                        self.session.apply(Command::SetDeviceParam {
+                                            target: crate::command::DeviceTarget::Track(tid),
+                                            node_idx: 0,
+                                            param,
+                                            value,
+                                        });
+                                    }
+                                    self.set_status(format!("Keyswitch: {}", ks.label));
+                                    continue;
+                                }
+                            }
+                            self.engine.audition_note(t_idx, note, vel_f, true);
+                            if vel > 0 && self.record_armed && is_playing {
+                                if let Some(tid) = self.selected_track_id {
+                                    crate::session_clips::record_live_note_into_clip(
+                                        &mut self.session,
+                                        tid,
+                                        self.selected_clip_idx,
+                                        live_beat,
+                                        note,
+                                        vel_f,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                summoner_core::midi::MidiEvent::NoteOff(ch, note, _) => {
+                    if let Some((t_idx, ch_filter)) = active_midi_track {
+                        if ch_filter.is_none_or(|f| ch + 1 == f) {
+                            self.engine.audition_note(t_idx, note, 0.0, false);
+                        }
+                    }
+                }
+                summoner_core::midi::MidiEvent::ControlChange(ch, cc, val) => {
+                    if let Some((track_id, param_id, min_val, max_val)) =
+                        self.midi_learn_target.take()
+                    {
+                        self.session.apply(Command::UpsertMidiMapping {
+                            channel: ch + 1,
+                            cc,
+                            track_id,
+                            param_id: param_id.clone(),
+                            min_val,
+                            max_val,
+                        });
+                        self.set_status(format!(
+                            "Learned MIDI Ch {} CC {} -> {param_id}",
+                            ch + 1,
+                            cc
+                        ));
+                    } else {
+                        crate::session_routing::apply_midi_cc(&mut self.session, ch, cc, val);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let master_hot = self.master_peaks.0 > 0.002 || self.master_peaks.1 > 0.002;
+        if self.engine.is_playing()
+            || master_hot
+            || any_track_hot
+            || self.pending_note_off.is_some()
+        {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+    }
+
+    fn show_track_sidebar(&mut self, ui: &mut egui::Ui) {
+        if let Some(action) = sidebar::show(
+            ui,
+            &mut self.session,
+            SidebarState {
+                selected_track_id: &mut self.selected_track_id,
+                selected_clip_idx: &mut self.selected_clip_idx,
+                device_target_master: &mut self.device_target_master,
+                renaming_track_id: &mut self.renaming_track_id,
+                rename_buf: &mut self.rename_buf,
+                track_filter: &mut self.track_filter,
+                track_peaks: &self.track_peaks,
+                collapsed_folders: &self.collapsed_folders,
+            },
+        ) {
+            match action {
+                SidebarAction::AddTrackTemplate { name, instrument } => {
+                    self.add_track_from_template(name, instrument);
+                }
+                SidebarAction::AddReturnTrack { name, effect_kind } => {
+                    self.session
+                        .apply(Command::AddReturnTrack { name, effect_kind });
+                }
+                SidebarAction::AddFolderTrack(name) => {
+                    self.session.apply(Command::AddFolderTrack { name });
+                }
+                SidebarAction::ToggleFolderCollapse(fid) => {
+                    if !self.collapsed_folders.remove(&fid) {
+                        self.collapsed_folders.insert(fid);
+                    }
+                }
+                SidebarAction::OpenMasterDevices => {
+                    self.device_target_master = true;
+                    self.view = MainView::Devices;
+                }
+                SidebarAction::EnsureSelection => {
+                    self.ensure_valid_selection();
+                }
+            }
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.style().visuals.dark_mode != self.theme_mode.is_dark() {
+            theme::apply(ctx, self.theme_mode);
+        }
+        let pal = theme::palette(ctx);
+        self.handle_shortcuts(ctx);
+
+        let current_beat = self.current_beat();
+        let is_playing = self.engine.is_playing();
+        let cpu_load_pct = self.engine.cpu_load_pct();
+        let transport_action = egui::TopBottomPanel::top("transport")
+            .exact_height(66.0)
+            .show(ctx, |ui| {
+                ui.add_space(3.0);
+                transport::show(
+                    ui,
+                    &mut self.session,
+                    &mut self.view,
+                    TransportState {
+                        is_playing,
+                        metronome_enabled: self.metronome_enabled,
+                        metronome_gain: self.metronome_gain,
+                        count_in_bars: self.count_in_bars,
+                        theme_mode: self.theme_mode,
+                        current_beat,
+                        meter_l: self.master_peaks.0,
+                        meter_r: self.master_peaks.1,
+                        master_lufs: self.master_lufs,
+                        cpu_load_pct,
+                        midi_active: self.engine.is_midi_active(),
+                        keys_mode: self.keys_mode,
+                        record_armed: self.record_armed,
+                        renaming_project: &mut self.renaming_project,
+                        project_name_buf: &mut self.project_name_buf,
+                        recent_files: &self.recent_files,
+                    },
+                )
+            })
+            .inner;
+        if let Some(a) = transport_action {
+            self.handle_action(a);
+        }
+
+        if let Some((ref msg, at)) = self.status_message {
+            if at.elapsed() < Duration::from_secs(5) {
+                let text = msg.clone();
+                egui::TopBottomPanel::bottom("status")
+                    .exact_height(24.0)
+                    .show(ctx, |ui| {
+                        ui.label(RichText::new(text).small().color(pal.text_muted));
+                    });
+            } else {
+                self.status_message = None;
+            }
+        }
+
+        if self.keys_mode {
+            let held_notes: Vec<u8> = self.held_keys.iter().map(|&(_, n)| n).collect();
+            let (root_note, scale_type, scale_lock) = self
+                .selected_track_id
+                .and_then(|tid| self.session.project.tracks.iter().find(|t| t.id == tid))
+                .map(|t| (t.root_note, t.scale_type.clone(), t.scale_lock))
+                .unwrap_or((0, "Minor".to_string(), false));
+            let mut clicked_note = None;
+            egui::TopBottomPanel::bottom("mini_keyboard")
+                .exact_height(66.0)
+                .show(ctx, |ui| {
+                    clicked_note = crate::mini_keyboard::show(
+                        ui,
+                        &mut self.keys_octave,
+                        &held_notes,
+                        root_note,
+                        &scale_type,
+                        scale_lock,
+                    );
+                });
+            if let (Some(tid), Some(midi)) = (self.selected_track_id, clicked_note) {
+                self.trigger_audition(tid, midi, 0.85);
+            }
+        }
+
+        if self.view != MainView::Mixer {
+            egui::SidePanel::left("tracks")
+                .exact_width(236.0)
+                .resizable(false)
+                .frame(egui::Frame::side_top_panel(&ctx.style()).fill(pal.panel))
+                .show(ctx, |ui| {
+                    self.show_track_sidebar(ui);
+                });
+        }
+
+        egui::CentralPanel::default().show(ctx, |ui| match self.view {
+            MainView::Sequencer => {
+                let mut seek_beat = None;
+                let mut audition_note = None;
+                sequencer::show(
+                    ui,
+                    &mut self.session,
+                    SequencerParams {
+                        selected_track_id: &mut self.selected_track_id,
+                        selected_clip_idx: &mut self.selected_clip_idx,
+                        px_per_beat: &mut self.timeline_px_per_beat,
+                        current_beat,
+                        seek_beat: &mut seek_beat,
+                        edit_mode: &mut self.seq_mode,
+                        piano_roll_octave: &mut self.piano_roll_octave,
+                        piano_roll_fold: &mut self.piano_roll_fold,
+                        paint_state: &mut self.step_paint_state,
+                        show_step_expr: &mut self.show_step_expr,
+                        plock_param: &mut self.plock_param,
+                        auto_target_key: &mut self.auto_target_key,
+                        auto_curve: &mut self.auto_curve,
+                        rng_seed: &mut self.rng_seed,
+                        clip_clipboard: &mut self.clip_clipboard,
+                        audition_note: &mut audition_note,
+                    },
+                );
+                if let Some(beat) = seek_beat {
+                    self.seek_to_beat(beat);
+                }
+                if let (Some(tid), Some(note)) = (self.selected_track_id, audition_note) {
+                    self.trigger_audition(tid, note, 0.85);
+                }
+            }
+            MainView::Mixer => {
+                if let Some(action) = mixer::show(
+                    ui,
+                    &mut self.session,
+                    &mut self.selected_track_id,
+                    MixerMeters {
+                        track_peaks: &self.track_peaks,
+                        master_peaks: self.master_peaks,
+                        master_lufs: self.master_lufs,
+                        telemetry: self.master_telemetry,
+                        scope: &self.scope,
+                        snapshots: &mut self.mixer_snapshots,
+                        morph_t: &mut self.mixer_morph_t,
+                        collapsed_folders: &self.collapsed_folders,
+                        midi_learn_target: &mut self.midi_learn_target,
+                    },
+                ) {
+                    match action {
+                        MixerAction::SelectTrack(tid) => {
+                            self.selected_track_id = Some(tid);
+                            self.selected_clip_idx = 0;
+                        }
+                        MixerAction::OpenTrackDevices(tid) => {
+                            self.selected_track_id = Some(tid);
+                            self.device_target_master = false;
+                            self.view = MainView::Devices;
+                        }
+                        MixerAction::OpenMasterDevices => {
+                            self.device_target_master = true;
+                            self.view = MainView::Devices;
+                        }
+                        MixerAction::AutomateTrackVolume(tid) => {
+                            self.selected_track_id = Some(tid);
+                            self.auto_target_key = "track.gain".to_string();
+                            self.seq_mode = SeqEditMode::Automation;
+                            self.view = MainView::Sequencer;
+                        }
+                        MixerAction::AutomateMasterVolume => {
+                            self.auto_target_key = "master.gain".to_string();
+                            self.seq_mode = SeqEditMode::Automation;
+                            self.view = MainView::Sequencer;
+                        }
+                        MixerAction::AddTrackTemplate { name, instrument } => {
+                            self.add_track_from_template(name, instrument);
+                        }
+                        MixerAction::AddReturnTrack { name, effect_kind } => {
+                            self.session
+                                .apply(Command::AddReturnTrack { name, effect_kind });
+                        }
+                        MixerAction::AddBusTrack(name) => {
+                            self.session.apply(Command::AddBusTrack { name });
+                        }
+                        MixerAction::AddFolderTrack(name) => {
+                            self.session.apply(Command::AddFolderTrack { name });
+                        }
+                        MixerAction::ToggleFolderCollapse(fid) => {
+                            if !self.collapsed_folders.remove(&fid) {
+                                self.collapsed_folders.insert(fid);
+                            }
+                        }
+                        MixerAction::AddVcaTrack { name, group } => {
+                            self.session.apply(Command::AddVcaTrack { name, group });
+                        }
+                    }
+                }
+            }
+            MainView::Devices => {
+                if let Some(dev_action) = devices::show(
+                    ui,
+                    &mut self.session,
+                    DevicesState {
+                        selected_track_id: self.selected_track_id,
+                        target_master: &mut self.device_target_master,
+                        show_picker: &mut self.show_device_picker,
+                        search: &mut self.device_search,
+                        filter: &mut self.device_filter,
+                        new_param_names: &mut self.new_param_names,
+                        chain_clipboard: &mut self.chain_clipboard,
+                        midi_learn_target: &mut self.midi_learn_target,
+                    },
+                ) {
+                    if let Some(DeviceAction::AuditionTrack(tid)) = route_device_action(
+                        dev_action,
+                        &mut self.selected_track_id,
+                        &mut self.auto_target_key,
+                        &mut self.seq_mode,
+                        &mut self.view,
+                    ) {
+                        let root = self
+                            .session
+                            .project
+                            .tracks
+                            .iter()
+                            .find(|t| t.id == tid)
+                            .map(|t| t.root_note % 12)
+                            .unwrap_or(0);
+                        self.trigger_audition(tid, 60 + root, 0.85);
+                    }
+                }
+            }
+        });
+
+        if audio_settings::show(
+            ctx,
+            &mut self.show_audio_settings,
+            &mut self.audio_settings,
+            &mut self.cached_audio_devices,
+            &mut self.cached_midi_ports,
+            audio_settings::EngineStats {
+                cpu_load_pct,
+                xruns: self.engine.xruns(),
+                reconnects: self.engine.reconnects(),
+                project: &self.session.project,
+                project_path: self.session.path.as_deref(),
+            },
+        ) {
+            let was_playing = self.engine.is_playing();
+            let prev_frame = self.engine.frame_position.load(Ordering::Relaxed);
+            let bus = Arc::clone(&self.engine.param_bus);
+            let fresh = spawn_live_engine_with_settings(
+                &self.session.project,
+                bus,
+                was_playing,
+                &self.audio_settings,
+            );
+            fresh.set_metronome_enabled(self.metronome_enabled);
+            fresh.set_metronome_gain(self.metronome_gain);
+            if prev_frame > 0 {
+                fresh.seek_frame(prev_frame);
+            }
+            self.engine = fresh;
+            self.set_status("Audio engine restarted with updated settings.");
+        }
+
+        shortcuts_modal::show(ctx, &mut self.show_shortcuts);
+        crate::lua_modal::show(
+            ctx,
+            &mut self.show_lua_scripts,
+            &mut self.session,
+            &mut self.lua_modal,
+            self.selected_track_id,
+            self.selected_clip_idx,
+        );
+        crate::assets_modal::show(
+            ctx,
+            &mut self.show_asset_manager,
+            &mut self.session,
+            &mut self.assets_modal,
+            self.selected_track_id,
+        );
+        crate::history_modal::show(
+            ctx,
+            &mut self.show_history_doctor,
+            &mut self.session,
+            &mut self.history_modal,
+        );
+        if let Some(eact) = crate::export_settings::show(
+            ctx,
+            &mut self.show_export_options,
+            &mut self.export_options,
+        ) {
+            use crate::export_settings::ExportModalAction;
+            let mapped = match eact {
+                ExportModalAction::Wav => TransportAction::ExportWav,
+                ExportModalAction::Stems => TransportAction::ExportStems,
+                ExportModalAction::MusicXml => TransportAction::ExportMusicXml,
+                ExportModalAction::Aaf => TransportAction::ExportAaf,
+                ExportModalAction::AdmBwf => TransportAction::ExportAdmBwf,
+                ExportModalAction::WaveformPng => TransportAction::ExportWaveformPng,
+                ExportModalAction::SpectrogramPng => TransportAction::ExportSpectrogramPng,
+                ExportModalAction::PianoRollPng => TransportAction::ExportPianoRollPng,
+                ExportModalAction::LayoutPdf => TransportAction::ExportLayoutPdf,
+            };
+            self.handle_action(mapped);
+        }
+
+        if ctx.input(|i| i.pointer.any_released()) {
+            self.session.end_gesture();
+            self.step_paint_state = None;
+        }
+
+        self.sync_engine(ctx);
+
+        let dirty_mark = if self.session.dirty { "*" } else { "" };
+        let title = format!("Summoner — {}{dirty_mark}", self.session.project.name);
+        if title != self.last_window_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            ctx.request_repaint();
+            self.last_window_title = title;
+        }
+    }
+}
+
+/// Route cross-view `DeviceAction` mutations against app navigation/selection state.
+/// Returns `Some(DeviceAction::AuditionTrack(..))` for the caller to trigger live audio.
+pub(crate) fn route_device_action(
+    dev_action: DeviceAction,
+    selected_track_id: &mut Option<u64>,
+    auto_target_key: &mut String,
+    seq_mode: &mut SeqEditMode,
+    view: &mut MainView,
+) -> Option<DeviceAction> {
+    match dev_action {
+        DeviceAction::AutomateParam {
+            target,
+            node_idx,
+            param_id,
+        } => {
+            match target {
+                crate::command::DeviceTarget::Track(track_id) => {
+                    *selected_track_id = Some(track_id);
+                    *auto_target_key = format!("node.{node_idx}.{param_id}");
+                }
+                crate::command::DeviceTarget::Master => {
+                    *auto_target_key = format!("master.node.{node_idx}.{param_id}");
+                }
+            }
+            *seq_mode = SeqEditMode::Automation;
+            *view = MainView::Sequencer;
+            None
+        }
+        DeviceAction::AutomateMacro(name) => {
+            *auto_target_key = format!("macro.{name}");
+            *seq_mode = SeqEditMode::Automation;
+            *view = MainView::Sequencer;
+            None
+        }
+        audition @ DeviceAction::AuditionTrack(_) => Some(audition),
+    }
+}

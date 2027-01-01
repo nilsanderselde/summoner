@@ -128,6 +128,18 @@ pub enum ShakuhachiProfile {
 }
 
 impl ShakuhachiProfile {
+    /// Map a numeric parameter (`0..=5`) to one of the 6 shakuhachi profiles.
+    pub fn from_param(v: f32) -> Self {
+        match v.round().clamp(0.0, 5.0) as i32 {
+            0 => Self::HonkyokuTraditional,
+            1 => Self::ZenMeditative,
+            2 => Self::MinyoFolk,
+            3 => Self::SankyokuEnsemble,
+            4 => Self::MuraiIkiExplosive,
+            _ => Self::KyotakuTemple,
+        }
+    }
+
     /// Return nominal flute length for this profile.
     pub fn flute_length(&self) -> ShakuhachiFluteLength {
         match self {
@@ -324,15 +336,15 @@ impl ShakuhachiVoice {
         (freq * meri_kari_mult).clamp(40.0, 4000.0)
     }
 
-    /// Calculate half-bore delay in samples: D_bore = f_s / (2 * f_effective)
+    /// Calculate half-bore delay in samples: D_bore = f_s / (2 * f_effective) - filter lag
     #[inline]
     pub fn calculate_bore_delay_samples(&self) -> f32 {
         let eff_freq = self.effective_frequency();
         let total_period_samples = (self.sample_rate as f32) / eff_freq;
-        // In open-open acoustic pipe with end-corrections, one-way delay is half period minus jet delay
-        let jet_delay = self.air_reed.calculate_jet_delay_samples();
-        let one_way_delay = (total_period_samples * 0.5) - jet_delay * 0.5;
-        one_way_delay.clamp(2.0, (MAX_BORE_DELAY - 4) as f32)
+        // In open-open acoustic pipe, one-way delay is half period minus ~0.5-sample bell lowpass lag.
+        // Do not subtract the parallel air-jet transit delay (which collapses high notes).
+        let one_way_delay = total_period_samples * 0.5 - 0.5;
+        one_way_delay.clamp(4.0, (MAX_BORE_DELAY - 4) as f32)
     }
 
     /// Read fractional delay from circular bore buffer using 4-point Hermite cubic interpolation.
@@ -443,6 +455,8 @@ pub struct Shakuhachi {
     pub master_gain: f32,
     pub sample_rate: u32,
     pub voices: Vec<ShakuhachiVoice>,
+    #[serde(skip)]
+    meri_lp: f32,
 }
 
 impl Default for Shakuhachi {
@@ -476,6 +490,7 @@ impl Shakuhachi {
             master_gain: 0.85,
             sample_rate: sr,
             voices,
+            meri_lp: 0.0,
         };
 
         shakuhachi.apply_parameters_to_voices();
@@ -622,7 +637,21 @@ impl Shakuhachi {
             sum * self.master_gain
         };
 
-        scaled.clamp(-1.0, 1.0)
+        if self.meri_kari_cents.abs() > 1.0 {
+            let a = (std::f32::consts::TAU * 1400.0 / self.sample_rate.max(8000) as f32)
+                .clamp(0.02, 0.5);
+            self.meri_lp += a * (scaled - self.meri_lp);
+            let tilted = if self.meri_kari_cents < 0.0 {
+                let k = (-self.meri_kari_cents / 300.0).clamp(0.0, 1.0) * 0.65;
+                scaled * (1.0 - k) + self.meri_lp * k
+            } else {
+                let k = (self.meri_kari_cents / 200.0).clamp(0.0, 1.0) * 0.55;
+                scaled + (scaled - self.meri_lp) * k
+            };
+            tilted.clamp(-1.0, 1.0)
+        } else {
+            scaled.clamp(-1.0, 1.0)
+        }
     }
 }
 
@@ -685,6 +714,10 @@ impl AudioNode for Shakuhachi {
             NodeEvent::SetParam { id: 2, value } => self.set_embouchure_angle(value),
             NodeEvent::SetParam { id: 3, value } => self.set_murai_iki(value),
             NodeEvent::SetParam { id: 4, value } => self.master_gain = value.clamp(0.0, 2.0),
+            NodeEvent::SetParam { id: 5, value } => self.set_jet_distance_mm(value),
+            NodeEvent::SetParam { id: 6, value } => {
+                self.set_profile(ShakuhachiProfile::from_param(value));
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -782,5 +815,141 @@ mod tests {
         let max_val = out_l.iter().fold(0.0f32, |acc, &x| acc.max(x.abs()));
         assert!(max_val > 0.0);
         assert!(max_val <= 1.0);
+    }
+
+    #[test]
+    fn test_shakuhachi_upper_register_bore_delay_no_collapse() {
+        for profile in [
+            ShakuhachiProfile::HonkyokuTraditional,
+            ShakuhachiProfile::ZenMeditative,
+        ] {
+            for vel in [0.3_f32, 1.0_f32] {
+                let mut voice = ShakuhachiVoice::new(48000);
+                let base_pressure = profile.nominal_pressure_pa();
+                // MIDI 62 (D4 ~ 293.66 Hz) -> half-period ~81.73 - 0.5 = ~81.23 samples
+                voice.note_on(62, vel, base_pressure);
+                let d62 = voice.calculate_bore_delay_samples();
+                assert!(
+                    d62 > 75.0 && d62 < 88.0,
+                    "MIDI 62 bore delay out of range for {profile:?} vel={vel}: {d62}"
+                );
+
+                // MIDI 81 (A5 = 880 Hz at 48 kHz) -> half-period ~27.27 - 0.5 = ~26.77 samples
+                voice.note_on(81, vel, base_pressure);
+                let d81 = voice.calculate_bore_delay_samples();
+                assert!(
+                    d81 > 20.0 && d81 < 30.0,
+                    "MIDI 81 bore delay collapsed for {profile:?} vel={vel}: {d81}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_shakuhachi_upper_register_clean_audio() {
+        let mut shakuhachi = Shakuhachi::new(48000);
+        shakuhachi.note_on(81, 0.85); // A5 = 880 Hz
+
+        let total_samples = 4096usize;
+        let mut out_l = vec![0.0f32; total_samples];
+        let mut out_r = vec![0.0f32; total_samples];
+        let ctx = ProcessContext::new(48000, 120.0, 0);
+
+        {
+            let mut slices: [&mut [Sample]; 2] = [&mut out_l, &mut out_r];
+            shakuhachi.process_block(&[], &mut slices, &ctx);
+        }
+
+        let mut sum_sq = 0.0f64;
+        let mut peak = 0.0f32;
+        for &s in &out_l {
+            assert!(s.is_finite(), "non-finite sample in Shakuhachi MIDI 81");
+            let a = s.abs();
+            if a > peak {
+                peak = a;
+            }
+            sum_sq += (s as f64) * (s as f64);
+        }
+        let rms = (sum_sq / total_samples as f64).sqrt();
+        assert!(rms > 0.005, "MIDI 81 RMS too quiet: {rms}");
+        assert!(peak <= 1.0, "MIDI 81 peak exceeded 1.0: {peak}");
+    }
+
+    #[test]
+    fn test_sprint40_shakuhachi_meri_kari_timbre_profile_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        let render = |meri_kari: f32, profile_id: f32| -> Vec<f32> {
+            let mut shaku = Shakuhachi::new(sr);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(28 * 256);
+            let _guard = AllocGuard::new();
+            AudioNode::handle_event(
+                &mut shaku,
+                &NodeEvent::SetParam {
+                    id: 6,
+                    value: profile_id,
+                },
+                &ctx,
+            );
+            AudioNode::handle_event(&mut shaku, &NodeEvent::SetParam { id: 5, value: 8.5 }, &ctx);
+            AudioNode::handle_event(
+                &mut shaku,
+                &NodeEvent::SetParam {
+                    id: 1,
+                    value: meri_kari,
+                },
+                &ctx,
+            );
+            AudioNode::handle_event(
+                &mut shaku,
+                &NodeEvent::NoteOn {
+                    note: 62,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..28 {
+                l.fill(0.0);
+                r.fill(0.0);
+                shaku.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                for &s in &l {
+                    assert!(s.is_finite() && s.abs() <= 1.0);
+                    out.push(s);
+                }
+            }
+            out
+        };
+        let hf_e = |buf: &[f32]| -> f64 {
+            let s = &buf[2048..];
+            s.windows(2)
+                .map(|w| ((w[1] - w[0]) as f64).powi(2))
+                .sum::<f64>()
+                / s.len() as f64
+        };
+
+        let meri = render(-150.0, 0.0);
+        let neutral = render(0.0, 0.0);
+        let kari = render(100.0, 0.0);
+        let rms = (neutral[2048..]
+            .iter()
+            .map(|&x| (x as f64) * (x as f64))
+            .sum::<f64>()
+            / (neutral.len() - 2048) as f64)
+            .sqrt();
+        let dc = (neutral[2048..].iter().map(|&x| x as f64).sum::<f64>()
+            / (neutral.len() - 2048) as f64)
+            .abs();
+        assert!(rms > 0.01, "Shakuhachi RMS too low: {rms}");
+        assert!(dc < 0.003, "Shakuhachi |DC| too high: {dc}");
+        assert!(
+            hf_e(&kari) > hf_e(&meri),
+            "kari HF ({:.6}) must exceed meri HF ({:.6})",
+            hf_e(&kari),
+            hf_e(&meri)
+        );
     }
 }

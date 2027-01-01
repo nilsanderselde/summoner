@@ -274,6 +274,17 @@ impl PluginAudioNode {
     pub fn set_parameter_by_name(&mut self, name: &str, value: f32) {
         if let Some(&id) = self.param_name_to_id.get(name) {
             self.set_parameter(id, value);
+            return;
+        }
+        match name.to_ascii_lowercase().as_str() {
+            "gain" => self.set_parameter(0, value),
+            "cutoff" | "freq" => self.set_parameter(1, value),
+            "mix" | "dry_wet" => self.set_parameter(2, value),
+            "bypass" => {
+                self.bypass = value >= 0.5;
+                self.state.is_bypassed = self.bypass;
+            }
+            _ => {}
         }
     }
 
@@ -300,6 +311,25 @@ impl PluginAudioNode {
 impl AudioNode for PluginAudioNode {
     fn name(&self) -> &str {
         "PluginAudioNode"
+    }
+
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+        if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
+            if !value.is_finite() {
+                return;
+            }
+            if id == 3 {
+                self.bypass = value >= 0.5;
+                self.state.is_bypassed = self.bypass;
+                return;
+            }
+            if let Some(param) = self.parameters.get_mut(&id) {
+                param.value = value.clamp(param.min_value, param.max_value);
+                if let Some(slot) = self.state.parameters.get_mut(param.name.as_str()) {
+                    *slot = param.value;
+                }
+            }
+        }
     }
 
     fn process(&mut self, input: &[&[Sample]], output: &mut [&mut [Sample]], ctx: &ProcessContext) {
@@ -483,5 +513,41 @@ mod tests {
         );
         assert_eq!(plugin_node.get_parameter(0), Some(0.75));
         assert_eq!(out_l[0], 0.75);
+    }
+
+    #[test]
+    fn test_plugin_audio_node_handle_event_zero_alloc_and_bypass() {
+        use summoner_core::allocator::AllocGuard;
+        use summoner_core::node::NodeEvent;
+
+        let desc = PluginDescriptor {
+            name: "Vst3Filter".to_string(),
+            vendor: "Vendor".to_string(),
+            format: PluginFormat::Vst3,
+            path: PathBuf::from("plugins/filter.vst3"),
+            version: "2.0".to_string(),
+            category: "Filter".to_string(),
+            num_inputs: 2,
+            num_outputs: 2,
+        };
+        let mut plugin_node = PluginAudioNode::new(desc);
+        let ctx = ProcessContext::new(48_000, 120.0, 0);
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = AllocGuard::new();
+            plugin_node.handle_event(&NodeEvent::SetParam { id: 0, value: 0.4 }, &ctx);
+            plugin_node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 0,
+                    value: f32::NAN,
+                },
+                &ctx,
+            );
+            plugin_node.handle_event(&NodeEvent::SetParam { id: 3, value: 1.0 }, &ctx);
+        }));
+        assert!(result.is_ok(), "handle_event must not allocate");
+        assert_eq!(plugin_node.get_parameter(0), Some(0.4));
+        assert!(plugin_node.bypass);
+        assert!(plugin_node.state.is_bypassed);
     }
 }

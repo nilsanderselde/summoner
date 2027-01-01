@@ -63,10 +63,34 @@ impl BrassInstrumentType {
             Self::Tuba => 0.0070,
         }
     }
+
+    /// Decode brass instrument profile from numeric parameter (`0=Trumpet, 1=FrenchHorn, 2=Trombone, 3=Tuba`).
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::FrenchHorn,
+            2 => Self::Trombone,
+            3 => Self::Tuba,
+            _ => Self::Trumpet,
+        }
+    }
+
+    /// Nominal lip-buzz transient attack time in seconds.
+    pub fn nominal_attack_sec(&self) -> f32 {
+        match self {
+            Self::Trumpet => 0.009,
+            Self::FrenchHorn => 0.022,
+            Self::Trombone => 0.016,
+            Self::Tuba => 0.028,
+        }
+    }
 }
 
 fn default_brass_buffer() -> [f32; MAX_BRASS_DELAY] {
     [0.0; MAX_BRASS_DELAY]
+}
+
+fn default_brassiness() -> f32 {
+    0.45
 }
 
 /// Physical Waveguide Brass Lip-Reed Synthesizer.
@@ -94,6 +118,9 @@ pub struct WaveguideBrass {
     pub slide_position: f32,
     /// Bore wall loss damping factor [0.95 ..= 0.999].
     pub bore_loss: f32,
+    /// Nonlinear shockwave brassiness ("cuivré") drive [0.0 ..= 1.0].
+    #[serde(default = "default_brassiness")]
+    pub brassiness: f32,
     /// Acoustic horn flare convolver & reflection filter.
     pub horn: HornReflectionFilter,
     /// Audio sample rate.
@@ -128,6 +155,24 @@ pub struct WaveguideBrass {
     out_dc_x1: f32,
     #[serde(skip)]
     out_dc_y1: f32,
+    #[serde(skip)]
+    shock_prev: f32,
+    #[serde(skip)]
+    shock_dc_x: f32,
+    #[serde(skip)]
+    shock_dc_y: f32,
+    #[serde(skip)]
+    cached_delay_key: (u32, u32, u32, u32, u8, u32),
+    #[serde(skip)]
+    cached_delay_len: f32,
+    #[serde(skip)]
+    cached_lip_key: (u32, u32, u32, u32, u8),
+    #[serde(skip)]
+    cached_lip_r: f32,
+    #[serde(skip)]
+    cached_lip_a1: f32,
+    #[serde(skip)]
+    cached_lip_a2: f32,
 }
 
 impl Default for WaveguideBrass {
@@ -153,6 +198,7 @@ impl WaveguideBrass {
             valve_3: false,
             slide_position: 0.0,
             bore_loss: 0.997,
+            brassiness: default_brassiness(),
             horn: HornReflectionFilter::new(sr),
             sample_rate: sr,
             fwd_delay: [0.0; MAX_BRASS_DELAY],
@@ -168,6 +214,15 @@ impl WaveguideBrass {
             lip_phase: 0.0,
             out_dc_x1: 0.0,
             out_dc_y1: 0.0,
+            shock_prev: 0.0,
+            shock_dc_x: 0.0,
+            shock_dc_y: 0.0,
+            cached_delay_key: (u32::MAX, 0, 0, 0, u8::MAX, 0),
+            cached_delay_len: 0.0,
+            cached_lip_key: (u32::MAX, 0, 0, 0, u8::MAX),
+            cached_lip_r: 0.0,
+            cached_lip_a1: 0.0,
+            cached_lip_a2: 0.0,
         };
         brass.horn.set_preset(instrument.horn_preset());
         brass
@@ -177,6 +232,10 @@ impl WaveguideBrass {
     pub fn set_instrument(&mut self, instrument: BrassInstrumentType) {
         self.instrument = instrument;
         self.frequency_hz = instrument.default_fundamental_hz();
+        // Invalidating delay cache on mute/instrument change happens automatically via cutoff/freq,
+        // and explicitly here for safety.
+        self.cached_delay_key.0 = u32::MAX;
+        self.cached_lip_key.0 = u32::MAX;
         self.horn.set_preset(instrument.horn_preset());
     }
 
@@ -207,8 +266,14 @@ impl WaveguideBrass {
         self.slide_position = slide.clamp(0.0, 1.0);
     }
 
+    /// Sets nonlinear shockwave brassiness ("cuivré") intensity [0.0 ..= 1.0].
+    pub fn set_brassiness(&mut self, value: f32) {
+        self.brassiness = value.clamp(0.0, 1.0);
+    }
+
     /// Sets horn mute coloration type.
     pub fn set_mute(&mut self, mute_type: HornMuteType) {
+        self.cached_delay_key.0 = u32::MAX;
         self.horn.set_mute(mute_type);
     }
 
@@ -234,6 +299,9 @@ impl WaveguideBrass {
         self.lip_phase = 0.0;
         self.out_dc_x1 = 0.0;
         self.out_dc_y1 = 0.0;
+        self.shock_prev = 0.0;
+        self.shock_dc_x = 0.0;
+        self.shock_dc_y = 0.0;
         self.horn.reset();
     }
 
@@ -279,30 +347,22 @@ impl WaveguideBrass {
     }
 
     /// Reads sample from delay buffer with 4-point Hermite fractional interpolation.
-    #[inline]
+    #[inline(always)]
     fn read_fractional_delay(
         buffer: &[f32; MAX_BRASS_DELAY],
         write_idx: usize,
         delay_samples: f32,
     ) -> f32 {
-        let int_delay = delay_samples.floor() as usize;
-        let frac = delay_samples - int_delay as f32;
+        const MASK: usize = MAX_BRASS_DELAY - 1;
+        let floor_d = delay_samples.floor();
+        let int_delay = floor_d as usize;
+        let frac = delay_samples - floor_d;
 
-        let base_idx = if write_idx >= int_delay {
-            write_idx - int_delay
-        } else {
-            MAX_BRASS_DELAY + write_idx - int_delay
-        };
-
-        // Reading older samples as fractional delay increases: i1=wi-floor(d), i2=wi-floor(d)-1
-        let i0 = (base_idx + 1) % MAX_BRASS_DELAY;
+        let base_idx = write_idx.wrapping_sub(int_delay) & MASK;
+        let i0 = (base_idx + 1) & MASK;
         let i1 = base_idx;
-        let i2 = if base_idx == 0 {
-            MAX_BRASS_DELAY - 1
-        } else {
-            base_idx - 1
-        };
-        let i3 = if i2 == 0 { MAX_BRASS_DELAY - 1 } else { i2 - 1 };
+        let i2 = base_idx.wrapping_sub(1) & MASK;
+        let i3 = base_idx.wrapping_sub(2) & MASK;
 
         let y0 = buffer[i0];
         let y1 = buffer[i1];
@@ -337,13 +397,31 @@ impl WaveguideBrass {
 
         // Bandpass outward-striking mechanical lip resonator (zero at DC so steady mouth pressure
         // never pins the lip shut; sign -1 matches outward-striking pressure-controlled valve).
-        let f_lip = eff_f0 * self.lip_tension.clamp(0.3, 2.5);
-        let w = (2.0 * PI * f_lip.clamp(20.0, sr * 0.40) / sr).min(0.85 * PI);
-        let r = (-PI * (self.lip_damping.clamp(0.04, 0.45) * 1.45 * eff_f0) / sr)
-            .exp()
-            .clamp(0.95, 0.993);
-        let a1 = -2.0 * r * w.cos();
-        let a2 = r * r;
+        let valves_bits =
+            (self.valve_1 as u8) | ((self.valve_2 as u8) << 1) | ((self.valve_3 as u8) << 2);
+        let lip_key = (
+            self.frequency_hz.to_bits(),
+            self.slide_position.to_bits(),
+            self.lip_tension.to_bits(),
+            self.lip_damping.to_bits(),
+            valves_bits,
+        );
+        let (r, a1, a2) = if lip_key == self.cached_lip_key {
+            (self.cached_lip_r, self.cached_lip_a1, self.cached_lip_a2)
+        } else {
+            let f_lip = eff_f0 * self.lip_tension.clamp(0.3, 2.5);
+            let w = (2.0 * PI * f_lip.clamp(20.0, sr * 0.40) / sr).min(0.85 * PI);
+            let r = (-PI * (self.lip_damping.clamp(0.04, 0.45) * 1.45 * eff_f0) / sr)
+                .exp()
+                .clamp(0.95, 0.993);
+            let a1 = -2.0 * r * w.cos();
+            let a2 = r * r;
+            self.cached_lip_key = lip_key;
+            self.cached_lip_r = r;
+            self.cached_lip_a1 = a1;
+            self.cached_lip_a2 = a2;
+            (r, a1, a2)
+        };
 
         let dp = -(p - 0.85 * backward_wave_ac).clamp(-2.5, 2.5);
         let d_dp = dp - self.lip_phase;
@@ -372,7 +450,24 @@ impl WaveguideBrass {
     /// Computes and returns the next output audio sample.
     #[inline]
     pub fn process_sample(&mut self, excitation: f32) -> Sample {
-        let delay_len = self.compute_bore_delay_samples();
+        let valves_bits =
+            (self.valve_1 as u8) | ((self.valve_2 as u8) << 1) | ((self.valve_3 as u8) << 2);
+        let delay_key = (
+            self.frequency_hz.to_bits(),
+            self.slide_position.to_bits(),
+            self.bore_loss.to_bits(),
+            self.horn.cutoff_hz.to_bits(),
+            valves_bits,
+            self.sample_rate,
+        );
+        let delay_len = if delay_key == self.cached_delay_key {
+            self.cached_delay_len
+        } else {
+            let d = self.compute_bore_delay_samples();
+            self.cached_delay_key = delay_key;
+            self.cached_delay_len = d;
+            d
+        };
 
         // 1. Read backward wave emerging from bore back to mouthpiece, flip bell's -1 sign so
         // full-period round trip T = 1/f0 has positive feedback (+1) for all harmonics n*f0,
@@ -393,7 +488,7 @@ impl WaveguideBrass {
 
         // Write forward wave into forward delay line
         self.fwd_delay[self.fwd_write_idx] = fwd_wave_in;
-        self.fwd_write_idx = (self.fwd_write_idx + 1) % MAX_BRASS_DELAY;
+        self.fwd_write_idx = (self.fwd_write_idx + 1) & (MAX_BRASS_DELAY - 1);
 
         // 4. Read forward wave emerging at the flared horn bell
         let fwd_bell_wave =
@@ -404,16 +499,29 @@ impl WaveguideBrass {
         let fwd_bell_damped = loss * fwd_bell_wave + (1.0 - loss) * self.prev_bore_loss_sample;
         self.prev_bore_loss_sample = fwd_bell_damped;
 
-        // 5. Process reflection and radiation at horn flare
+        // 5. Process reflection and radiation at horn flare (keep bore strictly linear for pitch accuracy)
         let (reflected_wave, radiated_out) = self.horn.process_reflection(fwd_bell_damped);
 
         // Write reflected wave into reverse delay line
         self.rev_delay[self.rev_write_idx] = reflected_wave;
-        self.rev_write_idx = (self.rev_write_idx + 1) % MAX_BRASS_DELAY;
+        self.rev_write_idx = (self.rev_write_idx + 1) & (MAX_BRASS_DELAY - 1);
+
+        // Hirschberg (1996) / Msallam (2000) nonlinear bore wave steepening ("cuivré" brassiness):
+        // shock harmonics above horn cutoff radiate straight out of the bell.
+        let sr = self.sample_rate as f32;
+        let drive = self.brassiness.clamp(0.0, 1.0) * eff_mouth_pressure.clamp(0.0, 1.5).powf(1.5);
+        let dp_dt = (radiated_out - self.shock_prev) * (sr / 4800.0);
+        self.shock_prev = radiated_out;
+        let nl_raw = drive * (2.8 * radiated_out * dp_dt + 0.85 * radiated_out * radiated_out);
+        let nl_delta = nl_raw.tanh() * 0.55;
+        let nl_ac = nl_delta - self.shock_dc_x + 0.992 * self.shock_dc_y;
+        self.shock_dc_x = nl_delta;
+        self.shock_dc_y = if nl_ac.is_finite() { nl_ac } else { 0.0 };
+        let radiated_cuivre = radiated_out + self.shock_dc_y;
 
         // Output sample DC-blocked and soft-clamped to [-1.0, 1.0]
-        let dc_out = radiated_out - self.out_dc_x1 + 0.995 * self.out_dc_y1;
-        self.out_dc_x1 = radiated_out;
+        let dc_out = radiated_cuivre - self.out_dc_x1 + 0.995 * self.out_dc_y1;
+        self.out_dc_x1 = radiated_cuivre;
         self.out_dc_y1 = dc_out;
         (dc_out * 0.48).clamp(-1.0, 1.0)
     }
@@ -452,33 +560,107 @@ impl SignalProcessor for WaveguideBrass {
     }
 }
 
+/// Expressive lip-flex gesture mode for `WaveguideBrassNode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BrassGesture {
+    #[default]
+    Sustain,
+    Fall,
+    Doit,
+    Shake,
+}
+
+impl BrassGesture {
+    pub fn from_param(v: f32) -> Self {
+        match v.round() as i32 {
+            1 => Self::Fall,
+            2 => Self::Doit,
+            3 => Self::Shake,
+            _ => Self::Sustain,
+        }
+    }
+}
+
 /// AudioNode wrapper for Waveguide Brass physical synthesizer.
 #[derive(Debug)]
 pub struct WaveguideBrassNode {
     pub brass: WaveguideBrass,
+    pub gesture: BrassGesture,
+    pub bell_angle: f32,
     active_note: Option<u8>,
     gate: bool,
+    base_freq_hz: f32,
+    pub vibrato_depth: f32,
+    vibrato_phase: f32,
+    vibrato_onset_env: f32,
+    note_age_samples: u32,
+    shake_phase: f32,
+    bell_offaxis_lp: f32,
     target_pressure: f32,
     current_pressure: f32,
     amp_env: f32,
+    mute_cavity: crate::bowed_string::BodyResonatorMode,
     stereo_buf: [f32; 512],
     stereo_pos: usize,
 }
 
 impl WaveguideBrassNode {
     pub fn new(sample_rate: u32) -> Self {
+        Self::new_with_instrument(sample_rate, BrassInstrumentType::Trumpet)
+    }
+
+    pub fn new_with_instrument(sample_rate: u32, instrument: BrassInstrumentType) -> Self {
         let mut brass = WaveguideBrass::new(sample_rate);
+        brass.set_instrument(instrument);
         brass.set_blowing_pressure(0.0);
+        let base_freq_hz = brass.frequency_hz;
         Self {
             brass,
+            gesture: BrassGesture::Sustain,
+            bell_angle: 0.0,
             active_note: None,
             gate: false,
+            base_freq_hz,
+            vibrato_depth: 0.0,
+            vibrato_phase: 0.0,
+            vibrato_onset_env: 0.0,
+            note_age_samples: 0,
+            shake_phase: 0.0,
+            bell_offaxis_lp: 0.0,
             target_pressure: 0.0,
             current_pressure: 0.0,
             amp_env: 0.0,
+            mute_cavity: crate::bowed_string::BodyResonatorMode::new(
+                2150.0,
+                3.2,
+                0.65,
+                sample_rate.max(8000),
+            ),
             stereo_buf: [0.0; 512],
             stereo_pos: 0,
         }
+    }
+
+    /// Set horn mute and configure the secondary acoustic mute-cavity resonator.
+    pub fn set_mute(&mut self, mute: HornMuteType) {
+        self.brass.set_mute(mute);
+        let sr = self.brass.sample_rate.max(8000);
+        self.mute_cavity = match mute {
+            HornMuteType::Straight => {
+                crate::bowed_string::BodyResonatorMode::new(2150.0, 3.2, 0.65, sr)
+            }
+            HornMuteType::Harmon => {
+                crate::bowed_string::BodyResonatorMode::new(1680.0, 5.5, 0.90, sr)
+            }
+            HornMuteType::Cup => crate::bowed_string::BodyResonatorMode::new(820.0, 1.4, 0.45, sr),
+            HornMuteType::Open => crate::bowed_string::BodyResonatorMode::new(2150.0, 3.2, 0.0, sr),
+        };
+    }
+
+    /// Switch brass instrument geometry without overwriting the current playing pitch.
+    pub fn set_instrument_preserving_pitch(&mut self, inst: BrassInstrumentType) {
+        self.brass.instrument = inst;
+        self.brass.horn.set_preset(inst.horn_preset());
     }
 }
 
@@ -506,8 +688,13 @@ impl AudioNode for WaveguideBrassNode {
                 }
                 if !self.gate && self.amp_env < 1e-3 {
                     self.brass.reset();
+                    self.mute_cavity.reset();
                 }
                 let freq = ctx.note_to_hz(note as i32);
+                self.base_freq_hz = freq;
+                self.vibrato_onset_env = 0.0;
+                self.note_age_samples = 0;
+                self.shake_phase = 0.0;
                 self.brass.set_frequency(freq);
                 self.target_pressure = (0.55 + vel * 0.60).clamp(0.0, 1.25);
                 self.active_note = Some(note);
@@ -530,6 +717,24 @@ impl AudioNode for WaveguideBrassNode {
             NodeEvent::SetParam { id: 2, value } => {
                 self.brass.set_slide(value);
             }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.brass.set_brassiness(value);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.set_mute(HornMuteType::from_param(value));
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.set_instrument_preserving_pitch(BrassInstrumentType::from_param(value));
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.vibrato_depth = value.clamp(0.0, 1.5);
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.gesture = BrassGesture::from_param(value);
+            }
+            NodeEvent::SetParam { id: 8, value } => {
+                self.bell_angle = value.clamp(-1.0, 1.0);
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -546,32 +751,112 @@ impl AudioNode for WaveguideBrassNode {
             return;
         }
 
-        let sr = ctx.sample_rate.max(8000) as f32;
-        self.brass.sample_rate = ctx.sample_rate.max(8000);
-        let atk_coeff = 1.0 - (-1.0 / (0.010 * sr)).exp();
+        let sr_u32 = ctx.sample_rate.max(8000);
+        let sr = sr_u32 as f32;
+        if self.brass.sample_rate != sr_u32 {
+            self.brass.sample_rate = sr_u32;
+            self.mute_cavity.recalculate(sr_u32);
+        }
+        let atk_sec = self.brass.instrument.nominal_attack_sec();
+        let atk_coeff = 1.0 - (-1.0 / (atk_sec * sr)).exp();
         let rel_coeff = 1.0 - (-1.0 / (0.055 * sr)).exp();
+        let vib_onset_step = 1.0 / (0.22 * sr);
+        let has_mute = self.brass.horn.mute_type != HornMuteType::Open;
 
         let tap_l = ((0.0043 * sr) as usize).clamp(16, 511);
         let tap_r = ((0.0071 * sr) as usize).clamp(24, 511);
+        let has_angle = self.bell_angle.abs() > 1e-3;
+        let pan = (self.bell_angle * 0.65).clamp(-0.85, 0.85);
+        let pan_l = ((1.0 - pan) * 0.5).sqrt();
+        let pan_r = ((1.0 + pan) * 0.5).sqrt();
+        let off_alpha =
+            (2.0 * PI * (8500.0 - 6300.0 * self.bell_angle.abs()) / sr).clamp(0.08, 0.72);
         for i in 0..frames {
             let coeff = if self.gate { atk_coeff } else { rel_coeff };
             self.current_pressure += (self.target_pressure - self.current_pressure) * coeff;
             let env_target = if self.gate { 1.0 } else { 0.0 };
             self.amp_env += (env_target - self.amp_env) * coeff;
             self.brass.blowing_pressure = self.current_pressure;
+            if self.gate {
+                self.note_age_samples = self.note_age_samples.saturating_add(1);
+            }
+            let age_s = self.note_age_samples as f32 / sr;
+            let mut semi_off = 0.0f32;
+            let mut shake_am = 1.0f32;
+            if self.vibrato_depth > 0.0 {
+                if self.gate {
+                    self.vibrato_onset_env = (self.vibrato_onset_env + vib_onset_step).min(1.0);
+                } else {
+                    self.vibrato_onset_env =
+                        (self.vibrato_onset_env - vib_onset_step * 4.0).max(0.0);
+                }
+                self.vibrato_phase = (self.vibrato_phase + 2.0 * PI * 5.4 / sr) % (2.0 * PI);
+                semi_off += self.vibrato_phase.sin() * self.vibrato_depth * self.vibrato_onset_env;
+            }
+            match self.gesture {
+                BrassGesture::Sustain => {}
+                BrassGesture::Fall => {
+                    if age_s > 0.14 {
+                        let t = ((age_s - 0.14) / 0.30).clamp(0.0, 1.0);
+                        semi_off -= 5.5 * t * t;
+                    }
+                }
+                BrassGesture::Doit => {
+                    if age_s > 0.12 {
+                        let t = ((age_s - 0.12) / 0.24).clamp(0.0, 1.0);
+                        semi_off += 4.5 * t * t;
+                    }
+                }
+                BrassGesture::Shake => {
+                    self.shake_phase = (self.shake_phase + 2.0 * PI * 6.8 / sr) % (2.0 * PI);
+                    let ramp = (age_s / 0.12).clamp(0.0, 1.0);
+                    let s = self.shake_phase.sin();
+                    semi_off += s * 1.15 * ramp;
+                    shake_am = 1.0 + s * 0.12 * ramp;
+                }
+            }
+            if semi_off != 0.0 {
+                self.brass.frequency_hz =
+                    (self.base_freq_hz * 2.0f32.powf(semi_off / 12.0)).clamp(20.0, sr * 0.45);
+            } else if self.gesture != BrassGesture::Sustain || self.vibrato_depth > 0.0 {
+                self.brass.frequency_hz = self.base_freq_hz;
+            }
 
             let excitation = if !input.is_empty() && !input[0].is_empty() && i < input[0].len() {
                 input[0][i]
             } else {
                 0.0
             };
-            let mono = self.brass.process_sample(excitation) * self.amp_env;
+            let mut mono = self.brass.process_sample(excitation) * self.amp_env * shake_am;
+            if has_mute {
+                mono = (mono * 0.80 + self.mute_cavity.step(mono) * 0.42).clamp(-1.0, 1.0);
+            }
             self.stereo_buf[self.stereo_pos] = mono;
             let ref_l = self.stereo_buf[(self.stereo_pos + 512 - tap_l) & 511];
             let ref_r = self.stereo_buf[(self.stereo_pos + 512 - tap_r) & 511];
             self.stereo_pos = (self.stereo_pos + 1) & 511;
-            let out_l = (mono + 0.13 * (ref_l - ref_r)).clamp(-1.0, 1.0);
-            let out_r = (mono + 0.13 * (ref_r - ref_l)).clamp(-1.0, 1.0);
+            let (out_l, out_r) = if has_angle {
+                self.bell_offaxis_lp += off_alpha * (mono - self.bell_offaxis_lp);
+                let l_src = if self.bell_angle > 0.0 {
+                    self.bell_offaxis_lp
+                } else {
+                    mono
+                };
+                let r_src = if self.bell_angle < 0.0 {
+                    self.bell_offaxis_lp
+                } else {
+                    mono
+                };
+                (
+                    ((l_src + 0.13 * (ref_l - ref_r)) * pan_l * 1.414).clamp(-1.0, 1.0),
+                    ((r_src + 0.13 * (ref_r - ref_l)) * pan_r * 1.414).clamp(-1.0, 1.0),
+                )
+            } else {
+                (
+                    (mono + 0.13 * (ref_l - ref_r)).clamp(-1.0, 1.0),
+                    (mono + 0.13 * (ref_r - ref_l)).clamp(-1.0, 1.0),
+                )
+            };
             for (ch_idx, ch) in output.iter_mut().enumerate() {
                 if i < ch.len() {
                     ch[i] = if ch_idx == 1 { out_r } else { out_l };
@@ -767,5 +1052,203 @@ mod tests {
                 "WaveguideBrass note {note} ({expected_hz:.2} Hz) out of tune: est={est_hz:.2} Hz ({cents:.1} cents), rms={rms:.5}, global_max={global_max:.4}, best_lag={best_lag}"
             );
         }
+    }
+
+    #[test]
+    fn test_waveguide_brass_cuivre_brassiness_scales_with_pressure() {
+        let sr = 48000;
+        let roughness = |pressure: f32, brassiness: f32| -> f32 {
+            let mut brass = WaveguideBrass::new(sr);
+            brass.set_frequency(233.08);
+            brass.set_blowing_pressure(pressure);
+            brass.set_brassiness(brassiness);
+            brass.tongue_articulation(0.85);
+
+            let mut buf = [0.0f32; 4096];
+            let _guard = AllocGuard::new();
+            for s in &mut buf {
+                *s = brass.process_sample(0.0);
+                assert!(s.is_finite());
+            }
+            let steady = &buf[1024..];
+            let rms = (steady.iter().map(|x| x * x).sum::<f32>() / steady.len() as f32)
+                .sqrt()
+                .max(1e-6);
+            let mean_abs_diff = steady.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>()
+                / (steady.len() - 1) as f32;
+            mean_abs_diff / rms
+        };
+
+        let ff_linear = roughness(1.15, 0.0);
+        let pp_cuivre = roughness(0.55, 0.9);
+        let ff_cuivre = roughness(1.15, 0.9);
+        assert!(
+            ff_cuivre > ff_linear,
+            "brassiness should enrich upper harmonics at forte: linear={ff_linear:.5}, cuivre={ff_cuivre:.5}"
+        );
+        assert!(
+            ff_cuivre > pp_cuivre,
+            "forte cuivré brassiness should bloom over piano: pp={pp_cuivre:.5}, ff={ff_cuivre:.5}"
+        );
+    }
+
+    #[test]
+    fn test_sprint33_all_four_brass_instruments_mutes_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+        for (inst, note) in [
+            (BrassInstrumentType::Trumpet, 60),
+            (BrassInstrumentType::FrenchHorn, 53),
+            (BrassInstrumentType::Trombone, 46),
+            (BrassInstrumentType::Tuba, 34),
+        ] {
+            let mut node = WaveguideBrassNode::new_with_instrument(sr, inst);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut sum_l = 0.0f64;
+            let mut peak = 0.0f32;
+            let mut n = 0usize;
+            {
+                let _guard = AllocGuard::new();
+                node.handle_event(&NodeEvent::SetParam { id: 6, value: 0.25 }, &ctx);
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.85,
+                    },
+                    &ctx,
+                );
+                for blk in 0..160 {
+                    node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                    for &s in &l {
+                        assert!(s.is_finite() && s.abs() <= 1.0);
+                        peak = peak.max(s.abs());
+                        if blk >= 64 {
+                            sum_l += s as f64;
+                            n += 1;
+                        }
+                    }
+                }
+            }
+            let dc = (sum_l / n as f64).abs();
+            assert!(peak > 0.02, "{inst:?} too quiet: peak={peak}");
+            assert!(dc < 0.002, "{inst:?} DC too high: dc={dc}");
+        }
+
+        // Verify all 3 mutes differ measurably from Open
+        fn render_mute(mute_id: f32) -> Vec<f32> {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node =
+                WaveguideBrassNode::new_with_instrument(sr, BrassInstrumentType::Trumpet);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out = Vec::with_capacity(32 * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 4,
+                    value: mute_id,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 60,
+                    velocity: 0.85,
+                },
+                &ctx,
+            );
+            for _ in 0..32 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out.extend_from_slice(&l);
+            }
+            out
+        }
+        let open = render_mute(0.0);
+        for (id, label) in [(1.0, "Straight"), (2.0, "Harmon"), (3.0, "Cup")] {
+            let muted = render_mute(id);
+            let diff = open
+                .iter()
+                .zip(muted.iter())
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                diff > 0.01,
+                "{label} mute should differ measurably from Open, got {diff}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sprint48_brass_gestures_bell_angle_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        fn render_brass(gesture_id: f32, bell_angle: f32) -> (Vec<f32>, Vec<f32>) {
+            let sr = 48_000u32;
+            let ctx = ProcessContext::new(sr, 120.0, 0);
+            let mut node =
+                WaveguideBrassNode::new_with_instrument(sr, BrassInstrumentType::Trumpet);
+            let mut out_l = Vec::with_capacity(64 * 256);
+            let mut out_r = Vec::with_capacity(64 * 256);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 7,
+                    value: gesture_id,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 8,
+                    value: bell_angle,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::NoteOn {
+                    note: 60,
+                    velocity: 0.88,
+                },
+                &ctx,
+            );
+            for _ in 0..64 {
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                out_l.extend_from_slice(&l);
+                out_r.extend_from_slice(&r);
+            }
+            (out_l, out_r)
+        }
+        let rms = |b: &[f32]| {
+            (b.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / b.len() as f64).sqrt()
+        };
+        let dc = |b: &[f32]| b.iter().map(|&x| x as f64).sum::<f64>() / b.len() as f64;
+        let (sus_l, _) = render_brass(0.0, 0.0);
+        for (id, label) in [(1.0, "Fall"), (2.0, "Doit"), (3.0, "Shake")] {
+            let (gl, _) = render_brass(id, 0.0);
+            let diff = (sus_l
+                .iter()
+                .zip(&gl)
+                .map(|(&a, &b)| ((a - b) as f64).powi(2))
+                .sum::<f64>()
+                / gl.len() as f64)
+                .sqrt();
+            assert!(rms(&gl) > 1e-3, "{label} must be audible");
+            assert!(dc(&gl).abs() < 0.01, "{label} |DC| must be < 0.01");
+            assert!(
+                diff > 1e-3,
+                "{label} must differ measurably from Sustain, diff={diff}"
+            );
+        }
+        let (ang_l, ang_r) = render_brass(0.0, 0.8);
+        assert!(
+            rms(&ang_r) > rms(&ang_l) * 1.15,
+            "bell_angle=0.8 must shift energy right: l={}, r={}",
+            rms(&ang_l),
+            rms(&ang_r)
+        );
     }
 }

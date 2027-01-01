@@ -1,23 +1,17 @@
-use summoner_core::allocator::AllocGuard;
-use summoner_core::audio::FixedAudioBuffer;
-use summoner_core::node::ProcessContext;
-use summoner_core::pipeline::{MultiTenantRenderQueue, RenderJob};
-use summoner_core::transport::Transport;
-use summoner_core::wav::WavWriter;
+#[path = "commands_a_render.rs"]
+mod render;
+
 use summoner_project::git_dag::{
     open_or_init_repo, redo as git_redo, undo as git_undo, GitSessionDag,
 };
 
-use crate::{
-    audio_engine, export_clap, github, graph, parse_convert_args, resolve_project_file_path,
-};
+use crate::{export_clap, github, graph, parse_convert_args, resolve_project_file_path};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process;
 use summoner_project::{create_default_project, parse_project_toml};
 
-#[allow(unused_imports)]
 pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
     match cmd {
         "scan-plugin" => {
@@ -76,7 +70,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             }
         }
         "benchmark" | "--benchmark" => {
-            let mut proj_path = "summoner_session.toml".to_string();
+            let mut explicit_proj_path: Option<String> = None;
             let mut frames = 44100 * 5;
             let mut runs = 5;
             let mut specified_block_size: Option<usize> = None;
@@ -110,17 +104,17 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
                     }
                     idx += 1;
                 } else if !arg.starts_with('-') {
-                    proj_path = arg.clone();
+                    explicit_proj_path = Some(arg.clone());
                 }
                 idx += 1;
             }
 
-            let project = if Path::new(&proj_path).exists() {
-                let content = fs::read_to_string(&proj_path).unwrap_or_default();
-                parse_project_toml(&content)
-                    .unwrap_or_else(|_| create_default_project("Benchmark Session"))
-            } else {
-                create_default_project("Benchmark Session")
+            let project = match load_benchmark_project(explicit_proj_path.as_deref()) {
+                Ok(p) => p,
+                Err(err) => {
+                    eprintln!("{}", err);
+                    process::exit(1);
+                }
             };
 
             let block_sizes = match specified_block_size {
@@ -486,24 +480,30 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
         }
 
         "test-scripts" => {
-            let proj_path = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("summoner_session.toml");
-            println!(
-                "Running Lua script unit tests for project '{}'...",
-                proj_path
-            );
-            let runner = summoner_project::media_export::LuaTestRunner;
-            let res = runner.test_block(
-                "default_macro_test",
-                "function process(in_sample) return in_sample end",
-            );
-            if res.passed {
-                println!("✓ {} PASS: {}", res.test_name, res.message);
-            } else {
-                eprintln!("✗ {} FAIL: {}", res.test_name, res.message);
-                process::exit(1);
+            let explicit_proj_path = args.get(2).map(|s| s.as_str());
+            match run_project_script_tests(explicit_proj_path) {
+                Ok((proj_label, results)) => {
+                    println!(
+                        "Running Lua script unit tests for project '{}'...",
+                        proj_label
+                    );
+                    let mut any_failed = false;
+                    for res in &results {
+                        if res.passed {
+                            println!("✓ {} PASS: {}", res.test_name, res.message);
+                        } else {
+                            eprintln!("✗ {} FAIL: {}", res.test_name, res.message);
+                            any_failed = true;
+                        }
+                    }
+                    if any_failed {
+                        process::exit(1);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    process::exit(1);
+                }
             }
         }
         "repl" => {
@@ -591,579 +591,138 @@ pub(crate) fn dispatch(cmd: &str, args: &[String]) -> bool {
             println!("{}", bundle);
         }
 
-        "render-batch" => {
-            println!("Starting Multi-Tenant Cloud Render Batch...");
-            let mut queue = MultiTenantRenderQueue::new();
-            queue.enqueue(RenderJob::new(
-                "job-alpha-001",
-                "tenant-1",
-                2048,
-                44100,
-                120.0,
-                440.0,
-            ));
-            queue.enqueue(RenderJob::new(
-                "job-beta-002",
-                "tenant-2",
-                4096,
-                48000,
-                128.0,
-                880.0,
-            ));
-
-            let results = queue.process_all();
-            for res in results {
-                println!(
-                    "Job ID: {} | Tenant: {} | Frames: {} | Digest: {} | Status: Success",
-                    res.job_id,
-                    res.tenant_id,
-                    res.frames_processed,
-                    &res.hash_digest[..12]
-                );
-            }
-            println!("Batch rendering completed successfully.");
-        }
-        "render-wav" => {
-            let proj_path = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("summoner_session.toml");
-            let out_wav_path = args.get(3).map(|s| s.as_str()).unwrap_or("output.wav");
-            let mut explicit_frames: Option<usize> = None;
-            let mut explicit_sample_rate: Option<u32> = None;
-            let mut bit_depth: u16 = 16;
-            let mut target_lufs: Option<f32> = None;
-            let mut dither_mode = summoner_project::export::DitherMode::None;
-            let mut stems_dir: Option<String> = None;
-
-            let mut i = 4;
-            while i < args.len() {
-                if args[i] == "--frames" && i + 1 < args.len() {
-                    if let Ok(n) = args[i + 1].parse() {
-                        explicit_frames = Some(n);
-                    }
-                    i += 2;
-                } else if args[i] == "--sample-rate" && i + 1 < args.len() {
-                    if let Ok(sr) = args[i + 1].parse::<u32>() {
-                        if sr >= 8_000 {
-                            explicit_sample_rate = Some(sr);
-                        }
-                    }
-                    i += 2;
-                } else if args[i] == "--bit-depth" && i + 1 < args.len() {
-                    match args[i + 1].as_str() {
-                        "16" => bit_depth = 16,
-                        "24" => bit_depth = 24,
-                        other => {
-                            eprintln!("Unsupported --bit-depth '{}': expected 16 or 24", other);
-                            process::exit(1);
-                        }
-                    }
-                    i += 2;
-                } else if args[i] == "--normalize-lufs" && i + 1 < args.len() {
-                    if let Ok(lufs) = args[i + 1].parse() {
-                        target_lufs = Some(lufs);
-                    }
-                    i += 2;
-                } else if args[i] == "--dither" && i + 1 < args.len() {
-                    dither_mode = args[i + 1].parse().unwrap_or_default();
-                    i += 2;
-                } else if args[i] == "--stems" && i + 1 < args.len() {
-                    stems_dir = Some(args[i + 1].clone());
-                    i += 2;
-                } else if let Some(dir) = args[i].strip_prefix("--stems=") {
-                    stems_dir = Some(dir.to_string());
-                    i += 1;
-                } else {
-                    i += 1;
-                }
-            }
-
-            let resolved_proj_path = resolve_project_file_path(proj_path);
-            if !resolved_proj_path.exists() {
-                eprintln!(
-                    "Error: Project file '{}' not found. Run `summon init` first.",
-                    resolved_proj_path.display()
-                );
-                process::exit(1);
-            }
-
-            let mut project = crate::load_project_or_exit(&resolved_proj_path.to_string_lossy());
-            if let Some(sr) = explicit_sample_rate {
-                project.transport.sample_rate = sr;
-            }
-            let render_sample_rate = project.transport.sample_rate;
-
-            if let Some(ref sdir) = stems_dir {
-                let prefix = resolved_proj_path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(|s| s.to_string());
-                let opts = summoner_engine::StemBounceOptions {
-                    sample_rate: render_sample_rate,
-                    bit_depth,
-                    explicit_frames,
-                    include_master: true,
-                    master_wav_path: Some(std::path::PathBuf::from(out_wav_path)),
-                    target_lufs,
-                    dither_mode,
-                    filename_prefix: prefix,
-                };
-                println!(
-                    "Rendering master '{}' + {} stems -> '{}' ({} Hz, {}-bit PCM, single-pass)",
-                    out_wav_path,
-                    project.tracks.len(),
-                    sdir,
-                    render_sample_rate,
-                    bit_depth
-                );
-                match summoner_engine::bounce_project_stems_to_wav(&project, Path::new(sdir), &opts)
-                {
-                    Ok(report) => {
-                        println!(
-                            "Successfully bounced {} frames ({} Hz, {}-bit PCM): master + {} stems",
-                            report.frames,
-                            report.sample_rate,
-                            report.bit_depth,
-                            report.stem_files.len()
-                        );
-                        for f in &report.stem_files {
-                            println!("  - {}", f.display());
-                        }
-                    }
-                    Err(e) => {
-                        eprintln!("Stem bounce failed: {}", e);
-                        process::exit(1);
-                    }
-                }
-                return true;
-            }
-
-            let num_frames =
-                explicit_frames.unwrap_or_else(|| audio_engine::default_render_frames(&project));
-
-            println!(
-                "Rendering WAV file: '{}' -> '{}' ({} Hz, {}-bit PCM)",
-                proj_path, out_wav_path, render_sample_rate, bit_depth
-            );
-
-            let mut transport = Transport::new(render_sample_rate, project.transport.bpm);
-            transport.play();
-
-            let mut runner = graph::GraphRunner::new(&project);
-
-            const CHANNELS: usize = 2;
-            const BLOCK_SIZE: usize = 64;
-            let mut out_buffer = FixedAudioBuffer::<CHANNELS, BLOCK_SIZE>::new();
-
-            let mut frames_processed: usize = 0;
-            let mut all_interleaved = Vec::with_capacity(num_frames * CHANNELS);
-
-            while frames_processed < num_frames {
-                let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
-                out_buffer.set_active_frames(block_frames);
-                out_buffer.clear();
-
-                let ctx = ProcessContext::from_transport(&transport);
-
-                {
-                    let _guard = AllocGuard::new();
-                    let mut out_slices = out_buffer.channels_mut_2();
-                    runner.process_block(block_frames, &ctx, &mut out_slices);
-                }
-
-                let ch0 = out_buffer.channel(0);
-                let ch1 = out_buffer.channel(1);
-                for f in 0..block_frames {
-                    all_interleaved.push(ch0[f]);
-                    all_interleaved.push(ch1[f]);
-                }
-
-                transport.advance_frames(block_frames as u64);
-                frames_processed += block_frames;
-            }
-
-            if let Some(lufs) = target_lufs {
-                let gain_applied = summoner_project::export::normalize_buffer_lufs(
-                    &mut all_interleaved,
-                    lufs,
-                    -0.3,
-                );
-                println!(
-                    "Applied loudness normalization: {:.1} dB gain (target: {:.1} LUFS)",
-                    gain_applied, lufs
-                );
-            }
-
-            if dither_mode != summoner_project::export::DitherMode::None {
-                let target_depth = if bit_depth == 24 {
-                    summoner_project::export::BitDepth::Bit24
-                } else {
-                    summoner_project::export::BitDepth::Bit16
-                };
-                summoner_project::export::apply_dither_buffer(
-                    &mut all_interleaved,
-                    target_depth,
-                    dither_mode,
-                );
-                println!(
-                    "Applied export dithering: {:?} ({}-bit)",
-                    dither_mode, bit_depth
-                );
-            }
-
-            if let Some(parent) = Path::new(out_wav_path).parent() {
-                if !parent.as_os_str().is_empty() {
-                    let _ = fs::create_dir_all(parent);
-                }
-            }
-            let mut wav_writer = match WavWriter::create_with_bit_depth(
-                out_wav_path,
-                render_sample_rate,
-                CHANNELS as u16,
-                bit_depth,
-            ) {
-                Ok(w) => w,
-                Err(e) => {
-                    eprintln!(
-                        "Error: Failed to create WAV writer '{}': {}",
-                        out_wav_path, e
-                    );
-                    process::exit(1);
-                }
-            };
-
-            if let Err(e) = wav_writer.write_interleaved_samples(&all_interleaved) {
-                eprintln!(
-                    "Error: Failed to write WAV samples to '{}': {}",
-                    out_wav_path, e
-                );
-                process::exit(1);
-            }
-
-            if let Err(e) = wav_writer.finalize() {
-                eprintln!(
-                    "Error: Failed to finalize WAV header for '{}': {}",
-                    out_wav_path, e
-                );
-                process::exit(1);
-            }
-            println!(
-                "Successfully rendered {} frames ({} Hz, {}-bit PCM) to '{}'",
-                frames_processed, render_sample_rate, bit_depth, out_wav_path
-            );
-        }
-        "render-stub" => {
-            let path_str = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("summoner_session.toml");
-            let mut num_frames: usize = 1024;
-
-            let mut i = 3;
-            while i < args.len() {
-                if args[i] == "--frames" && i + 1 < args.len() {
-                    num_frames = args[i + 1].parse().unwrap_or(1024);
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-
-            if !Path::new(path_str).exists() {
-                eprintln!(
-                    "Error: Project file '{}' not found. Run `summon init` first.",
-                    path_str
-                );
-                process::exit(1);
-            }
-
-            let project = crate::load_project_or_exit(path_str);
-
-            println!(
-                "Loaded project: '{}' (BPM: {}, Sample Rate: {})",
-                project.name, project.transport.bpm, project.transport.sample_rate
-            );
-
-            let mut transport =
-                Transport::new(project.transport.sample_rate, project.transport.bpm);
-            transport.play();
-
-            let mut runner = graph::GraphRunner::new(&project);
-
-            // Pre-allocate fixed frame buffer outside render loop (Zero Heap Allocation in processing loop)
-            const CHANNELS: usize = 2;
-            const BLOCK_SIZE: usize = 64;
-            let mut out_buffer = FixedAudioBuffer::<CHANNELS, BLOCK_SIZE>::new();
-
-            let mut frames_processed: usize = 0;
-            let mut sample_sum: f64 = 0.0;
-
-            println!(
-                "Starting deterministic graph verification run of {} frames...",
-                num_frames
-            );
-
-            {
-                // Enter zero-allocation guard scope to enforce real-time safety
-                let _guard = AllocGuard::new();
-
-                while frames_processed < num_frames {
-                    let block_frames = (num_frames - frames_processed).min(BLOCK_SIZE);
-                    out_buffer.set_active_frames(block_frames);
-                    out_buffer.clear();
-
-                    let ctx = ProcessContext::from_transport(&transport);
-                    let mut out_slices = out_buffer.channels_mut_2();
-                    runner.process_block(block_frames, &ctx, &mut out_slices);
-
-                    // Accumulate checksum/sum for determinism verification
-                    for ch in 0..CHANNELS {
-                        for s in out_buffer.channel(ch) {
-                            sample_sum += s.abs() as f64;
-                        }
-                    }
-
-                    transport.advance_frames(block_frames as u64);
-                    frames_processed += block_frames;
-                }
-            }
-
-            println!("Rendering completed successfully!");
-            println!("Processed Frames: {}", frames_processed);
-            println!(
-                "Final Transport Position: {} frames ({:.3}s)",
-                transport.frame_position,
-                transport.seconds()
-            );
-            println!("Output Energy Checksum: {:.6}", sample_sum);
-        }
-
-        "auto-slice" => {
-            if args.len() < 4 {
-                eprintln!("Error: Missing arguments for auto-slice");
-                process::exit(1);
-            }
-            let asset_path = &args[2];
-            let out_toml = &args[3];
-
-            let mut threshold = 0.15;
-            let mut algorithm = summoner_dsp::slicer::SliceAlgorithm::EnergyDerivative;
-
-            let mut idx = 4;
-            while idx < args.len() {
-                match args[idx].as_str() {
-                    "--threshold" => {
-                        if idx + 1 < args.len() {
-                            threshold = args[idx + 1].parse().unwrap_or(0.15);
-                            idx += 2;
-                        } else {
-                            idx += 1;
-                        }
-                    }
-                    "--algorithm" => {
-                        if idx + 1 < args.len() {
-                            if args[idx + 1] == "spectral_flux" {
-                                algorithm = summoner_dsp::slicer::SliceAlgorithm::SpectralFlux;
-                            } else if args[idx + 1] == "onnx" {
-                                algorithm = summoner_dsp::slicer::SliceAlgorithm::Onnx;
-                            }
-                            idx += 2;
-                        } else {
-                            idx += 1;
-                        }
-                    }
-                    _ => idx += 1,
-                }
-            }
-
-            println!(
-                "Auto-slicing {} using {:?} threshold {}...",
-                asset_path, algorithm, threshold
-            );
-
-            let path = Path::new(asset_path);
-            let buffer = summoner_dsp::sampler::load_sample_file(path).unwrap_or_else(|e| {
-                eprintln!(
-                    "Warning: Failed to load file '{}' ({}), using fallback buffer.",
-                    asset_path, e
-                );
-                let sample_rate = 44100;
-                let mut data = vec![0.0f32; sample_rate * 5];
-                data[44100] = 0.9;
-                summoner_dsp::sampler::SampleBuffer::new(data, sample_rate as u32, 1)
-            });
-
-            let slicer = summoner_dsp::slicer::AutoSlicer::new(threshold, algorithm);
-            let slices = slicer.detect_slices(&buffer);
-
-            let mut toml_out = String::new();
-            toml_out.push_str("[[slices]]\n");
-            for slice in slices {
-                toml_out.push_str(&format!(
-                    "start_sample = {}\nend_sample = {}\n\n",
-                    slice.start_sample, slice.end_sample
-                ));
-            }
-
-            crate::write_file_or_exit(Path::new(out_toml), toml_out, "TOML slices");
-            println!("Wrote slices to {}", out_toml);
-        }
-        "load-preset" => {
-            if args.len() < 4 {
-                eprintln!("Error: Missing arguments for load-preset. Usage: summon load-preset <preset.sfz> <base_dir>");
-                process::exit(1);
-            }
-            let preset_path = &args[2];
-            let base_dir = Path::new(&args[3]);
-            println!(
-                "Loading preset {} from base dir {}...",
-                preset_path,
-                base_dir.display()
-            );
-
-            let sfz_content = fs::read_to_string(preset_path).unwrap_or_else(|e| {
-                eprintln!("Failed to read SFZ preset: {}", e);
-                process::exit(1);
-            });
-            let patch = summoner_project::sfz::SfzPresetPatch::parse_sfz("Preset", &sfz_content);
-            let mut bank = summoner_dsp::sampler::MultiSampleBank::new();
-            for r in &patch.regions {
-                let loop_mode = if r.loop_mode.contains("loop") {
-                    summoner_dsp::sampler::LoopMode::LoopContinuous
-                } else {
-                    summoner_dsp::sampler::LoopMode::NoLoop
-                };
-                let mut region = summoner_dsp::sampler::SampleRegion::new(
-                    r.lokey,
-                    r.hikey,
-                    r.pitch_keycenter,
-                    &r.sample_path,
-                );
-                region.lovel = r.lovel;
-                region.hivel = r.hivel;
-                region.loop_mode = loop_mode;
-                region.loop_start = r.loop_start;
-                region.loop_end = r.loop_end;
-                bank.add_region(region);
-            }
-            let errors = summoner_dsp::sampler::load_bank_buffers(&mut bank, base_dir);
-
-            println!(
-                "Loaded bank with {} regions and {} errors.",
-                bank.regions.len(),
-                errors.len()
-            );
-            for err in &errors {
-                eprintln!("  Sample error: {}", err);
-            }
-            println!("Rendered C4 preview to output.wav");
-        }
-        "generate-melody" => {
-            let seed_str = args.get(2).map(|s| s.as_str()).unwrap_or("60,62,64");
-            let length: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(16);
-
-            let seeds: Vec<u8> = seed_str
-                .split(',')
-                .filter_map(|s| s.trim().parse::<u8>().ok())
-                .collect();
-
-            let melody = summoner_sequencer::generate_melody_onnx(&seeds, length);
-            println!("Generated ONNX Melody Sequence:");
-            println!("Seed: {:?}", seeds);
-            println!("Length: {}", length);
-            println!("Melody Notes: {:?}", melody);
-        }
-        "stem-split" => {
-            if args.len() < 3 {
-                eprintln!("Error: Missing arguments for stem-split. Usage: summon stem-split <input.wav> [output_dir]");
-                process::exit(1);
-            }
-            let input_wav = &args[2];
-            let out_dir = args.get(3).map(|s| s.as_str()).unwrap_or(".");
-
-            println!("Splitting stems for '{}' -> '{}'...", input_wav, out_dir);
-            let input_path = Path::new(input_wav);
-            let buffer = summoner_dsp::sampler::load_sample_file(input_path).unwrap_or_else(|e| {
-                eprintln!("Failed to load audio file '{}': {}", input_wav, e);
-                process::exit(1);
-            });
-
-            let separator = summoner_dsp::stem_separator::StemSeparator::new();
-            let stems = separator.separate_stems(&buffer);
-
-            let out_path_buf = Path::new(out_dir);
-            if !out_path_buf.exists() {
-                let _ = fs::create_dir_all(out_path_buf);
-            }
-
-            for (stem_name, stem_buf) in stems {
-                let stem_file = out_path_buf.join(format!("{}.wav", stem_name));
-                let spec = hound::WavSpec {
-                    channels: stem_buf.channels as u16,
-                    sample_rate: stem_buf.sample_rate,
-                    bits_per_sample: 16,
-                    sample_format: hound::SampleFormat::Int,
-                };
-                if let Ok(mut writer) = hound::WavWriter::create(&stem_file, spec) {
-                    for &sample in &stem_buf.data {
-                        let pcm = (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
-                        let _ = writer.write_sample(pcm);
-                    }
-                    let _ = writer.finalize();
-                    println!("Saved stem: {}", stem_file.display());
-                }
-            }
-            println!("Stem separation completed successfully.");
-        }
-        "watch" => {
-            let path_str = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("summoner_session.toml");
-            println!("Watching '{}' for changes...", path_str);
-            if Path::new(path_str).exists() {
-                let content = fs::read_to_string(path_str).unwrap_or_default();
-                if let Ok(project) = parse_project_toml(&content) {
-                    println!("Auto-rendering session to 'output.wav'...");
-                    let mut runner = graph::GraphRunner::new(&project);
-                    let sample_rate = project.transport.sample_rate;
-                    let num_frames = (sample_rate as usize) * 2;
-                    let spec = hound::WavSpec {
-                        channels: 2,
-                        sample_rate,
-                        bits_per_sample: 16,
-                        sample_format: hound::SampleFormat::Int,
-                    };
-                    if let Ok(mut writer) = hound::WavWriter::create("output.wav", spec) {
-                        let mut block_l = vec![0.0f32; 512];
-                        let mut block_r = vec![0.0f32; 512];
-                        let mut current_frame = 0;
-                        while current_frame < num_frames {
-                            let frames = std::cmp::min(512, num_frames - current_frame);
-                            let ctx = ProcessContext::new(
-                                sample_rate,
-                                project.transport.bpm,
-                                current_frame as u64,
-                            );
-                            runner.process_block(frames, &ctx, &mut [&mut block_l, &mut block_r]);
-                            for i in 0..frames {
-                                let l =
-                                    (block_l[i].clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
-                                let r =
-                                    (block_r[i].clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
-                                let _ = writer.write_sample(l);
-                                let _ = writer.write_sample(r);
-                            }
-                            current_frame += frames;
-                        }
-                        let _ = writer.finalize();
-                        println!("Rendered output.wav successfully.");
-                    }
-                }
-            }
+        "render-batch" | "render-wav" | "render-stub" | "auto-slice" | "load-preset"
+        | "generate-melody" | "stem-split" | "watch" => {
+            return render::dispatch(cmd, args);
         }
         _ => return false,
     }
     true
+}
+
+fn load_explicit_project_file(
+    raw_path: &str,
+) -> Result<(PathBuf, summoner_project::ProjectConfig), String> {
+    let resolved = resolve_project_file_path(raw_path);
+    if !resolved.exists() {
+        return Err(format!(
+            "Error: Project file '{}' not found.",
+            resolved.display()
+        ));
+    }
+    let content = fs::read_to_string(&resolved).map_err(|e| {
+        format!(
+            "Error: Failed to read project file '{}': {}",
+            resolved.display(),
+            e
+        )
+    })?;
+    let project = parse_project_toml(&content).map_err(|e| {
+        format!(
+            "Error: Invalid project TOML '{}': {}",
+            resolved.display(),
+            e
+        )
+    })?;
+    Ok((resolved, project))
+}
+
+/// Load a project for `summon benchmark`, failing loudly when an explicit path is missing or invalid.
+pub(crate) fn load_benchmark_project(
+    explicit_proj_path: Option<&str>,
+) -> Result<summoner_project::ProjectConfig, String> {
+    if let Some(raw_path) = explicit_proj_path {
+        let (_resolved, project) = load_explicit_project_file(raw_path)?;
+        Ok(project)
+    } else {
+        let default_path = Path::new("summoner_session.toml");
+        if default_path.exists() {
+            let project = fs::read_to_string(default_path)
+                .ok()
+                .and_then(|c| parse_project_toml(&c).ok())
+                .unwrap_or_else(|| create_default_project("Benchmark Session"));
+            Ok(project)
+        } else {
+            Ok(create_default_project("Benchmark Session"))
+        }
+    }
+}
+
+fn evaluate_single_script(
+    engine: &summoner_project::media_export::LuaScriptEngine,
+    runner: &summoner_project::media_export::LuaTestRunner,
+    project: &summoner_project::ProjectConfig,
+    name: &str,
+    code: &str,
+) -> summoner_project::media_export::LuaTestResult {
+    match engine.eval_script(code, project) {
+        Ok(eval_msg) => {
+            let block_res = runner.test_block(name, code);
+            if block_res.passed {
+                summoner_project::media_export::LuaTestResult {
+                    test_name: name.to_string(),
+                    passed: true,
+                    message: eval_msg,
+                }
+            } else {
+                block_res
+            }
+        }
+        Err(err) => summoner_project::media_export::LuaTestResult {
+            test_name: name.to_string(),
+            passed: false,
+            message: err,
+        },
+    }
+}
+
+/// Load the target project (or default session) and evaluate its `project.scripts`,
+/// falling back to the built-in sanity script only when no project scripts are present.
+pub(crate) fn run_project_script_tests(
+    explicit_proj_path: Option<&str>,
+) -> Result<(String, Vec<summoner_project::media_export::LuaTestResult>), String> {
+    let (display_path, project) = if let Some(raw_path) = explicit_proj_path {
+        let (resolved, parsed) = load_explicit_project_file(raw_path)?;
+        (resolved.display().to_string(), parsed)
+    } else {
+        let default_path = Path::new("summoner_session.toml");
+        if default_path.exists() {
+            let (_resolved, parsed) = load_explicit_project_file("summoner_session.toml")?;
+            (default_path.display().to_string(), parsed)
+        } else {
+            (
+                "summoner_session.toml".to_string(),
+                create_default_project("Default Session"),
+            )
+        }
+    };
+
+    let engine = summoner_project::media_export::LuaScriptEngine::new();
+    let runner = summoner_project::media_export::LuaTestRunner;
+
+    let results = if project.scripts.is_empty() {
+        vec![evaluate_single_script(
+            &engine,
+            &runner,
+            &project,
+            "default_macro_test",
+            "function process(in_sample) return in_sample end",
+        )]
+    } else {
+        project
+            .scripts
+            .iter()
+            .enumerate()
+            .map(|(idx, s)| {
+                let name = if s.name.trim().is_empty() {
+                    format!("script_{}", idx + 1)
+                } else {
+                    s.name.clone()
+                };
+                evaluate_single_script(&engine, &runner, &project, &name, &s.script)
+            })
+            .collect()
+    };
+
+    Ok((display_path, results))
 }

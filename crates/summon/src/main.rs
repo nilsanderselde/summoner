@@ -21,6 +21,7 @@ pub mod osc;
 
 mod commands_a;
 mod commands_b;
+mod commands_c;
 mod pack_commands;
 
 use std::env;
@@ -40,8 +41,8 @@ pub(crate) fn print_usage() {
     println!("  summon undo [PROJECT_DIR]");
     println!("  summon redo [PROJECT_DIR]");
     println!("  summon patch-to-pr [PROJECT_DIR] [--repo owner/repo] [--title \"TITLE\"]");
-    println!("  summon gui [PROJECT_PATH] [--screenshot-tour OUT_DIR]");
-    println!("  summon play [PROJECT_PATH] [--midi-clock-out DEVICE]");
+    println!("  summon gui [PROJECT_PATH] [--screenshot-tour OUT_DIR (not yet implemented)]");
+    println!("  summon play [PROJECT_PATH] [--midi-clock-out DEVICE (not yet implemented)]");
     println!("  summon asset-add [PROJECT_PATH] [WAV_PATH]");
     println!("  summon asset-verify [PROJECT_PATH]");
     println!("  summon tune [PROJECT_PATH] [SCL_PATH]");
@@ -49,19 +50,23 @@ pub(crate) fn print_usage() {
     println!("  summon capabilities [--deny-simulated]");
     println!("  summon sfz-convert [SFZ_DIR] [OUTPUT_DIR]");
     println!("  summon auto-slice [ASSET_PATH] [OUTPUT_TOML] [--threshold 0.15] [--algorithm spectral_flux]");
-    println!("  summon load-preset [PRESET_TOML] [SAMPLES_BASE_DIR]");
+    println!("  summon load-preset <preset.sfz> <SAMPLES_BASE_DIR>");
     println!("  summon generate-pattern [PROJECT_PATH] [TRACK_ID] [--algo markov2|cellular_automata] [--rule 30] [--generations 4]");
     println!("  summon generate-melody [SEED_NOTES] [LENGTH]");
     println!("  summon stem-split [INPUT_WAV] [OUTPUT_DIR]");
-    println!("  summon watch [PROJECT_PATH]");
+    println!("  summon watch [PROJECT_PATH] [--once]");
     println!("  summon diff [PROJECT_A] [PROJECT_B]");
     println!("  summon validate [PROJECT_PATH]");
     println!("  summon profile [PROJECT_PATH]");
-    println!("  summon bake-presets [PRESET_DIR]");
+    println!(
+        "  summon bake-presets [PRESET_DIR] [--tag TAG] [--favorites-only] [--favorites-file PATH]"
+    );
     println!("  summon normalize-project [PROJECT_PATH]");
     println!("  summon migrate [PROJECT_PATH]");
     println!("  summon export-stems [PROJECT_PATH] [OUTPUT_DIR] [--bit-depth 16|24] [--sample-rate HZ] [--frames N] [--normalize-lufs LUFS] [--dither none|tpdf|shaped] [--include-master]");
     println!("  summon humanize [PROJECT_PATH] [TRACK_ID]");
+    println!("  summon punch <PROJECT_PATH> <IN_BEAT|none> <OUT_BEAT|none> [--comp|--overdub]");
+    println!("  summon take-pass <PROJECT_PATH> <TRACK_ID> [--start B] [--dur B] [--name LABEL] [--wav PATH] [--activate]");
     println!("  summon thin-automation [PROJECT_PATH]");
     println!("  summon list-devices");
     println!("  summon tempo-map [PROJECT_PATH]");
@@ -166,6 +171,7 @@ fn main() {
             if !pack_commands::dispatch(cmd, &args)
                 && !commands_a::dispatch(cmd, &args)
                 && !commands_b::dispatch(cmd, &args)
+                && !commands_c::dispatch(cmd, &args)
             {
                 print_usage();
                 process::exit(1);

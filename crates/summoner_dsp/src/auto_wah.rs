@@ -262,6 +262,10 @@ impl SignalProcessor for AutoWah {
         "AutoWah"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         inputs: &[&[Sample]],

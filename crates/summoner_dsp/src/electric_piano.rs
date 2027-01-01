@@ -535,6 +535,25 @@ impl SignalProcessor for ElectricPiano {
             NodeEvent::SetParam { id: 0, value } => {
                 self.master_gain = value.clamp(0.0, 2.0);
             }
+            NodeEvent::SetParam { id: 1, value } => {
+                self.hammer_hardness = value.clamp(0.0, 1.0);
+            }
+            NodeEvent::SetParam { id: 2, value } => {
+                self.air_gap_mm = value.clamp(0.5, 5.0);
+                self.apply_voice_parameters();
+            }
+            NodeEvent::SetParam { id: 3, value } => {
+                self.bark_drive = value.clamp(0.0, 1.0);
+                self.apply_voice_parameters();
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.tonebar_coupling = value.clamp(0.0, 1.0);
+                self.apply_voice_parameters();
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.damper_clunk_volume = value.clamp(0.0, 1.0);
+                self.apply_voice_parameters();
+            }
             NodeEvent::SetParam { .. } => {}
         }
     }
@@ -640,5 +659,61 @@ mod tests {
         }
         assert!(l_samples.iter().any(|&v| v.is_finite()));
         assert!(r_samples.iter().any(|&v| v.is_finite()));
+    }
+
+    #[test]
+    fn test_electric_piano_set_param_updates_mechanical_fields() {
+        let mut ep = ElectricPiano::new(48000);
+        let ctx = ProcessContext::from_transport(&Transport::new(48000, 120.0));
+
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 0, value: 1.4 },
+            &ctx,
+        );
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 1, value: 0.92 },
+            &ctx,
+        );
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 2, value: 3.2 },
+            &ctx,
+        );
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 3, value: 0.88 },
+            &ctx,
+        );
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 4, value: 0.25 },
+            &ctx,
+        );
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 5, value: 0.75 },
+            &ctx,
+        );
+
+        assert!((ep.master_gain - 1.4).abs() < 1e-6);
+        assert!((ep.hammer_hardness - 0.92).abs() < 1e-6);
+        assert!((ep.air_gap_mm - 3.2).abs() < 1e-6);
+        assert!((ep.bark_drive - 0.88).abs() < 1e-6);
+        assert!((ep.tonebar_coupling - 0.25).abs() < 1e-6);
+        assert!((ep.damper_clunk_volume - 0.75).abs() < 1e-6);
+        assert!((ep.voices[0].pickup.air_gap_mm - 3.2).abs() < 1e-6);
+        assert!((ep.voices[0].pickup.bark_drive - 0.88).abs() < 1e-6);
+        assert!((ep.voices[0].tonebar.coupling_stiffness - 0.25).abs() < 1e-6);
+        assert!((ep.voices[0].damper.clunk_volume - 0.75).abs() < 1e-6);
+
+        // Clamping checks
+        SignalProcessor::handle_event(
+            &mut ep,
+            &summoner_core::node::NodeEvent::SetParam { id: 2, value: 0.1 },
+            &ctx,
+        );
+        assert!((ep.air_gap_mm - 0.5).abs() < 1e-6);
     }
 }

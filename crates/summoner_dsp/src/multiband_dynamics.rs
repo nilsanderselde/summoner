@@ -577,6 +577,10 @@ impl SignalProcessor for MultibandDynamicsProcessor {
         "MultibandDynamicsProcessor"
     }
 
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
+        <Self as AudioNode>::handle_event(self, event, ctx);
+    }
+
     fn process_block(
         &mut self,
         input: &[&[Sample]],
@@ -616,14 +620,47 @@ impl AudioNode for MultibandDynamicsProcessor {
         "MultibandDynamicsProcessor"
     }
 
-    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, _ctx: &ProcessContext) {
+    fn handle_event(&mut self, event: &summoner_core::node::NodeEvent, ctx: &ProcessContext) {
         if let summoner_core::node::NodeEvent::SetParam { id, value } = *event {
             if !value.is_finite() {
                 return;
             }
+            let sr = if ctx.sample_rate > 0 {
+                ctx.sample_rate as f32
+            } else {
+                48000.0
+            };
             match id {
                 0 => self.master_output_gain_db = value.clamp(-24.0, 24.0),
                 1 => self.master_dry_wet = value.clamp(0.0, 1.0),
+                2 => self.set_crossover_frequencies(
+                    value,
+                    self.crossover.f_c2,
+                    self.crossover.f_c3,
+                    sr,
+                ),
+                3 => self.set_crossover_frequencies(
+                    self.crossover.f_c1,
+                    value,
+                    self.crossover.f_c3,
+                    sr,
+                ),
+                4 => self.set_crossover_frequencies(
+                    self.crossover.f_c1,
+                    self.crossover.f_c2,
+                    value,
+                    sr,
+                ),
+                5 => self.bands[0].comp_threshold_db = value.clamp(-60.0, 0.0),
+                6 => self.bands[1].comp_threshold_db = value.clamp(-60.0, 0.0),
+                7 => self.bands[2].comp_threshold_db = value.clamp(-60.0, 0.0),
+                8 => self.bands[3].comp_threshold_db = value.clamp(-60.0, 0.0),
+                9 => {
+                    let drive = value.clamp(0.0, 4.0);
+                    for b in &mut self.bands {
+                        b.saturation_drive = drive;
+                    }
+                }
                 _ => {}
             }
         }
@@ -724,5 +761,63 @@ mod tests {
 
         assert!(out_l.iter().all(|s| s.is_finite()));
         assert!(out_r.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn test_multiband_dynamics_band_and_crossover_set_param_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+
+        let mut processor = MultibandDynamicsProcessor::new(48000.0);
+        let transport = Transport::new(48000, 120.0);
+        let ctx = ProcessContext::from_transport(&transport);
+
+        let in_l = [0.6f32; 256];
+        let in_r = [-0.6f32; 256];
+        let mut out_a_l = [0.0f32; 256];
+        let mut out_a_r = [0.0f32; 256];
+        let mut out_b_l = [0.0f32; 256];
+        let mut out_b_r = [0.0f32; 256];
+
+        {
+            let _guard = AllocGuard::new();
+            processor.process_block(
+                &[&in_l[..], &in_r[..]],
+                &mut [&mut out_a_l[..], &mut out_a_r[..]],
+                &ctx,
+            );
+
+            for (id, value) in [
+                (0, 3.0),
+                (1, 0.85),
+                (2, 180.0),
+                (3, 1600.0),
+                (4, 7500.0),
+                (5, -36.0),
+                (6, -34.0),
+                (7, -30.0),
+                (8, -28.0),
+                (9, 1.5),
+            ] {
+                AudioNode::handle_event(&mut processor, &NodeEvent::SetParam { id, value }, &ctx);
+            }
+
+            processor.process_block(
+                &[&in_l[..], &in_r[..]],
+                &mut [&mut out_b_l[..], &mut out_b_r[..]],
+                &ctx,
+            );
+        }
+
+        let diff: f32 = out_a_l
+            .iter()
+            .zip(&out_b_l)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        assert!(
+            diff > 1.0,
+            "SetParam 0..=9 must audibly alter multiband output"
+        );
+        assert!(out_b_l.iter().all(|s| s.is_finite()));
+        assert!(out_b_r.iter().all(|s| s.is_finite()));
     }
 }

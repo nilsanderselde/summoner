@@ -125,6 +125,12 @@ pub struct SpruceSoundboardMode {
     // State memory
     w1: f32,
     w2: f32,
+    #[serde(skip)]
+    cached_pan: f32,
+    #[serde(skip)]
+    cached_gain_l: f32,
+    #[serde(skip)]
+    cached_gain_r: f32,
 }
 
 impl Default for SpruceSoundboardMode {
@@ -141,6 +147,9 @@ impl Default for SpruceSoundboardMode {
             a2: 0.0,
             w1: 0.0,
             w2: 0.0,
+            cached_pan: f32::NAN,
+            cached_gain_l: 0.707_106_77,
+            cached_gain_r: 0.707_106_77,
         }
     }
 }
@@ -159,6 +168,9 @@ impl SpruceSoundboardMode {
             a2: 0.0,
             w1: 0.0,
             w2: 0.0,
+            cached_pan: f32::NAN,
+            cached_gain_l: 0.707_106_77,
+            cached_gain_r: 0.707_106_77,
         };
         mode.update_coefficients(sample_rate);
         mode
@@ -185,18 +197,21 @@ impl SpruceSoundboardMode {
         self.a2 = a2 / a0;
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn step(&mut self, input: f32) -> (f32, f32) {
         let w0 = input - self.a1 * self.w1 - self.a2 * self.w2;
         let y = self.b0 * w0 + self.b1 * self.w1 + self.b2 * self.w2;
         self.w2 = self.w1;
         self.w1 = w0;
 
-        // Apply constant-power stereo pan
-        let pan_norm = (self.pan + 1.0) * 0.5; // [0.0 (left) .. 1.0 (right)]
-        let gain_l = (1.0 - pan_norm).sqrt();
-        let gain_r = pan_norm.sqrt();
-        (y * gain_l, y * gain_r)
+        // Apply constant-power stereo pan (cached per exact pan value)
+        if self.pan != self.cached_pan {
+            let pan_norm = (self.pan + 1.0) * 0.5;
+            self.cached_gain_l = (1.0 - pan_norm).sqrt();
+            self.cached_gain_r = pan_norm.sqrt();
+            self.cached_pan = self.pan;
+        }
+        (y * self.cached_gain_l, y * self.cached_gain_r)
     }
 
     pub fn reset(&mut self) {

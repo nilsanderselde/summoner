@@ -12,9 +12,10 @@ use super::super::pdc::{
     WorkStealingGraphScheduler,
 };
 use super::super::schedule::{
-    build_schedule_with_transport, decode_wav_stereo_at_rate, is_mixer_automation_param,
-    parse_node_port, resolve_param_id_for_kind, CompiledAudioClip, CompiledModulationLink,
-    CompiledSidechainRoute, TrackMeta,
+    build_schedule_with_transport_offset_and_tuning, decode_wav_stereo_at_rate,
+    is_mixer_automation_param, parse_master_node_param, parse_node_port,
+    resolve_lane_events_with_transport, resolve_param_id_for_kind, CompiledAudioClip,
+    CompiledMasterAutomationLane, CompiledModulationLink, CompiledSidechainRoute, TrackMeta,
 };
 use super::super::worker_pool::RtWorkerPool;
 use super::{GraphRunner, TrackFilters, MAX_RUNNER_BLOCK_SIZE};
@@ -86,12 +87,75 @@ impl GraphRunner {
     pub fn new(project: &ProjectConfig) -> Self {
         type DecodedStereoPair = (std::sync::Arc<Vec<f32>>, std::sync::Arc<Vec<f32>>);
         let library_resolver = summoner_project::library::LibraryResolver::for_project(project);
+        let tempo_map =
+            (!project.transport.tempo_points.is_empty()).then(|| project.transport.to_tempo_map());
         let expanded_lanes = expand_macro_automation_lanes(project);
         let mut tracks = Vec::new();
         let mut track_meta = Vec::new();
+        let mut track_node_offsets = Vec::with_capacity(project.tracks.len());
         let mut decoded_wav_cache: std::collections::HashMap<String, DecodedStereoPair> =
             std::collections::HashMap::new();
-        for tc in &project.tracks {
+        let has_split_or_layer = project
+            .tracks
+            .iter()
+            .any(|t| t.split_key.is_some() || !t.layer_target_ids.is_empty());
+        let effective_tracks: std::borrow::Cow<'_, [summoner_project::schema::TrackConfig]> =
+            if has_split_or_layer {
+                let mut cloned = project.tracks.clone();
+                let mut forwarded: Vec<(u64, summoner_project::schema::SequenceConfig)> =
+                    Vec::new();
+                for src in &mut cloned {
+                    let split = src.split_key;
+                    if split.is_none() && src.layer_target_ids.is_empty() {
+                        continue;
+                    }
+                    let src_id = src.id;
+                    let targets: Vec<u64> = src
+                        .layer_target_ids
+                        .iter()
+                        .copied()
+                        .filter(|&id| id != src_id)
+                        .collect();
+                    if !targets.is_empty() {
+                        for seq in src.sequence.iter().chain(src.clips.iter()) {
+                            let mut copy = seq.clone();
+                            if let Some(sk) = split {
+                                for step in &mut copy.steps {
+                                    if step.active
+                                        && (step.note.round().clamp(0.0, 127.0) as u8) < sk
+                                    {
+                                        step.active = false;
+                                    }
+                                }
+                            }
+                            if copy.steps.iter().any(|s| s.active && !s.muted) {
+                                for &tid in &targets {
+                                    forwarded.push((tid, copy.clone()));
+                                }
+                            }
+                        }
+                    }
+                    if let Some(sk) = split {
+                        for seq in src.sequence.iter_mut().chain(src.clips.iter_mut()) {
+                            for step in &mut seq.steps {
+                                if step.active && step.note.round().clamp(0.0, 127.0) as u8 >= sk {
+                                    step.active = false;
+                                }
+                            }
+                        }
+                    }
+                }
+                for (tid, clip) in forwarded {
+                    if let Some(dst) = cloned.iter_mut().find(|t| t.id == tid) {
+                        dst.clips.push(clip);
+                    }
+                }
+                std::borrow::Cow::Owned(cloned)
+            } else {
+                std::borrow::Cow::Borrowed(&project.tracks)
+            };
+
+        for (t_i, tc) in effective_tracks.iter().enumerate() {
             let mut track = Track::new(tc.id, tc.name.clone(), tc.channels);
             track.gain = tc.gain;
             track.pan = tc.pan;
@@ -103,8 +167,28 @@ impl GraphRunner {
             track.output_gain_db = tc.output_gain_db;
             track.tuning_edo = tc.tuning_edo;
             track.tuning_root_hz = tc.tuning_root_hz;
-            track.input_monitoring = tc.input_monitoring;
+            track.fine_tune_cents = tc.fine_tune_cents;
+            track.input_monitoring = tc.input_monitoring || tc.input_echo;
             track.armed_for_recording = tc.record_armed;
+
+            let effective_sc_src = tc.sidechain_source_track_id.or_else(|| {
+                project
+                    .sidechain_routes
+                    .iter()
+                    .find(|r| r.enabled && r.dest_track_id == tc.id)
+                    .map(|r| r.source_track_id)
+            });
+            let mut layer_target_indices = [0usize; 4];
+            let mut layer_target_len = 0usize;
+            for &lid in &project.tracks[t_i].layer_target_ids {
+                if lid == tc.id || layer_target_len >= 4 {
+                    continue;
+                }
+                if let Some(l_idx) = project.tracks.iter().position(|t| t.id == lid) {
+                    layer_target_indices[layer_target_len] = l_idx;
+                    layer_target_len += 1;
+                }
+            }
 
             track_meta.push(TrackMeta {
                 id: tc.id,
@@ -118,7 +202,7 @@ impl GraphRunner {
                 solo_safe: tc.solo_safe,
                 send_to_master: tc.send_to_master,
                 bus_target: tc.bus_target.clone(),
-                sidechain_source_track_id: tc.sidechain_source_track_id,
+                sidechain_source_track_id: effective_sc_src,
                 sidechain_audition: tc.sidechain_audition,
                 sends: tc.sends.clone(),
                 legacy_send_level: tc.send_level,
@@ -131,8 +215,12 @@ impl GraphRunner {
                 pan_law: tc.pan_law,
                 stereo_width: tc.stereo_width,
                 solo_mode: tc.solo_mode,
+                split_key: tc.split_key,
+                layer_target_indices,
+                layer_target_len,
             });
 
+            let mut node_offset: usize = 0;
             if !tc.connections.is_empty() {
                 let mut dag =
                     NodeGraph::new(tc.name.clone(), MAX_RUNNER_BLOCK_SIZE, tc.channels.max(2));
@@ -167,7 +255,10 @@ impl GraphRunner {
                         preset_uri,
                         project.transport.sample_rate,
                     ) {
-                        Ok(node) => track.add_node(node),
+                        Ok(node) => {
+                            track.add_node(node);
+                            node_offset = 1;
+                        }
                         Err(e) => {
                             eprintln!(
                                 "Warning: Failed to load instrument_preset '{}': {}",
@@ -186,7 +277,14 @@ impl GraphRunner {
                     }
                 }
             }
-            let events = build_schedule_with_transport(tc, &expanded_lanes, &project.transport);
+            track_node_offsets.push(node_offset);
+            let events = build_schedule_with_transport_offset_and_tuning(
+                tc,
+                &expanded_lanes,
+                &project.transport,
+                node_offset,
+                project.tuning_file.as_deref(),
+            );
             track.set_schedule(events);
             tracks.push(track);
         }
@@ -256,25 +354,38 @@ impl GraphRunner {
             } else {
                 None
             });
-            let mut mixer_lanes: Vec<summoner_project::schema::AutomationLaneConfig> = project
-                .automation_lanes
-                .iter()
-                .filter(|l| {
-                    let (target_node, clean_param) = l.resolved_target();
-                    l.track_id == tc.id
-                        && target_node.is_none()
-                        && is_mixer_automation_param(clean_param)
-                })
-                .cloned()
-                .collect();
+            let mut mixer_lanes: Vec<summoner_project::schema::AutomationLaneConfig> =
+                expanded_lanes
+                    .iter()
+                    .filter(|l| {
+                        let (target_node, clean_param) = l.resolved_target();
+                        l.track_id == tc.id
+                            && target_node.is_none()
+                            && is_mixer_automation_param(clean_param)
+                    })
+                    .cloned()
+                    .collect();
             for lane in &mut mixer_lanes {
-                lane.events = lane
-                    .resolved_sorted_events(project.transport.sample_rate, project.transport.bpm);
+                lane.events = resolve_lane_events_with_transport(
+                    lane,
+                    &project.transport,
+                    tempo_map.as_ref(),
+                );
             }
             track_mixer_lanes.push(mixer_lanes);
 
             let mut compiled_clips = Vec::with_capacity(tc.audio_clips.len());
+            let any_lane_solo = tc.arranger_lanes.iter().any(|l| l.soloed);
             for clip in &tc.audio_clips {
+                let lane_silenced = tc
+                    .arranger_lanes
+                    .iter()
+                    .find(|l| l.lane_index == clip.lane_index)
+                    .map(|l| l.muted || (any_lane_solo && !l.soloed))
+                    .unwrap_or(any_lane_solo);
+                if lane_silenced {
+                    continue;
+                }
                 let resolved_path = clip.file_path.as_deref().or_else(|| {
                     project
                         .assets
@@ -424,10 +535,11 @@ impl GraphRunner {
                 project.tracks.iter().position(|t| t.id == r.dest_track_id),
             ) {
                 if src_idx != dest_idx {
+                    let dest_offset = track_node_offsets.get(dest_idx).copied().unwrap_or(0);
                     sidechain_routes.push(CompiledSidechainRoute {
                         source_idx: src_idx,
                         dest_idx,
-                        dest_node_idx: r.dest_node_idx,
+                        dest_node_idx: r.dest_node_idx.map(|idx| idx + dest_offset),
                         send_gain: r.send_gain,
                         is_pre_fader: r.is_pre_fader,
                         hpf_hz: r.hpf_hz,
@@ -467,10 +579,11 @@ impl GraphRunner {
                     .dest_node_idx
                     .and_then(|idx| project.tracks[dest_idx].nodes.get(idx))
                     .map(|n| n.kind.as_str());
+                let dest_offset = track_node_offsets.get(dest_idx).copied().unwrap_or(0);
                 modulation_links.push(CompiledModulationLink {
                     source_idx: src_idx,
                     dest_idx,
-                    dest_node_idx: m.dest_node_idx,
+                    dest_node_idx: m.dest_node_idx.map(|idx| idx + dest_offset),
                     param_id: resolve_param_id_for_kind(dest_kind, &m.param_id),
                     min: m.min,
                     max: m.max,
@@ -485,6 +598,19 @@ impl GraphRunner {
             }
         }
 
+        let mut master_gain_lane: Option<summoner_project::schema::AutomationLaneConfig> =
+            expanded_lanes
+                .iter()
+                .find(|l| {
+                    let (target_node, clean_param) = l.resolved_target();
+                    target_node.is_none() && clean_param.eq_ignore_ascii_case("master.gain")
+                })
+                .cloned();
+        if let Some(ref mut lane) = master_gain_lane {
+            lane.events =
+                resolve_lane_events_with_transport(lane, &project.transport, tempo_map.as_ref());
+        }
+
         let mut master_nodes = Vec::with_capacity(project.master_nodes.len());
         for nc in &project.master_nodes {
             if let Some(node) =
@@ -493,6 +619,40 @@ impl GraphRunner {
                 master_nodes.push(node);
             } else {
                 eprintln!("Warning: Unknown master_nodes kind '{}'", nc.kind);
+            }
+        }
+
+        let mut master_node_lanes = Vec::new();
+        for lane in expanded_lanes.iter() {
+            let target = if let Some((idx, param)) = parse_master_node_param(&lane.param_id) {
+                Some((idx, param))
+            } else if lane.track_id == 0 {
+                let (target_node, clean_param) = lane.resolved_target();
+                target_node.and_then(|idx| {
+                    if clean_param.eq_ignore_ascii_case("master.gain") {
+                        None
+                    } else {
+                        Some((idx, clean_param))
+                    }
+                })
+            } else {
+                None
+            };
+            if let Some((node_idx, clean_param)) = target {
+                if node_idx < master_nodes.len() && !lane.events.is_empty() {
+                    let target_kind = project.master_nodes.get(node_idx).map(|n| n.kind.as_str());
+                    let param_id = resolve_param_id_for_kind(target_kind, clean_param);
+                    let events = resolve_lane_events_with_transport(
+                        lane,
+                        &project.transport,
+                        tempo_map.as_ref(),
+                    );
+                    master_node_lanes.push(CompiledMasterAutomationLane {
+                        node_idx,
+                        param_id,
+                        events,
+                    });
+                }
             }
         }
 
@@ -514,7 +674,9 @@ impl GraphRunner {
             reference_track_idx,
             reference_ab_active,
             master_trim_db: project.transport.master_trim_db,
+            master_gain_lane,
             master_nodes,
+            master_node_lanes,
             telemetry: MasterMeterTelemetry::default(),
             true_peak_meter: summoner_dsp::TruePeakMeter::new(),
             lufs_meter: summoner_dsp::EbuR128LoudnessMeter::default(),

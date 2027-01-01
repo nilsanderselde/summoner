@@ -373,3 +373,373 @@ fn test_single_pass_stem_bounce_captures_returns_and_matches_master() {
     }
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn live_meter_bank_records_zero_alloc_and_resets() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = create_default_project("Meter Bank Test");
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".to_string(),
+        gain: 0.8,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+
+    let mut runner = crate::graph::GraphRunner::new(&project);
+    let meters = LiveMeterBank::new();
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let ctx = ProcessContext::new(48_000, 120.0, 0);
+
+    {
+        let _guard = AllocGuard::new();
+        runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+        meters.record_from_runner(&runner);
+    }
+
+    let (ml, mr) = meters.take_master_peaks();
+    let (tl, tr) = meters.take_track_peaks(0);
+    assert!(
+        ml > 0.1 && mr > 0.1,
+        "expected stereo master peak, got ({ml}, {mr})"
+    );
+    assert!(
+        tl > 0.1 && tr > 0.1,
+        "expected stereo track peak, got ({tl}, {tr})"
+    );
+    assert_eq!(meters.take_master_peaks(), (0.0, 0.0));
+    assert_eq!(meters.take_track_peaks(0), (0.0, 0.0));
+}
+
+#[test]
+fn master_gain_automation_fade_out_zero_alloc() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::{
+        AutomationCurve, AutomationEventConfig, AutomationLaneConfig, NodeConfig, TrackConfig,
+    };
+
+    let mut project = create_default_project("Master Fade Test");
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".to_string(),
+        gain: 0.8,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+    project.automation_lanes = vec![AutomationLaneConfig {
+        param_id: "master.gain".to_string(),
+        track_id: 0,
+        node_idx: None,
+        events: vec![
+            AutomationEventConfig::at_beat(0.0, 1.0).with_curve(AutomationCurve::Linear),
+            AutomationEventConfig::at_beat(2.0, 0.0),
+        ],
+    }];
+
+    let total_frames = 48_000usize; // 2 beats @ 120 BPM
+    let mut runner = crate::graph::GraphRunner::new(&project);
+    let mut out_l = vec![0.0f32; total_frames];
+    let mut out_r = vec![0.0f32; total_frames];
+    let mut done = 0usize;
+    while done < total_frames {
+        let n = (total_frames - done).min(64);
+        let ctx = ProcessContext::new(48_000, 120.0, done as u64);
+        {
+            let _guard = AllocGuard::new();
+            let mut slices = [&mut out_l[done..done + n], &mut out_r[done..done + n]];
+            runner.process_block(n, &ctx, &mut slices);
+        }
+        done += n;
+    }
+
+    let start_rms: f32 = (out_l[..4000].iter().map(|v| v * v).sum::<f32>() / 4000.0).sqrt();
+    let end_rms: f32 = (out_l[44_000..].iter().map(|v| v * v).sum::<f32>() / 4000.0).sqrt();
+    assert!(
+        start_rms > end_rms * 5.0,
+        "master fade-out should strongly attenuate end: start={start_rms}, end={end_rms}"
+    );
+}
+
+#[test]
+fn live_note_audition_sounds_while_stopped_zero_alloc() {
+    use summoner_core::allocator::AllocGuard;
+    use summoner_core::node::ProcessContext;
+    use summoner_project::schema::{NodeConfig, TrackConfig};
+
+    let mut project = create_default_project("Audition Test");
+    project.transport.sample_rate = 48_000;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Lead".to_string(),
+        gain: 0.8,
+        nodes: vec![NodeConfig {
+            kind: "AetherSynth".to_string(),
+            params: [("freq".to_string(), 220.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        ..Default::default()
+    }];
+
+    let mut runner = crate::graph::GraphRunner::new(&project);
+    let mut ctx = ProcessContext::new(48_000, 120.0, 0);
+    ctx.is_playing = false;
+    let mut out_l = [0.0f32; 256];
+    let mut out_r = [0.0f32; 256];
+    let mut peak = 0.0f32;
+
+    {
+        let _guard = AllocGuard::new();
+        runner.send_live_note(0, 60, 0.85, true, &ctx);
+        for _ in 0..8 {
+            runner.process_block(256, &ctx, &mut [&mut out_l, &mut out_r]);
+            for &s in out_l.iter().chain(out_r.iter()) {
+                peak = peak.max(s.abs());
+            }
+        }
+    }
+
+    assert!(
+        peak > 0.01,
+        "expected audible live audition while stopped, got {peak}"
+    );
+}
+
+#[test]
+fn test_render_project_to_wav_with_options_24bit_lufs_dither() {
+    let project = create_default_project("WAV Options Test");
+    let pid = std::process::id();
+    let out_default = std::env::temp_dir().join(format!("summoner_opt_def_{pid}.wav"));
+    let out_legacy = std::env::temp_dir().join(format!("summoner_opt_leg_{pid}.wav"));
+    let out_24 = std::env::temp_dir().join(format!("summoner_opt_24_{pid}.wav"));
+
+    // 1. Default WavRenderOptions must be bit-exact with render_project_to_wav.
+    let f_def = render_project_to_wav_with_options(
+        &project,
+        &out_default,
+        &WavRenderOptions {
+            explicit_frames: Some(2048),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f_leg = render_project_to_wav(&project, &out_legacy, Some(2048), None).unwrap();
+    assert_eq!(f_def, 2048);
+    assert_eq!(f_leg, 2048);
+    assert_eq!(
+        std::fs::read(&out_default).unwrap(),
+        std::fs::read(&out_legacy).unwrap(),
+        "default WavRenderOptions must match legacy render_project_to_wav byte-for-byte"
+    );
+
+    // 2. 24-bit PCM + sample rate override + LUFS normalization + TPDF dither.
+    let opts_24 = WavRenderOptions {
+        sample_rate: Some(48_000),
+        bit_depth: 24,
+        explicit_frames: Some(4096),
+        target_lufs: Some(-14.0),
+        dither_mode: summoner_project::export::DitherMode::Tpdf,
+        param_bus: None,
+    };
+    let f_24 = render_project_to_wav_with_options(&project, &out_24, &opts_24).unwrap();
+    assert_eq!(f_24, 4096);
+
+    let mut reader = hound::WavReader::open(&out_24).unwrap();
+    let spec = reader.spec();
+    assert_eq!(spec.sample_rate, 48_000);
+    assert_eq!(spec.bits_per_sample, 24);
+    assert_eq!(spec.channels, 2);
+
+    let samples: Vec<f32> = reader
+        .samples::<i32>()
+        .map(|s| s.unwrap() as f32 / 8_388_607.0)
+        .collect();
+    assert_eq!(samples.len(), 4096 * 2);
+    assert!(samples.iter().any(|s| s.abs() > 0.05));
+    let lufs = summoner_project::export::measure_integrated_lufs(&samples);
+    assert!(
+        lufs > -22.0 && lufs <= -10.0,
+        "24-bit LUFS-normalized render should land near target -14 LUFS (ceiling-limited), got {lufs}"
+    );
+
+    // 3. Invalid bit depth returns Err.
+    let bad_opts = WavRenderOptions {
+        bit_depth: 32,
+        explicit_frames: Some(64),
+        ..Default::default()
+    };
+    assert!(render_project_to_wav_with_options(&project, &out_24, &bad_opts).is_err());
+
+    let _ = std::fs::remove_file(&out_default);
+    let _ = std::fs::remove_file(&out_legacy);
+    let _ = std::fs::remove_file(&out_24);
+}
+
+#[test]
+fn test_freeze_track_in_place_does_not_double_apply_master_fx_or_trim() {
+    use summoner_project::schema::{
+        AutomationEventConfig, AutomationLaneConfig, NodeConfig, SequenceConfig, TrackConfig,
+        TrackerStepConfig,
+    };
+
+    let mut project = ProjectConfig::default();
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.transport.master_trim_db = -6.0;
+    project.master_nodes = vec![NodeConfig {
+        kind: "GainNode".to_string(),
+        params: [("gain".to_string(), 0.5)].into_iter().collect(),
+        plugin_state: None,
+    }];
+    project.tracks = vec![TrackConfig {
+        id: 10,
+        name: "Lead".to_string(),
+        channels: 2,
+        gain: 1.0,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        sequence: Some(SequenceConfig {
+            start_beat: 0.0,
+            step_division: 1.0,
+            steps: vec![TrackerStepConfig {
+                note: 69.0,
+                velocity: 1.0,
+                gate: 1.0,
+                active: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
+    // Include a send.1 automation lane that should be stripped from the freeze render.
+    project.automation_lanes.push(AutomationLaneConfig {
+        track_id: 10,
+        node_idx: None,
+        param_id: "send.1".to_string(),
+        events: vec![AutomationEventConfig::at_frame(0, 0.5)],
+    });
+
+    let render = |proj: &ProjectConfig| -> Vec<f32> {
+        let mut runner = GraphRunner::new(proj);
+        const BLOCK: usize = 64;
+        let mut out_l = [0.0f32; BLOCK];
+        let mut out_r = [0.0f32; BLOCK];
+        let mut acc = Vec::with_capacity(512);
+        for b in 0..8 {
+            out_l.fill(0.0);
+            out_r.fill(0.0);
+            let mut ctx = ProcessContext::new(48_000, 120.0, (b * BLOCK) as u64);
+            ctx.is_playing = true;
+            runner.process_block(BLOCK, &ctx, &mut [&mut out_l, &mut out_r]);
+            acc.extend_from_slice(&out_l);
+        }
+        acc
+    };
+
+    let unfrozen = render(&project);
+    let unfrozen_rms = (unfrozen.iter().map(|s| s * s).sum::<f32>() / unfrozen.len() as f32).sqrt();
+    assert!(
+        unfrozen_rms > 0.05,
+        "unfrozen output must be audible, got rms={unfrozen_rms}"
+    );
+
+    let frames = freeze_track_in_place(&mut project, 10, Some(1024))
+        .expect("freeze_track_in_place should succeed");
+    assert_eq!(frames, 1024);
+
+    // Frozen buffer itself must be pre-master-FX/trim (near full-scale sine, not halved twice).
+    let frozen_buf = project.tracks[0].frozen_buffer.as_ref().unwrap();
+    let raw_l: Vec<f32> = frozen_buf.iter().step_by(2).take(512).copied().collect();
+    let raw_rms = (raw_l.iter().map(|s| s * s).sum::<f32>() / raw_l.len() as f32).sqrt();
+    assert!(
+        raw_rms > unfrozen_rms * 2.5,
+        "frozen buffer must be pre-master-FX/trim: raw_rms={raw_rms}, unfrozen_rms={unfrozen_rms}"
+    );
+
+    // Frozen playback goes through master_nodes and master_trim_db once, matching unfrozen render.
+    let frozen = render(&project);
+    let frozen_rms = (frozen.iter().map(|s| s * s).sum::<f32>() / frozen.len() as f32).sqrt();
+    assert!(
+        (frozen_rms - unfrozen_rms).abs() < 0.01,
+        "frozen playback RMS must match unfrozen without double attenuation: frozen={frozen_rms}, unfrozen={unfrozen_rms}"
+    );
+}
+
+#[test]
+fn test_sprint36_live_meter_bank_records_full_master_telemetry() {
+    use summoner_project::schema::{NodeConfig, SequenceConfig, TrackConfig, TrackerStepConfig};
+
+    let mut project = ProjectConfig::default();
+    project.transport.sample_rate = 48_000;
+    project.transport.bpm = 120.0;
+    project.tracks = vec![TrackConfig {
+        id: 1,
+        name: "Tone".to_string(),
+        channels: 2,
+        gain: 0.7,
+        send_to_master: true,
+        nodes: vec![NodeConfig {
+            kind: "OscSine".to_string(),
+            params: [("freq".to_string(), 440.0)].into_iter().collect(),
+            plugin_state: None,
+        }],
+        sequence: Some(SequenceConfig {
+            steps: vec![TrackerStepConfig {
+                note: 69.0,
+                velocity: 0.9,
+                gate: 0.95,
+                active: true,
+                ..Default::default()
+            }],
+            step_division: 1.0,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
+
+    let mut runner = GraphRunner::new(&project);
+    let bank = LiveMeterBank::new();
+    let mut l = vec![0.0f32; 512];
+    let mut r = vec![0.0f32; 512];
+    for blk in 0..8u64 {
+        l.fill(0.0);
+        r.fill(0.0);
+        let ctx = ProcessContext::new(48_000, 120.0, blk * 512);
+        runner.process_block(512, &ctx, &mut [&mut l, &mut r]);
+        bank.record_from_runner(&runner);
+    }
+
+    let snap = bank.master_telemetry();
+    assert!(snap.momentary_lufs.is_finite());
+    assert!(snap.short_term_lufs.is_finite());
+    assert!(snap.integrated_lufs.is_finite());
+    assert!(
+        snap.true_peak_db > -60.0 && snap.true_peak_db.is_finite(),
+        "expected audible true_peak_db > -60.0, got {}",
+        snap.true_peak_db
+    );
+    assert!(
+        (-1.0..=1.0).contains(&snap.phase_correlation),
+        "phase_correlation out of range: {}",
+        snap.phase_correlation
+    );
+}

@@ -451,3 +451,438 @@ fn test_v9_1_harmonize_args_and_progression_injection() {
     assert_eq!(decoded.transport.key_points[0].root_note, 2);
     assert_eq!(decoded.transport.key_points[0].scale_type, "Dorian");
 }
+
+#[test]
+fn test_humanize_keeps_normalized_velocity_in_unit_range() {
+    let mut proj = summoner_project::create_default_project("Humanize Velocity Test");
+    if let Some(ref mut seq) = proj.tracks[0].sequence {
+        for (i, step) in seq.steps.iter_mut().enumerate() {
+            step.velocity = match i % 4 {
+                0 => 0.01,
+                1 => 0.5,
+                2 => 0.99,
+                _ => 1.0,
+            };
+        }
+    } else {
+        proj.tracks[0].sequence = Some(summoner_project::schema::SequenceConfig {
+            steps: vec![
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 0.01,
+                    ..Default::default()
+                },
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 0.5,
+                    ..Default::default()
+                },
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 0.99,
+                    ..Default::default()
+                },
+                summoner_project::schema::TrackerStepConfig {
+                    velocity: 1.0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+    }
+
+    commands_b::humanize_project_sequences(&mut proj, None);
+
+    let seq = proj.tracks[0].sequence.as_ref().expect("sequence present");
+    assert!(!seq.steps.is_empty());
+    for step in &seq.steps {
+        assert!(
+            (0.0..=1.0).contains(&step.velocity),
+            "humanized step velocity must remain normalized in 0.0..=1.0, got {}",
+            step.velocity
+        );
+    }
+}
+
+#[test]
+fn test_validate_project_warnings_checks_master_nodes_and_audio_clips() {
+    let temp_dir = std::env::temp_dir().join("summon_validate_sprint3b_test");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    let samples_dir = temp_dir.join("samples");
+    std::fs::create_dir_all(&samples_dir).unwrap();
+    let existing_wav = samples_dir.join("present.wav");
+    std::fs::write(&existing_wav, b"RIFF").unwrap();
+
+    let mut proj = create_default_project("Validate Sprint 3B");
+    proj.master_nodes
+        .push(summoner_project::schema::NodeConfig {
+            kind: "GainNode".to_string(),
+            params: Default::default(),
+            plugin_state: None,
+        });
+    proj.master_nodes
+        .push(summoner_project::schema::NodeConfig {
+            kind: "UnknownMasterNodeKind".to_string(),
+            params: Default::default(),
+            plugin_state: None,
+        });
+
+    let mut clip_none =
+        summoner_project::audio_clip::AudioClipConfig::new("c_none", "None", "a1", 0.0, 1.0);
+    clip_none.file_path = None;
+
+    let mut clip_empty =
+        summoner_project::audio_clip::AudioClipConfig::new("c_empty", "Empty", "a2", 1.0, 1.0);
+    clip_empty.file_path = Some("   ".to_string());
+
+    let mut clip_pack =
+        summoner_project::audio_clip::AudioClipConfig::new("c_pack", "Pack", "a3", 2.0, 1.0);
+    clip_pack.file_path = Some("pack://demo/kick.wav".to_string());
+
+    let mut clip_rel_ok =
+        summoner_project::audio_clip::AudioClipConfig::new("c_ok", "Ok", "a4", 3.0, 1.0);
+    clip_rel_ok.file_path = Some("samples/present.wav".to_string());
+
+    let mut clip_missing =
+        summoner_project::audio_clip::AudioClipConfig::new("c_missing", "Missing", "a5", 4.0, 1.0);
+    clip_missing.file_path = Some("samples/missing.wav".to_string());
+
+    proj.tracks[0].audio_clips = vec![clip_none, clip_empty, clip_pack, clip_rel_ok, clip_missing];
+
+    let warnings = commands_b::validate_project_warnings(&proj, Some(&temp_dir));
+    assert_eq!(
+        warnings.len(),
+        2,
+        "expected 2 warnings, got: {:?}",
+        warnings
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("Master bus") && w.contains("UnknownMasterNodeKind")),
+        "expected master bus warning, got: {:?}",
+        warnings
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("c_missing") && w.contains("samples/missing.wav")),
+        "expected missing clip warning, got: {:?}",
+        warnings
+    );
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_resolve_export_stem_preset_rejects_unknown_with_valid_list() {
+    let manager = summoner_project::ExportPresetManager::new();
+
+    let ok_preset = commands_b::resolve_export_stem_preset(&manager, "studio master wav stems")
+        .expect("case-insensitive known preset should resolve");
+    assert_eq!(ok_preset.name, "Studio Master WAV Stems");
+
+    let err = commands_b::resolve_export_stem_preset(&manager, "TotallyBogusPreset")
+        .expect_err("unknown preset should error loudly");
+    assert!(err.contains("TotallyBogusPreset"));
+    assert!(err.contains("CD Quality WAV Stems"));
+    assert!(err.contains("Hi-Res FLAC Archive"));
+}
+
+#[test]
+fn test_load_benchmark_project_explicit_vs_default() {
+    let temp_dir = std::env::temp_dir().join("summon_benchmark_sprint3b_test");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    // Missing explicit path errors loudly
+    let missing_path = temp_dir.join("does_not_exist.toml");
+    let missing_err = commands_a::load_benchmark_project(Some(missing_path.to_str().unwrap()))
+        .expect_err("missing explicit path should fail");
+    assert!(missing_err.contains("not found"));
+
+    // Invalid TOML at explicit path errors loudly
+    let bad_toml_path = temp_dir.join("broken.toml");
+    std::fs::write(&bad_toml_path, "this is = [not valid toml").unwrap();
+    let bad_err = commands_a::load_benchmark_project(Some(bad_toml_path.to_str().unwrap()))
+        .expect_err("invalid TOML at explicit path should fail");
+    assert!(bad_err.contains("Invalid project TOML"));
+
+    // Directory explicit path resolves summoner_session.toml
+    let dir_proj_file = temp_dir.join("summoner_session.toml");
+    let proj = create_default_project("Resolved Benchmark Project");
+    let serialized = serialize_project_toml(&proj).unwrap();
+    std::fs::write(&dir_proj_file, serialized).unwrap();
+
+    let loaded_from_dir = commands_a::load_benchmark_project(Some(temp_dir.to_str().unwrap()))
+        .expect("directory path should resolve summoner_session.toml");
+    assert_eq!(loaded_from_dir.name, "Resolved Benchmark Project");
+
+    // Default fallback when no path argument is supplied
+    let default_loaded =
+        commands_a::load_benchmark_project(None).expect("default benchmark should succeed");
+    assert!(!default_loaded.name.is_empty());
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_extract_project_pitch_classes_sequences_chords_and_fallback() {
+    use summoner_project::schema::{ChordEventConfig, SequenceConfig, TrackerStepConfig};
+
+    // 1. Empty project (no steps, no chords) falls back cleanly to C Major triad
+    let mut empty_proj = create_default_project("Empty Harmony");
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&empty_proj),
+        vec![60, 64, 67]
+    );
+
+    // Inactive / muted steps are ignored and still fall back cleanly
+    empty_proj.tracks[0].sequence = Some(SequenceConfig {
+        steps: vec![
+            TrackerStepConfig {
+                note: 62.0,
+                active: false,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 65.0,
+                muted: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&empty_proj),
+        vec![60, 64, 67]
+    );
+
+    // 2. Real active step notes from sequence + clips are extracted uniquely
+    let mut seq_proj = create_default_project("Sequence Harmony");
+    seq_proj.tracks[0].sequence = Some(SequenceConfig {
+        steps: vec![
+            TrackerStepConfig {
+                note: 62.0,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 62.0,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 65.0,
+                ..Default::default()
+            },
+            TrackerStepConfig {
+                note: 70.0,
+                muted: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    seq_proj.tracks[1].clips.push(SequenceConfig {
+        steps: vec![TrackerStepConfig {
+            note: 69.0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&seq_proj),
+        vec![62, 65, 69]
+    );
+
+    // 3. Chord-track events alone extract real chord tones
+    let mut chord_proj = create_default_project("Chord Track Harmony");
+    chord_proj.transport.chord_track.push(ChordEventConfig {
+        beat: 0.0,
+        duration_beats: 4.0,
+        root_note: 2, // D
+        quality: "min7".to_string(),
+        bass_note: None,
+    });
+    assert_eq!(
+        commands_c::extract_project_pitch_classes(&chord_proj),
+        vec![62, 65, 69, 72]
+    );
+}
+
+#[test]
+fn test_run_project_script_tests_real_scripts_and_fallback() {
+    use summoner_project::schema::LuaScriptConfig;
+
+    let temp_dir = std::env::temp_dir().join("summon_test_scripts_sprint6b");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    // 1. Missing explicit path fails loudly
+    let missing_path = temp_dir.join("missing.toml");
+    let missing_err = commands_a::run_project_script_tests(Some(missing_path.to_str().unwrap()))
+        .expect_err("missing project path should fail");
+    assert!(missing_err.contains("not found"));
+
+    // 2. Project with no scripts falls back to the built-in sanity script
+    let empty_scripts_path = temp_dir.join("no_scripts.toml");
+    let empty_proj = create_default_project("No Scripts Project");
+    std::fs::write(
+        &empty_scripts_path,
+        serialize_project_toml(&empty_proj).unwrap(),
+    )
+    .unwrap();
+    let (_label, fallback_results) =
+        commands_a::run_project_script_tests(Some(empty_scripts_path.to_str().unwrap()))
+            .expect("empty scripts should fall back cleanly");
+    assert_eq!(fallback_results.len(), 1);
+    assert_eq!(fallback_results[0].test_name, "default_macro_test");
+    assert!(fallback_results[0].passed);
+
+    // 3. Project with actual scripts evaluates each script without falling back
+    let mut scripted_proj = create_default_project("Scripted Project");
+    scripted_proj.transport.bpm = 135.0;
+    scripted_proj.scripts = vec![
+        LuaScriptConfig {
+            name: "tempo_double".to_string(),
+            script: "bpm * 2".to_string(),
+            ..Default::default()
+        },
+        LuaScriptConfig {
+            name: "broken_error".to_string(),
+            script: "error('boom')".to_string(),
+            ..Default::default()
+        },
+        LuaScriptConfig {
+            name: "broken_fail".to_string(),
+            script: "assert(false, 'fail')".to_string(),
+            ..Default::default()
+        },
+    ];
+    let dir_session = temp_dir.join("summoner_session.toml");
+    std::fs::write(
+        &dir_session,
+        serialize_project_toml(&scripted_proj).unwrap(),
+    )
+    .unwrap();
+
+    let (_label, results) = commands_a::run_project_script_tests(Some(temp_dir.to_str().unwrap()))
+        .expect("directory path should resolve summoner_session.toml and evaluate scripts");
+    assert_eq!(results.len(), 3);
+    assert!(results.iter().all(|r| r.test_name != "default_macro_test"));
+
+    assert_eq!(results[0].test_name, "tempo_double");
+    assert!(results[0].passed);
+    assert!(results[0].message.contains("270"));
+
+    assert_eq!(results[1].test_name, "broken_error");
+    assert!(!results[1].passed);
+
+    assert_eq!(results[2].test_name, "broken_fail");
+    assert!(!results[2].passed);
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_humanize_project_sequences_mutates_clips_and_clamps_velocity() {
+    use summoner_project::schema::{SequenceConfig, TrackerStepConfig};
+
+    let mut proj = create_default_project("Humanize Clips Test");
+    let initial_velocities = [0.01_f32, 0.5, 0.99, 1.0];
+    proj.tracks[0].sequence = None;
+    proj.tracks[0].clips.push(SequenceConfig {
+        steps: initial_velocities
+            .iter()
+            .map(|&v| TrackerStepConfig {
+                velocity: v,
+                micro_shift: 0,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+
+    commands_b::humanize_project_sequences(&mut proj, None);
+
+    let clip = &proj.tracks[0].clips[0];
+    assert_eq!(clip.steps.len(), initial_velocities.len());
+    for step in &clip.steps {
+        assert!(
+            (0.0..=1.0).contains(&step.velocity),
+            "humanized clip step velocity must remain normalized in 0.0..=1.0, got {}",
+            step.velocity
+        );
+        assert!(
+            step.velocity >= 0.05,
+            "humanized clip step velocity should clamp to >= 0.05, got {}",
+            step.velocity
+        );
+    }
+    assert!(
+        clip.steps
+            .iter()
+            .zip(initial_velocities.iter())
+            .any(|(s, &orig)| s.micro_shift != 0 || (s.velocity - orig).abs() > f32::EPSILON),
+        "expected humanize_project_sequences to mutate track.clips steps"
+    );
+}
+
+#[test]
+fn test_generate_pattern_on_track_mutates_clips_when_sequence_empty() {
+    use summoner_project::schema::{SequenceConfig, TrackerStepConfig};
+
+    let mut proj = create_default_project("Generate Pattern Clips Test");
+    let track_id = proj.tracks[0].id;
+    let initial_notes = [60.0, 64.0, 60.0, 67.0, 60.0, 64.0, 69.0, 60.0];
+    let initial_gates = [1.0_f32, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0];
+
+    proj.tracks[0].sequence = None;
+    proj.tracks[0].clips.push(SequenceConfig {
+        steps: initial_notes
+            .iter()
+            .zip(initial_gates.iter())
+            .map(|(&note, &gate)| TrackerStepConfig {
+                note,
+                gate,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+
+    assert!(commands_c::generate_pattern_on_track(
+        &mut proj, track_id, "markov2", 30, 4
+    ));
+    let notes_after: Vec<f64> = proj.tracks[0].clips[0]
+        .steps
+        .iter()
+        .map(|s| s.note)
+        .collect();
+    assert_ne!(
+        notes_after,
+        initial_notes.to_vec(),
+        "markov2 should mutate track.clips notes when track.sequence is None"
+    );
+
+    assert!(commands_c::generate_pattern_on_track(
+        &mut proj,
+        track_id,
+        "cellular_automata",
+        30,
+        4
+    ));
+    let gates_after: Vec<f32> = proj.tracks[0].clips[0]
+        .steps
+        .iter()
+        .map(|s| s.gate)
+        .collect();
+    assert_ne!(
+        gates_after,
+        initial_gates.to_vec(),
+        "cellular_automata should mutate track.clips gates when track.sequence is None"
+    );
+    assert!(!commands_c::generate_pattern_on_track(
+        &mut proj,
+        track_id + 9999,
+        "markov2",
+        30,
+        4
+    ));
+}

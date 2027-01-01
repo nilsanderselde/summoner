@@ -20,6 +20,7 @@ pub mod audio_import;
 pub mod auto_update;
 pub mod backup;
 pub mod benchmark;
+pub mod clap_export;
 pub mod clip_editing;
 pub mod cloud_federated;
 pub mod cloud_render;
@@ -69,6 +70,7 @@ pub use audio_import::*;
 pub use auto_update::*;
 pub use backup::*;
 pub use benchmark::*;
+pub use clap_export::*;
 pub use clip_editing::*;
 pub use cloud_federated::*;
 pub use cloud_render::*;
@@ -350,6 +352,7 @@ mod tests {
             steps: vec![
                 TrackerStepConfig {
                     note: 60.0,
+                    chord_notes: Vec::new(),
                     velocity: 0.9,
                     gate: 0.5,
                     probability: 1.0,
@@ -365,6 +368,7 @@ mod tests {
                 },
                 TrackerStepConfig {
                     note: 64.0,
+                    chord_notes: Vec::new(),
                     velocity: 0.8,
                     gate: 0.5,
                     probability: 1.0,
@@ -380,6 +384,7 @@ mod tests {
                 },
                 TrackerStepConfig {
                     note: 67.0,
+                    chord_notes: Vec::new(),
                     velocity: 0.85,
                     gate: 0.5,
                     probability: 1.0,

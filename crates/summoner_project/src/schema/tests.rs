@@ -1,4 +1,5 @@
 use super::*;
+use crate::audio_clip::AudioClipConfig;
 
 #[test]
 fn test_track_audio_clips_management() {

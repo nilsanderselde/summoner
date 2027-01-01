@@ -156,6 +156,18 @@ pub enum PipeOrganProfile {
 }
 
 impl PipeOrganProfile {
+    /// Map a numeric parameter (`0..=5`) to one of the 6 pipe organ profiles.
+    pub fn from_param(v: f32) -> Self {
+        match v.round().clamp(0.0, 5.0) as i32 {
+            0 => Self::ToccataPlenum,
+            1 => Self::BaroqueChorale,
+            2 => Self::GothicCathedral,
+            3 => Self::FrenchRomanticReed,
+            4 => Self::VocalVoxHumana,
+            _ => Self::SilverFlutes,
+        }
+    }
+
     /// Return nominal stop registration for this profile.
     pub fn default_stops(&self) -> PipeOrganStops {
         match self {
@@ -315,6 +327,10 @@ impl OrganVoice {
 }
 
 /// Complete Physical Modeling Pipe Organ Synthesizer.
+fn default_chest_width() -> f32 {
+    0.42
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PipeOrgan {
     pub sample_rate: u32,
@@ -329,6 +345,9 @@ pub struct PipeOrgan {
     pub chiff_duration_ms: f32,
     /// Tracker action mechanical speed multiplier [0.5 ..= 2.0].
     pub tracker_speed: f32,
+    /// Cathedral C/C# stereo pipe-chest imaging width [0.0 ..= 1.0].
+    #[serde(default = "default_chest_width")]
+    pub chest_width: f32,
     pub voice_age_counter: usize,
     #[serde(skip)]
     dc_x1: f32,
@@ -367,6 +386,7 @@ impl PipeOrgan {
             cutup_ratio: 0.25,
             chiff_duration_ms: 28.0,
             tracker_speed: 1.0,
+            chest_width: default_chest_width(),
             voice_age_counter: 0,
             dc_x1: 0.0,
             dc_y1: 0.0,
@@ -388,6 +408,21 @@ impl PipeOrgan {
         let (p, trem_en, trem_rate, trem_depth) = profile.default_wind_and_tremulant();
         self.windchest.set_nominal_pressure(p);
         self.windchest.set_tremulant(trem_en, trem_rate, trem_depth);
+    }
+
+    /// Adjust windchest tremulant depth (`0.0..=0.5`), auto-enabling when `> 0.01`.
+    pub fn set_tremulant_depth(&mut self, depth: f32) {
+        let d = depth.clamp(0.0, 0.5);
+        let rate = self.windchest.config.tremulant_rate_hz;
+        self.windchest.set_tremulant(d > 0.01, rate, d);
+    }
+
+    /// Adjust windchest tremulant pulsation rate in Hz (`2.0..=10.0`).
+    pub fn set_tremulant_rate_hz(&mut self, rate_hz: f32) {
+        let r = rate_hz.clamp(2.0, 10.0);
+        let en = self.windchest.config.tremulant_enabled;
+        let d = self.windchest.config.tremulant_depth;
+        self.windchest.set_tremulant(en, r, d);
     }
 
     /// Trigger MIDI note on using 12-TET A440 pitch.
@@ -762,7 +797,11 @@ impl PipeOrgan {
 
             // Mix flue/reed audio with initial chiff transient, C/C#-side cathedral windchest panning!
             let final_voice = (voice_out + chiff_signal) * env * (0.5 + 0.5 * vel);
-            let pan: f32 = if voice.note % 2 == 0 { -0.42 } else { 0.42 };
+            let pan: f32 = if voice.note % 2 == 0 {
+                -self.chest_width
+            } else {
+                self.chest_width
+            };
             mix_left += final_voice * ((1.0_f32 - pan) * 0.5).sqrt();
             mix_right += final_voice * ((1.0_f32 + pan) * 0.5).sqrt();
         }
@@ -867,6 +906,18 @@ impl AudioNode for PipeOrganNode {
             }
             NodeEvent::SetParam { id: 3, value } => {
                 self.organ.tracker_speed = value.clamp(0.5, 2.0);
+            }
+            NodeEvent::SetParam { id: 4, value } => {
+                self.organ.set_tremulant_depth(value);
+            }
+            NodeEvent::SetParam { id: 5, value } => {
+                self.organ.set_tremulant_rate_hz(value);
+            }
+            NodeEvent::SetParam { id: 6, value } => {
+                self.organ.set_profile(PipeOrganProfile::from_param(value));
+            }
+            NodeEvent::SetParam { id: 7, value } => {
+                self.organ.chest_width = value.clamp(0.0, 1.0);
             }
             NodeEvent::SetParam { .. } => {}
         }
@@ -985,5 +1036,111 @@ mod tests {
             mag_f1,
             mag_f2
         );
+    }
+
+    #[test]
+    fn test_sprint40_pipe_organ_tremulant_profiles_chest_width_and_zero_alloc() {
+        use summoner_core::node::NodeEvent;
+        let sr = 48_000u32;
+        let ctx = ProcessContext::new(sr, 120.0, 0);
+
+        let render_chord = |profile_id: f32, width: f32, trem: f32| -> (Vec<f32>, Vec<f32>) {
+            let mut node = PipeOrganNode::new(sr);
+            let mut l = [0.0f32; 256];
+            let mut r = [0.0f32; 256];
+            let mut out_l = Vec::with_capacity(32 * 256);
+            let mut out_r = Vec::with_capacity(32 * 256);
+            let _guard = AllocGuard::new();
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 6,
+                    value: profile_id,
+                },
+                &ctx,
+            );
+            node.handle_event(
+                &NodeEvent::SetParam {
+                    id: 7,
+                    value: width,
+                },
+                &ctx,
+            );
+            node.handle_event(&NodeEvent::SetParam { id: 4, value: trem }, &ctx);
+            node.handle_event(&NodeEvent::SetParam { id: 5, value: 6.0 }, &ctx);
+            for note in [60u8, 64, 67] {
+                node.handle_event(
+                    &NodeEvent::NoteOn {
+                        note,
+                        velocity: 0.85,
+                    },
+                    &ctx,
+                );
+            }
+            for _ in 0..32 {
+                l.fill(0.0);
+                r.fill(0.0);
+                node.process(&[], &mut [&mut l[..], &mut r[..]], &ctx);
+                for (&a, &b) in l.iter().zip(&r) {
+                    assert!(a.is_finite() && b.is_finite());
+                    out_l.push(a);
+                    out_r.push(b);
+                }
+            }
+            (out_l, out_r)
+        };
+
+        let (ml, mr) = render_chord(0.0, 0.0, 0.0);
+        let mono_diff = ml
+            .iter()
+            .zip(&mr)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            mono_diff < 1e-4,
+            "expected mono at width=0.0, got {mono_diff}"
+        );
+
+        let (wl, wr) = render_chord(0.0, 0.85, 0.0);
+        let wide_diff = wl
+            .iter()
+            .zip(&wr)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            wide_diff > 0.05,
+            "expected wide stereo at width=0.85, got {wide_diff}"
+        );
+
+        let (tl, _) = render_chord(0.0, 0.42, 0.45);
+        let (nl, _) = render_chord(0.0, 0.42, 0.0);
+        let trem_diff = (tl
+            .iter()
+            .zip(&nl)
+            .map(|(&a, &b)| ((a - b) as f64).powi(2))
+            .sum::<f64>()
+            / tl.len() as f64)
+            .sqrt();
+        assert!(trem_diff > 1e-3, "tremulant diff too small: {trem_diff}");
+
+        for pid in 0..=5 {
+            let (pl, pr) = render_chord(pid as f32, 0.42, 0.0);
+            let n = pl.len() as f64;
+            let rms = (pl
+                .iter()
+                .zip(&pr)
+                .map(|(&a, &b)| (0.5 * (a + b) as f64).powi(2))
+                .sum::<f64>()
+                / n)
+                .sqrt();
+            let dc = (pl[1024..]
+                .iter()
+                .zip(&pr[1024..])
+                .map(|(&a, &b)| 0.5 * (a + b) as f64)
+                .sum::<f64>()
+                / (pl.len() - 1024) as f64)
+                .abs();
+            assert!(rms > 0.02, "PipeOrgan profile {pid} RMS too low: {rms}");
+            assert!(dc < 0.002, "PipeOrgan profile {pid} |DC| too high: {dc}");
+        }
     }
 }
