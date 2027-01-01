@@ -423,17 +423,19 @@ pub(super) fn resolve_kind_specific_param_id(kind: &str, clean_param: &str) -> O
             "spray" => Some(2),
             _ => None,
         },
-        "BowedString" | "Violin" | "Viola" | "Cello" | "DoubleBass" => match lower.as_str() {
-            "bow_force" | "force" => Some(0),
-            "bow_position" | "position" => Some(1),
-            "vibrato_depth" | "vibrato" => Some(2),
-            "string_damping" | "damping" => Some(3),
-            "body_mix" | "body" => Some(4),
-            "sympathetic_mix" | "sympathetic" => Some(5),
-            "articulation" => Some(6),
-            "legato_ms" | "portamento_ms" => Some(7),
-            _ => None,
-        },
+        "BowedString" | "Violin" | "SummonedViolin" | "Viola" | "Cello" | "DoubleBass" => {
+            match lower.as_str() {
+                "bow_force" | "force" => Some(0),
+                "bow_position" | "position" => Some(1),
+                "vibrato_depth" | "vibrato" => Some(2),
+                "string_damping" | "damping" => Some(3),
+                "body_mix" | "body" => Some(4),
+                "sympathetic_mix" | "sympathetic" => Some(5),
+                "articulation" => Some(6),
+                "legato_ms" | "portamento_ms" => Some(7),
+                _ => None,
+            }
+        }
         "ReedWoodwindNode" | "Clarinet" | "Saxophone" | "Oboe" | "Bassoon" => {
             match lower.as_str() {
                 "freq" | "frequency" => Some(0),

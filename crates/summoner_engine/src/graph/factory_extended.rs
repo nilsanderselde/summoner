@@ -751,6 +751,68 @@ pub static EXTENDED_NODE_REGISTRY: &[NodeRegistration] = &[
         },
     },
     NodeRegistration {
+        canonical: "SummonedViolin",
+        aliases: &["SummonedViolinNode"],
+        create: |config, sample_rate| {
+            use summoner_core::node::AudioNode;
+            let mut node = summoner_dsp::SummonedViolinNode::new_with_instrument(
+                sample_rate,
+                summoner_dsp::summoned_violin::BowedInstrument::Violin,
+            );
+            let p = &config.params;
+            let ctx = summoner_core::node::ProcessContext::new(sample_rate, 120.0, 0);
+            if let Some(&v) = p.get("bow_force").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 0, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("bow_position").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 1, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("vibrato_depth").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 2, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("string_damping").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 3, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("sympathetic_mix").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 4, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("articulation").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 6, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("legato_ms").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 7, value: v },
+                    &ctx,
+                );
+            }
+            if let Some(&v) = p.get("gain").filter(|v| v.is_finite()) {
+                node.handle_event(
+                    &summoner_core::node::NodeEvent::SetParam { id: 5, value: v },
+                    &ctx,
+                );
+            }
+            Box::new(node)
+        },
+    },
+    NodeRegistration {
         canonical: "Viola",
         aliases: &["SoloViola"],
         create: |config, sample_rate| {

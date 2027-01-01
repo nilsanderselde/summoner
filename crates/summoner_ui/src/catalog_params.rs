@@ -1177,7 +1177,7 @@ pub fn known_params_for_kind(kind: &str) -> &'static [&'static str] {
             "drawbar_9",
         ],
         "SitarNode" => &["gain", "meend", "jawari_gap", "tarab_bleed"],
-        "BowedString" | "Violin" | "Viola" | "Cello" | "DoubleBass" => &[
+        "BowedString" | "Violin" | "SummonedViolin" | "Viola" | "Cello" | "DoubleBass" => &[
             "bow_force",
             "bow_position",
             "vibrato_depth",

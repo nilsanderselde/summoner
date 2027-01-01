@@ -142,6 +142,11 @@ pub const QUICK_INSTRUMENTS: &[DevicePreset] = &[
         category: DeviceCategory::Instrument,
     },
     DevicePreset {
+        kind: "SummonedViolin",
+        label: "Summoned Violin",
+        category: DeviceCategory::Instrument,
+    },
+    DevicePreset {
         kind: "Viola",
         label: "Viola",
         category: DeviceCategory::Instrument,

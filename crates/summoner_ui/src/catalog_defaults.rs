@@ -121,7 +121,7 @@ pub fn default_params_for_kind(kind: &str) -> HashMap<String, f32> {
             m.insert("jawari_gap".to_string(), 0.35);
             m.insert("tarab_bleed".to_string(), 0.25);
         }
-        "BowedString" | "Violin" | "Viola" | "Cello" | "DoubleBass" => {
+        "BowedString" | "Violin" | "SummonedViolin" | "Viola" | "Cello" | "DoubleBass" => {
             m.insert("bow_force".to_string(), 1.2);
             m.insert("bow_position".to_string(), 0.12);
             m.insert("vibrato_depth".to_string(), 0.0);
